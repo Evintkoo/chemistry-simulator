@@ -10,6 +10,7 @@ const EnergyRun = lazy(() => import("./pages/EnergyRun.tsx"));
 const FieldRun = lazy(() => import("./pages/FieldRun.tsx"));
 const ScanStart = lazy(() => import("./pages/ScanStart.tsx"));
 const Study = lazy(() => import("./pages/Study.tsx"));
+const Replay = lazy(() => import("./pages/Replay.tsx"));
 const Reference = lazy(() => import("./pages/Reference.tsx"));
 const CompareContent = lazy(() => import("./pages/CompareContent.tsx"));
 
@@ -65,6 +66,7 @@ const quantum: EditionModule = {
       { id: "scan", label: "Bond scan", content: show(ScanStart, { run, live }) },
     ];
   },
+  replay: (run, props) => (run.action === "scf" || run.action === "field" ? show(Replay, { key: run.id, run, ...props }) : null),
   compareContent: (comparison) => show(CompareContent, { comparison }),
   parseRunExtras,
   parseCompareExtras: () => ({}),

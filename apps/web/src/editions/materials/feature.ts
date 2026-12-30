@@ -15,6 +15,7 @@ export type Feature = {
   designerPanel?: { order: number; component: ComponentType<DesignerPanelProps> };
   study?: { kind: StudyKind; component: ComponentType<{ study: StudyResponse }> };
   referencePage?: ComponentType; compareContent?: EditionModule["compareContent"]; starters?: readonly Starter[];
+  replay?: EditionModule["replay"];
 };
 
 /** The panels the designer page shows below its form, in order. */
@@ -83,6 +84,10 @@ export function composeFeatures(found: Record<string, { default: Feature }>): { 
       const views = features.flatMap((f) => f.views?.(run, live) ?? []);
       unique(views.map((v) => v.id), "view");
       return views.map((v) => ({ ...v, content: pending(v.content) }));
+    },
+    replay: (run, props) => {
+      const found = features.map((f) => f.replay?.(run, props)).find((node) => node !== undefined && node !== null);
+      return found === undefined ? null : pending(found);
     },
     compareContent: (comparison) => (compare ? pending(compare(comparison)) : empty("comparison view")),
     parseRunExtras: (q) => merge(features.map((f) => f.parseRunExtras?.(q) ?? {})),

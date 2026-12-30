@@ -80,7 +80,7 @@ export function usePlayback(o: {
 }
 
 /** Frames by index. A new wanted frame aborts the read of the previous one. */
-function useFrames(a: FrameArtifacts | null, index: number, playing: boolean) {
+export function useFrames(a: FrameArtifacts | null, index: number, playing: boolean) {
   const api = useApi();
   const client = useArtifactClient();
   const [cache, setCache] = useState<ReadonlyMap<number, Frame>>(new Map());

@@ -158,7 +158,12 @@ export function FieldRunView(p: FieldRunViewProps) {
           <Button variant="primary" disabled disabledReason={p.blocked} onPress={() => {}}>Compute field</Button>
         </section>
       )}
-      {p.form && <FieldForm {...p.form} />}
+      {p.form && (
+        <details>
+          <summary>Advanced: choose the field and its grid</summary>
+          <FieldForm {...p.form} />
+        </details>
+      )}
       {p.field?.state === "loading" && <Spinner label="Loading" />}
       {p.field?.state === "error" && <RouteError error={p.field.error} onRetry={p.onReload} />}
       {p.field?.state === "ready" && <Result {...p} result={p.field.value} />}

@@ -1,0 +1,647 @@
+namespace mat.run
+
+/// Highest relative energy deviation of an NVE run that is still accepted (T_NVE).
+pub const NVE_DRIFT_LIMIT: f64 = 1e-3
+
+// At most five metrics lines per second.
+priv const METRICS_INTERVAL_NS: u64 = 200_000_000
+priv const THERMO_MD: u64 = 10
+priv const THERMO_MC: u64 = 6
+priv const BASE_LIMITATION: str = "generic reduced LJ model"
+priv const TRUNCATE_LIMITATION: str = "pressure omits the cutoff impulse term (2*pi/3) rho^2 rc^3 u(rc) g(rc)"
+
+/// One run. The config bytes must hash to `config_sha256`; every input named `x` lies at
+/// `<inputs_dir>/x/`. `memory_budget_mib` can only lower the config's budget.
+pub struct Request {
+    pub config_bytes: Vec<u8>,
+    pub config_sha256: str,
+    pub inputs: Vec<core.protocol.InputRef>,
+    pub inputs_dir: str,
+    pub out_dir: str,
+    pub engine: core.protocol.EngineId,
+    pub stop_after: Option<u64>,
+    pub memory_budget_mib: Option<u64>,
+    pub log: mat.outputs.LogContext,
+}
+
+pub struct Result {
+    pub outcome: core.protocol.Outcome,
+    pub manifest_sha256: str,
+}
+
+// What a run carries between its steps.
+priv struct Progress {
+    emit: Option<core.protocol.Emitter>,
+    log: mat.outputs.LogContext,
+    phase: str,
+    step: u64,
+    out_ready: bool,
+    last_metrics_ns: u64,
+    records: Vec<str>,
+}
+
+// Sampled thermo rows and trajectory frames, flat.
+priv struct Samples {
+    thermo: Vec<f64>,
+    steps: Vec<u32>,
+    positions: Vec<f64>,
+    images: Vec<i32>,
+}
+
+priv fn Samples.new() -> Samples {
+    Samples { thermo: [], steps: [], positions: [], images: [] }
+}
+
+priv fn Samples.frame(mut s: Samples, step: u64, pos: [f64], images: [i32]) {
+    s.steps.push(step.to_u32())
+    for x in pos { s.positions.push(x) }
+    for i in images { s.images.push(i) }
+}
+
+// Column `k` of the flat thermo table.
+priv fn column(thermo: [f64], width: u64, k: u64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for r in 0..thermo.len() / width { out.push(thermo[r * width + k]) }
+    out
+}
+
+priv fn broken_pipe() -> core.errors.SimError { core.errors.SimError.Io { at: "protocol" } }
+
+priv fn log_line(line: str) -> () needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(line)
+}
+
+priv fn enter(mut p: Progress, name: str) -> () needs { std.sys.Stdio } fails { core.errors.SimError } {
+    p.phase = name.clone()
+    if p.log.debug { log_line(mat.outputs.phase_line(p.log, name, p.step)) }
+    let .Some(e) = std.mem.take(mut p.emit) else { return }
+    try { e.phase(name, .None)? } catch { _ => fail broken_pipe() }
+    p.emit = .Some(move e)
+}
+
+priv fn metrics_due(p: Progress) -> bool {
+    p.emit.is_some() && (p.last_metrics_ns == 0 || std.perf.now_ns() - p.last_metrics_ns >= METRICS_INTERVAL_NS)
+}
+
+priv fn send_metrics(mut p: Progress, total: u64, values: Map<str, f64>) -> ()
+    needs { std.sys.Stdio } fails { core.errors.SimError }
+{
+    let .Some(e) = std.mem.take(mut p.emit) else { return }
+    try { e.metrics(p.step, .Some(total), values)? } catch { _ => fail broken_pipe() }
+    p.emit = .Some(move e)
+    p.last_metrics_ns = std.perf.now_ns()
+}
+
+priv fn warn(mut p: Progress, code: str, message: str) -> () needs { std.sys.Stdio } fails { core.errors.SimError } {
+    let .Some(e) = std.mem.take(mut p.emit) else { return }
+    try { e.warning(code, message)? } catch { _ => fail broken_pipe() }
+    p.emit = .Some(move e)
+}
+
+priv fn prepare_out(out_dir: str) -> () needs { std.sys.Fs } fails { core.errors.SimError } {
+    try {
+        std.sys.Fs.make_dir_all(out_dir)?
+        let entries = std.sys.Fs.list(out_dir)?
+        if entries.len() != 0 { fail core.errors.SimError.Io { at: "out_dir" } }
+    } catch {
+        std.sys.IoError { .. } => fail core.errors.SimError.Io { at: "out_dir" },
+        e => fail e,
+    }
+}
+
+/// Writes `manifest.json` last, so that it only ever names finished files.
+pub fn commit_manifest(out_dir: str, m: core.protocol.Manifest) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    try { core.protocol.write_manifest(out_dir, m)? } catch { e => fail core.errors.from_io(e) }
+}
+
+priv fn finish(
+    req: Request,
+    seed: u64,
+    outcome: core.protocol.Outcome,
+    validity: str,
+    move artifacts: Vec<core.protocol.Artifact>,
+    scalars: [core.manifest.Scalar],
+    thermo_columns: [str],
+    trace_columns: [str],
+    move limitations: Vec<str>,
+) -> Result needs { std.sys.Fs } fails { core.errors.SimError } {
+    let summary = core.manifest.summary_json(scalars, thermo_columns, trace_columns)?
+    let manifest = core.protocol.Manifest {
+        schema: "manifest/1",
+        engine: req.engine.clone(),
+        config_sha256: req.config_sha256.clone(),
+        inputs: req.inputs.clone(),
+        seed: .Some(seed),
+        backend: "scalar",
+        threads: 1,
+        outcome,
+        validity: validity.clone(),
+        artifacts,
+        summary_json: summary,
+        limitations,
+    }
+    let digest = commit_manifest(req.out_dir, manifest)?
+    Result { outcome, manifest_sha256: digest }
+}
+
+priv fn log_end(p: Progress, outcome: core.protocol.Outcome, frames: u64, rebuilds: u64) -> ()
+    needs { std.sys.Stdio } fails { core.errors.SimError }
+{
+    let wall_ms = (std.perf.now_ns() - p.log.start_ns) / 1_000_000
+    log_line(mat.outputs.run_end_line(p.log, outcome, wall_ms, frames, rebuilds))
+}
+
+priv fn bad_checkpoint(at: str) -> core.errors.SimError {
+    core.errors.SimError.IncompatibleCheckpoint { at: at.clone() }
+}
+
+priv fn find_kind(artifacts: [core.protocol.Artifact], kind: str) -> Option<u64> {
+    for i in 0..artifacts.len() {
+        if artifacts[i].name == kind { return .Some(i) }
+    }
+    .None
+}
+
+priv fn input_bytes_of(dir: str, m: core.protocol.Manifest, name: str) -> Vec<u8>
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let .Some(at) = find_kind(m.artifacts, name) else {
+        fail core.errors.SimError.InputIntegrity { at: "artifacts" }
+    }
+    core.manifest.read_artifact(dir, m.artifacts[at])?
+}
+
+priv fn read_f64(dir: str, m: core.protocol.Manifest, name: str) -> (Vec<u64>, Vec<f64>)
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = input_bytes_of(dir, m, name)?
+    let d = try { core.arrayio.decode_f64(bytes)? } catch { e => fail core.errors.from_bsar(e) }
+    (d.0.shape.clone(), d.1.clone())
+}
+
+priv fn read_u32(dir: str, m: core.protocol.Manifest, name: str) -> Vec<u32>
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = input_bytes_of(dir, m, name)?
+    let d = try { core.arrayio.decode_u32(bytes)? } catch { e => fail core.errors.from_bsar(e) }
+    d.1.clone()
+}
+
+priv fn read_i32(dir: str, m: core.protocol.Manifest, name: str) -> Vec<i32>
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = input_bytes_of(dir, m, name)?
+    let d = try { core.arrayio.decode_i32(bytes)? } catch { e => fail core.errors.from_bsar(e) }
+    d.1.clone()
+}
+
+// The checkpoint of a cancelled run and its samples up to the checkpoint step (P8).
+priv fn load_previous(req: Request, sha256: str, action: u8, n: u64, width: u64, mut samples: Samples)
+    -> mat.checkpoint.Checkpoint needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let dir = std.path.join(req.inputs_dir, "previous")
+    let m = core.manifest.read_verified(dir, sha256)?
+    if m.outcome != core.protocol.Outcome.Cancelled { fail bad_checkpoint("outcome") }
+    let .Some(at) = find_kind(m.artifacts, "checkpoint") else { fail bad_checkpoint("checkpoint") }
+    // The checkpoint carries its own digest, so a damaged one is reported as incompatible.
+    let raw = try { std.sys.Fs.read(std.path.join(dir, m.artifacts[at].path))? } catch {
+        e => fail core.errors.from_io(e)
+    }
+    let ck = mat.checkpoint.decode(raw, req.config_sha256, req.engine.version, req.engine.target)?
+    if core.protocol.sha256_hex(raw) != m.artifacts[at].sha256 {
+        fail core.errors.SimError.InputIntegrity { at: "checkpoint" }
+    }
+    if ck.action != action { fail bad_checkpoint("action") }
+    if ck.n != n { fail bad_checkpoint("atoms") }
+
+    let thermo = read_f64(dir, m, "thermo")?
+    for r in 0..thermo.1.len() / width {
+        if thermo.1[r * width] <= ck.step.to_f64() {
+            for k in 0..width { samples.thermo.push(thermo.1[r * width + k]) }
+        }
+    }
+    let steps = read_u32(dir, m, "steps")?
+    let positions = read_f64(dir, m, "positions")?
+    let images = read_i32(dir, m, "images")?
+    if positions.1.len() != steps.len() * 3 * n || images.len() != steps.len() * 3 * n {
+        fail core.errors.SimError.InputIntegrity { at: "positions" }
+    }
+    for f in 0..steps.len() {
+        if steps[f].to_u64() <= ck.step {
+            let a = f * 3 * n
+            samples.frame(steps[f].to_u64(), positions.1[a..a + 3 * n], images[a..a + 3 * n])
+        }
+    }
+    ck
+}
+
+priv fn previous_digest(req: Request) -> Option<str> fails { core.errors.SimError } {
+    let found: Option<str> = .None
+    for input in req.inputs {
+        if input.name != "previous" || found.is_some() {
+            fail core.errors.SimError.InvalidShape { at: "inputs" }
+        }
+        found = .Some(input.sha256.clone())
+    }
+    found
+}
+
+priv fn write_samples(out_dir: str, samples: Samples, n: u64, width: u64, step_units: str,
+                      mut artifacts: Vec<core.protocol.Artifact>) -> ()
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let rows = samples.thermo.len() / width
+    let frames = samples.steps.len()
+    artifacts.push(mat.outputs.put_f64(out_dir, "thermo", "thermo", "mixed", [rows, width], samples.thermo)?)
+    artifacts.push(mat.outputs.put_f64(out_dir, "positions", "positions", "sigma", [frames, n, 3], samples.positions)?)
+    artifacts.push(mat.outputs.put_i32(out_dir, "images", "images", "1", [frames, n, 3], samples.images)?)
+    artifacts.push(mat.outputs.put_u32(out_dir, "steps", "steps", step_units, [frames], samples.steps)?)
+}
+
+priv fn base_limitations(lj: mat.lj.Lj, action: str) -> Vec<str> {
+    let out: Vec<str> = []
+    out.push(BASE_LIMITATION.clone())
+    if action != "relax" && lj.mode == mat.lj.Cutoff.Truncate { out.push(TRUNCATE_LIMITATION.clone()) }
+    out
+}
+
+priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+{
+    let .Some(.Nve { dt, steps }) = c.sampler else { fail core.errors.SimError.InvalidShape { at: "sampler" } }
+    let lj = c.lj()?
+    let system = c.system()?
+    let cell = system.cell
+    let n = system.n()
+    let mass = system.mass
+    let dof = mat.observables.dof(n, c.remove_com)
+    let warmup = c.sampling.warmup_steps
+    log_line(mat.outputs.run_start_line(p.log, c.action, n, steps, c.seed, req.config_sha256))
+    let previous = previous_digest(req)?
+    enter(mut p, "initialize")?
+
+    let samples = Samples.new()
+    let rng_state: u64 = 0
+    let e0 = 0.0
+    let k0 = 0.0
+    let max_rel_dev = 0.0
+    let warned = false
+    let start: Option<mat.checkpoint.Checkpoint> = .None
+    if previous is .Some(sha) {
+        start = .Some(load_previous(req, sha, mat.checkpoint.ACTION_MD, n, THERMO_MD, mut samples)?)
+    }
+    let s: mat.nve.State = if start is .Some(ck) {
+        rng_state = ck.rng_state
+        e0 = ck.e0
+        k0 = ck.k0
+        max_rel_dev = ck.max_rel_dev
+        warned = ck.drift_warned
+        mat.nve.State.restore(ck.pos.clone(), ck.images.clone(), ck.vel.clone(), ck.ref_pos, ck.rebuilds, ck.step, c)?
+    } else {
+        let rng = core.random.Stream.open(c.seed, core.random.VELOCITY)
+        let vel = mat.velocity.initialize(n, mass, c.initial_temperature, c.remove_com, mut rng)?
+        rng_state = rng.state()
+        let fresh = mat.nve.State.new(system.pos.clone(), system.images.clone(), vel, c)?
+        k0 = mat.observables.kinetic(fresh.vel, mass)
+        e0 = fresh.force.potential + k0
+        fresh
+    }
+    p.step = s.step
+    enter(mut p, if s.step < warmup { "equilibrate" } else { "sample" })?
+
+    let scale = std.f64.max(std.f64.abs(e0), k0)
+    let cancelled = false
+    while s.step < steps {
+        mat.nve.step(mut s, c)?
+        p.step = s.step
+        let kinetic = mat.observables.kinetic(s.vel, mass)
+        let potential = s.force.potential
+        let total = potential + kinetic
+        let temperature = mat.observables.temperature(kinetic, dof)
+        let dev = std.f64.abs(total - e0) / scale
+        if dev > max_rel_dev { max_rel_dev = dev }
+        if !warned && dev > NVE_DRIFT_LIMIT {
+            warned = true
+            log_line(mat.outputs.drift_line(p.log, s.step, dev))
+            p.records.push(mat.outputs.drift_record(s.step, dev))
+            warn(mut p, "nve_drift", "relative energy deviation above 1e-3")?
+        }
+        if s.step > warmup && s.step % c.sampling.thermo_stride == 0 {
+            let momentum = mat.observables.momentum(s.vel, mass)
+            let pressure = mat.observables.pressure_md(kinetic, s.force.virial, cell.volume())
+            for x in [s.step.to_f64(), s.step.to_f64() * dt, potential, kinetic, total, temperature, pressure,
+                      momentum.x, momentum.y, momentum.z] {
+                samples.thermo.push(x)
+            }
+        }
+        if s.step > warmup && s.step % c.sampling.trajectory_stride == 0 {
+            samples.frame(s.step, s.pos, s.images)
+        }
+        if metrics_due(p) {
+            let values: Map<str, f64> = Map.new()
+            values.insert("energy_total", total)
+            values.insert("energy_potential", potential)
+            values.insert("temperature", temperature)
+            send_metrics(mut p, steps, values)?
+        }
+        if s.step == warmup && warmup < steps { enter(mut p, "sample")? }
+        let stop = if req.stop_after is .Some(k) { s.step == k } else { false }
+        if stop || cancel.requested() {
+            cancelled = true
+            enter(mut p, "cancelling")?
+            break
+        }
+    }
+
+    enter(mut p, "commit")?
+    let ref_pos: Vec<f64> = Vec.filled(3 * n, 0.0)
+    let rebuilds: u64 = 0
+    if s.list is .Some(v) {
+        ref_pos = v.ref_pos.clone()
+        rebuilds = v.rebuilds
+        let interval = if rebuilds == 0 { 0.0 } else { s.step.to_f64() / rebuilds.to_f64() }
+        p.records.push(mat.outputs.rebuilds_record(rebuilds, interval))
+    }
+    let artifacts: Vec<core.protocol.Artifact> = []
+    write_samples(req.out_dir, samples, n, THERMO_MD, "1", mut artifacts)?
+    artifacts.push(mat.outputs.put_f64(req.out_dir, "velocities_final", "velocities", "sigma/tau", [n, 3], s.vel)?)
+    let checkpoint = mat.checkpoint.Checkpoint {
+        config_sha256: req.config_sha256.clone(),
+        engine_version: req.engine.version.clone(),
+        target: req.engine.target.clone(),
+        action: mat.checkpoint.ACTION_MD,
+        step: s.step,
+        rng_state,
+        n,
+        pos: s.pos.clone(),
+        images: s.images.clone(),
+        vel: s.vel.clone(),
+        force: s.force.f.clone(),
+        ref_pos,
+        mc: mat.checkpoint.McScalars {},
+        e0,
+        k0,
+        max_rel_dev,
+        drift_warned: warned,
+        rebuilds,
+    }
+    let encoded = mat.checkpoint.encode(checkpoint)
+    artifacts.push(core.manifest.put_file(req.out_dir, "checkpoint.bin", "checkpoint", move encoded)?)
+    artifacts.push(mat.outputs.put_diagnostics(req.out_dir, p.records)?)
+
+    let scalars: Vec<core.manifest.Scalar> = []
+    mat.outputs.series_scalars(mut scalars, "potential", "epsilon", column(samples.thermo, THERMO_MD, 2))
+    mat.outputs.series_scalars(mut scalars, "temperature", "epsilon/k_B", column(samples.thermo, THERMO_MD, 5))
+    mat.outputs.series_scalars(mut scalars, "pressure", "epsilon/sigma^3", column(samples.thermo, THERMO_MD, 6))
+    mat.outputs.scalar(mut scalars, "nve_max_energy_dev_over_max_e0_k0", max_rel_dev, "1")
+    mat.outputs.model_scalars(mut scalars, cell, lj)
+    mat.outputs.scalar(mut scalars, "dt", dt, "tau")
+    mat.outputs.scalar(mut scalars, "energy_potential_final", s.force.potential, "epsilon")
+
+    let outcome = if cancelled { core.protocol.Outcome.Cancelled } else { core.protocol.Outcome.Succeeded }
+    let validity = core.manifest.validity(outcome)
+    let limitations = base_limitations(lj, c.action)
+    if max_rel_dev > NVE_DRIFT_LIMIT {
+        validity = "partial"
+        limitations.push("nve energy drift above 1e-3")
+    }
+    let frames = samples.steps.len()
+    let done = finish(req, c.seed, outcome, validity, move artifacts, scalars,
+                      ["step", "time", "potential", "kinetic", "total", "temperature", "pressure", "px", "py", "pz"],
+                      [], move limitations)?
+    log_end(p, outcome, frames, rebuilds)?
+    done
+}
+
+priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+{
+    let .Some(.McNvt { temperature, moves, .. }) = c.sampler else {
+        fail core.errors.SimError.InvalidShape { at: "sampler" }
+    }
+    let lj = c.lj()?
+    let system = c.system()?
+    let cell = system.cell
+    let n = system.n()
+    let warmup = c.sampling.warmup_steps
+    log_line(mat.outputs.run_start_line(p.log, c.action, n, moves, c.seed, req.config_sha256))
+    let previous = previous_digest(req)?
+    enter(mut p, "initialize")?
+
+    let samples = Samples.new()
+    let start: Option<mat.checkpoint.Checkpoint> = .None
+    if previous is .Some(sha) {
+        start = .Some(load_previous(req, sha, mat.checkpoint.ACTION_MC, n, THERMO_MC, mut samples)?)
+    }
+    let s: mat.mc.State = if start is .Some(ck) {
+        let resumed = mat.mc.State.new(ck.pos.clone(), ck.images.clone(), c)?
+        resumed.step_size = ck.mc.step_size
+        resumed.energy = ck.mc.energy
+        resumed.virial = ck.mc.virial
+        resumed.attempted = ck.mc.attempted
+        resumed.accepted = ck.mc.accepted
+        resumed.window_accepted = ck.mc.window_accepted
+        resumed.move_index = ck.step
+        resumed.rng = core.random.Stream.from_state(ck.rng_state)
+        resumed
+    } else {
+        mat.mc.State.new(system.pos.clone(), system.images.clone(), c)?
+    }
+    p.step = s.move_index
+    enter(mut p, if s.move_index < warmup { "equilibrate" } else { "sample" })?
+
+    let cancelled = false
+    while s.move_index < moves {
+        mat.mc.move_once(mut s, c)?
+        p.step = s.move_index
+        let acceptance = s.accepted.to_f64() / s.attempted.to_f64()
+        if s.move_index > warmup && s.move_index % c.sampling.thermo_stride == 0 {
+            let pressure = mat.observables.pressure_mc(n, temperature, s.virial, cell.volume())
+            for x in [s.move_index.to_f64(), s.energy, temperature, pressure, acceptance, s.step_size] {
+                samples.thermo.push(x)
+            }
+        }
+        if s.move_index > warmup && s.move_index % c.sampling.trajectory_stride == 0 {
+            samples.frame(s.move_index, s.pos, s.images)
+        }
+        if metrics_due(p) {
+            let values: Map<str, f64> = Map.new()
+            values.insert("energy_potential", s.energy)
+            values.insert("acceptance", acceptance)
+            send_metrics(mut p, moves, values)?
+        }
+        if s.move_index == warmup && warmup < moves { enter(mut p, "sample")? }
+        let stop = if req.stop_after is .Some(k) { s.move_index == k } else { false }
+        if stop || cancel.requested() {
+            cancelled = true
+            enter(mut p, "cancelling")?
+            break
+        }
+    }
+
+    enter(mut p, "commit")?
+    let acceptance = if s.attempted == 0 { 0.0 } else { s.accepted.to_f64() / s.attempted.to_f64() }
+    p.records.push(mat.outputs.mc_tuned_record(s.move_index, s.step_size, acceptance, s.recompute_warnings))
+    let artifacts: Vec<core.protocol.Artifact> = []
+    write_samples(req.out_dir, samples, n, THERMO_MC, "moves", mut artifacts)?
+    let zeros: Vec<f64> = Vec.filled(3 * n, 0.0)
+    let checkpoint = mat.checkpoint.Checkpoint {
+        config_sha256: req.config_sha256.clone(),
+        engine_version: req.engine.version.clone(),
+        target: req.engine.target.clone(),
+        action: mat.checkpoint.ACTION_MC,
+        step: s.move_index,
+        rng_state: s.rng.state(),
+        n,
+        pos: s.pos.clone(),
+        images: s.images.clone(),
+        vel: zeros.clone(),
+        force: zeros.clone(),
+        ref_pos: zeros.clone(),
+        mc: mat.checkpoint.McScalars {
+            step_size: s.step_size,
+            energy: s.energy,
+            virial: s.virial,
+            attempted: s.attempted,
+            accepted: s.accepted,
+            window_accepted: s.window_accepted,
+        },
+        e0: 0.0,
+        k0: 0.0,
+        max_rel_dev: 0.0,
+        drift_warned: false,
+        rebuilds: 0,
+    }
+    let encoded = mat.checkpoint.encode(checkpoint)
+    artifacts.push(core.manifest.put_file(req.out_dir, "checkpoint.bin", "checkpoint", move encoded)?)
+    artifacts.push(mat.outputs.put_diagnostics(req.out_dir, p.records)?)
+
+    let scalars: Vec<core.manifest.Scalar> = []
+    mat.outputs.series_scalars(mut scalars, "potential", "epsilon", column(samples.thermo, THERMO_MC, 1))
+    mat.outputs.series_scalars(mut scalars, "temperature", "epsilon/k_B", column(samples.thermo, THERMO_MC, 2))
+    mat.outputs.series_scalars(mut scalars, "pressure", "epsilon/sigma^3", column(samples.thermo, THERMO_MC, 3))
+    if s.attempted > 0 { mat.outputs.scalar(mut scalars, "mc_acceptance", acceptance, "1") }
+    mat.outputs.model_scalars(mut scalars, cell, lj)
+    mat.outputs.scalar(mut scalars, "energy_potential_final", s.energy, "epsilon")
+
+    let outcome = if cancelled { core.protocol.Outcome.Cancelled } else { core.protocol.Outcome.Succeeded }
+    let limitations = base_limitations(lj, c.action)
+    let frames = samples.steps.len()
+    let done = finish(req, c.seed, outcome, core.manifest.validity(outcome), move artifacts, scalars,
+                      ["move", "potential", "temperature", "pressure", "acceptance", "step_size"], [], move limitations)?
+    log_end(p, outcome, frames, 0)?
+    done
+}
+
+priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+{
+    let .Some(.Relax { force_tol, energy_tol, max_steps }) = c.sampler else {
+        fail core.errors.SimError.InvalidShape { at: "sampler" }
+    }
+    // A relaxation writes no checkpoint, so there is nothing to resume from.
+    if previous_digest(req)?.is_some() { fail bad_checkpoint("action") }
+    let lj = c.lj()?
+    let system = c.system()?
+    let cell = system.cell
+    let n = system.n()
+    log_line(mat.outputs.run_start_line(p.log, c.action, n, max_steps, c.seed, req.config_sha256))
+    enter(mut p, "initialize")?
+    let pos = system.pos.clone()
+    let images = system.images.clone()
+    let trace: Vec<f64> = []
+    enter(mut p, "minimize")?
+    let out = mat.relax.minimize(mut pos, mut images, cell, lj, force_tol, energy_tol, max_steps, mut cancel, mut trace)?
+    p.step = out.steps
+    let cancelled = out.cancelled || cancel.requested()
+    if metrics_due(p) {
+        let values: Map<str, f64> = Map.new()
+        values.insert("energy", out.energy)
+        values.insert("max_force", out.max_force)
+        send_metrics(mut p, max_steps, values)?
+    }
+    if cancelled { enter(mut p, "cancelling")? }
+
+    enter(mut p, "commit")?
+    let rows = trace.len() / 3
+    for r in 0..rows {
+        let step = r + 1
+        if step % 10 == 0 {
+            p.records.push(mat.outputs.relax_iter_record(step, trace[3 * r + 1], trace[3 * r + 2]))
+        }
+    }
+    let artifacts: Vec<core.protocol.Artifact> = []
+    artifacts.push(mat.outputs.put_f64(req.out_dir, "relax_trace", "relax_trace", "mixed", [rows, 3], trace)?)
+    artifacts.push(mat.outputs.put_f64(req.out_dir, "positions", "positions", "sigma", [n, 3], pos)?)
+    artifacts.push(mat.outputs.put_u32(req.out_dir, "ids", "ids", "1", [n], system.ids)?)
+    artifacts.push(mat.outputs.put_diagnostics(req.out_dir, p.records)?)
+
+    let scalars: Vec<core.manifest.Scalar> = []
+    mat.outputs.model_scalars(mut scalars, cell, lj)
+    mat.outputs.scalar(mut scalars, "energy_potential_final", out.energy, "epsilon")
+    let outcome = if cancelled {
+        core.protocol.Outcome.Cancelled
+    } else if out.converged {
+        core.protocol.Outcome.Succeeded
+    } else {
+        core.protocol.Outcome.Nonconverged
+    }
+    let done = finish(req, c.seed, outcome, core.manifest.validity(outcome), move artifacts, scalars,
+                      [], ["step", "energy", "max_force"], base_limitations(lj, c.action))?
+    log_end(p, outcome, 0, 0)?
+    done
+}
+
+priv fn body(req: Request, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+{
+    prepare_out(req.out_dir)?
+    p.out_ready = true
+    enter(mut p, "validate")?
+    if core.protocol.sha256_hex(req.config_bytes) != req.config_sha256 {
+        fail core.errors.SimError.ConfigDigestMismatch
+    }
+    let c = mat.config.decode(req.config_bytes)?
+    if req.memory_budget_mib is .Some(budget) {
+        if budget < c.execution.memory_budget_mib { c.execution.memory_budget_mib = budget }
+    }
+    if c.action == "analyze" { return run_analysis(req, c, mut cancel, mut p)? }
+    let _ = mat.estimate.estimate(c, 0)?
+    match c.action {
+        "md" => run_md(req, c, mut cancel, mut p)?,
+        "mc" => run_mc(req, c, mut cancel, mut p)?,
+        _ => run_relax(req, c, mut cancel, mut p)?,
+    }
+}
+
+/// Runs the action of the config into an empty `out_dir`. `emit` is handed back with its
+/// sequence number advanced, so that the caller writes the terminal line.
+pub fn run(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.protocol.Emitter>) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let p = Progress {
+        emit: std.mem.take(mut emit),
+        log: req.log.clone(),
+        phase: "validate",
+        step: 0,
+        out_ready: false,
+        last_metrics_ns: 0,
+        records: [],
+    }
+    let done = try body(req, mut cancel, mut p)
+    emit = std.mem.take(mut p.emit)
+    match done {
+        .Ok(result) => Result { outcome: result.outcome, manifest_sha256: result.manifest_sha256.clone() },
+        .Err(e) => {
+            log_line(mat.outputs.error_line(p.log, e, p.phase, p.step))
+            if p.out_ready {
+                p.records.push(mat.outputs.error_record(e, p.phase, p.step))
+                // Best effort: the failure being reported may be the directory itself.
+                try { let _ = mat.outputs.put_diagnostics(req.out_dir, p.records)?; } catch { _ => {} }
+            }
+            fail e.clone()
+        },
+    }
+}

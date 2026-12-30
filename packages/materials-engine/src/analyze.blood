@@ -1,0 +1,275 @@
+namespace mat.run
+
+@derive(std.Json)
+priv struct Quantity {
+    value: f64,
+}
+
+// The summary scalars an analysis reads from its input runs.
+@derive(std.Json)
+priv struct InputSummary {
+    @std.Json(omit_empty: true) cell_x: Option<Quantity>,
+    @std.Json(omit_empty: true) cell_y: Option<Quantity>,
+    @std.Json(omit_empty: true) cell_z: Option<Quantity>,
+    @std.Json(omit_empty: true) lj_sigma: Option<Quantity>,
+    @std.Json(omit_empty: true) lj_epsilon: Option<Quantity>,
+    @std.Json(omit_empty: true) lj_cutoff: Option<Quantity>,
+    @std.Json(omit_empty: true) lj_cutoff_mode: Option<Quantity>,
+    @std.Json(omit_empty: true) dt: Option<Quantity>,
+    @std.Json(omit_empty: true) energy_potential_final: Option<Quantity>,
+}
+
+priv struct InputRun {
+    dir: str,
+    manifest: core.protocol.Manifest,
+    summary: InputSummary,
+    bytes: u64,
+}
+
+priv fn shape(at: str) -> core.errors.SimError { core.errors.SimError.InvalidShape { at: at.clone() } }
+
+priv fn value_of(q: Option<Quantity>, at: str) -> f64 fails { core.errors.SimError } {
+    let .Some(found) = q else { fail shape(at) }
+    found.value
+}
+
+priv fn open_input(req: Request, name: str, sha256: str) -> InputRun
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let dir = std.path.join(req.inputs_dir, name)
+    let manifest = core.manifest.read_verified(dir, sha256)?
+    let summary: InputSummary = try { std.json.decode<InputSummary>(manifest.summary_json)? } catch {
+        _ => fail shape("summary")
+    }
+    let bytes: u64 = 0
+    for a in manifest.artifacts { bytes = core.matrix.checked_add(bytes, a.bytes)? }
+    InputRun { dir, manifest, summary, bytes }
+}
+
+// The config's `inputs[]` and the request's must name the same runs with the same digests.
+priv fn check_inputs(req: Request, c: mat.config.MatConfig) fails { core.errors.SimError } {
+    let .Some(named) = c.inputs else { fail shape("inputs") }
+    if named.len() != req.inputs.len() { fail shape("inputs") }
+    for want in named {
+        let found = false
+        for got in req.inputs {
+            if got.name == want.name && got.sha256 == want.sha256 { found = true }
+        }
+        if !found { fail shape("inputs") }
+    }
+}
+
+priv fn digest_of(req: Request, name: str) -> str fails { core.errors.SimError } {
+    for input in req.inputs {
+        if input.name == name { return input.sha256.clone() }
+    }
+    fail shape("inputs")
+}
+
+priv fn same(a: f64, b: f64) -> bool { core.testkit.close(a, b, 0.0, 1e-12) }
+
+// The cell and model come from the input's manifest; the analyze config must agree with them.
+priv fn check_model(run: InputRun, cell: mat.cell.Cell, lj: mat.lj.Lj) fails { core.errors.SimError } {
+    let s = run.summary
+    if !(same(value_of(s.cell_x, "cell")?, cell.lx) && same(value_of(s.cell_y, "cell")?, cell.ly)
+        && same(value_of(s.cell_z, "cell")?, cell.lz)) {
+        fail shape("cell")
+    }
+    if !(same(value_of(s.lj_sigma, "model")?, lj.sigma) && same(value_of(s.lj_epsilon, "model")?, lj.epsilon)
+        && same(value_of(s.lj_cutoff, "model")?, lj.rc)
+        && value_of(s.lj_cutoff_mode, "model")? == mat.outputs.cutoff_code(lj.mode)) {
+        fail shape("model")
+    }
+}
+
+priv struct Trajectory {
+    frames: u64,
+    positions: Vec<f64>,
+}
+
+priv fn trajectory(run: InputRun, n: u64) -> Trajectory needs { std.sys.Fs } fails { core.errors.SimError } {
+    let positions = read_f64(run.dir, run.manifest, "positions")?
+    if positions.0.len() != 3 || positions.0[1] != n || positions.0[2] != 3 { fail shape("positions") }
+    Trajectory { frames: positions.0[0], positions: positions.1.clone() }
+}
+
+priv fn rdf_artifact(req: Request, t: Trajectory, n: u64, cell: mat.cell.Cell, bins: u64, r_max: f64)
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    if t.frames == 0 { fail shape("frames") }
+    let volume = cell.volume()
+    let total: Vec<u64> = Vec.filled(bins, 0u64)
+    let per_frame: Vec<f64> = []
+    for f in 0..t.frames {
+        let counts: Vec<u64> = Vec.filled(bins, 0u64)
+        mat.rdf.histogram(cell, t.positions[f * 3 * n..(f + 1) * 3 * n], r_max, mut counts)
+        for k in 0..bins { total[k] = total[k] + counts[k] }
+        for g in mat.rdf.normalize(counts, 1, n, volume, r_max) { per_frame.push(g) }
+    }
+    let g = mat.rdf.normalize(total, t.frames, n, volume, r_max)
+    let errors: Vec<f64> = []
+    let series: Vec<f64> = Vec.filled(t.frames, 0.0)
+    for k in 0..bins {
+        for f in 0..t.frames { series[f] = per_frame[f * bins + k] }
+        let estimate = core.stats.block_estimate(series)
+        if estimate.stderr is .Some(e) { errors.push(e) }
+    }
+    let width: u64 = if errors.len() == bins { 3 } else { 2 }
+    let dr = r_max / bins.to_f64()
+    let rows: Vec<f64> = []
+    for k in 0..bins {
+        rows.push((k.to_f64() + 0.5) * dr)
+        rows.push(g[k])
+        if width == 3 { rows.push(errors[k]) }
+    }
+    mat.outputs.put_f64(req.out_dir, "rdf", "rdf", "mixed", [bins, width], rows)?
+}
+
+priv fn msd_artifact(req: Request, run: InputRun, t: Trajectory, n: u64, cell: mat.cell.Cell, sigma: f64,
+                     max_lag: u64, mut scalars: Vec<core.manifest.Scalar>, mut limitations: Vec<str>)
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    // Only an MD run has a time step; a Monte Carlo run has no time.
+    let .Some(dt) = run.summary.dt else { fail core.errors.SimError.UnsupportedModel { at: "dt" } }
+    if max_lag >= t.frames { fail shape("max_lag_frames") }
+    let steps = read_u32(run.dir, run.manifest, "steps")?
+    let images = read_i32(run.dir, run.manifest, "images")?
+    if steps.len() != t.frames || images.len() != t.positions.len() { fail shape("images") }
+    let edges = [cell.lx, cell.ly, cell.lz]
+    let unwrapped: Vec<f64> = Vec.with_capacity(t.positions.len())
+    for i in 0..t.positions.len() { unwrapped.push(t.positions[i] + images[i].to_f64() * edges[i % 3]) }
+    let times: Vec<f64> = []
+    for s in steps { times.push(s.to_f64() * dt.value) }
+    let msd: Vec<f64> = []
+    mat.msd.curve(unwrapped, t.frames, n, max_lag, mut msd)
+    let stride = if t.frames > 1 { steps[1].to_f64() - steps[0].to_f64() } else { 0.0 }
+    let rows: Vec<f64> = []
+    for m in 0..=max_lag {
+        rows.push(m.to_f64() * stride * dt.value)
+        rows.push(msd[m])
+    }
+    match mat.msd.diffusion(unwrapped, t.frames, n, times, max_lag, sigma) {
+        mat.msd.Diffusion.Value { d, stderr, ci_low, ci_high, .. } => {
+            mat.outputs.scalar(mut scalars, "diffusion", d, "sigma^2/tau")
+            mat.outputs.scalar(mut scalars, "diffusion_stderr", stderr, "sigma^2/tau")
+            mat.outputs.scalar(mut scalars, "diffusion_ci_low", ci_low, "sigma^2/tau")
+            mat.outputs.scalar(mut scalars, "diffusion_ci_high", ci_high, "sigma^2/tau")
+        },
+        mat.msd.Diffusion.Unavailable(reason) => limitations.push("diffusion_unavailable: $reason"),
+    }
+    mat.outputs.put_f64(req.out_dir, "msd", "msd", "mixed", [max_lag + 1, 2], rows)?
+}
+
+priv struct Relaxed {
+    ids: Vec<u32>,
+    positions: Vec<f64>,
+    energy: f64,
+}
+
+priv fn relaxed(run: InputRun) -> Relaxed needs { std.sys.Fs } fails { core.errors.SimError } {
+    if run.manifest.outcome != core.protocol.Outcome.Succeeded || run.manifest.validity != "accepted" {
+        fail core.errors.SimError.UnsupportedModel { at: "validity" }
+    }
+    let ids = read_u32(run.dir, run.manifest, "ids")?
+    let positions = read_f64(run.dir, run.manifest, "positions")?
+    if positions.1.len() != 3 * ids.len() { fail shape("positions") }
+    let energy = value_of(run.summary.energy_potential_final, "energy_potential_final")?
+    Relaxed { ids, positions: positions.1.clone(), energy }
+}
+
+// E_f = E_vac(N-1) - ((N-1)/N) E_bulk(N), with the geometry facts of the vacancy cell.
+priv fn formation(pristine: InputRun, vacancy: InputRun, n: u64, cell: mat.cell.Cell, lj: mat.lj.Lj,
+                  mut scalars: Vec<core.manifest.Scalar>) -> () needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bulk = relaxed(pristine)?
+    let defect = relaxed(vacancy)?
+    if bulk.ids.len() != n { fail shape("atoms") }
+    if defect.ids.len() + 1 != n { fail shape("atoms") }
+    let at: Map<u32, u64> = Map.new()
+    for i in 0..n { at.insert(bulk.ids[i], i) }
+    let largest = 0.0
+    for i in 0..defect.ids.len() {
+        let .Some(j) = at.lookup(defect.ids[i]) else { fail shape("ids") }
+        let d = cell.min_image(core.vec3.Vec3 {
+            x: defect.positions[3 * i] - bulk.positions[3 * j],
+            y: defect.positions[3 * i + 1] - bulk.positions[3 * j + 1],
+            z: defect.positions[3 * i + 2] - bulk.positions[3 * j + 2],
+        }).norm()
+        if d > largest { largest = d }
+    }
+    let list = mat.neighbors.from_ref(cell, lj.rc, 0.0, bulk.positions, 0)?
+    let force = mat.forces.ForceResult.new(n)
+    mat.neighbors.forces(cell, lj, bulk.positions, list, mut force)?
+    let energy = defect.energy - ((n - 1).to_f64() / n.to_f64()) * bulk.energy
+    mat.outputs.scalar(mut scalars, "vacancy_formation_energy", energy, "epsilon")
+    mat.outputs.scalar(mut scalars, "max_displacement", largest, "sigma")
+    mat.outputs.scalar(mut scalars, "virial_pristine", force.virial, "epsilon")
+    mat.outputs.scalar(mut scalars, "volume", cell.volume(), "sigma^3")
+}
+
+priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+{
+    let .Some(definition) = c.definition else { fail shape("definition") }
+    check_inputs(req, c)?
+    let lj = c.lj()?
+    let system = c.system()?
+    let cell = system.cell
+    let n = system.n()
+    log_line(mat.outputs.run_start_line(p.log, c.action, n, 0, c.seed, req.config_sha256))
+    enter(mut p, "initialize")?
+
+    let artifacts: Vec<core.protocol.Artifact> = []
+    let scalars: Vec<core.manifest.Scalar> = []
+    let limitations: Vec<str> = []
+    limitations.push(BASE_LIMITATION.clone())
+    let frames: u64 = 0
+    match definition {
+        .VacancyFormation => {
+            let pristine = open_input(req, "pristine", digest_of(req, "pristine")?)?
+            let vacancy = open_input(req, "vacancy", digest_of(req, "vacancy")?)?
+            let _ = mat.estimate.estimate(c, core.matrix.checked_add(pristine.bytes, vacancy.bytes)?)?
+            check_model(pristine, cell, lj)?
+            check_model(vacancy, cell, lj)?
+            enter(mut p, "sample")?
+            formation(pristine, vacancy, n, cell, lj, mut scalars)?
+        },
+        .Rdf { bins, r_max } => {
+            let run = open_input(req, "run", digest_of(req, "run")?)?
+            let _ = mat.estimate.estimate(c, run.bytes)?
+            check_model(run, cell, lj)?
+            let t = trajectory(run, n)?
+            frames = t.frames
+            enter(mut p, "sample")?
+            artifacts.push(rdf_artifact(req, t, n, cell, bins, r_max)?)
+        },
+        .Msd { max_lag_frames } => {
+            let run = open_input(req, "run", digest_of(req, "run")?)?
+            let _ = mat.estimate.estimate(c, run.bytes)?
+            check_model(run, cell, lj)?
+            let t = trajectory(run, n)?
+            frames = t.frames
+            enter(mut p, "sample")?
+            artifacts.push(msd_artifact(req, run, t, n, cell, lj.sigma, max_lag_frames, mut scalars, mut limitations)?)
+        },
+    }
+    let outcome = core.protocol.Outcome.Succeeded
+    if cancel.requested() {
+        outcome = core.protocol.Outcome.Cancelled
+        enter(mut p, "cancelling")?
+    }
+    enter(mut p, "commit")?
+    let done = finish(req, c.seed, outcome, core.manifest.validity(outcome), move artifacts, scalars, [], [],
+                      move limitations)?
+    log_end(p, outcome, frames, 0)?
+    done
+}
+
+/// The analyze action without cancellation or protocol events.
+pub fn analyze(req: Request) -> Result
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let none: Option<core.protocol.Emitter> = .None
+    let never = core.cancel.Poll.never()
+    run(req, mut never, mut none)?
+}

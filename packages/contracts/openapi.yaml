@@ -2016,6 +2016,35 @@ components:
           type: number
           minimum: 0
           maximum: 1000000
+    WaitingFor:
+      type: object
+      additionalProperties: false
+      required:
+      - attemptId
+      - jobId
+      - projectId
+      - projectName
+      - edition
+      - action
+      - state
+      - paused
+      properties:
+        attemptId:
+          type: string
+        jobId:
+          type: string
+        projectId:
+          type: string
+        projectName:
+          type: string
+        edition:
+          $ref: '#/components/schemas/Edition'
+        action:
+          type: string
+        state:
+          $ref: '#/components/schemas/AttemptState'
+        paused:
+          type: boolean
     AttemptSnapshot:
       type: object
       additionalProperties: false
@@ -2041,6 +2070,8 @@ components:
       - studyId
       - live
       properties:
+        waitingFor:
+          $ref: '#/components/schemas/WaitingFor'
         live:
           type: boolean
         id:

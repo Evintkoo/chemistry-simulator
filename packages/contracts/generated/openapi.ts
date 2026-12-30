@@ -2116,7 +2116,18 @@ export interface components {
             paused: boolean;
             stepsPerSecond: number;
         };
+        WaitingFor: {
+            attemptId: string;
+            jobId: string;
+            projectId: string;
+            projectName: string;
+            edition: components["schemas"]["Edition"];
+            action: string;
+            state: components["schemas"]["AttemptState"];
+            paused: boolean;
+        };
         AttemptSnapshot: {
+            waitingFor?: components["schemas"]["WaitingFor"];
             live: boolean;
             id: string;
             jobId: string;

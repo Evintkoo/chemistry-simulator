@@ -39,6 +39,7 @@ export const isRecipeRevision: Same<S["RecipeRevision"], api.RecipeRevision> = t
 export const isSubmitJobRequest: Same<S["SubmitJobRequest"], api.SubmitJobRequest> = true;
 export const isLiveControl: Same<S["LiveControl"], api.LiveControl> = true;
 export const isRerunRequest: Same<S["RerunRequest"], api.RerunRequest> = true;
+export const isWaitingFor: Same<S["WaitingFor"], api.WaitingFor> = true;
 export const isLiveControlState: Same<S["LiveControlState"], api.LiveControlState> = true;
 export const isAttemptSnapshot: Same<S["AttemptSnapshot"], api.AttemptSnapshot> = true;
 export const isJobResponse: Same<S["JobResponse"], api.JobResponse> = true;

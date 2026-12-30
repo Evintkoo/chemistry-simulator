@@ -64,7 +64,11 @@ export interface AttemptSnapshot { id: string; jobId: string; projectId: string;
   state: AttemptState; validity: Validity | null; errorCode: string | null; seq: number; progress: { step: number; total: number | null } | null;
   phase: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; resumeOf: string | null; studyId: string | null;
   /** The attempt was queued as a live run: repeating it the same way means `live: true`. */
-  live: boolean }
+  live: boolean;
+  /** Only on a queued attempt while another one runs: what it waits for. */
+  waitingFor?: WaitingFor }
+/** The run in the slot. `paused` as in force now: a live run that somebody watches and has paused. */
+export interface WaitingFor { attemptId: string; jobId: string; projectId: string; projectName: string; edition: Edition; action: string; state: AttemptState; paused: boolean }
 export interface JobResponse { jobId: string; attempt: AttemptSnapshot }
 export interface JobListResponse { items: JobResponse[]; nextCursor: string | null }
 export interface JobsQuery { state?: AttemptState; edition?: Edition; projectId?: string; studyId?: string; cursor?: string }

@@ -13,7 +13,7 @@ The live view is the real calculation, never an animation made up by the browser
 ## Rules
 - Pacing never changes the result: every scientific artifact is byte-identical at any speed, paused or not, watched or not.
 - Live data is temporary: not an artifact, not in the database, not in hashes, exports or backups.
-- Nobody watching for 10 s, or paused for 10 min: the run goes on at full speed. A closed tab never blocks the queue.
+- Nobody watching for 10 s (2 s when another run is waiting), or paused for 10 min: the run goes on at full speed. A closed tab never blocks the queue.
 - Sweeps, studies and analyses run at full speed. A failure in the live path never fails a run.
 
 ## L1. Worker
@@ -31,9 +31,10 @@ Header: `{seq, kind, action, step, total, values, arrays:[{name, shape}], ...}`
 - `kind:"density"` (scf): `atoms:[{z, xyz_bohr}]`, `origin`, `spacing`, array `density` [nx,ny,nz], each at most 40, covering the nuclei plus 4 bohr. `step` is the iteration. `values`: `e_total, delta_e, residual`.
 
 ## L3. Scheduler and API
-- Scheduler: `<attempt>/live` belongs to the slot user, mode 0700, and is not part of `out`. While the worker runs it copies a new valid frame (regular file, not a link, size and header checked) to `/data/live/<attemptId>.bin` by rename, and writes `<in>/live.json` from `/data/live/<attemptId>.control.json`, applying the 10 s and 10 min rules. After the run and at start-up it removes live files. `purge`, `sweep` and backup ignore `/data/live`.
+- Scheduler: `<attempt>/live` belongs to the slot user, mode 0700, and is not part of `out`. While the worker runs it copies a new valid frame (regular file, not a link, size and header checked) to `/data/live/<attemptId>.bin` by rename, and writes `<in>/live.json` from `/data/live/<attemptId>.control.json`, applying the watch and pause rules: full speed when nobody has watched for 10 s — 2 s while any run is queued — or when the run has been paused for 10 min. A run that somebody watches and has paused keeps its 10 minutes, queue or not. After the run and at start-up it removes live files. `purge`, `sweep` and backup ignore `/data/live`.
 - `POST .../jobs` takes an optional `live: true` (outside the recipe and its hash): the control file is created before the job is visible, with the default speed. `retry` and `resume` take the same, in an optional body `{live?}`.
 - Every `AttemptSnapshot` has `live`: the attempt was queued as a live run.
+- A queued attempt's snapshot has `waitingFor` `{attemptId, jobId, projectId, projectName, edition, action, state, paused}` while another run occupies the scheduler: the paused one if there is one, else the oldest started.
 - `GET /api/v1/attempts/:id/live`: `application/octet-stream`, a stream of messages: u32 length and one frame, newest first and only when `seq` changed; a length of 0 is a heartbeat every 2 s. It waits while the run is queued. At most 4 streams at once, one frame buffered per stream. An open stream counts as watching.
   A message is one of four things, told apart by the length and the first byte:
   - length 0: heartbeat;
@@ -41,7 +42,7 @@ Header: `{seq, kind, action, step, total, values, arrays:[{name, shape}], ...}`
   - a payload starting with `{`: the control state `{live, paused, stepsPerSecond}` as in force now, sent first and again whenever it changes;
   - any other payload: one frame (`BSLV`).
 - `PUT /api/v1/attempts/:id/live-control` `{paused, stepsPerSecond}` (0, or 0.01 to 1,000,000) -> 204; 409 when the run is final. Usual Host and Origin guard.
-- `GET /api/v1/attempts/:id/live-control` -> `{live, paused, stepsPerSecond}`: what holds now, not what was asked last — after the 10 s or 10 min rule resumed a run it says full speed, not paused. `live` is false for a run without a live picture (not submitted live, engine without `live`, or final); the other two are then `false` and 0.
+- `GET /api/v1/attempts/:id/live-control` -> `{live, paused, stepsPerSecond}`: what holds now, not what was asked last — after the watch or pause rule resumed a run it says full speed, not paused. `live` is false for a run without a live picture (not submitted live, engine without `live`, or final); the other two are then `false` and 0.
 - The wall limit does not count while the run is paused, or while it is paced and the step in its frames advanced within the last 10 s. A live run ends after 12 hours whatever its state.
 - Types in `packages/contracts/src/api.ts`: `LiveControl`, `LiveControlState`, `LIVE_END`, `LiveHeader` (union by `kind`), `SubmitJobRequest.live?`.
 - Default speeds: md 600 steps/s, mc 30 sweeps/s, relax 20 steps/s, scf 1.5 iterations/s.

@@ -1,0 +1,23 @@
+# Developer-only harness (D5); installed only inside its Dockerfile.
+[project]
+name = "bstudio-pyscf-ref"
+version = "0.0.0"
+requires-python = "==3.13.*"
+dependencies = [
+    "pyscf==2.15.1",
+    "numpy==2.6.0",
+    "mpmath==1.4.1",
+    "pytest==9.2.0",
+    "coverage==7.18.1",
+]
+
+[tool.uv]
+package = false
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]

@@ -38,7 +38,15 @@ export function moveAtoms(from: Float32Array, delta: Float32Array, t: number, ou
   }
 }
 
-/** How long a glide should take: the running mean of the time between frames. */
+/**
+ * A glide never takes longer than the last gap between frames: the picture then trails the engine by
+ * one frame at most, also right after it speeds up.
+ */
+export function glideTime(interval: number, gap: number): number {
+  return Math.min(interval, Math.max(gap, 16));
+}
+
+/** The pace of the frames: the running mean of the time between frames. */
 export function frameInterval(previous: number, gap: number): number {
   const clamped = Math.min(Math.max(gap, 16), 700);
   return previous === 0 ? clamped : previous * 0.7 + clamped * 0.3;

@@ -51,4 +51,15 @@ describe("toModel", () => {
     expect(surfaceLevels(true, null).map((l) => l.negate)).toEqual([false, true]);
     expect(surfaceLevels(false, 0.1)).toHaveLength(1);
   });
+
+  it("frames a small molecule with the room of its cloud, shown or not", () => {
+    const h2 = [{ z: 1, position: [0, 0, 0] as const }, { z: 1, position: [1.4, 0, 0] as const }];
+    const bare = outline(toModel({ kind: "molecule", unit: "bohr", atoms: h2 }));
+    const clouded = outline(toModel({
+      kind: "density", atoms: h2.map((a) => ({ z: a.z, xyz_bohr: a.position })),
+      grid: { origin: [-4, -4, -4], axes: [[8, 0, 0], [0, 8, 0], [0, 0, 8]], shape: [2, 2, 2] }, field: new Float64Array(8),
+    }));
+    expect(bare.pad).toEqual(clouded.pad);
+    expect(bare.pad[0]).toBeGreaterThan(2);
+  });
 });

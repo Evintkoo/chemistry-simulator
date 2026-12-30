@@ -16,6 +16,7 @@
   border-radius: 12px;
   touch-action: none;
   user-select: none;
+  container-type: inline-size;
 }
 [data-edition="materials"] .bsim-stage { --stage-accent: #e7909d; }
 .bsim-stage:fullscreen { height: 100% !important; border-radius: 0; }
@@ -75,8 +76,12 @@
 .bsim-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: var(--stage-muted); }
 .bsim-preview { display: block; width: 100%; background: #090c14; border-radius: 8px; }
 
-@media (max-width: 640px) {
-  .bsim-tools { left: 8px; right: 8px; bottom: 8px; justify-content: space-between; }
-  .bsim-legend { left: 8px; bottom: 56px; }
+/* By the width of the stage, not of the window: beside a panel the stage is narrow on a wide screen. */
+@container (max-width: 860px) {
+  .bsim-legend { left: 8px; bottom: 56px; max-width: calc(100% - 16px); }
+  .bsim-tools { right: 8px; bottom: 8px; }
   .bsim-readout { bottom: 132px; white-space: normal; width: max-content; max-width: calc(100% - 16px); }
+}
+@container (max-width: 480px) {
+  .bsim-tools { left: 8px; justify-content: space-between; }
 }

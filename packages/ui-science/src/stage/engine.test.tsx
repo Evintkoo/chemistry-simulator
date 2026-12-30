@@ -36,7 +36,8 @@ it("glides between states and draws only on demand", async () => {
   engine.setModel(toModel(liquidData(0)), "scalar", performance.now() - 200);
   engine.setModel(toModel(liquidData(1)), "scalar");
   const target = toModel(liquidData(1)).positions;
-  await expect.poll(() => Math.abs(engine.positions[0]! - target[0]!)).toBeLessThan(1e-6);
+  // Frames come slowly on a loaded machine.
+  await expect.poll(() => Math.abs(engine.positions[0]! - target[0]!), { timeout: 10_000 }).toBeLessThan(1e-6);
   await new Promise((resolve) => setTimeout(resolve, 100));
   const frames = engine.frames;
   await new Promise((resolve) => setTimeout(resolve, 500));

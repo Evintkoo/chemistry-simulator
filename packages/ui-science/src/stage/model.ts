@@ -180,6 +180,8 @@ export function extent(model: Model): { center: [number, number, number]; radius
   return { center, radius: model.unit === "bohr" ? half + 1.6 : half };
 }
 
+const CLOUD_BOHR = 1.9;
+
 /** The points the camera must keep in view, each with the room around it. */
 export function outline(model: Model): { points: Float32Array; pad: Float32Array } {
   if (model.box !== null) {
@@ -191,7 +193,8 @@ export function outline(model: Model): { points: Float32Array; pad: Float32Array
     const radius = model.radius.reduce((a, b) => Math.max(a, b), 0);
     return { points, pad: new Float32Array(8).fill(radius * 0.6) };
   }
-  // The faint outer surface of a density lies about 2 bohr beyond the outer nuclei.
-  const cloud = model.field === null ? 0 : 1.9;
+  // A molecule gets the room its electron cloud takes, about 2 bohr beyond the outer nuclei, whether
+  // or not one is shown yet: a small molecule is not blown up, and nothing jumps when the cloud arrives.
+  const cloud = model.unit === "bohr" ? CLOUD_BOHR : model.unit === "angstrom" ? CLOUD_BOHR / BOHR_PER_ANGSTROM : 0;
   return { points: model.positions, pad: model.radius.map((r) => r + cloud) };
 }

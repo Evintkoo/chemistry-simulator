@@ -10,7 +10,7 @@ import { basis, type Camera, fitCamera, FOV, pan, rotate, zoom } from "./camera.
 import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
 import { pickAtom, separation } from "./measure.ts";
 import { extent, type Model, outline } from "./model.ts";
-import { frameInterval, moveAtoms, planMotion } from "./motion.ts";
+import { frameInterval, glideTime, moveAtoms, planMotion } from "./motion.ts";
 import {
   BOND_FRAGMENT, BOND_VERTEX, CELL_FRAGMENT, CELL_VERTEX, COMPOSITE_FRAGMENT, OCCLUSION_FRAGMENT, SCREEN_VERTEX, SPHERE_FRAGMENT, SPHERE_VERTEX, SURFACE_FRAGMENT,
   SURFACE_VERTEX,
@@ -164,9 +164,10 @@ export class StageEngine {
       this.buildAtoms(model);
     } else if (model.positions !== previous.positions) {
       this.from = this.positions.slice();
-      this.interval = frameInterval(this.interval, now - this.arrivedAt);
+      const gap = now - this.arrivedAt;
+      this.interval = frameInterval(this.interval, gap);
       planMotion(this.from, model.positions, this.delta, model.box);
-      this.duration = this.calm ? 0 : this.interval;
+      this.duration = this.calm ? 0 : glideTime(this.interval, gap);
       this.movedAt = now;
       moveAtoms(this.from, this.delta, this.duration === 0 ? 1 : 0, this.positions, model.box);
     }
@@ -283,18 +284,23 @@ export class StageEngine {
     if (this.request === 0 && this.visible) this.request = requestAnimationFrame(this.tick);
   }
 
-  private readonly tick = (now: number) => {
+  /** Moves the atoms to where they are at `now`; true while they are still on the way. */
+  private advance(now: number): boolean {
+    if (this.duration === 0 || this.model === null) return false;
+    // Never before the start: a frame's timestamp can be older than the state it draws.
+    const t = Math.min(Math.max((now - this.movedAt) / this.duration, 0), 1);
+    moveAtoms(this.from, this.delta, t, this.positions, this.model.box);
+    this.uploadPositions();
+    if (t === 1) this.duration = 0;
+    return t < 1;
+  }
+
+  private readonly tick = () => {
     this.request = 0;
-    const model = this.model;
-    if (model === null) return;
-    let again = false;
-    if (this.duration > 0) {
-      const t = Math.min((now - this.movedAt) / this.duration, 1);
-      moveAtoms(this.from, this.delta, t, this.positions, model.box);
-      this.uploadPositions();
-      if (t < 1) again = true;
-      else this.duration = 0;
-    }
+    if (this.model === null) return;
+    // The same clock as `setModel`.
+    const now = performance.now();
+    let again = this.advance(now);
     const orbiting = this.options.idleOrbit !== false && !this.calm && this.selected.size === 0;
     if (orbiting) {
       const wait = this.touchedAt + IDLE_AFTER_MS - now;
@@ -348,6 +354,8 @@ export class StageEngine {
 
   /** A PNG of the current view. Drawn and read in one task, so no drawing buffer has to be kept. */
   capture(): Promise<Blob> {
+    // Also while the stage is off screen and the loop rests.
+    this.advance(performance.now());
     this.draw();
     return new Promise((resolve, reject) => {
       this.canvas.toBlob((blob) => (blob === null ? reject(new Error("capture failed")) : resolve(blob)), "image/png");

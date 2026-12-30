@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameInterval, moveAtoms, planMotion } from "./motion.ts";
+import { frameInterval, glideTime, moveAtoms, planMotion } from "./motion.ts";
 
 const box = [10, 10, 10] as const;
 const plan = (from: number[], to: number[], cell: typeof box | null) => {
@@ -35,5 +35,11 @@ describe("motion", () => {
     expect(frameInterval(0, 33)).toBe(33);
     expect(frameInterval(100, 200)).toBeCloseTo(130, 9);
     expect(frameInterval(0, 5000)).toBe(700);
+  });
+
+  it("never glides for longer than the last gap", () => {
+    // Slow frames, then fast ones: the mean is still long, the glide is not.
+    expect(glideTime(frameInterval(700, 33), 33)).toBe(33);
+    expect(glideTime(40, 5000)).toBe(40);
   });
 });

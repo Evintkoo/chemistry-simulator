@@ -9,7 +9,7 @@ import { fcc, h2, materialsParameters, mdParameters, scfParameters, fieldParamet
 import { estimateViolations, minimalPassing, type EstimateRow } from "../helpers/judge.ts";
 import { engineExec, planNumber, ROOT, stack } from "../helpers/stack.ts";
 import { hydrogens } from "./hydrogens.ts";
-import { addStructure, refusal, run, workerInput, workerSucceeds } from "./support.ts";
+import { addStructure, refusal, run, succeeded, workerArgv, workerInput, workerSucceeds } from "./support.ts";
 
 const MIB = 1024 * 1024;
 const HEADROOM_MIB = 512;
@@ -24,27 +24,29 @@ const simpleCubic = (cells: number): MaterialsStructure => {
   return built.value;
 };
 
-/** Samples VmHWM without a pause, so that a run of a few milliseconds is caught. */
+/** Samples VmHWM without a pause, so that a run of a few milliseconds is caught. Prints the worker's output, then the peak. */
 const PEAK = `
-import subprocess, sys
-child = subprocess.Popen(sys.argv[1:], stdout=subprocess.DEVNULL)
-peak = 0
-while True:
-    done = child.poll() is not None
-    if done:
-        break
-    with open(f"/proc/{child.pid}/status") as status:
-        peak = max([peak, *(int(line.split()[1]) for line in status if line.startswith("VmHWM:"))])
+import subprocess, sys, tempfile
+with tempfile.TemporaryFile() as output:
+    child = subprocess.Popen(sys.argv[1:], stdout=output)
+    peak = 0
+    while child.poll() is None:
+        with open(f"/proc/{child.pid}/status") as status:
+            peak = max([peak, *(int(line.split()[1]) for line in status if line.startswith("VmHWM:"))])
+    output.seek(0)
+    sys.stdout.write(output.read().decode())
 print(peak)
 `;
 
 /** VmHWM of a run by hand, for a case too short for the scheduler to sample. */
 async function peakByHand(attemptId: string, inputs: RecipeInput["inputs"]): Promise<number | null> {
   const input = await workerInput(attemptId, inputs);
-  const done = await engineExec(["python3", "-c", PEAK, `/opt/workers/${input.binary}`, "worker", "--in", "in", "--out", "."],
-    { stdin: input.stdin, put: { in: input.dir } });
-  const kib = Number(done.stdout.trim());
-  return done.code === 0 && kib > 0 ? Math.ceil(kib / 1024) : null;
+  const done = await engineExec(["python3", "-c", PEAK, ...workerArgv(input.binary)], { stdin: input.stdin, put: { in: input.dir } });
+  const lines = done.stdout.trim().split("\n");
+  const kib = Number(lines.pop());
+  // A worker that did not finish its run says nothing about the run's memory.
+  expect(succeeded(lines.join("\n")), `hand run of ${attemptId}: ${lines.at(-1)}`).toBe(true);
+  return kib > 0 ? Math.ceil(kib / 1024) : null;
 }
 
 async function measure(name: string, projectId: string, input: RecipeInput): Promise<string> {

@@ -130,12 +130,18 @@ export async function workerInput(attemptId: string, inputs: RecipeInput["inputs
   return { dir, binary: parsed.edition === "materials" ? "bmat" : "bqchem", stdin: `${JSON.stringify(request)}\n` };
 }
 
+/** The worker command line; it refuses an output folder that is not empty. */
+export const workerArgv = (binary: string): string[] => [`/opt/workers/${binary}`, "worker", "--in", "in", "--out", "out"];
+
+/** True when the output ends with a succeeded terminal line. */
+export function succeeded(stdout: string): boolean {
+  const last = stdout.trim().split("\n").at(-1) ?? "";
+  return last.includes('"type":"terminal"') && last.includes('"outcome":"succeeded"');
+}
+
 /** True when the worker, under `--as` bytes, ends with a succeeded terminal line. */
 export async function workerSucceeds(input: Awaited<ReturnType<typeof workerInput>>, addressSpace: number): Promise<boolean> {
-  const done = await engineExec(
-    ["prlimit", `--as=${addressSpace}`, "--", `/opt/workers/${input.binary}`, "worker", "--in", "in", "--out", "."],
-    { stdin: input.stdin, put: { in: input.dir } },
-  );
-  const last = done.stdout.trim().split("\n").at(-1) ?? "";
-  return done.code === 0 && last.includes('"type":"terminal"') && last.includes('"outcome":"succeeded"');
+  const done = await engineExec(["prlimit", `--as=${addressSpace}`, "--", ...workerArgv(input.binary)],
+    { stdin: input.stdin, put: { in: input.dir } });
+  return done.code === 0 && succeeded(done.stdout);
 }

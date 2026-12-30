@@ -242,14 +242,6 @@ def host_target() -> str:
     return f"{system}-{machine}"
 
 
-def image_name() -> str:
-    pins = json.loads((REPO / "architecture" / "versions.json").read_text(encoding="utf-8"))
-    image = pins["images"].get("ubuntu")
-    if not image:
-        raise LookupError("architecture/versions.json has no images.ubuntu")
-    return image
-
-
 class Target:
     """How to start the probe binary of one target: directly, or in a container."""
 
@@ -259,14 +251,14 @@ class Target:
         self.work = work.resolve()
         self.native = target == host_target()
 
-    def argv(self, args: list[str], docker_flags: tuple[str, ...] = (),
-             image: str | None = None) -> list[str]:
+    def argv(self, args: list[str], docker_flags: tuple[str, ...] = ()) -> list[str]:
         if self.native:
             return [str(self.binary), *args]
         docker = ["docker", "run", "--rm", "-i", "--init",
                   "--platform", self.target.replace("-", "/", 1), *docker_flags,
                   "-v", f"{self.binary}:{self.binary}:ro", "-v", f"{self.work}:{self.work}"]
-        return [*docker, image or image_name(), str(self.binary), *args]
+        # The image tools/build.py made when it built this target.
+        return [*docker, f"bstudio-blood-{self.target}", str(self.binary), *args]
 
     def run(self, args: list[str], stdin: bytes = b"",
             docker_flags: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
@@ -443,13 +435,13 @@ def collect_blas(t: Target, _fixtures: Path) -> dict:
             "stderr": text(done.stderr)[:300]}
 
 
-def collect_cpu(t: Target, _fixtures: Path, blood_image: str) -> dict:
+def collect_cpu(t: Target, _fixtures: Path) -> dict:
     """Q5: what the emulated amd64 container reports, and that compiler and binary run there."""
     from build import cpu_supported  # plan 01 Task 3
 
     def inside(*command: str, stdin: bytes = b"") -> subprocess.CompletedProcess:
         argv = ["docker", "run", "--rm", "-i", "--platform", "linux/amd64",
-                "-v", f"{t.binary}:{t.binary}:ro", blood_image, *command]
+                "-v", f"{t.binary}:{t.binary}:ro", f"bstudio-blood-{t.target}", *command]
         return subprocess.run(argv, input=stdin, capture_output=True,
                               timeout=RUN_TIMEOUT_S, check=False)
 
@@ -482,12 +474,12 @@ def run_row(name: str, collect) -> dict:
     return {"probe": name, "ok": ok, "observed": {"detail": detail, **compact(observed)}}
 
 
-def run_probes(target: str, binary: Path, fixtures: Path, blood_image: str) -> list[dict]:
+def run_probes(target: str, binary: Path, fixtures: Path) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix="bstudio-probes-") as work:
         t = Target(target, binary, Path(work))
         rows = [run_row(name, lambda c=COLLECTORS[name]: c(t, fixtures)) for name in ROWS]
         if target == "linux-amd64":
-            rows.append(run_row("cpu", lambda: collect_cpu(t, fixtures, blood_image)))
+            rows.append(run_row("cpu", lambda: collect_cpu(t, fixtures)))
     return rows
 
 
@@ -497,8 +489,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--blood-image", default="bstudio-blood-linux:amd64",
-                        help="image of infrastructure/blood-linux.Dockerfile (cpu row)")
     args = parser.parse_args(argv)
     binary = args.binary or REPO / "dist" / "bin" / args.target / "blood-probe"
     if not binary.is_file():
@@ -506,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     out = args.out or REPO / "release" / "evidence" / "01" / "probes" / f"{args.target}.json"
     started = time.monotonic()
-    rows = run_probes(args.target, binary, args.fixtures, args.blood_image)
+    rows = run_probes(args.target, binary, args.fixtures)
     for row in rows:
         detail = row["observed"].get("detail", row["observed"].get("error"))
         print(f"probe: {row['probe']} {'PASS' if row['ok'] else 'FAIL'} {detail}")

@@ -21,7 +21,6 @@ services:
     build:
       context: ../..
       dockerfile: images/ops.Dockerfile
-    profiles: [build-only]
 
   release-ops:
     image: localhost/bstudio-ops-test:test

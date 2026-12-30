@@ -30,3 +30,12 @@ describe("chartLayout", () => {
     expect(chartLayout([series([null])], "shared")).toEqual({ low: null, high: null, paths: [{ id: "a", points: [null] }] });
   });
 });
+
+it("draws temperatures over a range around their values, never a flat line stretched to fill the plot", () => {
+  const of = (values: number[]) => chartLayout([{ id: "t", label: "T", values }], "around");
+  expect([of([1, 1.5]).low, of([1, 1.5]).high]).toEqual([0.95, 1.55]);
+  // Values that hardly differ keep a fifth of their size as the range.
+  const flat = of([1.2, 1.2]);
+  expect([flat.low, flat.high].map((v) => Number(v!.toFixed(3)))).toEqual([1.08, 1.32]);
+  expect(of([0, 0]).high).toBeGreaterThan(of([0, 0]).low!);
+});

@@ -4,6 +4,8 @@ import { validateRecipe } from "@bstudio/domain-core/recipe";
 import catalog from "@bstudio/domain-core/data/basis-catalog.json" with { type: "json" };
 import { projectDetail, structureRevision } from "../../../../../../tests/web/fixtures.ts";
 import type { Reply } from "../../../app/flow.ts";
+import { err } from "@bstudio/domain-core";
+import { networkError } from "@bstudio/web-client";
 import { EXAMPLES, previewData, projectName, runLiveFlow, setUpFlow } from "./examples.ts";
 
 const caps = { actions: ["md", "mc", "relax", "analyze", "scf", "field"], basisSets: (catalog as unknown as BasisCatalog).entries };
@@ -22,7 +24,7 @@ it("previews atoms for materials and nuclei for molecules", () => {
 });
 
 it("creates, then submits live and opens the run", () => {
-  const example = EXAMPLES[0]!;
+  const example = EXAMPLES.find((e) => e.id === "lj-gas")!;
   const flow = runLiveFlow(example, "Name", "key");
   const first = flow([]);
   expect(first).toEqual({ effect: { call: "createProject", args: [{ name: "Name", edition: "materials" }] } });
@@ -32,6 +34,16 @@ it("creates, then submits live and opens the run", () => {
   });
   expect(flow([ok(projectDetail), ok(structureRevision), ok({ id: "r1" }), ok({ attempt: { id: "a1" } })]))
     .toEqual({ done: { to: "/materials/runs/a1" } });
+});
+
+it("slows the melting crystal to a quarter speed, so that the crystal is seen before it is gone", () => {
+  const flow = runLiveFlow(EXAMPLES[0]!, "Name", "key");
+  const before = [ok(projectDetail), ok(structureRevision), ok({ id: "r1" }), ok({ attempt: { id: "a1" } })];
+  expect(flow(before)).toEqual({ effect: { call: "setLiveControl", args: ["a1", { paused: false, stepsPerSecond: 150 }] } });
+  // A refusal leaves the run at full default speed; it is opened all the same.
+  for (const last of [ok(undefined), err(networkError())]) {
+    expect(flow([...before, last])).toEqual({ done: { to: "/materials/runs/a1" } });
+  }
 });
 
 it("names a project after the example and the time", () => {

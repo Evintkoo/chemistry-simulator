@@ -16,6 +16,8 @@ export type Example = {
   readonly facts: string;
   /** The edition starter this card replaces. */
   readonly starterId?: string;
+  /** Below the default speed of the action, for an example whose first moments are the point. */
+  readonly stepsPerSecond?: number;
   structure(): CanonicalStructure;
   recipe(structureId: string): RecipeInput;
   /** The recipe section of a project draft, so that the designer opens with this example's values. */
@@ -107,6 +109,7 @@ export const EXAMPLES: readonly Example[] = [
   {
     id: "lj-liquid",
     starterId: "lj-256",
+    stepsPerSecond: 150,
     edition: "materials",
     title: "Crystal melting into a liquid",
     summary: "256 atoms start on a perfect lattice and shake loose.",
@@ -208,7 +211,8 @@ const failure = (replies: Parameters<Flow<unknown>>[0]) => {
 /** Create the project, its structure and its recipe, submit it live, and give the run page. */
 export function runLiveFlow(example: Example, name: string, idempotencyKey: string): Flow<{ to: string }> {
   return (replies) => {
-    const failed = failure(replies);
+    // The fifth call sets the speed; the run exists by then, so its refusal stops nothing.
+    const failed = failure(replies.slice(0, 4));
     if (failed) return failed;
     const call = create(example, name, replies);
     if (call) return { effect: call };
@@ -219,7 +223,11 @@ export function runLiveFlow(example: Example, name: string, idempotencyKey: stri
       const body = { recipeId: (recipe as RecipeRevision).id, live: true };
       return { effect: { call: "submitJob", args: [pid, body, { idempotencyKey }] } };
     }
-    return { done: { to: `/${example.edition}/runs/${(job as JobResponse).attempt.id}` } };
+    const { id } = (job as JobResponse).attempt;
+    if (example.stepsPerSecond !== undefined && replies.length === 4) {
+      return { effect: { call: "setLiveControl", args: [id, { paused: false, stepsPerSecond: example.stepsPerSecond }] } };
+    }
+    return { done: { to: `/${example.edition}/runs/${id}` } };
   };
 }
 

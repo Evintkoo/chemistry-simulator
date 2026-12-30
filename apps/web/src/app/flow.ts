@@ -5,7 +5,7 @@ import { err, ok, type Result } from "@bstudio/domain-core";
 import type { ReadErrorCode, createArtifactClient } from "@bstudio/ui-science";
 import type { Api, ApiError } from "@bstudio/web-client";
 
-export type ApiCall = Exclude<keyof Api, "log" | "eventsUrl" | "artifactDataUrl" | "exportDownloadUrl" | "liveUrl" | "getLiveControl" | "setLiveControl">;
+export type ApiCall = Exclude<keyof Api, "log" | "eventsUrl" | "artifactDataUrl" | "exportDownloadUrl" | "liveUrl" | "getLiveControl">;
 export type Effect = { call: ApiCall | "rows"; args: readonly unknown[] };
 export type Reply = Result<unknown, ApiError>;
 export type Flow<T> = (replies: readonly Reply[]) => { effect: Effect } | { done: T } | { error: ApiError };
@@ -17,7 +17,7 @@ const ARITY: Record<ApiCall, number> = {
   getDraft: 1, putDraft: 2, importStructure: 2, createStructure: 2, getStructure: 1, validateRecipe: 2, createRecipe: 2,
   submitJob: 2, listJobs: 1, getAttempt: 1, cancelAttempt: 1, retryAttempt: 1, resumeAttempt: 1, listArtifacts: 1,
   createComparison: 1, getComparison: 1, createStudy: 1, getStudy: 1, createExport: 1, getExport: 1, getPreferences: 0,
-  updatePreferences: 1, exportDiagnostics: 1, healthLive: 0, healthReady: 0,
+  updatePreferences: 1, exportDiagnostics: 1, healthLive: 0, healthReady: 0, setLiveControl: 2,
 };
 
 const localError = (code: ApiError["code"], message: string): ApiError =>

@@ -1,7 +1,8 @@
 // Where the points of a small live chart go. y runs from 0 at the top to 1 at the bottom. Pure.
 export type ChartSeries = { readonly id: string; readonly label: string; readonly values: ArrayLike<number | null> };
-/** "shared": the range of all series. "zero": the same, starting at zero. "log": powers of ten of the size. */
-export type Scale = "shared" | "zero" | "log";
+/** "shared": the range of all series. "zero": the same, starting at zero. "log": powers of ten of the size.
+ *  "around": the range with a margin, at least a fifth of the values' size, so that noise stays looking small. */
+export type Scale = "shared" | "zero" | "log" | "around";
 export type ChartLayout = {
   readonly low: number | null;
   readonly high: number | null;
@@ -16,6 +17,11 @@ export function chartLayout(series: readonly ChartSeries[], scale: Scale): Chart
   let low = Math.min(...all);
   let high = Math.max(...all);
   if (scale === "zero") low = Math.min(0, low);
+  if (scale === "around") {
+    const middle = (low + high) / 2;
+    const half = Math.max((high - low) / 2 * 1.2, Math.abs(middle) * 0.1, 1e-12);
+    [low, high] = [middle - half, middle + half];
+  }
   if (scale === "log") {
     low = 10 ** Math.floor(Math.log10(low));
     high = 10 ** Math.ceil(Math.log10(high));

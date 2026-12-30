@@ -2390,6 +2390,7 @@ components:
       properties:
         attemptIds:
           type: array
+          minItems: 1
           items:
             type: string
     ExportResponse:

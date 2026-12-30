@@ -1940,25 +1940,30 @@ function validate24(data, { instancePath = "", parentData, parentDataProperty, r
                   validate24.errors = [{ instancePath: instancePath + "/attemptIds", schemaPath: "#/properties/attemptIds/maxItems", keyword: "maxItems", params: { limit: 64 }, message: "must NOT have more than 64 items" }];
                   return false;
                 } else {
-                  var valid1 = true;
-                  const len0 = data0.length;
-                  for (let i0 = 0; i0 < len0; i0++) {
-                    let data1 = data0[i0];
-                    const _errs4 = errors;
-                    if (errors === _errs4) {
-                      if (typeof data1 === "string") {
-                        if (func1(data1) < 1) {
-                          validate24.errors = [{ instancePath: instancePath + "/attemptIds/" + i0, schemaPath: "#/properties/attemptIds/items/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" }];
+                  if (data0.length < 1) {
+                    validate24.errors = [{ instancePath: instancePath + "/attemptIds", schemaPath: "#/properties/attemptIds/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" }];
+                    return false;
+                  } else {
+                    var valid1 = true;
+                    const len0 = data0.length;
+                    for (let i0 = 0; i0 < len0; i0++) {
+                      let data1 = data0[i0];
+                      const _errs4 = errors;
+                      if (errors === _errs4) {
+                        if (typeof data1 === "string") {
+                          if (func1(data1) < 1) {
+                            validate24.errors = [{ instancePath: instancePath + "/attemptIds/" + i0, schemaPath: "#/properties/attemptIds/items/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" }];
+                            return false;
+                          }
+                        } else {
+                          validate24.errors = [{ instancePath: instancePath + "/attemptIds/" + i0, schemaPath: "#/properties/attemptIds/items/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
                           return false;
                         }
-                      } else {
-                        validate24.errors = [{ instancePath: instancePath + "/attemptIds/" + i0, schemaPath: "#/properties/attemptIds/items/type", keyword: "type", params: { type: "string" }, message: "must be string" }];
-                        return false;
                       }
-                    }
-                    var valid1 = _errs4 === errors;
-                    if (!valid1) {
-                      break;
+                      var valid1 = _errs4 === errors;
+                      if (!valid1) {
+                        break;
+                      }
                     }
                   }
                 }

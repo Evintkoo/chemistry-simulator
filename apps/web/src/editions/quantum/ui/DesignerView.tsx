@@ -29,7 +29,8 @@ export type DesignerViewProps = {
 function initialRaw(draft: QcDraft | null, defaultMemoryMib: number): QcRaw {
   const memoryMib = String(defaultMemoryMib);
   if (!draft) return { ...starterH2, memoryMib };
-  const { structureId: _, ...saved } = draft;
+  // The draft also names its structure, which is not a form field.
+  const saved = Object.fromEntries(Object.entries(draft).filter(([key]) => key !== "structureId")) as Partial<QcRaw>;
   return { ...starterH2, memoryMib, ...saved };
 }
 

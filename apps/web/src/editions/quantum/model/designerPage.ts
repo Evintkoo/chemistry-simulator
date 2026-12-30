@@ -1,6 +1,6 @@
 // What the designer loads and sends.
 import type {
-  ProjectDetail, ProjectDraft, QuantumStructure, RecipeInput, RecipeRevision, RecipeValidation, StructureRevision,
+  ProjectDetail, ProjectDraft, RecipeInput, RecipeRevision, RecipeValidation, StructureRevision,
 } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
 import type { Api, ApiError } from "@bstudio/web-client";

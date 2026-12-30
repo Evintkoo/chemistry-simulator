@@ -76,6 +76,8 @@ async function withStored<T>(attemptId: string, use: (dir: string) => T): Promis
 const ARRAYS = { f64: Float64Array, f32: Float32Array, u32: Uint32Array, i32: Int32Array };
 
 export const raw = {
+  // The stored config is read as it lies; specs reach into it by name.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async config(attemptId: string): Promise<Record<string, any>> {
     return JSON.parse(await sql(
       "select convert_from(r.config,'UTF8') from app.recipe_revisions r join app.jobs j on j.recipe_id=r.id " +
@@ -90,7 +92,7 @@ export const raw = {
   },
   original: (revisionId: string): Promise<string> =>
     sql(`select original_sha256 from app.structure_revisions where id=${quoted(revisionId)}`),
-  summary: (attemptId: string): Promise<Record<string, any>> =>
+  summary: (attemptId: string): Promise<Record<string, { value: number; units: string }>> =>
     withStored(attemptId, (dir) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).summary),
   rows: (attemptId: string, artifact: string, offset = 0, count?: number) =>
     withStored(attemptId, (dir) => {

@@ -269,7 +269,7 @@ test "report_drops_warns" {
             report_drops(mut ctx, 1, 3, 8)?
             report_drops(mut ctx, 3, 3, 8)?
             let out = std.sys.Stdio.Capture.stdout_text()?
-            assert count(out, "diis_drop") == 2
+            assert count(out, "\"code\":\"diis_drop\"") == 2
             let lines = 0u64
             for line in ctx.diagnostics {
                 if line.contains("qc.diis_drop") { lines = lines + 1 }

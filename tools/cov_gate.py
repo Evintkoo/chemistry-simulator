@@ -83,6 +83,7 @@ class Run:
     commands: list[list[str]]
     heavy: bool = True
     env: dict[str, str] = field(default_factory=dict)
+    timeout_s: int = STEP_TIMEOUT_S
 
 
 def relative(path: str, root: Path) -> str:
@@ -352,7 +353,8 @@ def bcov_run(root: Path, out: Path, packages: list[str], binary_tests: list[str]
         command = [*python_command(), "-m", "pytest", "-p", "no:cacheprovider",
                    "-m", "heavy and not timing and not science", *binary_tests]
         argv += ["--run", " ".join(f"'{a}'" if " " in a else a for a in command)]
-    return Run("bcov", [argv])
+    # One command that builds and runs every package in turn.
+    return Run("bcov", [argv], timeout_s=STEP_TIMEOUT_S * len(packages))
 
 
 def coverage_steps(root: Path, files: list[str], plan: str | None) -> list[tuple[str, list[str], set[str]]]:
@@ -427,7 +429,7 @@ def execute(run: Run, root: Path, out: Path, verbose: bool) -> str | None:
     env = dict(os.environ, **run.env)
     for command in run.commands:
         if run.heavy and heavy.is_file():
-            command = [sys.executable, str(heavy), "--timeout-s", str(STEP_TIMEOUT_S), "--", *command]
+            command = [sys.executable, str(heavy), "--timeout-s", str(run.timeout_s), "--", *command]
         if verbose:
             print(f"{run.name}: {' '.join(command)}  (raw data in {out / run.name})", flush=True)
         done = subprocess.run(command, cwd=root, env=env)

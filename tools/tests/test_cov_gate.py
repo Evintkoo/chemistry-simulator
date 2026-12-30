@@ -349,3 +349,9 @@ def test_two_test_files_of_one_name_are_both_run(tmp_path, capfd):
     [report] = cov_gate.read_reports(root / "raw", "python", root)
     assert all(report["src/a.py"].lines.values()) and all(report["src/b.py"].lines.values())
     assert cov_gate.unique_modules(["a/test_x.py", "a/test_y.py"]) == [["a/test_x.py", "a/test_y.py"]]
+
+
+def test_the_blood_measurement_is_given_time_for_each_package(tmp_path):
+    run = cov_gate.bcov_run(tmp_path, tmp_path / "raw", ["a", "b", "c"], [])
+    assert run.timeout_s == 3 * cov_gate.STEP_TIMEOUT_S
+    assert cov_gate.pytest_run(tmp_path, ["x/test_a.py"]).timeout_s == cov_gate.STEP_TIMEOUT_S

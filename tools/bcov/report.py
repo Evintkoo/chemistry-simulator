@@ -23,6 +23,13 @@ from srcmask import mask  # noqa: E402
 
 TOOL_DIR = Path(__file__).resolve().parent
 TEST_TIMEOUT_S = 600
+# A measured build records every block, so a test may need several times what it declares.
+MEASURED_SLOWDOWN = 4
+
+
+def limit_s(declared_s: int) -> int:
+    """How long one converted test may run."""
+    return max(TEST_TIMEOUT_S, MEASURED_SLOWDOWN * declared_s)
 
 
 class BcovError(Exception):
@@ -225,20 +232,21 @@ class Run:
             self.build("bcov_main.main", program, copy)
             for number, test in enumerate(tree.tests):
                 for seed in SEEDS if test.seeded else [None]:
-                    self.run_one(program, number, seed, test.name)
+                    self.run_one(program, number, seed, test.name, test.timeout_s)
         finally:
             for path in [*files, copy / "src" / "bcov_main.blood"]:
                 path.unlink(missing_ok=True)
             for path, text in {**saved, **removed}.items():
                 path.write_text(text, encoding="utf-8")
 
-    def run_one(self, program: Path, number: int, seed: int | None, name: str) -> None:
+    def run_one(self, program: Path, number: int, seed: int | None, name: str,
+                declared_s: int = 0) -> None:
         argv = [str(program), str(number)] + ([] if seed is None else [str(seed)])
         try:
             result = subprocess.run(argv, cwd=self.tree, env=self.env, capture_output=True,
-                                    encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S)
+                                    encoding="utf-8", errors="replace", timeout=limit_s(declared_s))
         except subprocess.TimeoutExpired:
-            raise BcovError(f'converted test "{name}" did not end in {TEST_TIMEOUT_S} s') from None
+            raise BcovError(f'converted test "{name}" did not end in {limit_s(declared_s)} s') from None
         if result.returncode != 0:
             suffix = "" if seed is None else f" with seed {seed}"
             raise BcovError(f'converted test "{name}"{suffix} failed with exit {result.returncode}:\n'

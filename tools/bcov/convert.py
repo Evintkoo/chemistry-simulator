@@ -27,6 +27,7 @@ class Converted:
     seeded: bool
     namespace: str = ""
     inline: str = ""  # the body of a test that calls `main`: only a program root may do that
+    timeout_s: int = 0  # what its own `@timeout` allows; 0 when it declares none
 
     @property
     def qualified(self) -> str:
@@ -105,6 +106,9 @@ def convert(source: str, start: int = 0) -> tuple[str, list[Converted]]:
             pieces.append("\n" * source.count("\n", match.start(), done))
             continue
         test = Converted(f"cov_test_{start + len(tests)}", name, tags, bool(params), namespace)
+        for kind, args in attributes:
+            if kind == "timeout" and (found_ms := re.search(r"ms:\s*(\d+)", args)):
+                test.timeout_s = int(found_ms.group(1)) // 1000
         tests.append(test)
         closing = _closing_brace(masked, match.end() - 1)
         if _CALLS_MAIN.search(masked, match.end(), closing):

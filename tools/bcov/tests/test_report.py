@@ -302,3 +302,9 @@ def test_a_build_info_left_by_another_target_is_written_anew(tmp_path):
     copied = tmp_path / ".dev" / "coverage" / "tree" / "apps" / "blood-probe" / "src"
     assert f'TARGET: str = "{report.host_target()}"' in (copied / "build_info.blood").read_text()
 
+
+
+def test_a_measured_test_may_take_longer_than_it_declares():
+    assert report.limit_s(0) == report.TEST_TIMEOUT_S
+    assert report.limit_s(60) == report.TEST_TIMEOUT_S
+    assert report.limit_s(600) == 2400

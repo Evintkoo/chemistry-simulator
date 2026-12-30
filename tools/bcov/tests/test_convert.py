@@ -109,3 +109,9 @@ def test_a_doc_comment_above_a_test_becomes_a_plain_comment():
     assert "// About the test.\n// Second line.\n\npub fn cov_test_0() {" in out
     assert "/// About" not in out and out.count("\n") == source.count("\n")
 
+
+
+def test_the_declared_timeout_of_a_test_is_kept():
+    source = 'namespace a\n\n@timeout(ms: 600000)\ntest "long" {\n    assert true\n}\n\ntest "short" {\n    assert true\n}\n'
+    _, tests = convert.convert(source)
+    assert [t.timeout_s for t in tests] == [600, 0]

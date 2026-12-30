@@ -24,15 +24,27 @@ const simpleCubic = (cells: number): MaterialsStructure => {
   return built.value;
 };
 
+/** Samples VmHWM without a pause, so that a run of a few milliseconds is caught. */
+const PEAK = `
+import subprocess, sys
+child = subprocess.Popen(sys.argv[1:], stdout=subprocess.DEVNULL)
+peak = 0
+while True:
+    done = child.poll() is not None
+    if done:
+        break
+    with open(f"/proc/{child.pid}/status") as status:
+        peak = max([peak, *(int(line.split()[1]) for line in status if line.startswith("VmHWM:"))])
+print(peak)
+`;
+
 /** VmHWM of a run by hand, for a case too short for the scheduler to sample. */
 async function peakByHand(attemptId: string, inputs: RecipeInput["inputs"]): Promise<number | null> {
   const input = await workerInput(attemptId, inputs);
-  const script = `/opt/workers/${input.binary} worker --in in --out . >/dev/null & p=$!; peak=0; ` +
-    "while [ -r /proc/$p/status ]; do v=$(awk '/VmHWM/{print $2}' /proc/$p/status 2>/dev/null); " +
-    "[ -n \"$v\" ] && [ $v -gt $peak ] && peak=$v; [ -z \"$v\" ] && break; done; wait $p; echo $peak";
-  const done = await engineExec(["sh", "-c", script], { stdin: input.stdin, put: { in: input.dir } });
+  const done = await engineExec(["python3", "-c", PEAK, `/opt/workers/${input.binary}`, "worker", "--in", "in", "--out", "."],
+    { stdin: input.stdin, put: { in: input.dir } });
   const kib = Number(done.stdout.trim());
-  return kib > 0 ? Math.ceil(kib / 1024) : null;
+  return done.code === 0 && kib > 0 ? Math.ceil(kib / 1024) : null;
 }
 
 async function measure(name: string, projectId: string, input: RecipeInput): Promise<string> {

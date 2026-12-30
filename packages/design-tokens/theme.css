@@ -1,0 +1,136 @@
+/* Generated from tokens.json by renderThemeCss. Do not edit. */
+
+:root {
+  color-scheme: light;
+  --canvas: #F7F8FA;
+  --raised: #FFFFFF;
+  --ink: #171C24;
+  --ink-muted: #4A5363;
+  --border: #D5DAE1;
+  --border-strong: #6B7484;
+  --on-accent: #FFFFFF;
+  --success: #1E6B43;
+  --warning: #7A5200;
+  --danger: #A4231A;
+  --info: #1F5F8B;
+  --orbital-positive: #D55E00;
+  --orbital-negative: #0072B2;
+  --accent-materials: #A23A4B;
+  --accent-quantum: #285A9E;
+  --accent: var(--accent-materials);
+  --font: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  --type-1: 12px;
+  --type-2: 14px;
+  --type-3: 16px;
+  --type-4: 20px;
+  --type-5: 28px;
+  --type-6: 36px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-1: 4px;
+  --radius-2: 8px;
+  --radius-3: 12px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --nav-width: 224px;
+  --inspector-width: 320px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #171C24;
+    --raised: #1F2530;
+    --ink: #F7F8FA;
+    --ink-muted: #B4BCC9;
+    --border: #343C4A;
+    --border-strong: #7C8799;
+    --on-accent: #171C24;
+    --success: #6FCF97;
+    --warning: #E5B567;
+    --danger: #FF8A80;
+    --info: #7CC4F0;
+    --orbital-positive: #F08A3C;
+    --orbital-negative: #56B4E9;
+    --accent-materials: #E7909D;
+    --accent-quantum: #86B4F4;
+  }
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #F7F8FA;
+  --raised: #FFFFFF;
+  --ink: #171C24;
+  --ink-muted: #4A5363;
+  --border: #D5DAE1;
+  --border-strong: #6B7484;
+  --on-accent: #FFFFFF;
+  --success: #1E6B43;
+  --warning: #7A5200;
+  --danger: #A4231A;
+  --info: #1F5F8B;
+  --orbital-positive: #D55E00;
+  --orbital-negative: #0072B2;
+  --accent-materials: #A23A4B;
+  --accent-quantum: #285A9E;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #171C24;
+  --raised: #1F2530;
+  --ink: #F7F8FA;
+  --ink-muted: #B4BCC9;
+  --border: #343C4A;
+  --border-strong: #7C8799;
+  --on-accent: #171C24;
+  --success: #6FCF97;
+  --warning: #E5B567;
+  --danger: #FF8A80;
+  --info: #7CC4F0;
+  --orbital-positive: #F08A3C;
+  --orbital-negative: #56B4E9;
+  --accent-materials: #E7909D;
+  --accent-quantum: #86B4F4;
+}
+
+[data-edition="materials"] {
+  --accent: var(--accent-materials);
+}
+
+[data-edition="quantum"] {
+  --accent: var(--accent-quantum);
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--type-2);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

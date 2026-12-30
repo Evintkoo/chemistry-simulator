@@ -1,0 +1,93 @@
+{
+  "schema": "versions/1",
+  "recorded": "2026-12-30",
+  "blood": {
+    "version": "0.0.27",
+    "commit": "635fdfc3b31d20361847ba01d5da6d3fd8193937",
+    "archives": {
+      "macos-arm64": {
+        "url": "https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-macos-arm64.tar.gz",
+        "sha256": "cc95dee3f8a31e936fe7514a99278d6b0498cbb72079a117b37cb08515e1ce2a"
+      },
+      "linux-arm64": {
+        "url": "https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-arm64.tar.gz",
+        "sha256": "ad4bcbe4fe12e65ca046b0d20f3ee0da6071c7149c9a466cf1626da9133971a8"
+      },
+      "linux-x86_64": {
+        "url": "https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz",
+        "sha256": "cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a"
+      }
+    }
+  },
+  "tools": {
+    "uv": "0.13.1",
+    "deno": "2.9.0",
+    "node": "22.21.1",
+    "pnpm": "12.11.2",
+    "actionlint": "1.7.12",
+    "python": "3.13.15",
+    "codata-2018": {
+      "url": "https://physics.nist.gov/cuu/Constants/ArchiveASCII/allascii_2018.txt",
+      "sha256": "8c47c05db62c4d314a5244db51a47b4831616e55a8d357ced373a8620ff43be1"
+    }
+  },
+  "npm": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "@storybook/addon-a11y": "11.1.2",
+    "@storybook/addon-vitest": "11.1.2",
+    "@storybook/react-vite": "11.1.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-query": "5.109.0",
+    "@tanstack/react-router": "1.172.1",
+    "@tanstack/react-table": "9.3.8",
+    "@tanstack/react-virtual": "3.15.5",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "ajv": "8.21.0",
+    "dependency-cruiser": "18.9.1",
+    "echarts": "6.1.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "fast-check": "5.0.1",
+    "fflate": "0.8.4",
+    "hono": "5.0.6",
+    "json-schema-to-typescript": "17.0.2",
+    "openapi-typescript": "7.13.0",
+    "playwright": "1.66.1",
+    "postgres": "4.4.0",
+    "radix-ui": "1.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.94.0",
+    "storybook": "11.1.2",
+    "tailwindcss": "4.3.5",
+    "three": "0.188.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.79.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  },
+  "python": {
+    "basis-set-exchange": "0.12",
+    "coverage": "7.18.1",
+    "jsonschema": "4.26.0",
+    "mpmath": "1.4.1",
+    "psycopg": "3.3.11",
+    "pytest": "9.2.0",
+    "pytest-cov": "7.1.0",
+    "PyYAML": "6.0.5",
+    "rfc8785": "0.1.4"
+  },
+  "images": {},
+  "actions": {}
+}

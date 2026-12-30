@@ -1,0 +1,135 @@
+namespace mat.checkpoint
+
+fn config_hex() -> str { core.protocol.sha256_hex([1u8, 2u8, 3u8]) }
+
+fn other_hex() -> str { core.protocol.sha256_hex([9u8]) }
+
+// Two atoms with -0.0 and the smallest subnormal among the values.
+fn sample() -> Checkpoint {
+    Checkpoint {
+        config_sha256: config_hex(),
+        engine_version: "0.1.0",
+        target: "macos-arm64",
+        action: ACTION_MD,
+        step: 137,
+        rng_state: 0xdead_beef,
+        n: 2,
+        pos: [1.0, -0.0, std.f64.from_bits(1), 2.5, 3.5, 4.5],
+        images: [0, -1, 2, -3, 4, -5],
+        vel: [0.1, 0.2, 0.3, -0.1, -0.2, -0.3],
+        force: [5.0, 6.0, 7.0, -5.0, -6.0, -7.0],
+        ref_pos: [1.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+        mc: McScalars { step_size: 0.1, energy: -3.5, virial: 1.25, attempted: 10, accepted: 4, window_accepted: 2 },
+        e0: -3.0,
+        k0: 1.5,
+        max_rel_dev: 1e-4,
+        drift_warned: true,
+        rebuilds: 3,
+    }
+}
+
+fn open(bytes: [u8]) -> Checkpoint fails { core.errors.SimError } {
+    decode(bytes, config_hex(), "0.1.0", "macos-arm64")?
+}
+
+fn refused(bytes: [u8]) -> bool {
+    try { let _ = open(bytes)?; false } catch { core.errors.SimError.IncompatibleCheckpoint { .. } => true, _ => false }
+}
+
+fn bits(xs: [f64]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for x in xs { out.push(x.to_bits()) }
+    out
+}
+
+fn same(a: [u64], b: [u64]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+
+// The body without its digest, followed by the digest of the edited body.
+fn rehash(body: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for b in body { out.push(b) }
+    let hex = core.protocol.sha256_hex(body)
+    for i in 0..32u64 {
+        let hi = std.enc.hex_nibble(hex.byte(2 * i)) ?? 0
+        let lo = std.enc.hex_nibble(hex.byte(2 * i + 1)) ?? 0
+        out.push(hi * 16 + lo)
+    }
+    out
+}
+
+// The sample with one byte of its body replaced, rehashed.
+fn edited(at: u64, value: u8) -> Vec<u8> {
+    let bytes = encode(sample())
+    let body: Vec<u8> = []
+    for i in 0..bytes.len() - 32 { body.push(if i == at { value } else { bytes[i] }) }
+    rehash(body)
+}
+
+test "round_trip_bits" {
+    let c = sample()
+    let d = open(encode(c))?
+    assert d.step == 137
+    assert d.rng_state == 0xdead_beef
+    assert d.n == 2
+    assert d.action == ACTION_MD
+    assert same(bits(d.pos), bits(c.pos))
+    assert d.pos[1].to_bits() == 0x8000_0000_0000_0000
+    assert d.pos[2].to_bits() == 1
+    assert same(bits(d.vel), bits(c.vel))
+    assert same(bits(d.force), bits(c.force))
+    assert same(bits(d.ref_pos), bits(c.ref_pos))
+    assert d.images.len() == 6
+    assert d.images[1] == -1
+    assert d.images[5] == -5
+    assert d.mc.step_size == 0.1
+    assert d.mc.energy == -3.5
+    assert d.mc.virial == 1.25
+    assert d.mc.attempted == 10
+    assert d.mc.accepted == 4
+    assert d.mc.window_accepted == 2
+    assert d.e0 == -3.0
+    assert d.k0 == 1.5
+    assert d.max_rel_dev == 1e-4
+    assert d.drift_warned
+    assert d.rebuilds == 3
+}
+
+test "flipped_byte" {
+    let bytes = encode(sample())
+    let flipped: Vec<u8> = []
+    for i in 0..bytes.len() { flipped.push(if i == 100 { bytes[i] ^ 1 } else { bytes[i] }) }
+    assert refused(flipped)
+}
+
+test "truncated" {
+    let bytes = encode(sample())
+    assert refused(bytes[0..bytes.len() - 1])
+    assert refused(bytes[0..10])
+}
+
+test "bad_fields" {
+    // magic(4) version(2) reserved(2) digest(32) len+"0.1.0"(7) len+"macos-arm64"(13) action(1) step(8) rng(8) N(8)
+    let unedited = edited(0, 66)
+    assert open(unedited)?.n == 2
+    assert refused(edited(0, 88))       // magic
+    assert refused(edited(4, 2))        // format version
+    assert refused(edited(6, 1))        // reserved
+    assert refused(edited(60, 2))       // action
+    assert refused(edited(41, 255))     // string length past the end
+    assert refused(edited(84, 255))     // huge N
+    let bytes = encode(sample())
+    assert refused(rehash(bytes[0..bytes.len() - 40]))  // cut before the trailer, rehashed
+    let found = try { let _ = decode(bytes, other_hex(), "0.1.0", "macos-arm64")?; "" } catch {
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+    assert found == "config_sha256"
+    let version = try { let _ = decode(bytes, config_hex(), "0.2.0", "macos-arm64")?; "" } catch {
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+    assert version == "engine_version"
+    let wrong_target = try { let _ = decode(bytes, config_hex(), "0.1.0", "linux-amd64")?; "" } catch {
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+    assert wrong_target == "target"
+}

@@ -1,0 +1,22 @@
+namespace probe.probes
+
+test "unknown probe exits 2" {
+    provide { std.sys.MemFs } {
+        provide { std.sys.Stdio.Capture } {
+            assert run("nope", []) == 2
+        }
+    }
+}
+
+test "files probe replaces target" {
+    provide { std.sys.MemFs } {
+        provide { std.sys.Stdio.Capture } {
+            std.sys.Fs.make_dir_all("/d")?
+            std.sys.write_text("/d/target", "old")?
+            std.sys.Stdio.Capture.feed_text("new bytes")
+            assert run("files", ["--dir", "/d"]) == 0
+            assert std.sys.Fs.read_text("/d/target")? == "new bytes"
+            assert !std.sys.Fs.exists("/d/target.tmp")?
+        }
+    }
+}

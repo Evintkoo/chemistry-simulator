@@ -1,0 +1,55 @@
+namespace mat.lj
+
+@derive(Copy, std.Eq, std.Show, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Cutoff { Truncate, EnergyShift, ForceShift }
+
+/// Lennard-Jones 12-6 pair potential. `u_rc` and `du_rc` are u(rc) and u'(rc).
+@derive(Copy)
+pub struct Lj {
+    pub sigma: f64,
+    pub epsilon: f64,
+    pub rc: f64,
+    pub mode: Cutoff,
+    priv u_rc: f64,
+    priv du_rc: f64,
+}
+
+priv fn positive(x: f64) -> bool { x > 0.0 && std.f64.is_finite(x) }
+
+// Untruncated (u, f_over_r) at squared distance r2.
+priv fn pair_terms(sigma: f64, epsilon: f64, r2: f64) -> (f64, f64) {
+    let s2 = sigma * sigma / r2
+    let s6 = s2 * s2 * s2
+    let u = 4.0 * epsilon * (s6 * s6 - s6)
+    let g = 24.0 * epsilon * (2.0 * s6 * s6 - s6) / r2
+    (u, g)
+}
+
+pub fn Lj.new(sigma: f64, epsilon: f64, rc: f64, mode: Cutoff) -> Lj fails { core.errors.SimError } {
+    if !(positive(sigma) && positive(epsilon) && positive(rc)) {
+        fail core.errors.SimError.UnsupportedModel { at: "model" }
+    }
+    let at_rc = pair_terms(sigma, epsilon, rc * rc)
+    Lj { sigma, epsilon, rc, mode, u_rc: at_rc.0, du_rc: -at_rc.1 * rc }
+}
+
+/// Returns (energy, f_over_r): the force on i is `f_over_r * (r_i - r_j)`.
+pub fn Lj.eval(p: Lj, r2: f64) -> (f64, f64) {
+    if r2 >= p.rc * p.rc { return (0.0, 0.0) }
+    let terms = pair_terms(p.sigma, p.epsilon, r2)
+    let u = terms.0
+    let g = terms.1
+    let shifted = match p.mode {
+        .Truncate => (u, g),
+        .EnergyShift => (u - p.u_rc, g),
+        .ForceShift => {
+            let r = std.f64.sqrt(r2)
+            let f_over_r = g + p.du_rc / r
+            (u - p.u_rc - (r - p.rc) * p.du_rc, f_over_r)
+        },
+    }
+    let energy = shifted.0
+    let f_over_r = shifted.1
+    (energy, f_over_r)
+}

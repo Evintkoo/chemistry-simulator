@@ -1,0 +1,173 @@
+import { readFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import type { StreamEvent } from "../../packages/contracts/src/api.ts";
+
+/** One scripted answer. `bytes` may be a number array: browser tests cannot send typed arrays to the server. */
+export type Reply = {
+  status: number;
+  headers?: Record<string, string>;
+  json?: unknown;
+  bytes?: Uint8Array | readonly number[];
+  sse?: readonly StreamEvent[];
+  hang?: true;
+};
+/** Keyed by "METHOD /path" (the literal path, no query). Replies are used in order; the last one repeats. */
+export type Routes = Record<string, readonly Reply[]>;
+export type RecordedRequest = {
+  method: string;
+  path: string;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body: unknown;
+};
+export type TestServer = { url: string; requests: RecordedRequest[]; openStreams(): number; close(): Promise<void> };
+
+type Response = { content?: Record<string, { schema?: object }> };
+type OpenApi = {
+  paths: Record<string, Record<string, { responses: Record<string, Response> }>>;
+  components: { schemas: Record<string, object> };
+};
+type Check = (method: string, path: string, status: number, body: unknown) => string | null;
+
+const contracts = new URL("../../packages/contracts/", import.meta.url);
+
+/** Checks a success body against the schema openapi.yaml names for it (decision W20). */
+function contractCheck(): Check {
+  // yaml and ajv are dependencies of the contracts package, not of the root.
+  const require = createRequire(new URL("package.json", contracts));
+  const { parse } = require("yaml") as { parse(text: string): OpenApi };
+  const { Ajv2020 } = require("ajv/dist/2020.js") as typeof import("ajv/dist/2020.js");
+  const doc = parse(readFileSync(new URL("openapi.yaml", contracts), "utf8"));
+  const ajv = new Ajv2020({ strict: false, validateFormats: false });
+  ajv.addSchema({ $id: "openapi", components: doc.components });
+  const paths = Object.entries(doc.paths).map(([template, operations]) => ({
+    pattern: new RegExp(`^${template.replace(/\{[^}]+\}/g, "[^/]+")}$`),
+    literal: !template.includes("{"),
+    operations,
+  }));
+  paths.sort((a, b) => Number(b.literal) - Number(a.literal));
+
+  return (method, path, status, body) => {
+    const relative = path.replace(/^\/api\/v1/, "");
+    const operation = paths.find((p) => p.pattern.test(relative))?.operations[method.toLowerCase()];
+    // A 503 health body is the HealthResponse of the success row.
+    const response = operation?.responses[String(status)];
+    const schema = response?.content?.["application/json"]?.schema;
+    if (schema === undefined) return null;
+    const rebased = JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', '"openapi#/components/')) as object;
+    const validate = ajv.compile(rebased);
+    return validate(body) ? null : `${method} ${path} ${status}: ${ajv.errorsText(validate.errors)}`;
+  };
+}
+
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const text = Buffer.concat(chunks).toString("utf8");
+  if (text === "") return null;
+  return req.headers["content-type"]?.includes("json") ? (JSON.parse(text) as unknown) : text;
+}
+
+function cors(req: IncomingMessage, res: ServerResponse): void {
+  res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE");
+  res.setHeader("Access-Control-Allow-Headers", req.headers["access-control-request-headers"] ?? "*");
+  res.setHeader("Access-Control-Expose-Headers", "etag, x-app-version, x-bsim-dtype, x-bsim-offset, x-bsim-shape");
+}
+
+export async function startTestServer(routes: Routes): Promise<TestServer> {
+  const requests: RecordedRequest[] = [];
+  const served = new Map<string, number>();
+  const streams = new Set<ServerResponse>();
+  const violations: string[] = [];
+  let check: Check | undefined;
+  const violation = (method: string, path: string, status: number, body: unknown): string | null => {
+    check ??= contractCheck();
+    const found = check(method, path, status, body);
+    if (found !== null) violations.push(found);
+    return found;
+  };
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    cors(req, res);
+    if (req.method === "OPTIONS") {
+      res.writeHead(204).end();
+      return;
+    }
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const method = req.method ?? "GET";
+    requests.push({
+      method,
+      path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
+      headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])),
+      body: await readBody(req),
+    });
+    const key = `${method} ${url.pathname}`;
+    const replies = routes[key] ?? [];
+    const index = served.get(key) ?? 0;
+    served.set(key, index + 1);
+    const reply = replies[Math.min(index, replies.length - 1)];
+    if (reply === undefined) {
+      res.writeHead(404).end();
+      return;
+    }
+    if (reply.hang) return;
+
+    const headers = reply.headers ?? {};
+    if (reply.sse !== undefined) {
+      for (const event of reply.sse) {
+        if (violation(method, url.pathname, reply.status, event) !== null) break;
+      }
+      streams.add(res);
+      res.on("close", () => streams.delete(res));
+      res.writeHead(reply.status, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", ...headers });
+      res.flushHeaders();
+      for (const event of reply.sse) {
+        res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      }
+      return;
+    }
+    if (reply.bytes !== undefined) {
+      res.writeHead(reply.status, { "Content-Type": "application/octet-stream", ...headers });
+      res.end(Buffer.from(Uint8Array.from(reply.bytes)));
+      return;
+    }
+    if (reply.json !== undefined) {
+      const success = reply.status < 300 || url.pathname.endsWith("/health/ready");
+      const found = success ? violation(method, url.pathname, reply.status, reply.json) : null;
+      if (found !== null) {
+        res.writeHead(500, { "Content-Type": "text/plain" }).end(found);
+        return;
+      }
+      const type = reply.status < 400 ? "application/json" : "application/problem+json";
+      res.writeHead(reply.status, { "Content-Type": type, ...headers });
+      res.end(JSON.stringify(reply.json));
+      return;
+    }
+    res.writeHead(reply.status, headers).end();
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      violations.push(String(error));
+      res.destroy();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${port}`,
+    requests,
+    openStreams: () => streams.size,
+    /** Rejects when a reply broke the contract. */
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (violations.length > 0) throw new Error(violations.join("\n"));
+    },
+  };
+}

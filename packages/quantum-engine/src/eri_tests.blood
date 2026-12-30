@@ -1,0 +1,15 @@
+namespace qc.eri
+
+priv fn ordinal(p: Provider) -> u64 {
+    match p {
+        .Dense => 0u64,
+        .Packed => 1u64,
+        .Direct => 2u64,
+    }
+}
+
+test "providers_are_distinct" {
+    assert ordinal(Provider.Dense) == 0u64
+    assert ordinal(Provider.Packed) == 1u64
+    assert ordinal(Provider.Direct) == 2u64
+}

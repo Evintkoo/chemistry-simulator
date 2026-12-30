@@ -1,0 +1,250 @@
+namespace probe.probes
+
+// Capability probes (plan 01 Task 4). Each one only does its work and prints what it saw,
+// as JSON lines; `tools/check_probes.py` judges. Exit: 0 done, 1 failed, 2 unknown probe.
+
+const MIB: u64 = 1048576
+const MAX_PROBE_STDIN: u64 = 8388608
+const LONG_LINE_BYTES: u64 = 262143
+
+priv struct Flags { dir: str, mib: u64, budget_mib: u64 }
+
+@derive(std.Json) priv struct MathIn { @std.Json(rename: "fn") name: str, x_bits: u64 }
+@derive(std.Json) priv struct MathOut { y_bits: u64 }
+@derive(std.Json) priv struct ArraysOut { n: u64, sum_bits: u64, copy_len: u64, copy_sum_bits: u64, ns: u64 }
+@derive(std.Json) priv struct DigestOut { len: u64, sha256: str }
+@derive(std.Json) priv struct FloatIn { x_bits: u64, x: f64 }
+@derive(std.Json) priv struct FloatOut { x: f64, parsed_bits: u64 }
+@derive(std.Json) priv struct TextOut { i: u64, text: str }
+@derive(std.Json) priv struct PadOut { pad: str }
+@derive(std.Json) priv struct AllocOut { ok: bool, mib: u64, sum: u64 }
+@derive(std.Json) priv struct ErrorOut { error: str }
+@derive(std.Json) priv struct StateOut { state: str }
+@derive(std.Json) priv struct BlasIn { a: Vec<f64>, b: Vec<f64> }
+@derive(std.Json) priv struct BlasOut { c: Vec<f64> }
+
+priv fn emit(line: str) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(line)
+    out.push_byte('\n')
+    std.sys.Stdio.write_out(out.view_of())?
+}
+
+priv fn read_input() -> std.bytes.Bytes needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.read_all_bytes(MAX_PROBE_STDIN)?
+}
+
+priv fn read_text_input() -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    read_input()?.to_str()?
+}
+
+priv fn args_probe(args: [str]) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit(std.json.encode(args.to_vec()))?
+}
+
+priv fn math_probe() -> u8 needs { std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = read_text_input()?
+    for line in text.lines() {
+        let req = std.json.decode<MathIn>(line)?
+        let x = std.f64.from_bits(req.x_bits)
+        let y = if req.name == "sqrt" {
+            std.f64.sqrt(x)
+        } else if req.name == "exp" {
+            std.f64.exp(x)
+        } else if req.name == "erf" {
+            std.f64.erf(x)
+        } else if req.name == "ln" {
+            std.f64.ln(x)
+        } else {
+            return 1u8
+        }
+        emit(std.json.encode(MathOut { y_bits: std.f64.to_bits(y) }))?
+    }
+    0u8
+}
+
+priv fn arrays_probe() -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 1000000
+    let start = std.perf.now_ns()
+    let xs = Vec.with_capacity<f64>(n)
+    for i in 0..n { xs.push(i.to_f64()) }
+    let sum: f64 = 0.0
+    for x in xs { sum += x }
+    let copy = xs.view_of()[n / 4..n / 2].to_vec()
+    let copy_sum: f64 = 0.0
+    for x in copy { copy_sum += x }
+    emit(std.json.encode(ArraysOut {
+        n,
+        sum_bits: std.f64.to_bits(sum),
+        copy_len: copy.len(),
+        copy_sum_bits: std.f64.to_bits(copy_sum),
+        ns: std.perf.now_ns() - start,
+    }))?
+}
+
+/// Write `target.tmp`, sync it, rename it over `target`.
+priv fn files_probe(dir: str) -> () needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let data = read_input()?
+    let tmp = "$dir/target.tmp"
+    {
+        let fd: std.os.Fd = std.sys.Fs.open(tmp, std.sys.OpenHow.Truncate)?
+        defer std.sys.Fs.close(move fd) ?? ()
+        std.sys.Fs.write_all(fd, data.view_of())?
+        std.sys.Fs.sync(fd, std.os.SyncMode.Stable)?
+    }
+    std.sys.Fs.rename(tmp, "$dir/target")?
+}
+
+priv fn digest_probe() -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let data = read_input()?
+    let digest = std.crypto.sha256(data.view_of())
+    emit(std.json.encode(DigestOut { len: data.len(), sha256: std.enc.hex_str(digest) }))?
+}
+
+priv fn ndjson_probe() -> () needs { std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = read_text_input()?
+    for i in 0u64..10000u64 {
+        emit(std.json.encode(TextOut { i, text: "quote \" slash \\ line\nnext\ttab é 漢 🙂" }))?
+    }
+    let empty = std.json.encode(PadOut { pad: "" })
+    let pad = std.bytes.Bytes.new()
+    for _ in 0..(LONG_LINE_BYTES - empty.len()) { pad.push_byte('x') }
+    emit(std.json.encode(PadOut { pad: pad.to_str()? }))?
+    for line in text.lines() {
+        let v = std.json.decode<FloatIn>(line)?
+        emit(std.json.encode(FloatOut { x: std.f64.from_bits(v.x_bits), parsed_bits: std.f64.to_bits(v.x) }))?
+    }
+}
+
+priv fn touch(mib: u64) -> u64 {
+    let bytes = mib * MIB
+    let buf = Vec.filled<u8>(bytes, 0u8)
+    let at: u64 = 0
+    while at < bytes {
+        buf[at] = 1u8
+        at += 4096
+    }
+    let sum: u64 = 0
+    let at2: u64 = 0
+    while at2 < bytes {
+        sum += buf[at2].to_u64()
+        at2 += 4096
+    }
+    sum
+}
+
+priv fn alloc_probe(mib: u64, budget_mib: u64) -> () needs { std.sys.Stdio }
+    fails { std.sys.IoError } {
+    if mib > budget_mib {
+        emit(std.json.encode(ErrorOut { error: "budget_exceeded" }))?
+    } else {
+        let sum = touch(mib)
+        emit(std.json.encode(AllocOut { ok: true, mib, sum }))?
+    }
+}
+
+priv fn alloc_unchecked_probe(mib: u64) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let sum = touch(mib)
+    emit(std.json.encode(AllocOut { ok: true, mib, sum }))?
+}
+
+/// 10 ms of work, then a check for `dir/cancel`; gives up after 30 s.
+priv fn cancel_probe(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    emit(std.json.encode(StateOut { state: "polling" }))?
+    let marker = "$dir/cancel"
+    let begin = std.perf.now_ns()
+    while std.perf.now_ns() - begin < 30000000000u64 {
+        let slice = std.perf.now_ns()
+        while std.perf.now_ns() - slice < 10000000u64 {}
+        if std.sys.Fs.exists(marker)? {
+            emit(std.json.encode(StateOut { state: "ack" }))?
+            return 0u8
+        }
+    }
+    1u8
+}
+
+/// Overflows a `u64` on purpose.
+priv fn trap_probe() -> u8 {
+    let top = std.u64.MAX.black_box()
+    let over = top + 1
+    if over == 0 { 0u8 } else { 1u8 }
+}
+
+/// 3x2 by 2x4, row-major.
+priv fn blas_probe() -> () needs { std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, blas.Error } {
+    let v = std.json.decode<BlasIn>(read_text_input()?)?
+    let c = Vec.filled<f64>(12, 0.0)
+    provide { blas.Ref } {
+        blas.Blas.dgemm(blas.Transpose.NoTrans, blas.Transpose.NoTrans, 3, 4, 2, 1.0,
+            v.a, 2, v.b, 4, 0.0, mut c, 4)?
+    }
+    emit(std.json.encode(BlasOut { c }))?
+}
+
+priv fn parse_flags(args: [str]) -> Flags fails { std.Malformed, std.Overflow } {
+    let flags = Flags { dir: ".", mib: 0, budget_mib: 0 }
+    let i: u64 = 0
+    while i + 1 < args.len() {
+        if args[i] == "--dir" {
+            flags.dir = args[i + 1].clone()
+        } else if args[i] == "--mib" {
+            flags.mib = std.num.parse_u64(args[i + 1])?
+        } else if args[i] == "--budget-mib" {
+            flags.budget_mib = std.num.parse_u64(args[i + 1])?
+        }
+        i += 2
+    }
+    flags
+}
+
+priv fn dispatch(name: str, args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed, std.Overflow, std.json.Bad, blas.Error } {
+    if name == "args" {
+        args_probe(args)?
+        return 0u8
+    }
+    let flags = parse_flags(args)?
+    if name == "math" {
+        return math_probe()?
+    } else if name == "arrays" {
+        arrays_probe()?
+    } else if name == "files" {
+        files_probe(flags.dir)?
+    } else if name == "stdin" || name == "sha256" {
+        digest_probe()?
+    } else if name == "ndjson" {
+        ndjson_probe()?
+    } else if name == "alloc" {
+        alloc_probe(flags.mib, flags.budget_mib)?
+    } else if name == "alloc-unchecked" {
+        alloc_unchecked_probe(flags.mib)?
+    } else if name == "cancel" {
+        return cancel_probe(flags.dir)?
+    } else if name == "trap" {
+        return trap_probe()
+    } else if name == "blas" {
+        blas_probe()?
+    } else {
+        return 2u8
+    }
+    0u8
+}
+
+pub fn run(name: str, args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try { dispatch(name, args)? } catch {
+        std.sys.IoError { .. } => failed(name, "io_error"),
+        std.Malformed { .. } => failed(name, "malformed"),
+        std.Overflow => failed(name, "overflow"),
+        std.json.Bad { .. } => failed(name, "bad_json"),
+        _ => failed(name, "blas"),
+    }
+}
+
+priv fn failed(name: str, what: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("probe $name: $what")
+    1u8
+}

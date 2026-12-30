@@ -1,0 +1,52 @@
+namespace mat.outputs
+
+fn ctx() -> LogContext {
+    LogContext { version: "0.1.0", trace_id: "t\"1", epoch_ms: 5000, start_ns: std.perf.now_ns(), debug: false }
+}
+
+test "log_lines_carry_their_fields" {
+    let start = run_start_line(ctx(), "md", 256, 100, 7, "0123456789abcdef")
+    assert start.contains("\"level\":\"info\",\"event\":\"mat.run_start\",\"service\":\"engine\"")
+    assert start.contains("\"trace_id\":\"t\\\"1\"")
+    assert start.contains("\"action\":\"md\",\"atoms\":256,\"steps_or_moves\":100,\"seed\":7,\"config_sha256\":\"0123456789ab\"}")
+    let end = run_end_line(ctx(), core.protocol.Outcome.Cancelled, 12, 3, 4)
+    assert end.contains("\"outcome\":\"cancelled\",\"wall_ms\":12,\"frames\":3,\"rebuilds\":4}")
+    assert drift_line(ctx(), 9, 0.5).contains("\"level\":\"warn\",\"event\":\"mat.nve_drift\"")
+    assert phase_line(ctx(), "sample", 2).contains("\"name\":\"sample\",\"step\":2}")
+}
+
+test "error_line_has_fingerprint_not_message" {
+    let line = error_line(ctx(), core.errors.SimError.InvalidCell { at: "secret_field" }, "validate", 0)
+    assert line.contains("\"code\":\"invalid_cell\"")
+    assert line.contains("\"fingerprint\":\"${fingerprint("secret_field")}\"")
+    assert fingerprint("secret_field").len() == 12
+    assert !line.contains("secret_field")
+}
+
+test "diagnostic_records_are_literal" {
+    assert rebuilds_record(2, 50.0).starts_with("{\"event\":\"mat.rebuilds\",\"count\":2,\"mean_interval\":50")
+    assert relax_iter_record(10, -1.5, 0.25).contains("\"step\":10,\"energy\":-1.5,\"max_force\":0.25}")
+    assert mc_tuned_record(100, 0.5, 0.25, 1).contains("\"energy_recompute_warnings\":1}")
+    assert drift_record(3, std.f64.NAN).contains("\"rel_dev\":null}")
+}
+
+test "series_scalars_omit_what_is_unavailable" {
+    let out: Vec<core.manifest.Scalar> = []
+    series_scalars(mut out, "potential", "epsilon", [])
+    assert out.len() == 0
+    series_scalars(mut out, "potential", "epsilon", [1.0, 3.0])
+    assert out.len() == 3
+    assert out[0].name == "potential_mean" && out[0].value == 2.0 && out[0].units == "epsilon"
+    assert out[1].name == "potential_tau_int" && out[1].units == "1"
+    assert out[2].name == "potential_blocks"
+}
+
+test "model_scalars_names" {
+    let out: Vec<core.manifest.Scalar> = []
+    let lj = mat.lj.Lj.new(1.0, 2.0, 2.5, mat.lj.Cutoff.ForceShift)?
+    model_scalars(mut out, mat.cell.Cell.new([6.0, 7.0, 8.0])?, lj)
+    assert out.len() == 7
+    assert out[2].name == "cell_z" && out[2].value == 8.0
+    assert out[4].name == "lj_epsilon" && out[4].value == 2.0 && out[4].units == "epsilon"
+    assert out[6].name == "lj_cutoff_mode" && out[6].value == 2.0
+}

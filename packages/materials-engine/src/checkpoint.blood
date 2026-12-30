@@ -1,0 +1,216 @@
+namespace mat.checkpoint
+
+/// Version of the byte layout below.
+pub const FORMAT_VERSION: u16 = 1
+pub const ACTION_MD: u8 = 0
+pub const ACTION_MC: u8 = 1
+
+pub struct McScalars {
+    pub step_size: f64 = 0.0,
+    pub energy: f64 = 0.0,
+    pub virial: f64 = 0.0,
+    pub attempted: u64 = 0,
+    pub accepted: u64 = 0,
+    pub window_accepted: u64 = 0,
+}
+
+/// Everything a resume needs. All five arrays are 3N long.
+pub struct Checkpoint {
+    pub config_sha256: str,
+    pub engine_version: str,
+    pub target: str,
+    pub action: u8,
+    pub step: u64,
+    pub rng_state: u64,
+    pub n: u64,
+    pub pos: Vec<f64>,
+    pub images: Vec<i32>,
+    pub vel: Vec<f64>,
+    pub force: Vec<f64>,
+    pub ref_pos: Vec<f64>,
+    pub mc: McScalars,
+    pub e0: f64,
+    pub k0: f64,
+    pub max_rel_dev: f64,
+    pub drift_warned: bool,
+    pub rebuilds: u64,
+}
+
+// Bytes per atom: pos, vel, force, ref_pos (3 f64 each) and images (3 i32).
+priv const ATOM_BYTES: u64 = 108
+// MC scalars, e0, k0, max_rel_dev, drift_warned, rebuilds.
+priv const TAIL_BYTES: u64 = 81
+priv const DIGEST_BYTES: u64 = 32
+
+priv fn hex_bytes(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..hex.len() / 2 {
+        let hi = std.enc.hex_nibble(hex.byte(2 * i)) ?? 0
+        let lo = std.enc.hex_nibble(hex.byte(2 * i + 1)) ?? 0
+        out.push(hi * 16 + lo)
+    }
+    out
+}
+
+priv fn push_str(mut out: Vec<u8>, s: str) {
+    out.push_u16_le(s.len().to_u16())
+    for i in 0..s.len() { out.push(s.byte(i)) }
+}
+
+priv fn push_f64s(mut out: Vec<u8>, xs: [f64]) {
+    for x in xs { out.push_u64_le(x.to_bits()) }
+}
+
+pub fn encode(c: mat.checkpoint.Checkpoint) -> Vec<u8> {
+    let out: Vec<u8> = []
+    out.push(66)  // B
+    out.push(77)  // M
+    out.push(67)  // C
+    out.push(75)  // K
+    out.push_u16_le(mat.checkpoint.FORMAT_VERSION)
+    out.push_u16_le(0)
+    for b in hex_bytes(c.config_sha256) { out.push(b) }
+    push_str(mut out, c.engine_version)
+    push_str(mut out, c.target)
+    out.push(c.action)
+    out.push_u64_le(c.step)
+    out.push_u64_le(c.rng_state)
+    out.push_u64_le(c.n)
+    push_f64s(mut out, c.pos)
+    for i in c.images { out.push_u32_le(i.to_u32()) }
+    push_f64s(mut out, c.vel)
+    push_f64s(mut out, c.force)
+    push_f64s(mut out, c.ref_pos)
+    out.push_u64_le(c.mc.step_size.to_bits())
+    out.push_u64_le(c.mc.energy.to_bits())
+    out.push_u64_le(c.mc.virial.to_bits())
+    out.push_u64_le(c.mc.attempted)
+    out.push_u64_le(c.mc.accepted)
+    out.push_u64_le(c.mc.window_accepted)
+    out.push_u64_le(c.e0.to_bits())
+    out.push_u64_le(c.k0.to_bits())
+    out.push_u64_le(c.max_rel_dev.to_bits())
+    out.push(if c.drift_warned { 1u8 } else { 0u8 })
+    out.push_u64_le(c.rebuilds)
+    let digest = hex_bytes(core.protocol.sha256_hex(out))
+    for b in digest { out.push(b) }
+    out
+}
+
+priv fn bad(at: str) -> core.errors.SimError { core.errors.SimError.IncompatibleCheckpoint { at: at.clone() } }
+
+/// Offset of the next unread byte; `end` excludes the trailing digest.
+priv struct Reader { at: u64, end: u64 }
+
+priv fn Reader.skip(mut r: Reader, len: u64) -> u64 fails { core.errors.SimError } {
+    if len > r.end - r.at { fail bad("length") }
+    let start = r.at
+    r.at = start + len
+    start
+}
+
+priv fn Reader.u8(mut r: Reader, b: [u8]) -> u8 fails { core.errors.SimError } {
+    b[r.skip(1)?]
+}
+
+priv fn Reader.u16(mut r: Reader, b: [u8]) -> u16 fails { core.errors.SimError } {
+    std.bytes.load_u16_le(b, r.skip(2)?)
+}
+
+priv fn Reader.u64(mut r: Reader, b: [u8]) -> u64 fails { core.errors.SimError } {
+    std.bytes.load_u64_le(b, r.skip(8)?)
+}
+
+priv fn Reader.f64(mut r: Reader, b: [u8]) -> f64 fails { core.errors.SimError } {
+    std.f64.from_bits(r.u64(b)?)
+}
+
+/// A length-prefixed field that must equal `want`.
+priv fn Reader.expect_str(mut r: Reader, b: [u8], want: str, at: str) fails { core.errors.SimError } {
+    let len = r.u16(b)?.to_u64()
+    let start = r.skip(len)?
+    if len != want.len() { fail bad(at) }
+    for i in 0..len {
+        if b[start + i] != want.byte(i) { fail bad(at) }
+    }
+}
+
+priv fn Reader.f64s(mut r: Reader, b: [u8], count: u64) -> Vec<f64> fails { core.errors.SimError } {
+    let out: Vec<f64> = Vec.with_capacity(count)
+    for _ in 0..count { out.push(r.f64(b)?) }
+    out
+}
+
+pub fn decode(bytes: [u8], expect_config: str, expect_version: str, expect_target: str)
+    -> mat.checkpoint.Checkpoint fails { core.errors.SimError }
+{
+    if bytes.len() < DIGEST_BYTES { fail bad("length") }
+    let end = bytes.len() - DIGEST_BYTES
+    let digest = hex_bytes(core.protocol.sha256_hex(bytes[0..end]))
+    for i in 0..DIGEST_BYTES {
+        if bytes[end + i] != digest[i] { fail bad("digest") }
+    }
+    let r = Reader { at: 0, end }
+    if r.u8(bytes)? != 66 || r.u8(bytes)? != 77 || r.u8(bytes)? != 67 || r.u8(bytes)? != 75 { fail bad("magic") }
+    if r.u16(bytes)? != mat.checkpoint.FORMAT_VERSION { fail bad("format_version") }
+    if r.u16(bytes)? != 0 { fail bad("reserved") }
+    let config = hex_bytes(expect_config)
+    let config_at = r.skip(DIGEST_BYTES)?
+    if config.len() != DIGEST_BYTES { fail bad("config_sha256") }
+    for i in 0..DIGEST_BYTES {
+        if bytes[config_at + i] != config[i] { fail bad("config_sha256") }
+    }
+    r.expect_str(bytes, expect_version, "engine_version")?
+    r.expect_str(bytes, expect_target, "target")?
+    let action = r.u8(bytes)?
+    if action != mat.checkpoint.ACTION_MD && action != mat.checkpoint.ACTION_MC { fail bad("action") }
+    let step = r.u64(bytes)?
+    let rng_state = r.u64(bytes)?
+    let n = r.u64(bytes)?
+    // Checked before anything is allocated: N must account for exactly the bytes that are left.
+    let left = r.end - r.at
+    if left < TAIL_BYTES || n > (left - TAIL_BYTES) / ATOM_BYTES || n * ATOM_BYTES + TAIL_BYTES != left {
+        fail bad("atoms")
+    }
+    let pos = r.f64s(bytes, 3 * n)?
+    let images: Vec<i32> = Vec.with_capacity(3 * n)
+    for _ in 0..3 * n {
+        let at = r.skip(4)?
+        images.push(std.bytes.load_u32_le(bytes, at).to_i32())
+    }
+    let vel = r.f64s(bytes, 3 * n)?
+    let force = r.f64s(bytes, 3 * n)?
+    let ref_pos = r.f64s(bytes, 3 * n)?
+    let step_size = r.f64(bytes)?
+    let energy = r.f64(bytes)?
+    let virial = r.f64(bytes)?
+    let attempted = r.u64(bytes)?
+    let accepted = r.u64(bytes)?
+    let window_accepted = r.u64(bytes)?
+    let e0 = r.f64(bytes)?
+    let k0 = r.f64(bytes)?
+    let max_rel_dev = r.f64(bytes)?
+    let warned = r.u8(bytes)?
+    if warned > 1 { fail bad("drift_warned") }
+    let rebuilds = r.u64(bytes)?
+    mat.checkpoint.Checkpoint {
+        config_sha256: expect_config.clone(),
+        engine_version: expect_version.clone(),
+        target: expect_target.clone(),
+        action,
+        step,
+        rng_state,
+        n,
+        pos,
+        images,
+        vel,
+        force,
+        ref_pos,
+        mc: mat.checkpoint.McScalars { step_size, energy, virial, attempted, accepted, window_accepted },
+        e0,
+        k0,
+        max_rel_dev,
+        drift_warned: warned == 1,
+        rebuilds,
+    }
+}

@@ -1,0 +1,41 @@
+namespace mat.velocity
+
+priv fn draw(n: u64, mass: f64, t: f64, remove_com: bool, seed: u64) -> Vec<f64> {
+    let rng = core.random.Stream.open(seed, core.random.VELOCITY)
+    let r = try mat.velocity.initialize(n, mass, t, remove_com, mut rng)
+    r.ok().unwrap_or(Vec.new<f64>())
+}
+
+test "exact_initial_temperature" {
+    let vel = draw(64, 2.0, 1.2, true, 5)
+    assert vel.len() == 192
+    let t = mat.observables.temperature(mat.observables.kinetic(vel, 2.0), mat.observables.dof(64, true))
+    assert core.testkit.close(t, 1.2, 1e-13, 0.0)
+    assert mat.observables.momentum(vel, 2.0).norm() < 1e-12
+}
+
+test "same_seed_same_velocities" {
+    let a = draw(16, 1.0, 0.8, true, 9)
+    let b = draw(16, 1.0, 0.8, true, 9)
+    let c = draw(16, 1.0, 0.8, true, 10)
+    assert a.len() == 48
+    let differs = false
+    for i in 0..48 {
+        assert a[i] == b[i]
+        if a[i] != c[i] { differs = true }
+    }
+    assert differs
+}
+
+test "without_com_removal" {
+    let vel = draw(8, 1.0, 1.5, false, 3)
+    let t = mat.observables.temperature(mat.observables.kinetic(vel, 1.0), 24)
+    assert core.testkit.close(t, 1.5, 1e-13, 0.0)
+    assert mat.observables.momentum(vel, 1.0).norm() > 0.0
+}
+
+test "one_atom_without_degrees_of_freedom_rejected" {
+    let rng = core.random.Stream.open(1, core.random.VELOCITY)
+    let r = try mat.velocity.initialize(1, 1.0, 1.0, true, mut rng)
+    assert r is .Err(.InvalidShape { .. })
+}

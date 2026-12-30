@@ -1,0 +1,245 @@
+namespace mat.outputs
+
+/// What a log line says about the process writing it. The engine has no wall clock: the caller
+/// reads it once (`epoch_ms`) and lines add the monotonic time since `start_ns`.
+pub struct LogContext {
+    pub version: str,
+    pub trace_id: str,
+    pub epoch_ms: u64,
+    pub start_ns: u64,
+    pub debug: bool,
+}
+
+pub fn field_str(mut s: str, key: str, value: str) {
+    s.push(",\"$key\":")
+    let quoted = std.json.encode(value.clone())
+    s.push(quoted)
+}
+
+pub fn field_u64(mut s: str, key: str, value: u64) {
+    s.push(",\"$key\":$value")
+}
+
+pub fn field_f64(mut s: str, key: str, value: f64) {
+    s.push(",\"$key\":")
+    if std.f64.is_finite(value) {
+        let text = std.json.encode(value)
+        s.push(text)
+    } else {
+        s.push("null")
+    }
+}
+
+// --- stderr log lines ---
+
+priv fn head(ctx: mat.outputs.LogContext, level: str, event: str) -> str {
+    let ts = ctx.epoch_ms + (std.perf.now_ns() - ctx.start_ns) / 1_000_000
+    let s = "{\"ts\":$ts"
+    field_str(mut s, "level", level)
+    field_str(mut s, "event", event)
+    field_str(mut s, "service", "engine")
+    field_str(mut s, "version", ctx.version)
+    field_str(mut s, "trace_id", ctx.trace_id)
+    s
+}
+
+pub fn run_start_line(ctx: mat.outputs.LogContext, action: str, atoms: u64, steps_or_moves: u64, seed: u64,
+                      config_sha256: str) -> str
+{
+    let s = head(ctx, "info", "mat.run_start")
+    field_str(mut s, "action", action)
+    field_u64(mut s, "atoms", atoms)
+    field_u64(mut s, "steps_or_moves", steps_or_moves)
+    field_u64(mut s, "seed", seed)
+    field_str(mut s, "config_sha256", prefix(config_sha256))
+    s.push("}")
+    s
+}
+
+pub fn run_end_line(ctx: mat.outputs.LogContext, outcome: core.protocol.Outcome, wall_ms: u64, frames: u64,
+                    rebuilds: u64) -> str
+{
+    let s = head(ctx, "info", "mat.run_end")
+    field_str(mut s, "outcome", outcome_name(outcome))
+    field_u64(mut s, "wall_ms", wall_ms)
+    field_u64(mut s, "frames", frames)
+    field_u64(mut s, "rebuilds", rebuilds)
+    s.push("}")
+    s
+}
+
+/// The error message is never logged, only its fingerprint.
+pub fn error_line(ctx: mat.outputs.LogContext, e: core.errors.SimError, phase: str, step: u64) -> str {
+    let s = head(ctx, "error", "mat.error")
+    let w = e.worker_error()
+    field_str(mut s, "code", code_name(w.code))
+    field_str(mut s, "fingerprint", fingerprint(w.message))
+    field_str(mut s, "phase", phase)
+    field_u64(mut s, "step", step)
+    s.push("}")
+    s
+}
+
+pub fn drift_line(ctx: mat.outputs.LogContext, step: u64, rel_dev: f64) -> str {
+    let s = head(ctx, "warn", "mat.nve_drift")
+    field_u64(mut s, "step", step)
+    field_f64(mut s, "rel_dev", rel_dev)
+    s.push("}")
+    s
+}
+
+pub fn phase_line(ctx: mat.outputs.LogContext, name: str, step: u64) -> str {
+    let s = head(ctx, "debug", "mat.phase")
+    field_str(mut s, "name", name)
+    field_u64(mut s, "step", step)
+    s.push("}")
+    s
+}
+
+pub fn fingerprint(message: str) -> str {
+    let bytes = std.bytes.of_str(message)
+    let hex = core.protocol.sha256_hex(bytes)
+    hex[0..12].clone()
+}
+
+priv fn prefix(hex: str) -> str {
+    if hex.len() < 12 { hex.clone() } else { hex[0..12].clone() }
+}
+
+pub fn outcome_name(o: core.protocol.Outcome) -> str {
+    match o {
+        .Succeeded => "succeeded",
+        .Nonconverged => "nonconverged",
+        .Failed => "failed",
+        .Cancelled => "cancelled",
+    }
+}
+
+pub fn code_name(c: core.protocol.ErrorCode) -> str {
+    let quoted = std.json.encode(c)
+    quoted[1..quoted.len() - 1].clone()
+}
+
+// --- diagnostics.jsonl lines ---
+
+priv fn record(event: str) -> str {
+    let s = "{\"event\":"
+    let quoted = std.json.encode(event.clone())
+    s.push(quoted)
+    s
+}
+
+pub fn mc_tuned_record(moves: u64, step_size: f64, acceptance: f64, recompute_warnings: u64) -> str {
+    let s = record("mat.mc_tuned")
+    field_u64(mut s, "move", moves)
+    field_f64(mut s, "step_size", step_size)
+    field_f64(mut s, "acceptance", acceptance)
+    field_u64(mut s, "energy_recompute_warnings", recompute_warnings)
+    s.push("}")
+    s
+}
+
+pub fn rebuilds_record(count: u64, mean_interval: f64) -> str {
+    let s = record("mat.rebuilds")
+    field_u64(mut s, "count", count)
+    field_f64(mut s, "mean_interval", mean_interval)
+    s.push("}")
+    s
+}
+
+pub fn relax_iter_record(step: u64, energy: f64, max_force: f64) -> str {
+    let s = record("mat.relax_iter")
+    field_u64(mut s, "step", step)
+    field_f64(mut s, "energy", energy)
+    field_f64(mut s, "max_force", max_force)
+    s.push("}")
+    s
+}
+
+pub fn drift_record(step: u64, rel_dev: f64) -> str {
+    let s = record("mat.nve_drift")
+    field_u64(mut s, "step", step)
+    field_f64(mut s, "rel_dev", rel_dev)
+    s.push("}")
+    s
+}
+
+pub fn error_record(e: core.errors.SimError, phase: str, step: u64) -> str {
+    let s = record("mat.error")
+    let w = e.worker_error()
+    field_str(mut s, "code", code_name(w.code))
+    field_str(mut s, "at", w.message)
+    field_str(mut s, "phase", phase)
+    field_u64(mut s, "step", step)
+    s.push("}")
+    s
+}
+
+// --- artifacts ---
+
+pub fn put_f64(out_dir: str, name: str, kind: str, units: str, shape: [u64], data: [f64])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = try { core.arrayio.encode_f64(name, units, shape, data)? } catch { e => fail core.errors.from_bsar(e) }
+    core.manifest.put_array(out_dir, "$name.bsar", kind, move bytes)?
+}
+
+pub fn put_u32(out_dir: str, name: str, kind: str, units: str, shape: [u64], data: [u32])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = try { core.arrayio.encode_u32(name, units, shape, data)? } catch { e => fail core.errors.from_bsar(e) }
+    core.manifest.put_array(out_dir, "$name.bsar", kind, move bytes)?
+}
+
+pub fn put_i32(out_dir: str, name: str, kind: str, units: str, shape: [u64], data: [i32])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = try { core.arrayio.encode_i32(name, units, shape, data)? } catch { e => fail core.errors.from_bsar(e) }
+    core.manifest.put_array(out_dir, "$name.bsar", kind, move bytes)?
+}
+
+pub fn put_diagnostics(out_dir: str, records: [str])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes: Vec<u8> = []
+    for r in records {
+        for i in 0..r.len() { bytes.push(r.byte(i)) }
+        bytes.push(10)
+    }
+    core.manifest.put_file(out_dir, "diagnostics.jsonl", "diagnostics", move bytes)?
+}
+
+// --- summary scalars ---
+
+pub fn scalar(mut out: Vec<core.manifest.Scalar>, name: str, value: f64, units: str) {
+    out.push(core.manifest.Scalar { name: name.clone(), value, units: units.clone() })
+}
+
+/// `<name>_mean`, `_stderr`, `_tau_int`, `_blocks`; nothing at all for an empty series.
+pub fn series_scalars(mut out: Vec<core.manifest.Scalar>, name: str, units: str, series: [f64]) {
+    if series.len() == 0 { return }
+    let e = core.stats.block_estimate(series)
+    scalar(mut out, "${name}_mean", e.mean, units)
+    if e.stderr is .Some(err) { scalar(mut out, "${name}_stderr", err, units) }
+    scalar(mut out, "${name}_tau_int", e.tau_int, "1")
+    scalar(mut out, "${name}_blocks", e.blocks.to_f64(), "1")
+}
+
+pub fn cutoff_code(mode: mat.lj.Cutoff) -> f64 {
+    match mode {
+        .Truncate => 0.0,
+        .EnergyShift => 1.0,
+        .ForceShift => 2.0,
+    }
+}
+
+/// The cell and model scalars every md, mc and relax manifest carries; analyze reads them back.
+pub fn model_scalars(mut out: Vec<core.manifest.Scalar>, cell: mat.cell.Cell, lj: mat.lj.Lj) {
+    scalar(mut out, "cell_x", cell.lx, "sigma")
+    scalar(mut out, "cell_y", cell.ly, "sigma")
+    scalar(mut out, "cell_z", cell.lz, "sigma")
+    scalar(mut out, "lj_sigma", lj.sigma, "sigma")
+    scalar(mut out, "lj_epsilon", lj.epsilon, "epsilon")
+    scalar(mut out, "lj_cutoff", lj.rc, "sigma")
+    scalar(mut out, "lj_cutoff_mode", cutoff_code(lj.mode), "1")
+}

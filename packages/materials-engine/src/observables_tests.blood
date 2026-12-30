@@ -1,0 +1,21 @@
+namespace mat.observables
+
+test "two_particle_kinetic" {
+    let vel: [f64; 6] = [1.0, 0.0, 0.0, -1.0, 0.0, 0.0]
+    assert mat.observables.kinetic(vel, 2.0) == 2.0
+    let p = mat.observables.momentum(vel, 2.0)
+    assert p.x == 0.0 && p.y == 0.0 && p.z == 0.0
+}
+
+test "dof_values" {
+    assert mat.observables.dof(4, true) == 9
+    assert mat.observables.dof(4, false) == 12
+    assert mat.observables.dof(1, true) == 0
+    assert mat.observables.temperature(9.0, 9) == 2.0
+}
+
+test "pressure_formulas" {
+    // (2*3 + 6) / (3*4) = 1; 10*2/5 + 30/(3*5) = 6
+    assert mat.observables.pressure_md(3.0, 6.0, 4.0) == 1.0
+    assert mat.observables.pressure_mc(10, 2.0, 30.0, 5.0) == 6.0
+}

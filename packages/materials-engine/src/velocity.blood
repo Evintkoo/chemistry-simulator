@@ -1,0 +1,24 @@
+namespace mat.velocity
+
+/// Maxwell-Boltzmann velocities, flat 3N, scaled so that the kinetic temperature is exact.
+pub fn initialize(n: u64, mass: f64, temperature: f64, remove_com: bool, mut rng: core.random.Stream) -> Vec<f64> fails { core.errors.SimError } {
+    let dof = mat.observables.dof(n, remove_com)
+    if n == 0 || dof == 0 || !(mass > 0.0) || !(temperature > 0.0) {
+        fail core.errors.SimError.InvalidShape { at: "initial_temperature" }
+    }
+    let sd = std.f64.sqrt(temperature / mass)
+    let vel: Vec<f64> = Vec.with_capacity(3 * n)
+    for _ in 0..3 * n { vel.push(sd * rng.normal()) }
+    if remove_com {
+        for axis in 0..3 {
+            let sum = core.sums.Sum.zero()
+            for i in 0..n { sum.add(vel[3 * i + axis]) }
+            let mean = sum.value() / n.to_f64()
+            for i in 0..n { vel[3 * i + axis] = vel[3 * i + axis] - mean }
+        }
+    }
+    let now = mat.observables.temperature(mat.observables.kinetic(vel, mass), dof)
+    let scale = std.f64.sqrt(temperature / now)
+    for i in 0..vel.len() { vel[i] = vel[i] * scale }
+    vel
+}

@@ -1,0 +1,92 @@
+namespace mat.cell
+
+priv fn v(x: f64, y: f64, z: f64) -> core.vec3.Vec3 { core.vec3.Vec3 { x, y, z } }
+
+priv fn cube(l: f64) -> mat.cell.Cell { mat.cell.Cell { lx: l, ly: l, lz: l } }
+
+test "tie_rule" {
+    let c = cube(10.0)
+    assert c.min_image(v(5.0, 0.0, 0.0)).x == 5.0
+    assert c.min_image(v(-5.0, 0.0, 0.0)).x == -5.0
+    assert c.min_image(v(6.0, 0.0, 0.0)).x == -4.0
+}
+
+test "antisymmetric" {
+    let c = mat.cell.Cell { lx: 7.3, ly: 9.1, lz: 11.7 }
+    let rng = core.random.Stream.open(1, core.random.TEST)
+    for _ in 0..10000 {
+        let d = v(40.0 * rng.open_unit() - 20.0, 40.0 * rng.open_unit() - 20.0, 40.0 * rng.open_unit() - 20.0)
+        let a = c.min_image(d)
+        let b = c.min_image(v(-d.x, -d.y, -d.z))
+        assert a.x == -b.x
+        assert a.y == -b.y
+        assert a.z == -b.z
+    }
+}
+
+test "wrap_invariance" {
+    let c = cube(10.0)
+    let i1: [i32; 3] = [0, 0, 0]
+    let i2: [i32; 3] = [0, 0, 0]
+    let a = c.wrap(v(1.25, 7.5, -2.5), mut i1)
+    let b = c.wrap(v(31.25, 37.5, 27.5), mut i2)
+    assert core.testkit.close(a.x, b.x, 1e-12, 0.0)
+    assert core.testkit.close(a.y, b.y, 1e-12, 0.0)
+    assert core.testkit.close(a.z, b.z, 1e-12, 0.0)
+    for k in 0..3 { assert i2[k] - i1[k] == 3 }
+}
+
+test "wrap_tiny_negative" {
+    let c = cube(10.0)
+    let image: [i32; 3] = [0, 0, 0]
+    let x = v(-1.0e-17, 0.0, 0.0)
+    let w = c.wrap(x, mut image)
+    assert w.x >= 0.0 && w.x < 10.0
+    assert core.testkit.close(c.unwrapped(w, image).x, x.x, 1e-15, 0.0)
+}
+
+test "wrap_just_below_multiple" {
+    let l = 6.108086103022395
+    let c = cube(l)
+    let image: [i32; 3] = [0, 0, 0]
+    let x = std.f64.from_bits((-5.0 * l).to_bits() + 1)
+    let w = c.wrap(v(x, 0.0, 0.0), mut image)
+    assert w.x >= 0.0 && w.x < l
+    assert image[0] == -6
+    assert core.testkit.close(w.x + image[0].to_f64() * l, x, 1e-14, 0.0)
+}
+
+test "wrap_smallest_negative" {
+    let c = cube(6.108086103022395)
+    let image: [i32; 3] = [0, 0, 0]
+    let w = c.wrap(v(-5.0e-324, 0.0, 0.0), mut image)
+    assert w.x == 0.0
+    assert image[0] == 0
+}
+
+test "invalid_cells" {
+    let bad: Vec<Vec<f64>> = [[0.0, 1.0, 1.0], [1.0, -1.0, 1.0], [1.0, 1.0, std.f64.NAN], [1.0, 1.0]]
+    for edges in bad {
+        let r = try mat.cell.Cell.new(edges)
+        assert r is .Err(.InvalidCell { .. })
+    }
+}
+
+test "cutoff_too_large" {
+    let r = try cube(5.0).check_cutoff(2.5, 0.3)
+    assert r is .Err(.InvalidCell { .. })
+}
+
+test "non_cubic" {
+    let edges: [f64; 3] = [10.0, 8.0, 4.0]
+    let c = mat.cell.Cell.new(edges)?
+    assert c.volume() == 320.0
+    let r = try c.check_cutoff(2.5, 0.0)
+    assert r is .Err(.InvalidCell { .. })
+    let image: [i32; 3] = [0, 0, 0]
+    let w = c.wrap(v(11.0, -1.0, 5.0), mut image)
+    assert w.x == 1.0 && w.y == 7.0 && w.z == 1.0
+    assert image[0] == 1 && image[1] == -1 && image[2] == 1
+    let d = c.min_image(v(6.0, 5.0, 3.0))
+    assert d.x == -4.0 && d.y == -3.0 && d.z == -1.0
+}

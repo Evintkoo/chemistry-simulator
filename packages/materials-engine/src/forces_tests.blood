@@ -1,0 +1,118 @@
+namespace mat.forces
+
+priv fn lj_tr(rc: f64) -> mat.lj.Lj fails { core.errors.SimError } {
+    mat.lj.Lj.new(1.0, 1.0, rc, mat.lj.Cutoff.Truncate)?
+}
+
+// n random points in a cube of edge l, no pair closer than min_sep.
+priv fn random_cloud(seed: u64, n: u64, l: f64, min_sep: f64) -> Vec<f64> {
+    let cell = mat.cell.Cell { lx: l, ly: l, lz: l }
+    let rng = core.random.Stream.open(seed, core.random.TEST)
+    let pos: Vec<f64> = Vec.new<f64>()
+    while pos.len() < 3 * n {
+        let p = core.vec3.Vec3 { x: l * rng.open_unit(), y: l * rng.open_unit(), z: l * rng.open_unit() }
+        let free = true
+        for i in 0..pos.len() / 3 {
+            let d = cell.min_image(p.sub(core.vec3.Vec3 { x: pos[3 * i], y: pos[3 * i + 1], z: pos[3 * i + 2] }))
+            if d.norm() < min_sep { free = false }
+        }
+        if free {
+            pos.push(p.x)
+            pos.push(p.y)
+            pos.push(p.z)
+        }
+    }
+    pos
+}
+
+test "two_atoms_analytic" {
+    let cell = mat.cell.Cell { lx: 10.0, ly: 10.0, lz: 10.0 }
+    let lj = lj_tr(2.5)?
+    let pos: [f64; 6] = [1.0, 1.0, 1.0, 2.5, 1.0, 1.0]
+    let out = mat.forces.ForceResult.new(2)
+    mat.forces.direct(cell, lj, pos, mut out)?
+    let e = lj.eval(2.25)
+    assert out.potential == e.0
+    assert out.f[0] == e.1 * -1.5
+    assert out.f[3] == e.1 * 1.5
+    assert out.f[1] == 0.0 && out.f[2] == 0.0
+    assert out.virial == e.1 * 2.25
+}
+
+test "equal_and_opposite" {
+    let cell = mat.cell.Cell { lx: 6.0, ly: 6.0, lz: 6.0 }
+    let pos = random_cloud(1, 64, 6.0, 0.9)
+    let out = mat.forces.ForceResult.new(64)
+    mat.forces.direct(cell, lj_tr(2.5)?, pos, mut out)?
+    let biggest = core.testkit.max_abs(out.f)
+    assert biggest > 0.0
+    for axis in 0..3 {
+        let sum = 0.0
+        for i in 0..64 { sum = sum + out.f[3 * i + axis] }
+        assert std.f64.abs(sum) <= 1e-12 * biggest
+    }
+}
+
+test "translation_invariant" {
+    let cell = mat.cell.Cell { lx: 6.0, ly: 6.0, lz: 6.0 }
+    let lj = lj_tr(2.5)?
+    let pos = random_cloud(2, 32, 6.0, 0.9)
+    let moved: Vec<f64> = Vec.new<f64>()
+    let shift: [f64; 3] = [1.7, -2.9, 8.3]
+    for k in 0..pos.len() { moved.push(pos[k] + shift[k % 3]) }
+    let a = mat.forces.ForceResult.new(32)
+    let b = mat.forces.ForceResult.new(32)
+    mat.forces.direct(cell, lj, pos, mut a)?
+    mat.forces.direct(cell, lj, moved, mut b)?
+    assert core.testkit.close(b.potential, a.potential, 1e-10, 1e-10)
+    assert core.testkit.close(b.virial, a.virial, 1e-10, 1e-10)
+    assert core.testkit.close_scaled(b.f, a.f, 1e-10, 1e-10)
+}
+
+test "permutation_invariant" {
+    let cell = mat.cell.Cell { lx: 6.0, ly: 6.0, lz: 6.0 }
+    let lj = lj_tr(2.5)?
+    let pos = random_cloud(3, 32, 6.0, 0.9)
+    let reversed: Vec<f64> = Vec.new<f64>()
+    for i in 0..32 {
+        for k in 0..3 { reversed.push(pos[3 * (31 - i) + k]) }
+    }
+    let a = mat.forces.ForceResult.new(32)
+    let b = mat.forces.ForceResult.new(32)
+    mat.forces.direct(cell, lj, pos, mut a)?
+    mat.forces.direct(cell, lj, reversed, mut b)?
+    assert core.testkit.close(b.potential, a.potential, 1e-10, 1e-10)
+    assert core.testkit.close(b.virial, a.virial, 1e-10, 1e-10)
+    let back: Vec<f64> = Vec.new<f64>()
+    for i in 0..32 {
+        for k in 0..3 { back.push(b.f[3 * (31 - i) + k]) }
+    }
+    assert core.testkit.close_scaled(back, a.f, 1e-10, 1e-10)
+}
+
+test "force_is_minus_energy_gradient" {
+    let cell = mat.cell.Cell { lx: 5.0, ly: 5.0, lz: 5.0 }
+    let lj = mat.lj.Lj.new(1.0, 1.0, 2.5, mat.lj.Cutoff.ForceShift)?
+    let pos = random_cloud(4, 10, 5.0, 0.95)
+    let out = mat.forces.ForceResult.new(10)
+    mat.forces.direct(cell, lj, pos, mut out)?
+    let probe = mat.forces.ForceResult.new(10)
+    let h = 1e-6
+    for k in 0..30 {
+        let x = pos.clone()
+        x[k] = pos[k] + h
+        mat.forces.direct(cell, lj, x, mut probe)?
+        let up = probe.potential
+        x[k] = pos[k] - h
+        mat.forces.direct(cell, lj, x, mut probe)?
+        assert core.testkit.close(out.f[k], -(up - probe.potential) / (2.0 * h), 1e-5, 1e-5)
+    }
+}
+
+test "coincident_atoms" {
+    let cell = mat.cell.Cell { lx: 10.0, ly: 10.0, lz: 10.0 }
+    let pos: [f64; 6] = [1.0, 1.0, 1.0, 11.0, 1.0, 1.0]
+    let out = mat.forces.ForceResult.new(2)
+    let r = try mat.forces.direct(cell, lj_tr(2.5)?, pos, mut out)
+    assert r is .Err(.OverlappingAtoms { .. })
+}

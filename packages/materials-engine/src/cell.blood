@@ -1,0 +1,72 @@
+namespace mat.cell
+
+/// Orthorhombic periodic box, edges in sigma.
+@derive(Copy)
+pub struct Cell { pub lx: f64, pub ly: f64, pub lz: f64 }
+
+pub fn Cell.new(l: [f64]) -> Cell fails { core.errors.SimError } {
+    if l.len() != 3 { fail core.errors.SimError.InvalidCell { at: "cell" } }
+    for x in l {
+        if !(x > 0.0 && std.f64.is_finite(x)) { fail core.errors.SimError.InvalidCell { at: "cell" } }
+    }
+    Cell { lx: l[0], ly: l[1], lz: l[2] }
+}
+
+pub fn Cell.volume(c: Cell) -> f64 { c.lx * c.ly * c.lz }
+
+pub fn Cell.min_length(c: Cell) -> f64 {
+    let m = c.lx
+    if c.ly < m { m = c.ly }
+    if c.lz < m { m = c.lz }
+    m
+}
+
+// A tie at +-L/2 rounds to the even quotient 0, so it keeps its sign (P1).
+priv fn image_of(d: f64, l: f64) -> f64 { d - l * std.f64.round_ties_even(d / l) }
+
+pub fn Cell.min_image(c: Cell, d: core.vec3.Vec3) -> core.vec3.Vec3 {
+    core.vec3.Vec3 { x: image_of(d.x, c.lx), y: image_of(d.y, c.ly), z: image_of(d.z, c.lz) }
+}
+
+// Returns (coordinate in [0, l), image shift). An unusable coordinate becomes NaN so
+// that the caller's finite check reports it.
+priv fn wrap_axis(x: f64, l: f64) -> (f64, i32) {
+    let k = std.f64.floor(x / l)
+    if !(k > -1.0e9 && k < 1.0e9) { return (std.f64.NAN, 0) }
+    let w = x - l * k
+    if w < 0.0 {
+        w = w + l
+        k = k - 1.0
+    }
+    if w >= l {
+        w = 0.0
+        k = k + 1.0
+    }
+    (w, k.to_i32())
+}
+
+/// Wraps `x` into the box and adds the crossed box counts to `image` (three entries).
+pub fn Cell.wrap(c: Cell, x: core.vec3.Vec3, mut image: [i32]) -> core.vec3.Vec3 {
+    let a = wrap_axis(x.x, c.lx)
+    let b = wrap_axis(x.y, c.ly)
+    let d = wrap_axis(x.z, c.lz)
+    image[0] = image[0] + a.1
+    image[1] = image[1] + b.1
+    image[2] = image[2] + d.1
+    core.vec3.Vec3 { x: a.0, y: b.0, z: d.0 }
+}
+
+pub fn Cell.unwrapped(c: Cell, x: core.vec3.Vec3, image: [i32]) -> core.vec3.Vec3 {
+    core.vec3.Vec3 {
+        x: x.x + image[0].to_f64() * c.lx,
+        y: x.y + image[1].to_f64() * c.ly,
+        z: x.z + image[2].to_f64() * c.lz,
+    }
+}
+
+/// P2: `rc + skin` must fit in half of the shortest edge.
+pub fn Cell.check_cutoff(c: Cell, rc: f64, skin: f64) fails { core.errors.SimError } {
+    if !(rc > 0.0 && skin >= 0.0 && rc + skin <= c.min_length() / 2.0) {
+        fail core.errors.SimError.InvalidCell { at: "cutoff" }
+    }
+}

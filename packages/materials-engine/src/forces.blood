@@ -1,0 +1,64 @@
+namespace mat.forces
+
+/// Forces (flat 3N), potential energy and pair virial `sum r_ij . F_ij`.
+pub struct ForceResult {
+    pub f: Vec<f64>,
+    pub potential: f64,
+    pub virial: f64,
+}
+
+pub fn ForceResult.new(n: u64) -> ForceResult {
+    ForceResult { f: Vec.filled(3 * n, 0.0), potential: 0.0, virial: 0.0 }
+}
+
+/// Adds the pair i, j to the forces and to the compensated energy and virial sums.
+pub fn add_pair(
+    cell: mat.cell.Cell,
+    lj: mat.lj.Lj,
+    pos: [f64],
+    i: u64,
+    j: u64,
+    mut f: [f64],
+    mut pe: core.sums.Sum,
+    mut vir: core.sums.Sum,
+) fails { core.errors.SimError } {
+    let rij = core.vec3.Vec3 {
+        x: pos[3 * i] - pos[3 * j],
+        y: pos[3 * i + 1] - pos[3 * j + 1],
+        z: pos[3 * i + 2] - pos[3 * j + 2],
+    }
+    let d = cell.min_image(rij)
+    let r2 = d.norm2()
+    if !std.f64.is_finite(r2) { fail core.errors.SimError.NonFinite { at: "positions", step: 0 } }
+    if r2 == 0.0 { fail core.errors.SimError.OverlappingAtoms { a: i, b: j } }
+    let e = lj.eval(r2)
+    let u = e.0
+    let fr = e.1
+    pe.add(u)
+    vir.add(fr * r2)
+    let fx = fr * d.x
+    let fy = fr * d.y
+    let fz = fr * d.z
+    f[3 * i] = f[3 * i] + fx
+    f[3 * i + 1] = f[3 * i + 1] + fy
+    f[3 * i + 2] = f[3 * i + 2] + fz
+    f[3 * j] = f[3 * j] - fx
+    f[3 * j + 1] = f[3 * j + 1] - fy
+    f[3 * j + 2] = f[3 * j + 2] - fz
+}
+
+/// Every pair i < j once, in ascending order.
+pub fn direct(cell: mat.cell.Cell, lj: mat.lj.Lj, pos: [f64], mut out: ForceResult) fails { core.errors.SimError } {
+    let n = pos.len() / 3
+    if out.f.len() != pos.len() { out.f = Vec.filled(pos.len(), 0.0) }
+    for k in 0..out.f.len() { out.f[k] = 0.0 }
+    let pe = core.sums.Sum.zero()
+    let vir = core.sums.Sum.zero()
+    for i in 0..n {
+        for j in i + 1..n {
+            add_pair(cell, lj, pos, i, j, mut out.f, mut pe, mut vir)?
+        }
+    }
+    out.potential = pe.value()
+    out.virial = vir.value()
+}

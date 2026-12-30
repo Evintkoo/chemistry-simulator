@@ -1,0 +1,107 @@
+namespace mat.lj
+
+priv fn make(sigma: f64, epsilon: f64, rc: f64, mode: mat.lj.Cutoff) -> mat.lj.Lj {
+    (try mat.lj.Lj.new(sigma, epsilon, rc, mode)).ok().unwrap_or(mat.lj.Lj { sigma, epsilon, rc, mode, u_rc: std.f64.NAN, du_rc: std.f64.NAN })
+}
+
+priv fn modes() -> Vec<mat.lj.Cutoff> {
+    [mat.lj.Cutoff.Truncate, mat.lj.Cutoff.EnergyShift, mat.lj.Cutoff.ForceShift]
+}
+
+// The formulas typed again with std.f64.pow, sharing no code with mat.lj.
+priv fn plain_u(r: f64, sigma: f64, epsilon: f64) -> f64 {
+    4.0 * epsilon * (std.f64.pow(sigma / r, 12.0) - std.f64.pow(sigma / r, 6.0))
+}
+
+priv fn plain_du(r: f64, sigma: f64, epsilon: f64) -> f64 {
+    4.0 * epsilon * (-12.0 * std.f64.pow(sigma / r, 12.0) + 6.0 * std.f64.pow(sigma / r, 6.0)) / r
+}
+
+priv fn ref_u(r: f64, rc: f64, mode: mat.lj.Cutoff, sigma: f64, epsilon: f64) -> f64 {
+    if r >= rc { return 0.0 }
+    match mode {
+        .Truncate => plain_u(r, sigma, epsilon),
+        .EnergyShift => plain_u(r, sigma, epsilon) - plain_u(rc, sigma, epsilon),
+        .ForceShift => plain_u(r, sigma, epsilon) - plain_u(rc, sigma, epsilon) - (r - rc) * plain_du(rc, sigma, epsilon),
+    }
+}
+
+priv fn finite_difference(sigma: f64, epsilon: f64, rc: f64, lo: f64, steps: u64) {
+    let h = 1e-6
+    for mode in modes() {
+        let p = make(sigma, epsilon, rc, mode)
+        for i in 0..=steps {
+            let r = lo + 0.01 * i.to_f64()
+            let g = p.eval(r * r).1
+            let slope = (p.eval((r + h) * (r + h)).0 - p.eval((r - h) * (r - h)).0) / (2.0 * h)
+            assert core.testkit.close(g * r, -slope, 1e-6, 1e-5)
+        }
+    }
+}
+
+test "zero_at_sigma" {
+    assert make(1.0, 1.0, 10.0, mat.lj.Cutoff.Truncate).eval(1.0).0 == 0.0
+}
+
+test "minimum" {
+    let r = std.f64.pow(2.0, 1.0 / 6.0)
+    let e = make(1.0, 1.0, 10.0, mat.lj.Cutoff.Truncate).eval(r * r)
+    assert core.testkit.close(e.0, -1.0, 1e-12, 0.0)
+    assert std.f64.abs(e.1 * r) < 1e-10
+}
+
+test "finite_difference_all_modes" {
+    finite_difference(1.0, 1.0, 2.5, 0.9, 150)
+    finite_difference(2.0, 3.0, 5.0, 1.8, 300)
+}
+
+test "matches_reference_formula" {
+    let cases: [[f64; 3]; 2] = [[1.0, 1.0, 2.5], [2.0, 3.0, 5.0]]
+    for c in cases {
+        for mode in modes() {
+            let p = make(c[0], c[1], c[2], mode)
+            for i in 0..50 {
+                let r = c[0] * (0.9 + 0.03 * i.to_f64())
+                assert core.testkit.close(p.eval(r * r).0, ref_u(r, c[2], mode, c[0], c[1]), 1e-13, 1e-13)
+            }
+        }
+    }
+}
+
+test "force_shift_continuous" {
+    let rc = 2.5
+    let r = rc - 1e-9
+    let e = make(1.0, 1.0, rc, mat.lj.Cutoff.ForceShift).eval(r * r)
+    assert std.f64.abs(e.0) < 1e-12
+    assert std.f64.abs(e.1 * rc) < 1e-7
+}
+
+test "energy_shift_continuous_force_not" {
+    let rc = 2.5
+    let r = rc - 1e-9
+    let e = make(1.0, 1.0, rc, mat.lj.Cutoff.EnergyShift).eval(r * r)
+    assert std.f64.abs(e.0) < 1e-9
+    assert std.f64.abs(e.1 * rc) > 1e-2
+}
+
+test "beyond_cutoff_zero" {
+    for mode in modes() {
+        let e = make(1.0, 1.0, 2.5, mode).eval(2.5 * 2.5)
+        assert e.0 == 0.0 && e.1 == 0.0
+    }
+}
+
+test "bad_params" {
+    let a = try mat.lj.Lj.new(0.0, 1.0, 2.5, mat.lj.Cutoff.Truncate)
+    assert a is .Err(.UnsupportedModel { .. })
+    let b = try mat.lj.Lj.new(1.0, 1.0, std.f64.NAN, mat.lj.Cutoff.Truncate)
+    assert b is .Err(.UnsupportedModel { .. })
+}
+
+test "sigma_epsilon_scaling" {
+    let p = make(2.0, 3.0, 20.0, mat.lj.Cutoff.Truncate)
+    assert core.testkit.close(p.eval(4.0).0, 0.0, 1e-12, 0.0)
+    assert core.testkit.close(p.eval(4.0).1, 18.0, 1e-12, 0.0)
+    let rmin = 2.0 * std.f64.pow(2.0, 1.0 / 6.0)
+    assert core.testkit.close(p.eval(rmin * rmin).0, -3.0, 1e-12, 0.0)
+}

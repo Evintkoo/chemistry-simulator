@@ -1,0 +1,3 @@
+namespace qc.eri
+
+pub enum Provider { Dense, Packed, Direct }

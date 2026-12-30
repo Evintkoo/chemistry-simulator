@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/probe-config.schema.json",
+  "title": "ProbeConfig",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "edition",
+    "action",
+    "units",
+    "seed",
+    "model",
+    "positions",
+    "hold_ms",
+    "finish",
+    "extra_artifact_bytes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "edition": {
+      "type": "string",
+      "const": "probe"
+    },
+    "action": {
+      "type": "string",
+      "const": "lj_pair"
+    },
+    "units": {
+      "type": "string",
+      "const": "lj_reduced"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sigma",
+        "epsilon",
+        "cutoff",
+        "cutoff_mode"
+      ],
+      "properties": {
+        "sigma": {
+          "type": "number"
+        },
+        "epsilon": {
+          "type": "number"
+        },
+        "cutoff": {
+          "type": "number"
+        },
+        "cutoff_mode": {
+          "type": "string",
+          "enum": [
+            "truncate",
+            "energy_shift",
+            "force_shift"
+          ]
+        }
+      }
+    },
+    "positions": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "hold_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600000
+    },
+    "finish": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "nonconverged",
+        "failed",
+        "cancelled",
+        "trap",
+        "exit_without_terminal",
+        "oversized_line",
+        "hang"
+      ]
+    },
+    "extra_artifact_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 268435456
+    }
+  }
+}

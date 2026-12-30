@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-submit-job.schema.json",
+  "title": "SubmitJobBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "recipeId"
+  ],
+  "properties": {
+    "recipeId": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

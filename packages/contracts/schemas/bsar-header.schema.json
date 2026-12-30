@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/bsar-header.schema.json",
+  "title": "BsarHeader",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "dtype",
+    "shape",
+    "units",
+    "payload_bytes"
+  ],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "dtype": {
+      "type": "string",
+      "enum": [
+        "f64",
+        "f32",
+        "u32",
+        "i32"
+      ]
+    },
+    "shape": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 1
+    },
+    "units": {
+      "type": "string"
+    },
+    "payload_bytes": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

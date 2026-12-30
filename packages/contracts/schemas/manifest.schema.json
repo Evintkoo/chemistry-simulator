@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/manifest.schema.json",
+  "title": "ResultManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engine",
+    "config_sha256",
+    "inputs",
+    "seed",
+    "backend",
+    "threads",
+    "outcome",
+    "validity",
+    "artifacts",
+    "summary",
+    "limitations"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "manifest/1"
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "git",
+        "blood_version",
+        "target"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "git": {
+          "type": "string"
+        },
+        "blood_version": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      }
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "ref",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "previous",
+              "run",
+              "pristine",
+              "vacancy",
+              "scf"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "seed": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "backend": {
+      "type": "string"
+    },
+    "threads": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "nonconverged",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "validity": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "partial",
+        "invalid"
+      ]
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ManifestArtifact"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "thermo_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trace_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/SummaryValue"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "ManifestArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "path",
+        "sha256",
+        "bytes",
+        "dtype",
+        "shape",
+        "units"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?!\\.\\.?$)[A-Za-z0-9_.-]+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dtype": {
+          "type": "string",
+          "enum": [
+            "",
+            "f64",
+            "f32",
+            "u32",
+            "i32"
+          ]
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "units": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "required": [
+          "dtype"
+        ],
+        "properties": {
+          "dtype": {
+            "const": ""
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "shape": {
+            "type": "array",
+            "maxItems": 0
+          },
+          "units": {
+            "const": ""
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "shape": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "SummaryValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "units"
+      ],
+      "properties": {
+        "value": {
+          "type": "number"
+        },
+        "units": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

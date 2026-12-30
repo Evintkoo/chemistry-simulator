@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-update-project.schema.json",
+  "title": "UpdateProjectBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "archived": {
+      "type": "boolean"
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-import-options.schema.json",
+  "title": "ImportOptionsBody",
+  "type": "object",
+  "discriminator": {
+    "propertyName": "format"
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "units"
+      ],
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "xyz",
+            "extxyz"
+          ]
+        },
+        "units": {
+          "type": "string",
+          "const": "lj_reduced"
+        },
+        "cell": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "redistribution": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "restricted"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "units",
+        "charge",
+        "multiplicity"
+      ],
+      "properties": {
+        "format": {
+          "type": "string",
+          "const": "molecule_xyz"
+        },
+        "units": {
+          "type": "string",
+          "enum": [
+            "angstrom",
+            "bohr"
+          ]
+        },
+        "charge": {
+          "type": "integer"
+        },
+        "multiplicity": {
+          "type": "integer"
+        },
+        "redistribution": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "restricted"
+          ]
+        }
+      }
+    }
+  ]
+}

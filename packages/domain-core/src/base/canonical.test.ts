@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, test } from "vitest";
 import { canonicalize, type Json } from "./canonical.ts";
 
@@ -65,10 +65,10 @@ test("T-M-S24 T-Q-S24 canonicalize does not mutate its input", () => {
   expect(input.b).toEqual([3, 1, 2]);
 });
 
-test("canonical matches python rfc8785", () => {
+test("canonical matches python rfc8785", async () => {
   const seed = 8785;
   console.log(`fast-check seed ${seed}`);
-  const values = fc.sample(fc.jsonValue({ stringUnit: "grapheme" }), { numRuns: 500, seed }) as Json[];
+  const values = (await fc.sample(fc.jsonValue({ stringUnit: "grapheme" }), { numRuns: 500, seed })) as Json[];
   expect(values).toHaveLength(500);
   // parse_int=float: rfc8785 refuses Python ints beyond 2^53, while JSON numbers are doubles.
   const script = [

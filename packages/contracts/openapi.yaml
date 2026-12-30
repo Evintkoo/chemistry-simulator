@@ -1,0 +1,2559 @@
+openapi: 3.1.0
+$id: https://bstudio.invalid/openapi.yaml
+info:
+  title: B-Mat and B-QChem Studio API
+  version: '1'
+paths:
+  /api/v1/capabilities:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/projects:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectListResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: edition
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Edition'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: archived
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: deleted
+        in: query
+        required: false
+        schema:
+          type: boolean
+    post:
+      responses:
+        '201':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetail'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+  /api/v1/projects/{pid}:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+            ETag:
+              description: decimal rowVersion, unquoted
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetail'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+    patch:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetail'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+    delete:
+      responses:
+        '204':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/projects/{pid}/restore:
+    post:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetail'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/projects/{pid}/draft:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+            ETag:
+              description: decimal rowVersion, unquoted
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDraft'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDraft'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDraftRequest'
+  /api/v1/projects/{pid}/imports:
+    post:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              - options
+              properties:
+                file:
+                  type: string
+                  format: binary
+                options:
+                  $ref: '#/components/schemas/ImportOptions'
+  /api/v1/projects/{pid}/structures:
+    post:
+      responses:
+        '201':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructureRevision'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStructureRequest'
+  /api/v1/structures/{rid}:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructureRevision'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: rid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/projects/{pid}/recipes/validate:
+    post:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeValidation'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeInput'
+  /api/v1/projects/{pid}/recipes:
+    post:
+      responses:
+        '201':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeRevision'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeInput'
+  /api/v1/projects/{pid}/jobs:
+    post:
+      responses:
+        '202':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitJobRequest'
+  /api/v1/jobs:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobListResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/AttemptState'
+      - name: edition
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Edition'
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: studyId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+  /api/v1/attempts/{aid}:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptSnapshot'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/attempts/{aid}/cancel:
+    post:
+      responses:
+        '202':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptSnapshot'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/attempts/{aid}/retry:
+    post:
+      responses:
+        '202':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/attempts/{aid}/resume:
+    post:
+      responses:
+        '202':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/attempts/{aid}/events:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/StreamEvent'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema:
+          type: string
+  /api/v1/attempts/{aid}/artifacts:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactListResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/artifacts/{id}/data:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+            x-bsim-dtype:
+              schema:
+                type: string
+            x-bsim-shape:
+              schema:
+                type: string
+            x-bsim-offset:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: count
+        in: query
+        required: false
+        schema:
+          type: integer
+  /api/v1/comparisons:
+    post:
+      responses:
+        '201':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComparisonResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComparisonRequest'
+  /api/v1/comparisons/{id}:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComparisonResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/studies:
+    post:
+      responses:
+        '202':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudyRequest'
+  /api/v1/studies/{sid}:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudyResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/exports:
+    post:
+      responses:
+        '202':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+  /api/v1/exports/{id}:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/exports/{id}/download:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/preferences:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+            ETag:
+              description: decimal rowVersion, unquoted
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    patch:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+            ETag:
+              description: decimal rowVersion, unquoted
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePreferencesRequest'
+  /api/v1/diagnostics/export:
+    post:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagnosticsBundle'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiagnosticsRequest'
+  /api/v1/health/live:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/health/ready:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: not ready
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  schemas:
+    Edition:
+      type: string
+      enum:
+      - materials
+      - quantum
+    ErrorCode:
+      type: string
+      enum:
+      - validation
+      - forbidden
+      - not_found
+      - conflict
+      - payload_too_large
+      - scientific_validation
+      - unsupported
+      - queue_full
+      - integrity
+      - unavailable
+    Issue:
+      type: object
+      additionalProperties: false
+      required:
+      - path
+      - code
+      - message
+      properties:
+        path:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+    AttemptState:
+      type: string
+      enum:
+      - queued
+      - starting
+      - running
+      - cancelling
+      - finalizing
+      - succeeded
+      - failed
+      - cancelled
+      - interrupted
+      - nonconverged
+    Validity:
+      type: string
+      enum:
+      - accepted
+      - partial
+      - invalid
+    ArrayDtype:
+      type: string
+      enum:
+      - f64
+      - f32
+      - u32
+      - i32
+    MaterialsStructure:
+      $ref: ./schemas/structure-materials.schema.json
+    QuantumStructure:
+      $ref: ./schemas/structure-quantum.schema.json
+    ResultManifest:
+      $ref: ./schemas/manifest.schema.json
+    CanonicalStructure:
+      oneOf:
+      - $ref: '#/components/schemas/MaterialsStructure'
+      - $ref: '#/components/schemas/QuantumStructure'
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - title
+      - status
+      - code
+      - detail
+      - traceId
+      - recoverable
+      - issues
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        detail:
+          type: string
+        traceId:
+          type: string
+        recoverable:
+          type: boolean
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+    BasisSet:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - version
+      - source
+      - sha256
+      - shells
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        source:
+          type: string
+        sha256:
+          type: string
+        shells:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - z
+            - l
+            - exponents
+            - coefficients
+            properties:
+              z:
+                type: integer
+              l:
+                type: integer
+                enum:
+                - 0
+                - 1
+              exponents:
+                type: array
+                items:
+                  type: number
+              coefficients:
+                type: array
+                items:
+                  type: number
+    BasisCatalog:
+      type: object
+      additionalProperties: false
+      required:
+      - schema
+      - bse_version
+      - entries
+      properties:
+        schema:
+          type: string
+          const: basis-catalog/1
+        bse_version:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/BasisSet'
+    EditionCapabilities:
+      type: object
+      additionalProperties: false
+      required:
+      - edition
+      - engineVersion
+      - workerDigest
+      - actions
+      - features
+      - basisSets
+      properties:
+        edition:
+          $ref: '#/components/schemas/Edition'
+        engineVersion:
+          type: string
+        workerDigest:
+          type: string
+        actions:
+          type: array
+          items:
+            type: string
+        features:
+          type: array
+          items:
+            type: string
+        basisSets:
+          type: array
+          items:
+            $ref: '#/components/schemas/BasisSet'
+    ReferenceRow:
+      type: object
+      additionalProperties: false
+      required:
+      - gate
+      - datasetVersion
+      - measured
+      - tolerance
+      - status
+      - inputSha256
+      - engineDigest
+      - citation
+      properties:
+        gate:
+          type: string
+        datasetVersion:
+          type: string
+        measured:
+          type:
+          - number
+          - 'null'
+        tolerance:
+          type: number
+        status:
+          type: string
+          enum:
+          - pass
+          - fail
+          - not_run
+        inputSha256:
+          type: string
+        engineDigest:
+          type: string
+        citation:
+          type: string
+    CapabilitiesResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - editions
+      - limits
+      - queue
+      - storage
+      - retentionDays
+      - references
+      properties:
+        editions:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditionCapabilities'
+        limits:
+          type: object
+          additionalProperties: false
+          required:
+          - maxAtoms
+          - maxAo
+          - maxUploadBytes
+          - maxGrid
+          - maxMemoryMib
+          - maxStudyPoints
+          - defaultMemoryMib
+          properties:
+            maxAtoms:
+              type: integer
+              const: 32768
+            maxAo:
+              type: integer
+              const: 64
+            maxUploadBytes:
+              type: integer
+              const: 67108864
+            maxGrid:
+              type: integer
+              const: 128
+            maxMemoryMib:
+              type: integer
+              const: 4096
+            maxStudyPoints:
+              type: integer
+              const: 64
+            defaultMemoryMib:
+              type: number
+        queue:
+          type: object
+          additionalProperties: false
+          required:
+          - running
+          - queued
+          - slots
+          - maxQueued
+          properties:
+            running:
+              type: integer
+            queued:
+              type: integer
+            slots:
+              type: integer
+            maxQueued:
+              type: integer
+              const: 64
+        storage:
+          type: object
+          additionalProperties: false
+          required:
+          - usedBytes
+          - freeBytes
+          properties:
+            usedBytes:
+              type: integer
+            freeBytes:
+              type: integer
+        retentionDays:
+          type: integer
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceRow'
+    ProjectSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - edition
+      - name
+      - rowVersion
+      - createdAt
+      - archivedAt
+      - deletedAt
+      - purgeAt
+      properties:
+        id:
+          type: string
+        edition:
+          $ref: '#/components/schemas/Edition'
+        name:
+          type: string
+        rowVersion:
+          type: integer
+        createdAt:
+          type: string
+        archivedAt:
+          type:
+          - string
+          - 'null'
+        deletedAt:
+          type:
+          - string
+          - 'null'
+        purgeAt:
+          type:
+          - string
+          - 'null'
+    ProjectDraft:
+      type: object
+      additionalProperties: false
+      required:
+      - projectId
+      - rowVersion
+      - updatedAt
+      - structure
+      - recipe
+      properties:
+        projectId:
+          type: string
+        rowVersion:
+          type: integer
+        updatedAt:
+          type:
+          - string
+          - 'null'
+        structure:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        recipe:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    PutDraftRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - structure
+      - recipe
+      properties:
+        structure:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        recipe:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    StructureSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - parentId
+      - sha256
+      - atomCount
+      - createdAt
+      properties:
+        id:
+          type: string
+        parentId:
+          type:
+          - string
+          - 'null'
+        sha256:
+          type: string
+        atomCount:
+          type: integer
+        createdAt:
+          type: string
+    RecipeSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - structureId
+      - action
+      - configSha256
+      - createdAt
+      properties:
+        id:
+          type: string
+        structureId:
+          type: string
+        action:
+          type: string
+        configSha256:
+          type: string
+        createdAt:
+          type: string
+    ProjectDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - edition
+      - name
+      - rowVersion
+      - createdAt
+      - archivedAt
+      - deletedAt
+      - purgeAt
+      - structures
+      - recipes
+      - studies
+      properties:
+        id:
+          type: string
+        edition:
+          $ref: '#/components/schemas/Edition'
+        name:
+          type: string
+        rowVersion:
+          type: integer
+        createdAt:
+          type: string
+        archivedAt:
+          type:
+          - string
+          - 'null'
+        deletedAt:
+          type:
+          - string
+          - 'null'
+        purgeAt:
+          type:
+          - string
+          - 'null'
+        structures:
+          type: array
+          items:
+            $ref: '#/components/schemas/StructureSummary'
+        recipes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeSummary'
+        studies:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - kind
+            - createdAt
+            properties:
+              id:
+                type: string
+              kind:
+                $ref: '#/components/schemas/StudyKind'
+              createdAt:
+                type: string
+    ProjectListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectSummary'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    ProjectsQuery:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        edition:
+          $ref: '#/components/schemas/Edition'
+        q:
+          type: string
+        cursor:
+          type: string
+        limit:
+          type: integer
+        archived:
+          type: boolean
+        deleted:
+          type: boolean
+    CreateProjectRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - edition
+      properties:
+        name:
+          type: string
+        edition:
+          $ref: '#/components/schemas/Edition'
+        duplicateOf:
+          type: string
+    UpdateProjectRequest:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        name:
+          type: string
+        archived:
+          type: boolean
+    ImportOptions:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - format
+        - units
+        properties:
+          redistribution:
+            type: string
+            enum:
+            - allowed
+            - restricted
+          format:
+            type: string
+            enum:
+            - xyz
+            - extxyz
+          units:
+            type: string
+            const: lj_reduced
+          cell:
+            type: array
+            items:
+              type: number
+            minItems: 3
+            maxItems: 3
+      - type: object
+        additionalProperties: false
+        required:
+        - format
+        - units
+        - charge
+        - multiplicity
+        properties:
+          redistribution:
+            type: string
+            enum:
+            - allowed
+            - restricted
+          format:
+            type: string
+            const: molecule_xyz
+          units:
+            type: string
+            enum:
+            - angstrom
+            - bohr
+          charge:
+            type: integer
+          multiplicity:
+            type: integer
+    ImportPreview:
+      type: object
+      additionalProperties: false
+      required:
+      - importId
+      - originalSha256
+      - structure
+      - atomCount
+      - warnings
+      properties:
+        importId:
+          type: string
+        originalSha256:
+          type: string
+        structure:
+          $ref: '#/components/schemas/CanonicalStructure'
+        atomCount:
+          type: integer
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+    CreateStructureRequest:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - parentId
+        - source
+        - importId
+        - options
+        properties:
+          parentId:
+            type:
+            - string
+            - 'null'
+          source:
+            type: string
+            const: import
+          importId:
+            type: string
+          options:
+            $ref: '#/components/schemas/ImportOptions'
+      - type: object
+        additionalProperties: false
+        required:
+        - parentId
+        - source
+        - structure
+        properties:
+          parentId:
+            type:
+            - string
+            - 'null'
+          source:
+            type: string
+            const: inline
+          structure:
+            $ref: '#/components/schemas/CanonicalStructure'
+    StructureRevision:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - parentId
+      - sha256
+      - atomCount
+      - createdAt
+      - projectId
+      - units
+      - structure
+      properties:
+        id:
+          type: string
+        parentId:
+          type:
+          - string
+          - 'null'
+        sha256:
+          type: string
+        atomCount:
+          type: integer
+        createdAt:
+          type: string
+        projectId:
+          type: string
+        units:
+          type: string
+        structure:
+          $ref: '#/components/schemas/CanonicalStructure'
+    RecipeInput:
+      type: object
+      additionalProperties: false
+      required:
+      - structureId
+      - action
+      - seed
+      - parameters
+      - inputs
+      properties:
+        structureId:
+          type: string
+        action:
+          type: string
+          enum:
+          - md
+          - mc
+          - relax
+          - analyze
+          - scf
+          - field
+        seed:
+          type: integer
+        parameters:
+          type: object
+          additionalProperties: true
+        inputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - name
+            - attemptId
+            properties:
+              name:
+                type: string
+                enum:
+                - run
+                - pristine
+                - vacancy
+                - scf
+              attemptId:
+                type: string
+    ResourceEstimate:
+      type: object
+      additionalProperties: false
+      required:
+      - memoryMib
+      - outputBytes
+      - wallLimitS
+      - aoCount
+      properties:
+        memoryMib:
+          type: number
+        outputBytes:
+          type: integer
+        wallLimitS:
+          type: number
+        aoCount:
+          type:
+          - integer
+          - 'null'
+    RecipeValidation:
+      type: object
+      additionalProperties: false
+      required:
+      - ok
+      - issues
+      - estimate
+      properties:
+        ok:
+          type: boolean
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        estimate:
+          anyOf:
+          - $ref: '#/components/schemas/ResourceEstimate'
+          - type: 'null'
+    RecipeRevision:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - structureId
+      - action
+      - configSha256
+      - createdAt
+      - projectId
+      - config
+      - estimate
+      properties:
+        id:
+          type: string
+        structureId:
+          type: string
+        action:
+          type: string
+        configSha256:
+          type: string
+        createdAt:
+          type: string
+        projectId:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        estimate:
+          $ref: '#/components/schemas/ResourceEstimate'
+    SubmitJobRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - recipeId
+      properties:
+        recipeId:
+          type: string
+    AttemptSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - jobId
+      - projectId
+      - projectName
+      - recipeId
+      - edition
+      - action
+      - attemptNo
+      - state
+      - validity
+      - errorCode
+      - seq
+      - progress
+      - phase
+      - createdAt
+      - startedAt
+      - finishedAt
+      - resumeOf
+      - studyId
+      properties:
+        id:
+          type: string
+        jobId:
+          type: string
+        projectId:
+          type: string
+        projectName:
+          type: string
+        recipeId:
+          type: string
+        edition:
+          $ref: '#/components/schemas/Edition'
+        action:
+          type: string
+        attemptNo:
+          type: integer
+        state:
+          $ref: '#/components/schemas/AttemptState'
+        validity:
+          anyOf:
+          - $ref: '#/components/schemas/Validity'
+          - type: 'null'
+        errorCode:
+          type:
+          - string
+          - 'null'
+        seq:
+          type: integer
+        progress:
+          type:
+          - object
+          - 'null'
+          additionalProperties: false
+          required:
+          - step
+          - total
+          properties:
+            step:
+              type: integer
+            total:
+              type:
+              - integer
+              - 'null'
+        phase:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+        startedAt:
+          type:
+          - string
+          - 'null'
+        finishedAt:
+          type:
+          - string
+          - 'null'
+        resumeOf:
+          type:
+          - string
+          - 'null'
+        studyId:
+          type:
+          - string
+          - 'null'
+    JobResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - jobId
+      - attempt
+      properties:
+        jobId:
+          type: string
+        attempt:
+          $ref: '#/components/schemas/AttemptSnapshot'
+    JobListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobResponse'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    JobsQuery:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        state:
+          $ref: '#/components/schemas/AttemptState'
+        edition:
+          $ref: '#/components/schemas/Edition'
+        projectId:
+          type: string
+        studyId:
+          type: string
+        cursor:
+          type: string
+    StreamEvent:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - seq
+        - attemptId
+        - at
+        - type
+        - phase
+        - state
+        properties:
+          seq:
+            type: integer
+          attemptId:
+            type: string
+          at:
+            type: string
+          type:
+            type: string
+            const: phase
+          phase:
+            type: string
+          state:
+            $ref: '#/components/schemas/AttemptState'
+      - type: object
+        additionalProperties: false
+        required:
+        - seq
+        - attemptId
+        - at
+        - type
+        - step
+        - total
+        - values
+        properties:
+          seq:
+            type: integer
+          attemptId:
+            type: string
+          at:
+            type: string
+          type:
+            type: string
+            const: metrics
+          step:
+            type: integer
+          total:
+            type:
+            - integer
+            - 'null'
+          values:
+            type: object
+            additionalProperties:
+              type: number
+      - type: object
+        additionalProperties: false
+        required:
+        - seq
+        - attemptId
+        - at
+        - type
+        - code
+        properties:
+          seq:
+            type: integer
+          attemptId:
+            type: string
+          at:
+            type: string
+          type:
+            type: string
+            const: warning
+          code:
+            type: string
+      - type: object
+        additionalProperties: false
+        required:
+        - seq
+        - attemptId
+        - at
+        - type
+        - state
+        - validity
+        - code
+        properties:
+          seq:
+            type: integer
+          attemptId:
+            type: string
+          at:
+            type: string
+          type:
+            type: string
+            const: terminal
+          state:
+            $ref: '#/components/schemas/AttemptState'
+          validity:
+            anyOf:
+            - $ref: '#/components/schemas/Validity'
+            - type: 'null'
+          code:
+            type:
+            - string
+            - 'null'
+      - type: object
+        additionalProperties: false
+        required:
+        - seq
+        - attemptId
+        - at
+        - type
+        properties:
+          seq:
+            type: integer
+          attemptId:
+            type: string
+          at:
+            type: string
+          type:
+            type: string
+            const: resync
+    ArtifactInfo:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - attemptId
+      - name
+      - kind
+      - sha256
+      - bytes
+      - dtype
+      - shape
+      - units
+      - validity
+      properties:
+        id:
+          type: string
+        attemptId:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        sha256:
+          type: string
+        bytes:
+          type: integer
+        dtype:
+          anyOf:
+          - $ref: '#/components/schemas/ArrayDtype'
+          - type: 'null'
+        shape:
+          type:
+          - array
+          - 'null'
+          items:
+            type: integer
+        units:
+          type:
+          - string
+          - 'null'
+        validity:
+          $ref: '#/components/schemas/Validity'
+    ArtifactListResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - manifest
+      - config
+      - artifacts
+      properties:
+        manifest:
+          anyOf:
+          - $ref: '#/components/schemas/ResultManifest'
+          - type: 'null'
+        config:
+          type: object
+          additionalProperties: true
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactInfo'
+    ComparisonRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - attemptIds
+      - allowModelDifference
+      properties:
+        attemptIds:
+          type: array
+          items:
+            type: string
+        allowModelDifference:
+          type: boolean
+    ComparisonResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - compatible
+      - differences
+      - series
+      properties:
+        id:
+          type: string
+        compatible:
+          type: boolean
+          const: true
+        differences:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - path
+            - values
+            properties:
+              path:
+                type: string
+              values:
+                type: array
+                items: {}
+        series:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - attemptId
+            - artifactIds
+            - summary
+            properties:
+              attemptId:
+                type: string
+              artifactIds:
+                type: array
+                items:
+                  type: string
+              summary:
+                type: object
+                additionalProperties:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - value
+                  - units
+                  properties:
+                    value:
+                      type: number
+                    units:
+                      type: string
+    StudyKind:
+      type: string
+      enum:
+      - sweep
+      - bond_scan
+      - vacancy
+    StudyRequest:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - projectId
+        - recipeId
+        - kind
+        - temperatures
+        - densities
+        - seeds
+        properties:
+          projectId:
+            type: string
+          recipeId:
+            type: string
+          kind:
+            type: string
+            const: sweep
+          temperatures:
+            type: array
+            items:
+              type: number
+          densities:
+            type: array
+            items:
+              type: number
+          seeds:
+            type: array
+            items:
+              type: integer
+      - type: object
+        additionalProperties: false
+        required:
+        - projectId
+        - recipeId
+        - kind
+        - distancesBohr
+        properties:
+          projectId:
+            type: string
+          recipeId:
+            type: string
+          kind:
+            type: string
+            const: bond_scan
+          distancesBohr:
+            type: array
+            items:
+              type: number
+      - type: object
+        additionalProperties: false
+        required:
+        - projectId
+        - recipeId
+        - kind
+        - atomId
+        properties:
+          projectId:
+            type: string
+          recipeId:
+            type: string
+          kind:
+            type: string
+            const: vacancy
+          atomId:
+            type: integer
+    StudyResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - projectId
+      - kind
+      - createdAt
+      - points
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        kind:
+          $ref: '#/components/schemas/StudyKind'
+        createdAt:
+          type: string
+        points:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - index
+            - label
+            - jobId
+            - attempt
+            properties:
+              index:
+                type: integer
+              label:
+                type: object
+                additionalProperties:
+                  type: number
+              jobId:
+                type: string
+              attempt:
+                $ref: '#/components/schemas/AttemptSnapshot'
+    ExportRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - attemptIds
+      properties:
+        attemptIds:
+          type: array
+          items:
+            type: string
+    ExportResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - state
+      - sha256
+      - bytes
+      - expiresAt
+      - errorCode
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum:
+          - queued
+          - running
+          - succeeded
+          - failed
+          - expired
+        sha256:
+          type:
+          - string
+          - 'null'
+        bytes:
+          type:
+          - integer
+          - 'null'
+        expiresAt:
+          type:
+          - string
+          - 'null'
+        errorCode:
+          type:
+          - string
+          - 'null'
+    PreferencesResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - rowVersion
+      - theme
+      - numberFormat
+      properties:
+        rowVersion:
+          type: integer
+        theme:
+          type: string
+          enum:
+          - light
+          - dark
+          - system
+        numberFormat:
+          type: string
+          enum:
+          - auto
+          - scientific
+    UpdatePreferencesRequest:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        theme:
+          type: string
+          enum:
+          - light
+          - dark
+          - system
+        numberFormat:
+          type: string
+          enum:
+          - auto
+          - scientific
+    DiagnosticsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - attemptIds
+      properties:
+        attemptIds:
+          type: array
+          items:
+            type: string
+    DiagnosticsBundle:
+      type: object
+      additionalProperties: false
+      required:
+      - generatedAt
+      - version
+      - attempts
+      properties:
+        generatedAt:
+          type: string
+        version:
+          type: string
+        attempts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - state
+            - errorCode
+            - wallMs
+            - engineVersion
+            - workerDigest
+            properties:
+              id:
+                type: string
+              state:
+                $ref: '#/components/schemas/AttemptState'
+              errorCode:
+                type:
+                - string
+                - 'null'
+              wallMs:
+                type:
+                - number
+                - 'null'
+              engineVersion:
+                type: string
+              workerDigest:
+                type: string
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - checks
+      - diskFreeBytes
+      - integrityErrors
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+        checks:
+          type: object
+          additionalProperties:
+            type: boolean
+        diskFreeBytes:
+          type: integer
+        integrityErrors:
+          type: integer
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: decimal rowVersion, unquoted
+      schema:
+        type: string
+  headers:
+    AppVersion:
+      schema:
+        type: string

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/structure-quantum.schema.json",
+  "title": "QuantumStructure",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "atoms",
+    "charge",
+    "multiplicity"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "structure.quantum/1"
+    },
+    "atoms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "z",
+          "xyz_bohr"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer"
+          },
+          "xyz_bohr": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        }
+      },
+      "maxItems": 32768
+    },
+    "charge": {
+      "type": "integer"
+    },
+    "multiplicity": {
+      "type": "integer"
+    }
+  }
+}

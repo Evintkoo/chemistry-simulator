@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-update-preferences.schema.json",
+  "title": "UpdatePreferencesBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "theme": {
+      "type": "string",
+      "enum": [
+        "light",
+        "dark",
+        "system"
+      ]
+    },
+    "numberFormat": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "scientific"
+      ]
+    }
+  }
+}

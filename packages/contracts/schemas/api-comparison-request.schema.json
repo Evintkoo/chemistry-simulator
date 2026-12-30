@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-comparison-request.schema.json",
+  "title": "ComparisonBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "attemptIds",
+    "allowModelDifference"
+  ],
+  "properties": {
+    "attemptIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "allowModelDifference": {
+      "type": "boolean"
+    }
+  }
+}

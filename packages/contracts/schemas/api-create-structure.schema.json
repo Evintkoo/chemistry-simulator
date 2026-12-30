@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-create-structure.schema.json",
+  "title": "CreateStructureBody",
+  "type": "object",
+  "discriminator": {
+    "propertyName": "source"
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parentId",
+        "source",
+        "importId",
+        "options"
+      ],
+      "properties": {
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "const": "import"
+        },
+        "importId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "options": {
+          "$ref": "api-import-options.schema.json"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parentId",
+        "source",
+        "structure"
+      ],
+      "properties": {
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "const": "inline"
+        },
+        "structure": {
+          "oneOf": [
+            {
+              "$ref": "structure-materials.schema.json"
+            },
+            {
+              "$ref": "structure-quantum.schema.json"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

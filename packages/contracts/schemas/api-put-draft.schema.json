@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-put-draft.schema.json",
+  "title": "PutDraftBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "structure",
+    "recipe"
+  ],
+  "properties": {
+    "structure": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "recipe": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

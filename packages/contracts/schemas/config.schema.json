@@ -1,0 +1,1001 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/config.schema.json",
+  "title": "RunConfig",
+  "type": "object",
+  "discriminator": {
+    "propertyName": "action"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/MdConfig"
+    },
+    {
+      "$ref": "#/$defs/McConfig"
+    },
+    {
+      "$ref": "#/$defs/RelaxConfig"
+    },
+    {
+      "$ref": "#/$defs/AnalyzeConfig"
+    },
+    {
+      "$ref": "#/$defs/ScfConfig"
+    },
+    {
+      "$ref": "#/$defs/FieldConfig"
+    }
+  ],
+  "$defs": {
+    "LjModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sigma",
+        "epsilon",
+        "cutoff",
+        "cutoff_mode"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "lj_12_6"
+        },
+        "sigma": {
+          "type": "number"
+        },
+        "epsilon": {
+          "type": "number"
+        },
+        "cutoff": {
+          "type": "number"
+        },
+        "cutoff_mode": {
+          "type": "string",
+          "enum": [
+            "truncate",
+            "energy_shift",
+            "force_shift"
+          ]
+        }
+      }
+    },
+    "DirectNeighbors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "direct"
+        }
+      }
+    },
+    "VerletNeighbors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "skin"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "verlet"
+        },
+        "skin": {
+          "type": "number"
+        }
+      }
+    },
+    "Neighbors": {
+      "type": "object",
+      "discriminator": {
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DirectNeighbors"
+        },
+        {
+          "$ref": "#/$defs/VerletNeighbors"
+        }
+      ]
+    },
+    "Sampling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "warmup_steps",
+        "thermo_stride",
+        "trajectory_stride"
+      ],
+      "properties": {
+        "warmup_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "thermo_stride": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trajectory_stride": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "threads",
+        "memory_budget_mib"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "const": "scalar"
+        },
+        "threads": {
+          "type": "integer",
+          "const": 1
+        },
+        "memory_budget_mib": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "NveSampler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "dt",
+        "steps"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "nve"
+        },
+        "dt": {
+          "type": "number"
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "McSampler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "temperature",
+        "moves",
+        "initial_step",
+        "tune_moves"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "mc_nvt"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "moves": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "initial_step": {
+          "type": "number"
+        },
+        "tune_moves": {
+          "type": "boolean"
+        }
+      }
+    },
+    "RelaxSampler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "force_tol",
+        "energy_tol",
+        "max_steps"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "relax"
+        },
+        "force_tol": {
+          "type": "number"
+        },
+        "energy_tol": {
+          "type": "number"
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "RdfDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "bins",
+        "r_max"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "rdf"
+        },
+        "bins": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "r_max": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "MsdDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "max_lag_frames"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "msd"
+        },
+        "max_lag_frames": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "VacancyDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "vacancy_formation"
+        }
+      }
+    },
+    "AnalyzeDefinition": {
+      "type": "object",
+      "discriminator": {
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RdfDefinition"
+        },
+        {
+          "$ref": "#/$defs/MsdDefinition"
+        },
+        {
+          "$ref": "#/$defs/VacancyDefinition"
+        }
+      ]
+    },
+    "Shell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "z",
+        "l",
+        "exponents",
+        "coefficients"
+      ],
+      "properties": {
+        "z": {
+          "type": "integer"
+        },
+        "l": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "exponents": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "coefficients": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "Basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "source",
+        "sha256",
+        "shells"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "shells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shell"
+          }
+        }
+      }
+    },
+    "ScfOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "guess",
+        "energy_tol_hartree",
+        "density_rms_tol",
+        "residual_tol",
+        "max_iterations",
+        "damping",
+        "diis"
+      ],
+      "properties": {
+        "guess": {
+          "type": "string",
+          "const": "core"
+        },
+        "energy_tol_hartree": {
+          "type": "number"
+        },
+        "density_rms_tol": {
+          "type": "number"
+        },
+        "residual_tol": {
+          "type": "number"
+        },
+        "max_iterations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "damping": {
+          "type": "number"
+        },
+        "diis": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Integrals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "screening_threshold"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "dense",
+            "packed",
+            "direct"
+          ]
+        },
+        "screening_threshold": {
+          "type": "number"
+        }
+      }
+    },
+    "Algebra": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "overlap_eigenvalue_threshold"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "const": "pure"
+        },
+        "overlap_eigenvalue_threshold": {
+          "type": "number"
+        }
+      }
+    },
+    "Grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "axes",
+        "shape"
+      ],
+      "properties": {
+        "origin": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "axes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    },
+    "MdConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "edition",
+        "action",
+        "units",
+        "seed",
+        "structure",
+        "model",
+        "neighbors",
+        "initial_temperature",
+        "remove_com",
+        "sampling",
+        "execution",
+        "sampler"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "edition": {
+          "type": "string",
+          "const": "materials"
+        },
+        "action": {
+          "type": "string",
+          "const": "md"
+        },
+        "units": {
+          "type": "string",
+          "const": "lj_reduced"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "structure": {
+          "$ref": "structure-materials.schema.json"
+        },
+        "model": {
+          "$ref": "#/$defs/LjModel"
+        },
+        "neighbors": {
+          "$ref": "#/$defs/Neighbors"
+        },
+        "initial_temperature": {
+          "type": "number"
+        },
+        "remove_com": {
+          "type": "boolean"
+        },
+        "sampling": {
+          "$ref": "#/$defs/Sampling"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "sampler": {
+          "$ref": "#/$defs/NveSampler"
+        }
+      }
+    },
+    "McConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "edition",
+        "action",
+        "units",
+        "seed",
+        "structure",
+        "model",
+        "neighbors",
+        "initial_temperature",
+        "remove_com",
+        "sampling",
+        "execution",
+        "sampler"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "edition": {
+          "type": "string",
+          "const": "materials"
+        },
+        "action": {
+          "type": "string",
+          "const": "mc"
+        },
+        "units": {
+          "type": "string",
+          "const": "lj_reduced"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "structure": {
+          "$ref": "structure-materials.schema.json"
+        },
+        "model": {
+          "$ref": "#/$defs/LjModel"
+        },
+        "neighbors": {
+          "$ref": "#/$defs/DirectNeighbors"
+        },
+        "initial_temperature": {
+          "type": "number"
+        },
+        "remove_com": {
+          "type": "boolean"
+        },
+        "sampling": {
+          "$ref": "#/$defs/Sampling"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "sampler": {
+          "$ref": "#/$defs/McSampler"
+        }
+      }
+    },
+    "RelaxConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "edition",
+        "action",
+        "units",
+        "seed",
+        "structure",
+        "model",
+        "neighbors",
+        "initial_temperature",
+        "remove_com",
+        "sampling",
+        "execution",
+        "sampler"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "edition": {
+          "type": "string",
+          "const": "materials"
+        },
+        "action": {
+          "type": "string",
+          "const": "relax"
+        },
+        "units": {
+          "type": "string",
+          "const": "lj_reduced"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "structure": {
+          "$ref": "structure-materials.schema.json"
+        },
+        "model": {
+          "$ref": "#/$defs/LjModel"
+        },
+        "neighbors": {
+          "$ref": "#/$defs/Neighbors"
+        },
+        "initial_temperature": {
+          "type": "number"
+        },
+        "remove_com": {
+          "type": "boolean"
+        },
+        "sampling": {
+          "$ref": "#/$defs/Sampling"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "sampler": {
+          "$ref": "#/$defs/RelaxSampler"
+        }
+      }
+    },
+    "AnalyzeConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "edition",
+        "action",
+        "units",
+        "seed",
+        "structure",
+        "model",
+        "neighbors",
+        "initial_temperature",
+        "remove_com",
+        "sampling",
+        "execution",
+        "definition",
+        "inputs"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "edition": {
+          "type": "string",
+          "const": "materials"
+        },
+        "action": {
+          "type": "string",
+          "const": "analyze"
+        },
+        "units": {
+          "type": "string",
+          "const": "lj_reduced"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "structure": {
+          "$ref": "structure-materials.schema.json"
+        },
+        "model": {
+          "$ref": "#/$defs/LjModel"
+        },
+        "neighbors": {
+          "$ref": "#/$defs/Neighbors"
+        },
+        "initial_temperature": {
+          "type": "number"
+        },
+        "remove_com": {
+          "type": "boolean"
+        },
+        "sampling": {
+          "$ref": "#/$defs/Sampling"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "definition": {
+          "$ref": "#/$defs/AnalyzeDefinition"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "sha256"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": [
+                  "run",
+                  "pristine",
+                  "vacancy"
+                ]
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 2
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "definition"
+            ],
+            "properties": {
+              "definition": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "vacancy_formation"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "inputs": {
+                "type": "array",
+                "minItems": 2,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "name"
+                      ],
+                      "properties": {
+                        "name": {
+                          "const": "pristine"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "name"
+                      ],
+                      "properties": {
+                        "name": {
+                          "const": "vacancy"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "inputs": {
+                "type": "array",
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "const": "run"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ScfConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "edition",
+        "action",
+        "units",
+        "seed",
+        "structure",
+        "basis",
+        "method",
+        "scf",
+        "integrals",
+        "algebra",
+        "execution"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "edition": {
+          "type": "string",
+          "const": "quantum"
+        },
+        "action": {
+          "type": "string",
+          "const": "scf"
+        },
+        "units": {
+          "type": "string",
+          "const": "atomic"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "structure": {
+          "$ref": "structure-quantum.schema.json"
+        },
+        "basis": {
+          "$ref": "#/$defs/Basis"
+        },
+        "method": {
+          "type": "string",
+          "const": "rhf"
+        },
+        "scf": {
+          "$ref": "#/$defs/ScfOptions"
+        },
+        "integrals": {
+          "$ref": "#/$defs/Integrals"
+        },
+        "algebra": {
+          "$ref": "#/$defs/Algebra"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        }
+      }
+    },
+    "FieldConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "edition",
+        "action",
+        "units",
+        "seed",
+        "structure",
+        "basis",
+        "method",
+        "scf",
+        "integrals",
+        "algebra",
+        "execution",
+        "quantity",
+        "orbital_index",
+        "grid"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "edition": {
+          "type": "string",
+          "const": "quantum"
+        },
+        "action": {
+          "type": "string",
+          "const": "field"
+        },
+        "units": {
+          "type": "string",
+          "const": "atomic"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "structure": {
+          "$ref": "structure-quantum.schema.json"
+        },
+        "basis": {
+          "$ref": "#/$defs/Basis"
+        },
+        "method": {
+          "type": "string",
+          "const": "rhf"
+        },
+        "scf": {
+          "$ref": "#/$defs/ScfOptions"
+        },
+        "integrals": {
+          "$ref": "#/$defs/Integrals"
+        },
+        "algebra": {
+          "$ref": "#/$defs/Algebra"
+        },
+        "execution": {
+          "$ref": "#/$defs/Execution"
+        },
+        "quantity": {
+          "type": "string",
+          "enum": [
+            "density",
+            "orbital"
+          ]
+        },
+        "orbital_index": {
+          "type": "integer"
+        },
+        "grid": {
+          "$ref": "#/$defs/Grid"
+        }
+      }
+    }
+  }
+}

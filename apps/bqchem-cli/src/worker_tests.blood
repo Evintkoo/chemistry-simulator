@@ -195,3 +195,22 @@ test "same_artifacts_as_cli" {
         }
     }
 }
+
+test "an_input_that_is_no_manifest_a_field_without_its_run_and_a_line_that_is_no_request_are_refused" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
+        let config = h2()?
+        let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
+        for path in ["/etc/manifest.json", "../manifest.json", "config.json"] {
+            let inputs = "[{\"name\":\"scf\",\"ref\":\"$path\",\"sha256\":\"ab\"}]"
+            let r = speak(in_dir, out_dir, run_request("j", config, inputs, 2048))?
+            assert r.code == 0 && r.out.contains("input_integrity")
+        }
+        let field = app.bqchem.config.sample_field(config, "density", 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")
+        let (field_in, field_out) = case_dir(dir.path(), "b", field)?
+        let r = speak(field_in, field_out, run_request("j", field, "[]", 2048))?
+        assert r.code == 0 && r.out.contains("input_integrity")
+        assert speak(in_dir, out_dir, "nonsense\n")?.code == 1
+    }
+}

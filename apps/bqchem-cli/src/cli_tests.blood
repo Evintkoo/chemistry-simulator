@@ -192,3 +192,16 @@ test "failed_run_logs_run_end" {
         assert r.err.contains("\"event\":\"qc.run_end\",\"outcome\":\"failed\",\"iterations\":0,")
     }
 }
+
+test "estimate_says_when_the_budget_is_too_small" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let path = std.path.join(dir.path(), "h2.json")
+        let small = h2()?.replace("\"memory_budget_mib\":2048", "\"memory_budget_mib\":64")
+        assert small.contains("\"memory_budget_mib\":64")
+        std.sys.write_text(path, small)?
+        let r = cli(["estimate", "--config", path.clone()])?
+        assert r.code == 0 && r.out.contains("\"admitted\":false")
+    }
+}

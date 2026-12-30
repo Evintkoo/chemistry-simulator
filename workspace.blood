@@ -1,0 +1,5 @@
+Workspace {
+    members: ["packages/blood-core", "packages/materials-engine", "packages/quantum-engine",
+              "apps/bmat-cli", "apps/bqchem-cli", "apps/blood-probe"]
+    toolchain: "0.0.27"
+}

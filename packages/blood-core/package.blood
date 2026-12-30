@@ -1,0 +1,6 @@
+Package {
+    name: "blood-core"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+    caps: [.Fs, .Stdio]
+    test_caps: [.Env, .Fs, .Stdio, .Clock]
+}

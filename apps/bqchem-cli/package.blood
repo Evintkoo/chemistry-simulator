@@ -1,0 +1,10 @@
+Package {
+    name: "bqchem-cli"
+    entry: "app.bqchem.cli.main"
+    deps: [
+        Dep { name: "blood-core", caps: [.Fs, .Stdio] }
+        Dep { name: "quantum-engine", caps: [.Fs, .Stdio, .Clock] }
+    ]
+    caps: [.Fs, .Env, .Stdio, .Clock]
+    test_caps: [.Fs, .Env, .Stdio, .Clock]
+}

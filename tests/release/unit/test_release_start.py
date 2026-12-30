@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import uuid
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -200,3 +201,27 @@ def test_failed_pre_upgrade_backup_migrates_nothing(tmp_path, world):
         "preflight_failed", "backup_failed", "dump_failed", "verified backup")
     assert backup.names(world.backups) == []
     assert world.query("select to_regclass('app.dummy') is null") == [(True,)]
+
+
+def test_a_meminfo_or_migrations_folder_without_content_is_an_error(tmp_path):
+    with pytest.raises(ValueError):
+        release_start.mem_total_mib("MemFree: 1 kB\n")
+    with pytest.raises(FileNotFoundError):
+        release_start.shipped_versions(tmp_path)
+
+
+def test_too_little_disk_stops_the_start(tmp_path, world, capsys):
+    (tmp_path / "meminfo").write_text(GOOD_MEMINFO)
+    code = release_start.preflight(world.data, world.backups, tmp_path, tmp_path / "meminfo",
+                                   tmp_path / "db.env", data_free_mib=1 << 40)  # no disk has it
+    assert code == 1
+    assert "free disk" in capsys.readouterr().err
+
+
+def test_the_build_check_reads_this_machine():
+    if Path("/proc/meminfo").exists():
+        done = cli("--build-check")
+        assert done.returncode in (0, 1) and (done.returncode == 1) == bool(done.stderr)
+    else:  # outside Linux there is nothing to read, and it must not pass
+        with pytest.raises(FileNotFoundError):
+            release_start.main(["--build-check"])

@@ -22,10 +22,10 @@ union select sha256 from app.exports where state = 'succeeded' and sha256 is not
 """
 
 
-def database_url() -> str:
+def database_url(env_file: Path = Path("/secrets/db.env")) -> str:
     if url := os.environ.get("DATABASE_URL"):
         return url
-    text = Path("/secrets/db.env").read_text(encoding="utf-8")
+    text = env_file.read_text(encoding="utf-8")
     return text.partition("DATABASE_URL=")[2].splitlines()[0]
 
 

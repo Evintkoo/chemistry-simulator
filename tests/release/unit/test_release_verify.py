@@ -1,5 +1,9 @@
 import ast
 import copy
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -61,3 +65,29 @@ def test_cli_exit_codes(world, tmp_path, monkeypatch):
     assert release_verify.main(["snapshot", "--out", str(b), "--data", str(world.data)]) == 0
     assert release_verify.main(["compare", str(a), str(a)]) == 0
     assert release_verify.main(["compare", str(a), str(b)]) == 1
+
+
+def test_the_url_comes_from_the_secret_file_when_the_environment_has_none(tmp_path, monkeypatch):
+    env_file = tmp_path / "db.env"
+    env_file.write_text("DATABASE_URL=postgres://a@b/c\n")
+    monkeypatch.setenv("DATABASE_URL", "postgres://x@y/z")
+    assert release_verify.database_url(env_file) == "postgres://x@y/z"
+    monkeypatch.delenv("DATABASE_URL")
+    assert release_verify.database_url(env_file) == "postgres://a@b/c"
+
+
+def test_a_file_that_was_already_missing_is_said_to_be(world):
+    world.path(world.artifact_sha).unlink()
+    before = shot(world)
+    assert before["files"][world.artifact_sha] is None
+    assert release_verify.differences(before, before) == [
+        f"file {world.artifact_sha} was already missing"]
+
+
+def test_a_snapshot_can_go_to_the_screen(world):
+    done = subprocess.run(
+        [sys.executable, release_verify.__file__, "snapshot", "--out", "-", "--data",
+         str(world.data)], capture_output=True, encoding="utf-8",
+        env={**os.environ, "DATABASE_URL": world.url})
+    assert done.returncode == 0
+    assert json.loads(done.stdout)["tables"]["artifacts"]["rows"] == 1

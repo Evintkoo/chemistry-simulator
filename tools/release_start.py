@@ -116,14 +116,14 @@ def fail(problem: Problem) -> int:
 
 
 def preflight(data_dir: Path, backups_dir: Path, migrations: Path, meminfo: Path,
-              env_file: Path) -> int:
+              env_file: Path, data_free_mib: int = T_DATA_FREE_MIB) -> int:
     # Imported here: the build check runs on an image that has no database driver.
     import backup
     import psycopg
 
     if found := memory_problem(mem_total_mib(meminfo.read_text(encoding="utf-8"))):
         return fail(found)
-    if found := disk_problem(shutil.disk_usage(data_dir).free // MIB, T_DATA_FREE_MIB):
+    if found := disk_problem(shutil.disk_usage(data_dir).free // MIB, data_free_mib):
         return fail(found)
     try:
         url = backup.database_url(env_file)

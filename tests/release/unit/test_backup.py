@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 
 import psycopg
 import pytest
@@ -123,3 +126,81 @@ def test_pg_env_keeps_the_password_out_of_arguments():
     env = backup.pg_env("postgres://u:se-cret@h:5433/d")
     assert (env["PGHOST"], env["PGPORT"], env["PGUSER"], env["PGPASSWORD"], env["PGDATABASE"]) == (
         "h", "5433", "u", "se-cret", "d")
+
+
+def test_the_url_comes_from_the_environment_or_the_secret_file(tmp_path, monkeypatch):
+    env_file = tmp_path / "db.env"
+    env_file.write_text("OTHER=1\nDATABASE_URL=postgres://a@b/c\n")
+    monkeypatch.delenv("DATABASE_URL")
+    assert backup.database_url(env_file) == "postgres://a@b/c"
+    env_file.write_text("OTHER=1\n")
+    with pytest.raises(backup.BackupError) as raised:
+        backup.database_url(env_file)
+    assert raised.value.code == "database"
+
+
+def test_an_unknown_kind_and_an_unreachable_database_are_refused(world, capsys):
+    with pytest.raises(backup.BackupError) as raised:
+        backup.backup(world.url, world.data, world.backups, "weekly")
+    assert raised.value.code == "name"
+    nowhere = "postgres://bstudio@127.0.0.1:1/postgres"
+    with pytest.raises(backup.BackupError) as raised:
+        backup.backup(nowhere, world.data, world.backups, "manual")
+    assert raised.value.code == "OperationalError"
+    assert backup.names(world.backups) == []
+    assert events(capsys.readouterr().out)[-1]["event"] == "backup_failed"
+
+
+def test_a_database_without_the_schema_is_backed_up_and_restored(empty_db, tmp_path):
+    data, backups = tmp_path / "data", tmp_path / "backups"
+    data.mkdir()  # /data is a volume, so it is always there
+    path = backup.backup(empty_db, data, backups, "manual")
+    manifest = backup.verify(path)
+    assert (manifest["schema_version"], manifest["files"]) == (0, [])
+    assert restore.restore(path.name, empty_db, data, backups) == []
+    assert (data / "objects").is_dir()
+
+
+def test_a_stored_file_that_cannot_be_read_is_listed(world):
+    target = world.path(world.artifact_sha)
+    if os.geteuid() == 0:  # root reads through any mode; this file gives EIO instead
+        target.unlink()
+        target.symlink_to("/proc/self/mem")
+    else:
+        target.chmod(0)
+    manifest = backup.verify(make(world))
+    assert [(d["sha256"], d["problem"]) for d in manifest["damaged"]] == [
+        (world.artifact_sha, "unreadable")]
+    assert backup.readable_digest(target) is None
+
+
+def test_only_a_missing_or_unreadable_file_is_no_digest(tmp_path):
+    assert backup.readable_digest(tmp_path / "absent") is None
+    with pytest.raises(IsADirectoryError):
+        backup.readable_digest(tmp_path)
+
+
+@pytest.mark.parametrize("manifest, code", [
+    ("{", "manifest"),
+    ('{"format": 1}', "manifest"),
+    (None, "manifest"),
+])
+def test_a_manifest_that_cannot_be_trusted_is_refused(world, manifest, code):
+    path = make(world)
+    text = path / "manifest.json"
+    if manifest is None:  # a digest that would leave the backup folder
+        good = json.loads(text.read_text())
+        good["files"][0]["sha256"] = "../../x"
+        manifest = json.dumps(good)
+    text.write_text(manifest)
+    with pytest.raises(backup.BackupError) as raised:
+        backup.verify(path)
+    assert raised.value.code == code
+
+
+@pytest.mark.parametrize("args", [["list", "extra"], ["verify"]])
+def test_a_command_takes_a_name_exactly_when_it_needs_one(args):
+    done = subprocess.run([sys.executable, backup.__file__, *args], capture_output=True,
+                          encoding="utf-8")
+    assert done.returncode == 2
+    assert "backup name" in done.stderr

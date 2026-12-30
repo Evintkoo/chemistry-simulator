@@ -1,4 +1,5 @@
 // DS-DM08: the materials part of a comparison, below the shared panel.
+import { Fragment } from "react";
 import type { ValidityState } from "@bstudio/contracts";
 import { Button, Heading, ValidityBadge } from "@bstudio/ui";
 import { ScientificChart } from "@bstudio/ui-science";
@@ -62,10 +63,12 @@ export function MaterialsCompareView(p: MaterialsCompareViewProps) {
         </table>
       )}
       <Heading level={2}>Radial distribution functions</Heading>
-      {p.rdf.kind === "ready" ? p.rdf.tables.map((table, i) => (
-        <ScientificChart key={i} title={p.rdf.kind === "ready" && p.rdf.tables.length > 1 ? `g(r), run ${p.runs[i]}` : "g(r)"}
-          table={table} validity={p.validity} limitations={[]}
-          onDownloadCsv={(csv) => p.onExportCsv(p.runs[i]!, "rdf", csv)} onDownloadPng={(png) => p.onExportPng(p.runs[i]!, "rdf", png)} />
+      {p.rdf.kind === "ready" ? p.rdf.tables.map((figure) => (
+        <Fragment key={figure.attemptId}>
+          {figure.reason === null ? null : <p>{figure.reason}</p>}
+          <ScientificChart title={figure.title} table={figure.table} validity={figure.validity} limitations={[]}
+            onDownloadCsv={(csv) => p.onExportCsv(figure.attemptId, "rdf", csv)} onDownloadPng={(png) => p.onExportPng(figure.attemptId, "rdf", png)} />
+        </Fragment>
       )) : (
         <>
           <p>RDF: not computed.</p>

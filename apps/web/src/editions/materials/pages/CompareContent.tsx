@@ -10,6 +10,7 @@ import { perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
+import { validityOf, worstValidity } from "../../../features/results/model/viewModels.ts";
 import { compareModel } from "../model/compare.ts";
 import { MaterialsCompareView } from "../ui/MaterialsCompareView.tsx";
 import { ViewError } from "../ui/ViewError.tsx";
@@ -38,8 +39,9 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
   const [search, setSearch] = useUrlSearch();
   const [intents] = useState(() => new Map<string, string>());
   const rdf = typeof search.rdf === "string" ? search.rdf : "";
+  const pairs = useMemo(() => new Map(rdf === "" ? [] : rdf.split(",").map((pair) => pair.split(":") as [string, string])), [rdf]);
   const flow = useMemo(
-    () => compareFlow(comparison.series.map((s) => s.attemptId), rdf === "" ? [] : rdf.split(",")),
+    () => compareFlow(comparison.series.map((s) => s.attemptId), pairs),
     [comparison.id, rdf],
   );
   const read = useFlow(flow);
@@ -49,34 +51,35 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
   const { runs } = read.value;
   const thermo = new Map(runs.flatMap((r): [string, SeriesTable][] => (r.thermo ? [[r.attempt.id, r.thermo]] : [])));
   const gate = capabilities.data ? gateAction(capabilities.data, "materials", "analyze", connectivity) : { enabled: false as const, reason: "Loading" };
-  const accepted = runs.every((r) => r.attempt.validity === "accepted");
+  const { validity } = worstValidity(runs.map((r) => ({ name: `Run ${r.attempt.id}`, validity: validityOf(r.attempt) })));
 
   const compute = () => void action.run(
     async () => {
-      const ids: string[] = [];
+      // Kept by run id, so the RDF of a run unticked now is still there when it is ticked again.
+      const ids = new Map(pairs);
       for (const r of runs) {
         const one = await sendOnce(intents, `rdf:${r.attempt.id}`,
           (key) => runFlow((e) => perform(api, null, e), computeFlow(r.attempt, r.list, "rdf", key)));
         if (!one.ok) return one;
-        ids.push(one.value);
+        ids.set(r.attempt.id, one.value);
       }
-      for (const id of ids) {
-        const last = await ended(api, id);
+      for (const r of runs) {
+        const last = await ended(api, ids.get(r.attempt.id)!);
         if (!last.ok) return last;
       }
-      return { ok: true as const, value: ids.join(",") };
+      return { ok: true as const, value: [...ids].map((pair) => pair.join(":")).join(",") };
     },
     (ids) => setSearch({ rdf: ids }),
   );
   // A URL can name an analysis that is still running (or has failed): it has no table yet.
-  const waiting = rdf !== "" && read.value.rdf.some((t) => t === null);
+  const waiting = runs.some((r) => pairs.has(r.attempt.id) && !read.value.rdf.has(r.attempt.id));
 
   return (
     <>
       <ActionError error={action.error} onReload={action.reload} />
       {waiting && <p role="status">An RDF analysis has no result. Reload the page to read it again.</p>}
       <MaterialsCompareView {...compareModel(comparison, thermo, read.value.rdf)}
-        validity={accepted ? "accepted" : "partial"}
+        validity={validity}
         limitations={runs.flatMap((r) => r.list.manifest?.limitations ?? [])}
         compute={{ disabledReason: gate.enabled ? null : gate.reason, busy: action.busy, onCompute: compute }}
         onExportCsv={(id, figure, csv) => saveFigure(api, id, figure, csv, ROUTE)}

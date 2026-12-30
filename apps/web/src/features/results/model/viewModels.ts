@@ -50,3 +50,18 @@ export function seriesToTable(series: readonly MetricsSample[]): SeriesTable {
     y: names.map((id) => ({ id, label: id, unit: "", values: series.map((s) => ("gap" in s ? null : (s.values[id] ?? null))) })),
   };
 }
+
+const WORST: readonly ValidityState[] = ["accepted", "partial", "nonconverged", "unavailable", "invalid"];
+
+/** The validity of a value derived from several: the worst of its inputs, naming every input that is not accepted. */
+export function worstValidity(inputs: readonly { readonly name: string; readonly validity: ValidityState }[]):
+  { readonly validity: ValidityState; readonly reason: string | null } {
+  const validity = inputs.reduce<ValidityState>(
+    (worst, i) => (WORST.indexOf(i.validity) > WORST.indexOf(worst) ? i.validity : worst), "accepted");
+  const bad = inputs.filter((i) => i.validity !== "accepted");
+  return { validity, reason: bad.length === 0 ? null : bad.map((i) => `${i.name} is ${WORDS[i.validity]}.`).join(" ") };
+}
+
+const WORDS: Record<ValidityState, string> = {
+  accepted: "accepted", partial: "partial", invalid: "invalid", nonconverged: "not converged", unavailable: "not available",
+};

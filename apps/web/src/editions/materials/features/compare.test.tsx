@@ -7,10 +7,11 @@ import feature from "./compare.tsx";
 
 afterEach(cleanupApp);
 
-it("keeps the attempt ids of rdf in order and drops the rest", () => {
-  const other = "00000000-0000-4000-8000-000000000007";
-  expect(feature.parseCompareExtras({ rdf: `${other},nope,${attemptSucceeded.id}` })).toEqual({ rdf: `${other},${attemptSucceeded.id}` });
-  expect(feature.parseCompareExtras({ rdf: "nope" })).toEqual({});
+it("keeps the run:analysis pairs of rdf and drops the rest, bare ids included", () => {
+  const other = "00000000-0000-4000-8000-000000000009";
+  const pair = `${attemptSucceeded.id}:${other}`;
+  expect(feature.parseCompareExtras({ rdf: `${pair},nope,${other},${other}:x` })).toEqual({ rdf: pair });
+  expect(feature.parseCompareExtras({ rdf: other })).toEqual({});
   expect(feature.parseCompareExtras({})).toEqual({});
 });
 

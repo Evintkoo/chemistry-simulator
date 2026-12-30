@@ -1,11 +1,14 @@
 // What the compare content reads: per run its attempt, artifacts and thermo rows, and the RDF analyses in the URL.
 import type { ArtifactListResponse, AttemptSnapshot, SeriesTable } from "@bstudio/contracts";
 import type { Effect, Flow, Reply } from "../../../app/flow.ts";
+import { validityOf, worstValidity } from "../../../features/results/model/viewModels.ts";
+import type { RunRdf } from "../model/compare.ts";
 import { thermoTable } from "../model/thermo.ts";
 import { analysisFlow } from "./analysisFlow.ts";
 
 export type ComparedRun = { readonly attempt: AttemptSnapshot; readonly list: ArtifactListResponse; readonly thermo: SeriesTable | null };
-export type Compared = { readonly runs: readonly ComparedRun[]; readonly rdf: readonly (SeriesTable | null)[] };
+/** `rdf` is keyed by run attempt id; a run without an RDF table has no entry. */
+export type Compared = { readonly runs: readonly ComparedRun[]; readonly rdf: ReadonlyMap<string, RunRdf> };
 
 class Ask extends Error {
   constructor(readonly step: { effect: Effect } | { error: Extract<Reply, { ok: false }>["error"] }) {
@@ -13,8 +16,17 @@ class Ask extends Error {
   }
 }
 
-/** `runs` and `rdf` are attempt ids in run order; rdf ids are used only when there is one per run. */
-export function compareFlow(runs: readonly string[], rdf: readonly string[]): Flow<Compared> {
+const sha = (list: ArtifactListResponse) => list.artifacts.find((a) => a.name === "manifest.json")?.sha256;
+
+/** False when the analysis says it was made from another run's manifest, as a hand-edited URL can ask. */
+function madeFrom(analysis: ArtifactListResponse, run: ArtifactListResponse): boolean {
+  const inputs = (analysis.config as { inputs?: readonly { name: string; sha256: string }[] }).inputs;
+  const input = inputs?.find((i) => i.name === "run");
+  return input === undefined || sha(run) === undefined || input.sha256 === sha(run);
+}
+
+/** `runs` are attempt ids; `rdf` maps a run's attempt id to its analysis attempt id. */
+export function compareFlow(runs: readonly string[], rdf: ReadonlyMap<string, string>): Flow<Compared> {
   return (replies) => {
     let at = 0;
     const read = <T>(effect: Effect): T => {
@@ -22,6 +34,16 @@ export function compareFlow(runs: readonly string[], rdf: readonly string[]): Fl
       if (!reply) throw new Ask({ effect });
       if (!reply.ok) throw new Ask({ error: reply.error });
       return reply.value as T;
+    };
+    const analysis = (id: string) => {
+      const flow = analysisFlow(id, "rdf");
+      const got: Reply[] = [];
+      for (;;) {
+        const step = flow(got);
+        if ("done" in step) return step.done;
+        if ("error" in step) throw new Ask(step);
+        got.push({ ok: true, value: read(step.effect) });
+      }
     };
     try {
       const compared = runs.map((id): ComparedRun => {
@@ -33,16 +55,17 @@ export function compareFlow(runs: readonly string[], rdf: readonly string[]): Fl
         const columns = (list.manifest!.summary as unknown as { thermo_columns: string[] }).thermo_columns;
         return { attempt, list, thermo: thermoTable(columns, rows) };
       });
-      const curves = (rdf.length === runs.length ? rdf : []).map((id) => {
-        const flow = analysisFlow(id, "rdf");
-        const got: Reply[] = [];
-        for (;;) {
-          const step = flow(got);
-          if ("done" in step) return step.done.table;
-          if ("error" in step) throw new Ask(step);
-          got.push({ ok: true, value: read(step.effect) });
-        }
-      });
+      const curves = new Map(compared.flatMap((run, i): [string, RunRdf][] => {
+        const id = rdf.get(runs[i]!);
+        if (id === undefined) return [];
+        const attempt = read<AttemptSnapshot>({ call: "getAttempt", args: [id] });
+        const { table, list } = analysis(id);
+        if (!table || !madeFrom(list, run.list)) return [];
+        const { validity } = worstValidity([
+          { name: "run", validity: validityOf(run.attempt) }, { name: "analysis", validity: validityOf(attempt) },
+        ]);
+        return [[runs[i]!, { table, validity }]];
+      }));
       return { done: { runs: compared, rdf: curves } };
     } catch (e) {
       if (e instanceof Ask) return e.step;

@@ -52,7 +52,7 @@ function Comparison({ data }: { readonly data: CompareData }) {
               {data.differences.map((d) => (
                 <tr key={d.path}>
                   <th scope="row">{d.path}</th>
-                  <td>{d.values.map((v) => JSON.stringify(v)).join(", ")}</td>
+                  <td>{d.values.map((v, i) => `${data.rows[i]!.attemptId}: ${JSON.stringify(v)}`).join(", ")}</td>
                 </tr>
               ))}
             </tbody>

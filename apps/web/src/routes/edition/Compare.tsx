@@ -45,7 +45,7 @@ export function CompareView(p: CompareViewProps) {
             ))}
             <h2>Differences</h2>
             {p.result.differences.length === 0 ? <p>None.</p> : (
-              <ul>{p.result.differences.map((d) => <li key={d.path}>{d.path}: {d.values.map((v) => JSON.stringify(v)).join(", ")}</li>)}</ul>
+              <ul>{p.result.differences.map((d) => <li key={d.path}>{d.path}: {d.values.map((v, i) => `run ${p.result!.series[i]!.attemptId}: ${JSON.stringify(v)}`).join(", ")}</li>)}</ul>
             )}
             {p.extra}
           </>

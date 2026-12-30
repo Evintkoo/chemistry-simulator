@@ -53,7 +53,8 @@ priv fn prepare(in_dir: str, out_dir: str, config_ref: str, config_sha256: str, 
 priv fn finish(mut ctx: qc.job.Ctx, outcome: core.protocol.Outcome, error: Option<core.protocol.WorkerError>,
     manifest_sha256: Option<str>) -> u8 needs { std.sys.Stdio }
 {
-    if ctx.emit is .Some(e) {
+    if ctx.emit.take() is .Some(x) {
+        let e = x
         try {
             e.terminal(outcome, error, manifest_sha256)?
             return 0

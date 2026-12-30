@@ -28,8 +28,6 @@ priv fn case_dir(dir: str, name: str, config: str) -> (str, str) needs { std.sys
 
 priv fn count(text: str, needle: str) -> u64 { text.split(needle).len() - 1 }
 
-priv fn h2() -> str fails { core.errors.SimError } { app.bqchem.config.sample_h2()? }
-
 test "inside_in_refuses_escapes" {
     assert inside_in("config.json") && inside_in("inputs/scf/manifest.json")
     assert !inside_in("/etc/passwd") && !inside_in("../config.json") && !inside_in("inputs/../../x") && !inside_in("")
@@ -46,6 +44,7 @@ test "capabilities_features" {
 test "capabilities_then_run" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let requests = "{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r1\",\"action\":\"capabilities\"}\n"
@@ -57,18 +56,17 @@ test "capabilities_then_run" {
         assert r.out.contains("\"manifest_sha256\":\"$digest\"")
         let lines = r.out.trim().split("\n")
         for i in 1..lines.len() { assert lines[i].contains("\"seq\":$i,") }
-        dir.close()?
     }
 }
 
 test "config_ref_outside_in_refused" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let request = run_request("j", config, "[]", 2048).replace("\"config_ref\":\"config.json\"", "\"config_ref\":\"../in/config.json\"")
         let r = speak(in_dir, out_dir, request)?
-        dir.close()?
         assert r.code == 0 && r.out.contains("input_integrity")
     }
 }
@@ -76,25 +74,25 @@ test "config_ref_outside_in_refused" {
 test "config_digest_mismatch" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         std.sys.write_text(std.path.join(in_dir, "config.json"), config.replace("\"seed\":1", "\"seed\":2"))?
         let r = speak(in_dir, out_dir, run_request("j", config, "[]", 2048))?
         assert r.code == 0 && r.out.contains("config_digest_mismatch")
         assert !std.sys.Fs.exists(std.path.join(out_dir, "manifest.json"))?
-        dir.close()?
     }
 }
 
 test "second_run_refused" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let requests = run_request("first", config, "[]", 2048)
         requests.push(run_request("second", config, "[]", 2048))
         let r = speak(in_dir, out_dir, requests)?
-        dir.close()?
         assert count(r.out, "\"type\":\"terminal\"") == 2 && r.out.contains("unsupported_model")
     }
 }
@@ -102,10 +100,10 @@ test "second_run_refused" {
 test "request_budget_caps_config" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let r = speak(in_dir, out_dir, run_request("j", config, "[]", 16))?
-        dir.close()?
         assert r.out.contains("budget_exceeded")
     }
 }
@@ -113,13 +111,13 @@ test "request_budget_caps_config" {
 test "nonconverged_is_partial" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
         let config = app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?.replace("\"max_iterations\":100", "\"max_iterations\":1")
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let r = speak(in_dir, out_dir, run_request("j", config, "[]", 2048))?
         assert r.out.contains("\"outcome\":\"nonconverged\"")
         assert std.sys.Fs.read_text(std.path.join(out_dir, "manifest.json"))?.contains("\"validity\":\"partial\"")
-        dir.close()?
     }
 }
 
@@ -145,45 +143,46 @@ priv fn field_case(dir: str) -> (str, str, str)
 test "field_job" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let (in_dir, out_dir, request) = field_case(dir.path())?
         let r = speak(in_dir, out_dir, request)?
         assert r.out.contains("\"outcome\":\"succeeded\"")
         assert std.sys.Fs.exists(std.path.join(out_dir, "field.bsar"))?
-        dir.close()?
     }
 }
 
 test "field_tampered_input_integrity" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let (in_dir, out_dir, request) = field_case(dir.path())?
         let path = std.path.join(in_dir, "inputs/scf/density.bsar")
         let bytes = std.sys.Fs.read(path)?
         let last = bytes.len() - 1
         bytes[last] = bytes[last] ^ 1
-        std.sys.Fs.write(path, move bytes)?
+        std.sys.Fs.write(path, bytes)?
         let r = speak(in_dir, out_dir, request)?
         assert r.out.contains("input_integrity")
         assert !std.sys.Fs.exists(std.path.join(out_dir, "field.bsar"))?
-        dir.close()?
     }
 }
 
 test "no_coordinates_in_output" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?.replace("[0,0,1.4]", "[0,0,1.398765]")
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let r = speak(in_dir, out_dir, run_request("j", config, "[]", 2048))?
         let diagnostics = std.sys.Fs.read_text(std.path.join(out_dir, "diagnostics.jsonl"))?
         assert !r.out.contains("1.398765") && !diagnostics.contains("1.398765")
-        dir.close()?
     }
 }
 
 test "same_artifacts_as_cli" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
         let config = h2()?
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         assert speak(in_dir, out_dir, run_request("j", config, "[]", 2048))?.code == 0
@@ -193,6 +192,5 @@ test "same_artifacts_as_cli" {
             let b = std.sys.Fs.read(std.path.join(dir.path(), "cli/$name.bsar"))?
             assert core.protocol.sha256_hex(a) == core.protocol.sha256_hex(b)
         }
-        dir.close()?
     }
 }

@@ -119,7 +119,8 @@ test "check_counts_grid" {
         let _ = density([primitive(0, 0, 0)], p, cube([128, 64, 1]), mut ctx)?
         assert ctx.checks == 2
         let dir = std.r#test.TempDir.with_prefix("qc-grid")?
-        std.sys.write_text(dir.join("cancel")?, "")?
+        defer dir.close() ?? ()
+        std.sys.write_text(std.path.join(dir.path(), "cancel"), "")?
         let stopped = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
         let cancelled = try {
             let _ = density([primitive(0, 0, 0)], p, cube([128, 64, 1]), mut stopped)?
@@ -128,7 +129,6 @@ test "check_counts_grid" {
             qc.job.Cancelled { .. } => true,
             _ => false,
         }
-        dir.close()?
         assert cancelled
     }
 }

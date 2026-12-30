@@ -291,7 +291,8 @@ test "check_counts_scf" {
 test "cancel_returns_cancelled" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("qc-scf")?
-        std.sys.write_text(dir.join("cancel")?, "")?
+        defer dir.close() ?? ()
+        std.sys.write_text(std.path.join(dir.path(), "cancel"), "")?
         let ctx = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
         let cancelled = try {
             let _ = solve(h2o(), options(), mut ctx)?
@@ -300,7 +301,6 @@ test "cancel_returns_cancelled" {
             qc.job.Cancelled { .. } => true,
             _ => false,
         }
-        dir.close()?
         assert cancelled
     }
 }

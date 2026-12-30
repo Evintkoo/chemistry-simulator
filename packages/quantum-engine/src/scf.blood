@@ -211,7 +211,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
         finite_check(iter, e, delta_p, residual)?
         let rec = qc.job.IterationRecord { iter, e_total: e, delta_e, delta_p, residual, diis_size }
         trace.push(rec.clone())
-        ctx.iteration(move rec)?
+        ctx.iteration(rec)?
         coefficients = next.vectors.clone()
         orbital_energies = next.values.clone()
         density = p_raw.clone()

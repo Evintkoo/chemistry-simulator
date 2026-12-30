@@ -61,25 +61,25 @@ test "decode_h2_fixture" {
 
 test "decode_rejects" {
     assert refusal(sample_h2()?) == ""
-    assert after("\"seed\":1", "\"seed\":1,\"extra\":1") == "invalid_shape"
-    assert after("\"threads\":1", "\"threads\":1,\"reproducible\":true") == "invalid_shape"
-    assert after("\"units\":\"atomic\"", "\"units\":\"lj_reduced\"") == "invalid_units"
-    assert after("\"method\":\"rhf\"", "\"method\":\"uhf\"") == "unsupported_model"
-    assert after("\"method\":\"rhf\"", "\"method\":\"mp2\"") == "unsupported_model"
-    assert after("\"guess\":\"core\"", "\"guess\":\"sad\"") == "unsupported_model"
-    assert after("\"provider\":\"dense\"", "\"provider\":\"gpu\"") == "unsupported_model"
-    assert after("\"backend\":\"pure\"", "\"backend\":\"ffi\"") == "unsupported_model"
-    assert after("\"backend\":\"scalar\"", "\"backend\":\"simd\"") == "unsupported_model"
-    assert after("\"threads\":1", "\"threads\":2") == "unsupported_model"
-    assert after("\"max_iterations\":100", "\"max_iterations\":0") == "invalid_shape"
-    assert after("\"max_iterations\":100", "\"max_iterations\":1001") == "invalid_shape"
-    assert after("\"max_iterations\":100", "\"max_iterations\":1") == ""
-    assert after("\"max_iterations\":100", "\"max_iterations\":1000") == ""
-    assert after("\"energy_tol_hartree\":1e-10", "\"energy_tol_hartree\":0") == "invalid_shape"
-    assert after("\"density_rms_tol\":1e-8", "\"density_rms_tol\":0") == "invalid_shape"
-    assert after("\"residual_tol\":1e-8", "\"residual_tol\":0") == "invalid_shape"
-    assert after("\"screening_threshold\":0.0", "\"screening_threshold\":-1") == "invalid_shape"
-    assert after("\"overlap_eigenvalue_threshold\":1e-8", "\"overlap_eigenvalue_threshold\":0") == "invalid_shape"
+    assert after("\"seed\":1", "\"seed\":1,\"extra\":1")? == "invalid_shape"
+    assert after("\"threads\":1", "\"threads\":1,\"reproducible\":true")? == "invalid_shape"
+    assert after("\"units\":\"atomic\"", "\"units\":\"lj_reduced\"")? == "invalid_units"
+    assert after("\"method\":\"rhf\"", "\"method\":\"uhf\"")? == "unsupported_model"
+    assert after("\"method\":\"rhf\"", "\"method\":\"mp2\"")? == "unsupported_model"
+    assert after("\"guess\":\"core\"", "\"guess\":\"sad\"")? == "unsupported_model"
+    assert after("\"provider\":\"dense\"", "\"provider\":\"gpu\"")? == "unsupported_model"
+    assert after("\"backend\":\"pure\"", "\"backend\":\"ffi\"")? == "unsupported_model"
+    assert after("\"backend\":\"scalar\"", "\"backend\":\"simd\"")? == "unsupported_model"
+    assert after("\"threads\":1", "\"threads\":2")? == "unsupported_model"
+    assert after("\"max_iterations\":100", "\"max_iterations\":0")? == "invalid_shape"
+    assert after("\"max_iterations\":100", "\"max_iterations\":1001")? == "invalid_shape"
+    assert after("\"max_iterations\":100", "\"max_iterations\":1")? == ""
+    assert after("\"max_iterations\":100", "\"max_iterations\":1000")? == ""
+    assert after("\"energy_tol_hartree\":1e-10", "\"energy_tol_hartree\":0")? == "invalid_shape"
+    assert after("\"density_rms_tol\":1e-8", "\"density_rms_tol\":0")? == "invalid_shape"
+    assert after("\"residual_tol\":1e-8", "\"residual_tol\":0")? == "invalid_shape"
+    assert after("\"screening_threshold\":0.0", "\"screening_threshold\":-1")? == "invalid_shape"
+    assert after("\"overlap_eigenvalue_threshold\":1e-8", "\"overlap_eigenvalue_threshold\":0")? == "invalid_shape"
     let h2 = sample_h2()?
     let field = sample_field(h2, "density", 0, SAMPLE_AXES, "[1,2,128]")
     assert refusal(field) == ""
@@ -92,7 +92,8 @@ test "decode_rejects" {
 test "decode_rejects_sha_mismatch" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-config")?
-        let path = dir.join("config.json")?
+        defer dir.close() ?? ()
+        let path = std.path.join(dir.path(), "config.json")
         std.sys.write_text(path, sample_h2()?)?
         let refused = try {
             let wrong = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -102,7 +103,6 @@ test "decode_rejects_sha_mismatch" {
             core.errors.SimError.ConfigDigestMismatch => true,
             _ => false,
         }
-        dir.close()?
         assert refused
     }
 }

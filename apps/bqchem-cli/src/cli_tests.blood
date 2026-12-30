@@ -16,7 +16,7 @@ pub fn energy(dir: str, name: str, text: str) -> app.bqchem.Ran
 {
     let path = std.path.join(dir, "$name.json")
     std.sys.write_text(path, text)?
-    cli(["energy", "--config", path, "--out", std.path.join(dir, name)])?
+    cli(["energy", "--config", path.clone(), "--out", std.path.join(dir, name)])?
 }
 
 pub fn has_code(r: app.bqchem.Ran, code: str) -> bool {
@@ -38,10 +38,10 @@ test "bad_args_exit_2" {
 test "validate_accepts" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
-        let path = dir.join("h2.json")?
+        defer dir.close() ?? ()
+        let path = std.path.join(dir.path(), "h2.json")
         std.sys.write_text(path, h2()?)?
-        let r = cli(["validate", "--config", path])?
-        dir.close()?
+        let r = cli(["validate", "--config", path.clone()])?
         assert r.code == 0 && r.out.contains("\"valid\":true")
     }
 }
@@ -49,10 +49,10 @@ test "validate_accepts" {
 test "estimate_h2_values" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
-        let path = dir.join("h2.json")?
+        defer dir.close() ?? ()
+        let path = std.path.join(dir.path(), "h2.json")
         std.sys.write_text(path, h2()?)?
-        let r = cli(["estimate", "--config", path])?
-        dir.close()?
+        let r = cli(["estimate", "--config", path.clone()])?
         assert r.code == 0
         assert r.out.contains(r#""n_ao":2,"n_occ":1,"bytes":{"dense":67109888,"packed":67109808,"direct":67109760},"admitted":true"#)
     }
@@ -61,6 +61,7 @@ test "estimate_h2_values" {
 test "energy_exit_codes" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
         let at = dir.path().clone()
         let base = h2()?
 
@@ -89,7 +90,6 @@ test "energy_exit_codes" {
         for name in ["f2", "f3", "f4", "f5", "f6", "f10"] {
             assert !std.sys.Fs.exists(std.path.join(at, "$name/manifest.json"))?
         }
-        dir.close()?
     }
 }
 
@@ -103,12 +103,12 @@ test "basis_rejects_unknown" {
 test "unwritable_out_is_io_error" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
-        let config = dir.join("h2.json")?
-        let occupied = dir.join("out")?
+        defer dir.close() ?? ()
+        let config = std.path.join(dir.path(), "h2.json")
+        let occupied = std.path.join(dir.path(), "out")
         std.sys.write_text(config, h2()?)?
         std.sys.write_text(occupied, "a file")?
-        let r = cli(["energy", "--config", config, "--out", occupied])?
-        dir.close()?
+        let r = cli(["energy", "--config", config.clone(), "--out", occupied.clone()])?
         assert has_code(r, "io_error")
     }
 }
@@ -116,11 +116,11 @@ test "unwritable_out_is_io_error" {
 test "debug_log_has_phase" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
-        let config = dir.join("h2.json")?
+        defer dir.close() ?? ()
+        let config = std.path.join(dir.path(), "h2.json")
         std.sys.write_text(config, h2()?)?
-        let plain = cli(["energy", "--config", config, "--out", dir.join("a")?])?
-        let debug = cli(["energy", "--config", config, "--out", dir.join("b")?, "--log-level", "debug"])?
-        dir.close()?
+        let plain = cli(["energy", "--config", config.clone(), "--out", std.path.join(dir.path(), "a")])?
+        let debug = cli(["energy", "--config", config.clone(), "--out", std.path.join(dir.path(), "b"), "--log-level", "debug"])?
         assert plain.code == 0 && !plain.err.contains("qc.phase")
         assert debug.code == 0 && debug.err.contains("qc.phase") && debug.err.contains("\"step\":\"scf_iterate\"")
     }
@@ -129,6 +129,7 @@ test "debug_log_has_phase" {
 test "log_events_redacted" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
         let at = dir.path().clone()
         let base = h2()?
         let ok = energy(at, "ok", base)?
@@ -146,6 +147,5 @@ test "log_events_redacted" {
         for text in [ok.err, bad.err, diagnostics] {
             assert !text.contains("1.4]") && !text.contains(at) && !text.contains("xyz")
         }
-        dir.close()?
     }
 }

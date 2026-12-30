@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { scan } from "../testdata/study.ts";
@@ -14,9 +14,9 @@ it("has its heading while loading", async () => {
 });
 
 it("retries the attempt of the chosen point", async () => {
-  const onRetry = vi.fn();
-  render(<StudyView {...props} data={{ state: "ready", value: scan }} onRetry={onRetry} />);
+  const retried: string[] = [];
+  render(<StudyView {...props} data={{ state: "ready", value: scan }} onRetry={(id) => { retried.push(id); }} />);
   await expect.element(page.getByText("Excluded points: 1")).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Retry" }));
-  expect(onRetry).toHaveBeenCalledWith("a4");
+  expect(retried).toContain("a4");
 });

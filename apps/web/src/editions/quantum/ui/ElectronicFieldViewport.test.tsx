@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { isosurface } from "@bstudio/ui-science";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
@@ -29,10 +29,10 @@ it("reports each mesh and reads the value under the arrow-key cursor", async () 
 });
 
 it("hands the slice CSV to the caller", async () => {
-  const onFigure = vi.fn();
-  view(onFigure);
+  const figures: [string, Blob][] = [];
+  view((figure, data) => { figures.push([figure, data]); });
   await userEvent.click(page.getByRole("button", { name: "Download slice CSV" }));
-  expect(onFigure).toHaveBeenCalledWith("slice.csv", expect.any(Blob));
+  expect(figures).toEqual([["slice.csv", expect.any(Blob)]]);
 });
 
 it("hands out a slice picture with room for its scale, axes and validity", async () => {

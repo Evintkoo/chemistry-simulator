@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { ScanStartView } from "./ScanStartView.tsx";
@@ -14,14 +14,14 @@ it("has its heading and gives the reason it is disabled", async () => {
 });
 
 it("submits bohr distances and refuses bad ones", async () => {
-  const onSubmit = vi.fn();
-  render(<ScanStartView {...props} onSubmit={onSubmit} />);
+  const submitted: (readonly number[])[] = [];
+  render(<ScanStartView {...props} onSubmit={(d) => { submitted.push(d); }} />);
   await userEvent.selectOptions(page.getByLabelText("Distance unit"), "bohr");
   await userEvent.fill(page.getByLabelText("Distances", { exact: true }), "1.4 1.4");
   await userEvent.click(page.getByRole("button", { name: "Start bond scan" }));
   await expect.element(page.getByText("Each distance may be given once")).toBeVisible();
-  expect(onSubmit).not.toHaveBeenCalled();
+  expect(submitted).toEqual([]);
   await userEvent.fill(page.getByLabelText("Distances", { exact: true }), "0.5, 1.4");
   await userEvent.click(page.getByRole("button", { name: "Start bond scan" }));
-  expect(onSubmit).toHaveBeenCalledWith([0.5, 1.4]);
+  expect(submitted).toContainEqual([0.5, 1.4]);
 });

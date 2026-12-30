@@ -53,7 +53,8 @@ it("does not navigate when the server is dead", async () => {
 
 it("shows the error state when the project cannot be read", async () => {
   const problem = { type: "about:blank", title: "t", status: 503, code: "unavailable", detail: "d", traceId: "tr", recoverable: true, issues: [] };
-  await renderApp(<DesignerPage projectId="p" navigate={() => {}} />, { "GET /api/v1/projects/p": [{ status: 503, json: problem }] });
+  const element = <DesignerPage projectId="p" navigate={() => {}} />;
+  await renderApp(element, { "GET /api/v1/projects/p": [{ status: 503, json: problem }] });
   await expect.element(page.getByRole("alert")).toBeVisible();
 });
 

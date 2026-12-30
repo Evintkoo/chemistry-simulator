@@ -45,6 +45,6 @@
   .run-list .ui-progress { display: none; }
 }
 @media (pointer: coarse) { .home-section input[type="checkbox"] { width: 24px; height: 24px; } }
-.home-offline { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-2);
+.home-offline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-2);
   background: color-mix(in srgb, var(--warning) 10%, var(--raised)); }
 .home-card .ui-muted, .home-templates .ui-muted, .home-toolbar .ui-muted { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

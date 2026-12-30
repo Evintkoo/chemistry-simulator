@@ -63,7 +63,7 @@ export function ProjectView(p: ProjectViewProps) {
       <div className="project-parts">
         <Rows title="Structures" rows={project.structures.map((s) => ({ id: s.id, text: `${s.atomCount} atoms, ${whenWords(s.createdAt)}` }))} />
         <Rows title="Recipes" rows={project.recipes.map((r) => ({ id: r.id, text: `${actionWords(r.action)}, ${whenWords(r.createdAt)}` }))} />
-        <Rows title="Studies" rows={project.studies.map((s) => ({ id: s.id, text: `${s.kind.replace("_", " ")}, ${whenWords(s.createdAt)}`, href: `/${project.edition}/studies/${s.id}` }))} />
+        <Rows title="Studies" rows={project.studies.map((s) => ({ id: s.id, text: `${s.kind[0]?.toUpperCase()}${s.kind.slice(1).replace("_", " ")} study, ${whenWords(s.createdAt)}`, href: `/${project.edition}/studies/${s.id}` }))} />
       </div>
       <section aria-label="Manage project" className="home-section">
         <h2>Manage project</h2>

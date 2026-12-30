@@ -28,7 +28,7 @@ export function RunCards(p: Props) {
               </div>
             )}
             <footer>
-              <Button variant="primary" size="sm" onPress={() => p.onOpen(r.attemptId)}>
+              <Button variant="secondary" size="sm" onPress={() => p.onOpen(r.attemptId)}>
                 Open
               </Button>
               {r.canCancel && (
@@ -37,7 +37,7 @@ export function RunCards(p: Props) {
                 </Button>
               )}
               {r.canRetry && (
-                <Button variant="secondary" size="sm" onPress={() => p.onRetry(r.attemptId)}>
+                <Button variant="ghost" size="sm" onPress={() => p.onRetry(r.attemptId)}>
                   Retry
                 </Button>
               )}

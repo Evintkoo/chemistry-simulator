@@ -6,7 +6,9 @@ import { FRAMES, loadPreview } from "../../features/projects/previews/previews.t
 import "./projects.css";
 
 // The 3D code is large and loads after the page.
-const StagePreview = lazy(() => import("@bstudio/ui-science").then((m) => ({ default: m.StagePreview })));
+// The module itself, not the package barrel: the barrel would bring the charts with it, and the home page needs none.
+const StagePreview = lazy(() =>
+  import("../../../../../packages/ui-science/src/stage/StagePreview.tsx").then((m) => ({ default: m.StagePreview })));
 
 // Built once: a new object would make the preview draw again.
 const PREVIEWS = new Map(EXAMPLES.map((e) => [e.id, previewData(e)]));

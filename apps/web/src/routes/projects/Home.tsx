@@ -49,14 +49,17 @@ export function HomeView(p: HomeViewProps) {
     const { cursor: _, ...rest } = { ...p.search, ...change };
     p.onSearch(rest);
   };
-  // Only trouble is worth a sign.
-  const behind = p.network.status === "stale" || p.network.status === "offline";
   // A card with "Set up" replaces the edition starter of the same example.
   const starters = p.starters.filter((c) => !p.examples?.some((e) => e.starterId === c.starter.id));
   return (
-    <HomeTemplate heading="Examples and projects" actions={behind ? <NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} /> : null}>
+    <HomeTemplate heading="Examples and projects">
       <p className="home-lead">Pick an example and watch it being calculated, atom by atom. No settings needed.</p>
-      {offline !== null ? <p className="home-offline" role="alert">The server is not reachable. Start B-Studio on this computer; this page reconnects by itself.</p> : null}
+      {offline !== null ? (
+        <div className="home-offline" role="alert">
+          <span>The server is not reachable. Start B-Studio on this computer; this page reconnects by itself.</span>
+          <NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} />
+        </div>
+      ) : null}
       {p.examples && p.examples.length > 0 ? (
         <section className="home-section" aria-label="Examples">
           <ExampleGallery examples={p.examples} offline={offline} busy={p.busy === true} onRun={(e) => p.onRun?.(e)} onSetUp={(e) => p.onSetUp?.(e)} />

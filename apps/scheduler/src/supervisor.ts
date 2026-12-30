@@ -1,7 +1,7 @@
 // Stages one claimed attempt into its work directory, runs its worker and says how it ended.
 import type { Config, Engine, Log, Sql } from "@bstudio/server-kit";
 import { appendEvent, openVerified } from "@bstudio/server-kit";
-import { sha256Hex } from "@bstudio/domain-core/base";
+import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { start } from "./claim.ts";
 import type { Checkpoint } from "./crash.ts";
 import { limitArgv, reapSlot, slotId, spawnOptions } from "./limits.ts";
@@ -56,19 +56,38 @@ async function readOr(path: string, fallback: string): Promise<string> {
   }
 }
 
-/** Bytes of every regular file below `dir`; links are not followed. */
+/**
+ * Bytes of every regular file below `dir`; links are not followed. The worker renames and deletes while we look:
+ * an entry that is gone counts nothing and the walk goes on. See `limitArgv` for what a walk cannot see.
+ */
 export async function directoryBytes(dir: string): Promise<number> {
   let total = 0;
   try {
     for await (const entry of Deno.readDir(dir)) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory) total += await directoryBytes(path);
-      else if (entry.isFile) total += (await Deno.lstat(path)).size;
+      else if (entry.isFile) {
+        try {
+          total += (await Deno.lstat(path)).size;
+        } catch (e) {
+          if (!(e instanceof Deno.errors.NotFound)) throw e;
+        }
+      }
     }
   } catch (e) {
-    if (!(e instanceof Deno.errors.NotFound)) throw e; // the worker renames and deletes while we look
+    if (!(e instanceof Deno.errors.NotFound)) throw e; // `dir` itself is gone
   }
   return total;
+}
+
+/**
+ * A process of the slot survived `reapSlot`. The caller abandons the attempt, which stores none of its files, and
+ * never uses the slot again.
+ */
+export class SlotNotEmpty extends Error {
+  constructor(readonly slot: number) {
+    super(`slot ${slot} could not be emptied`);
+  }
 }
 
 /** A staged input that is missing, unsafe or does not match its digests. */
@@ -299,6 +318,16 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
   if (pollError !== null) throw pollError;
   if (!ran.ok) throw new Error(ran.error.message);
   const run: WorkerRun = ran.value;
+  if (run.slotDirty) {
+    deps.log({
+      event: "worker_protocol_error",
+      code: "slot_not_empty",
+      fingerprint: await fingerprint(`slot ${deps.slot} not empty`),
+      line: 0,
+      attempt_id: claim.attemptId,
+    });
+    throw new SlotNotEmpty(deps.slot);
+  }
 
   // Every process of the slot is gone: take the output back before reading it.
   await Deno.chown(staged.outDir, 0, 0);

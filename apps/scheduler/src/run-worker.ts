@@ -9,6 +9,11 @@ const MAX_NAME = 64;
 const MAX_MESSAGE = 1024;
 const MAX_WARNINGS = 100;
 export const METRICS_EVERY_MS = 200;
+/** Stored events beyond one metrics event per throttle window: the 100 warnings and as many phases. */
+const EXTRA_EVENTS = 200;
+
+/** Cap on the stored events of one attempt, every kind counted: 5 per second of wall limit plus 200. */
+export const eventCap = (wallLimitMs: number): number => Math.ceil(wallLimitMs / METRICS_EVERY_MS) + EXTRA_EVENTS;
 
 type Ids = { readonly protocol: "1.0"; readonly job_id: string; readonly attempt_id: string; readonly seq: number };
 export type WorkerEvent =
@@ -84,7 +89,6 @@ export function checkLine(bytes: Uint8Array, state: LineState): Checked {
     const entries = Object.entries(line.values);
     if (entries.length > MAX_KEYS) return bad("too_many_keys");
     if (entries.some(([key]) => key.length > MAX_NAME)) return bad("too_long");
-    if (!entries.every(([, value]) => Number.isFinite(value))) return bad("non_finite");
   } else {
     if (line.code.length > MAX_NAME || line.message.length > MAX_MESSAGE) return bad("too_long");
     if (++state.warnings > MAX_WARNINGS) return bad("too_many_warnings");
@@ -119,7 +123,7 @@ export type WorkerSpec = {
   /** Kills at once, without asking the worker first. */
   readonly kill?: AbortSignal;
   readonly onSpawn?: (pid: number) => void;
-  /** Runs once the direct process is gone; kills what it left behind. */
+  /** Runs once the direct process is gone; kills what it left behind, and throws when it cannot. */
   readonly reap?: () => Promise<void>;
   readonly graceMs?: number;
   readonly drainMs?: number;
@@ -135,6 +139,8 @@ export type WorkerRun = {
   readonly terminal: TerminalLine | null;
   readonly violation: Violation | null;
   readonly stderrFingerprint: string | null;
+  /** `reap` failed: a process of the slot may still run, so neither its files nor the slot can be trusted. */
+  readonly slotDirty: boolean;
 };
 
 /** Insert errors that only hostile event content can cause: an oversized body, a NUL in a string. */
@@ -160,6 +166,7 @@ export async function runWorker(
         terminal: null,
         violation: null,
         stderrFingerprint: null,
+        slotDirty: false,
       },
     };
   }
@@ -201,9 +208,14 @@ export async function runWorker(
   if (spec.kill?.aborted) kill();
   else spec.kill?.addEventListener("abort", kill, { once: true });
 
+  let slotDirty = false;
   const gone = child.status.then(async (status) => {
     exited = true;
-    await spec.reap?.();
+    try {
+      await spec.reap?.();
+    } catch {
+      slotDirty = true;
+    }
     return status;
   });
   gone.catch(() => {}); // awaited below
@@ -221,9 +233,12 @@ export async function runWorker(
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   // Events reach onEvent one at a time and in order, whether a line or the flush timer emits them.
   let queue: Promise<void> = Promise.resolve();
+  const cap = eventCap(spec.timeoutMs);
+  let stored = 0;
   const deliver = (event: WorkerEvent): Promise<void> => {
     queue = queue.then(async () => {
       if (violation !== null || failure !== null) return;
+      if (++stored > cap) return await violate("too_many_events", lines.lines);
       try {
         await onEvent(event);
       } catch (e) {
@@ -338,6 +353,7 @@ export async function runWorker(
       terminal,
       violation,
       stderrFingerprint: tail.length === 0 ? null : await fingerprint(new TextDecoder().decode(tail)),
+      slotDirty,
     },
   };
 }

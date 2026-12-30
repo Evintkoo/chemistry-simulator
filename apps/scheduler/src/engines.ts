@@ -38,10 +38,8 @@ async function askCapabilities(path: string, workDir: string, timeoutMs: number)
   }
   const argv = limitArgv(CAPABILITY_LIMITS, [path, "worker", "--in", `${dir}/in`, "--out", `${dir}/out`]);
   const child = new Deno.Command(argv[0], { ...spawnOptions(0, dir), args: argv.slice(1) }).spawn();
-  const timer = setTimeout(() => {
-    child.kill("SIGKILL");
-    reapSlot(0);
-  }, timeoutMs);
+  // Only the direct process: whatever still holds the pipes afterwards is reaped below.
+  const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
   try {
     const writer = child.stdin.getWriter();
     const request = { protocol: "1.0", type: "request", request_id: "capabilities", action: "capabilities" };

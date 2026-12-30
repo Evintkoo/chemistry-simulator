@@ -1,0 +1,15 @@
+.ui-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.ui-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ui-param { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr; align-items: start; gap: var(--space-2); }
+.ui-metric { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.ui-metric-value { font-size: var(--type-4); }
+.ui-drop { padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-2); }
+.ui-card { box-sizing: border-box; width: 100%; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-2); background: var(--raised); }
+.ui-notice { border-color: var(--danger); }
+.ui-empty { padding: var(--space-6) var(--space-4); text-align: center; align-items: center; }
+.ui-dialog { box-sizing: border-box; max-width: min(480px, calc(100vw - 32px)); padding: var(--space-5); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-3); background: var(--raised); color: var(--ink); }
+.ui-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.ui-swatch { width: 12px; height: 12px; border-radius: 2px; }
+.ui-num-list { margin: 0; padding-left: var(--space-4); }
+@media (max-width: 480px) { .ui-param { grid-template-columns: 1fr; } }

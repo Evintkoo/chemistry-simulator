@@ -149,7 +149,8 @@ async function requireEngines(dataDir: string): Promise<void> {
 /** Logs a refused queue insert; the transaction has already rolled back. */
 export function logRefusal(deps: Deps, c: Ctx, edition: string, action: string, e: unknown): void {
   if (e instanceof Refusal && e.error.code === "queue_full") {
-    const limit = e.error.issues?.[0].code ?? "queue_length";
+    // Every queue refusal is made by `full`, which names its limit.
+    const limit = e.error.issues![0].code;
     deps.log({ event: "submit_refused", edition, action, limit, trace_id: c.get("traceId") });
   }
 }

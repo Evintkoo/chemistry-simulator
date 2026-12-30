@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createApp } from "../app.ts";
 import { appendEvent } from "@bstudio/server-kit";
 import { startApi } from "../../../../tests/backend/helpers/api.ts";
 import { assertEvent } from "../../../../tests/backend/helpers/logs.ts";
@@ -93,6 +94,51 @@ Deno.test("events replay without loss, resync and close", async () => {
     assertEvent(world.lines, "sse_close", { reason: "hidden" });
   } finally {
     await api.stop();
+    await world.close();
+  }
+});
+
+Deno.test("cursors, unknown attempts, a lost table, a client that leaves and a shutdown", async () => {
+  const world = await makeWorld(import.meta.url);
+  const shutdown = new AbortController();
+  const app = createApp(
+    { sql: world.sql, config: world.config, log: world.log, ssePollMs: 20, shutdown: shutdown.signal },
+    [events],
+  );
+  const open = (id: string, query = "") =>
+    app.request(`/api/v1/attempts/${id}/events${query}`, { headers: { host: `localhost:${world.config.port}` } });
+  const closed = (reason: string) => assertEvent(world.lines, "sse_close", { reason });
+  try {
+    const live = await attempt(world, 1);
+    assert.equal((await open(live.id, "?after=x")).status, 400);
+    assert.equal((await open(crypto.randomUUID())).status, 404);
+
+    // The client goes away while the stream waits for the next event.
+    const leaving = (await open(live.id)).body!.getReader();
+    await leaving.read();
+    const waiting = leaving.read();
+    await new Promise((r) => setTimeout(r, 50));
+    await leaving.cancel();
+    await waiting;
+    closed("client");
+
+    const stopping = (await open(live.id)).text();
+    await new Promise((r) => setTimeout(r, 50));
+    shutdown.abort();
+    assert.equal(parse(await stopping).length, 1);
+
+    // The table goes away under an open stream: the stream fails, it does not hang.
+    const other = createApp({ sql: world.sql, config: world.config, log: world.log, ssePollMs: 20 }, [events]);
+    const broken = (await other.request(`/api/v1/attempts/${live.id}/events`, {
+      headers: { host: `localhost:${world.config.port}` },
+    })).body!.getReader();
+    await broken.read();
+    await world.sql`alter table app.events rename to events_gone`;
+    await assert.rejects(async () => {
+      while (!(await broken.read()).done);
+    });
+    closed("error");
+  } finally {
     await world.close();
   }
 });

@@ -58,3 +58,28 @@ Deno.test("verified range reads", async () => {
     await world.close();
   }
 });
+
+Deno.test("a plain file is read in bytes, a manifest is decoded, an unknown attempt is not found", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [artifacts]);
+  try {
+    const manifest = new TextEncoder().encode('{"summary":{}}');
+    const log = new TextEncoder().encode("0123456789");
+    const run = await world.seedResult([{ name: "manifest.json", bytes: manifest }, { name: "run.log", bytes: log }]);
+    const list = await (await api.request(`/api/v1/attempts/${run.attemptId}/artifacts`)).json();
+    assert.deepEqual(list.manifest, { summary: {} });
+    assert.equal(list.artifacts[1].shape, null);
+    const got = await api.request(`/api/v1/artifacts/${run.artifacts["run.log"]}/data?offset=7`);
+    assert.equal(await got.text(), "789");
+    assert.equal(got.headers.get("x-bsim-dtype"), "");
+    assert.equal(got.headers.get("x-bsim-shape"), "3");
+    for (const path of [`/attempts/${crypto.randomUUID()}/artifacts`, `/artifacts/${crypto.randomUUID()}/data`]) {
+      const missing = await api.request(`/api/v1${path}`);
+      assert.equal(missing.status, 404, path);
+      await missing.body?.cancel();
+    }
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

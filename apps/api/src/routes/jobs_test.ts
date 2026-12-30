@@ -120,3 +120,49 @@ Deno.test("submit, retry, resume and cancel", async () => {
     await world.close();
   }
 });
+
+Deno.test("progress, lists with filters and pages, and what is not there", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [jobs]);
+  const call = async (path: string, init: Parameters<typeof api.request>[1] = {}) => {
+    const response = await api.request(`/api/v1${path}`, init);
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    const run = await world.seedResult([], { state: "running" });
+    await world.sql`update app.attempts set started_at = clock_timestamp() where id = ${run.attemptId}`;
+    await world.sql`insert into app.events (attempt_id, seq, kind, body)
+      values (${run.attemptId}, 2, 'metrics', ${world.sql.json({ step: 3, total: 9 })}::jsonb)`;
+    const got = (await call(`/attempts/${run.attemptId}`)).body;
+    assert.deepEqual(got.progress, { step: 3, total: 9 });
+    assert.match(got.startedAt, /^\d{4}-/);
+
+    const missing = crypto.randomUUID();
+    assert.equal((await call(`/attempts/${missing}`)).status, 404);
+    assert.equal((await call(`/attempts/${missing}/cancel`, { method: "POST" })).status, 404);
+    assert.equal((await call(`/attempts/${missing}/retry`, { method: "POST", key: "retry-gone" })).status, 404);
+    const submit = (recipeId: string) =>
+      call(`/projects/${run.projectId}/jobs`, { method: "POST", key: "submit-gone", json: { recipeId } });
+    assert.equal((await submit("x")).status, 404);
+    assert.equal((await submit(missing)).status, 404);
+
+    for (let i = 0; i < 50; i++) await world.seedResult([], { projectId: run.projectId });
+    const first = (await call("/jobs")).body;
+    assert.equal(first.items.length, 50);
+    const second = (await call(`/jobs?cursor=${encodeURIComponent(first.nextCursor)}`)).body;
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    const query = `state=running&edition=materials&projectId=${run.projectId}`;
+    assert.deepEqual((await call(`/jobs?${query}`)).body.items.map((i: { jobId: string }) => i.jobId), [run.jobId]);
+    assert.equal((await call(`/jobs?studyId=${missing}`)).body.items.length, 0);
+    assert.equal((await call("/jobs?projectId=x")).status, 400);
+    assert.equal((await call("/jobs?cursor=%25")).status, 400);
+    assert.equal((await call(`/jobs?cursor=${btoa(`2000-99-99 00:00:00+00|${missing}`)}`)).status, 400);
+
+    await Deno.remove(`${world.dataDir}/engines.json`);
+    assert.equal((await submit(missing)).status, 503);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

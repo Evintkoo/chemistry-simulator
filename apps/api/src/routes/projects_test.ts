@@ -113,3 +113,39 @@ Deno.test("create, rename, page, filter, duplicate, delete and restore", async (
     await world.close();
   }
 });
+
+Deno.test("filters, refusals and studies of a project", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [projects]);
+  const call = async (path: string, init: Parameters<typeof api.request>[1] = {}) => {
+    const response = await api.request(`/api/v1/projects${path}`, init);
+    return { status: response.status, body: await response.json() };
+  };
+  const names = async (query: string) => (await call(`?${query}`)).body.items.map((p: { name: string }) => p.name);
+  try {
+    const make = async (name: string, edition: string) =>
+      (await call("", { method: "POST", json: { name, edition } })).body;
+    const a = await make("a", "materials");
+    const b = await make("b", "quantum");
+    await call(`/${b.id}`, { method: "PATCH", ifMatch: 1, json: { archived: true } });
+    assert.deepEqual(await names("edition=quantum"), ["b"]);
+    assert.deepEqual(await names("archived=true"), ["b"]);
+    assert.deepEqual(await names("archived=false"), ["a"]);
+    assert.equal((await call("?archived=yes")).status, 400);
+    assert.equal((await call("?edition=alchemy")).status, 400);
+    const duplicate = (duplicateOf: string) =>
+      call("", { method: "POST", json: { name: "c", edition: "materials", duplicateOf } });
+    assert.equal((await duplicate("x")).status, 404);
+    assert.equal((await duplicate(crypto.randomUUID())).status, 404);
+    assert.equal((await call(`/${crypto.randomUUID()}`)).status, 404);
+    const stale = await call(`/${a.id}`, { method: "PATCH", ifMatch: 9, json: { name: "other" } });
+    assert.equal(stale.status, 409);
+
+    await world.sql`insert into app.studies (project_id, kind, plan, idempotency_key, request_sha256)
+      values (${a.id}, 'sweep', '{}', 'study-of-a', 'x')`;
+    assert.deepEqual((await call(`/${a.id}`)).body.studies.map((s: { kind: string }) => s.kind), ["sweep"]);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

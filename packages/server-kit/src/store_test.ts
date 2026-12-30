@@ -65,3 +65,40 @@ Deno.test("content store: digests, ranges, damage and repair", async () => {
     await world.close();
   }
 });
+
+Deno.test("content that does not match, files that change or cannot be opened, a reader that stops", async () => {
+  const world = await makeWorld(import.meta.url);
+  try {
+    const bytes = new Uint8Array(2 * BLOCK_BYTES).fill(7);
+    const wrong = await place(world, bytes, { sha256: "0".repeat(64), bytes: bytes.length });
+    assert.ok(!wrong.ok);
+    assert.equal(wrong.error.code, "integrity");
+    const placed = await place(world, bytes);
+    assert.ok(placed.ok);
+    const { sha256, blocks } = placed.value;
+    const open = async (start: number, length: number) => {
+      const got = await openVerified(world.dataDir, sha256, blocks, start, length);
+      assert.ok(got.ok);
+      return got.value.getReader();
+    };
+    // Fewer digests than the file has blocks.
+    const short = await openVerified(world.dataDir, sha256, blocks.slice(0, 1), 0, bytes.length);
+    assert.ok(!short.ok);
+
+    const stopped = await open(0, bytes.length);
+    await stopped.read();
+    await stopped.cancel();
+
+    const changing = await open(0, bytes.length);
+    await changing.read();
+    await Deno.truncate(objectPath(world.dataDir, sha256), BLOCK_BYTES);
+    await assert.rejects(changing.read(), /changed while being read/);
+
+    // A path that cannot be opened is not the same as a file that is missing.
+    await Deno.remove(objectPath(world.dataDir, sha256));
+    await Deno.symlink(objectPath(world.dataDir, sha256), objectPath(world.dataDir, sha256));
+    await assert.rejects(openVerified(world.dataDir, sha256, blocks, 0, 1));
+  } finally {
+    await world.close();
+  }
+});

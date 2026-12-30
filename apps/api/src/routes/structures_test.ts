@@ -72,3 +72,37 @@ Deno.test("import, store, inline and read back structures", async () => {
     await world.close();
   }
 });
+
+Deno.test("an import needs both parts, ids that are ids and a readable store", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [structures]);
+  const call = async (path: string, init: Parameters<typeof api.request>[1] = {}) => {
+    const response = await api.request(`/api/v1${path}`, init);
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    const [{ id: pid }] = await world.sql<{ id: string }[]>`
+      insert into app.projects (edition, name) values ('materials', 's') returning id`;
+    const imports = (body: BodyInit) => call(`/projects/${pid}/imports`, { method: "POST", body });
+    assert.equal((await imports(new Uint8Array([1]))).status, 400);
+    const form = new FormData();
+    form.set("options", JSON.stringify(OPTIONS));
+    assert.equal((await imports(form)).status, 400);
+
+    const create = (json: unknown) => call(`/projects/${pid}/structures`, { method: "POST", json });
+    const from = (importId: string, parentId: string | null = null) =>
+      create({ source: "import", importId, options: OPTIONS, parentId });
+    assert.equal((await from("x")).status, 404);
+    assert.equal((await from(crypto.randomUUID())).status, 404);
+    assert.equal((await from(crypto.randomUUID(), "x")).status, 404);
+    assert.equal((await call(`/structures/${crypto.randomUUID()}`)).status, 404);
+
+    // Something that cannot be read where the staged file should be.
+    const staged = crypto.randomUUID();
+    await Deno.mkdir(`${world.dataDir}/imports/${pid}/${staged}`, { recursive: true });
+    assert.equal((await from(staged)).status, 503);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

@@ -98,3 +98,45 @@ Deno.test("recipes are validated by the server and immutable", async () => {
     await world.close();
   }
 });
+
+Deno.test("what a recipe needs before it can be judged", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [structures, recipes]);
+  const post = async (path: string, json: unknown) => {
+    const response = await api.request(`/api/v1${path}`, { method: "POST", json });
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    const [{ id: pid }] = await world.sql<{ id: string }[]>`
+      insert into app.projects (edition, name) values ('materials', 'r') returning id`;
+    const structure = await post(`/projects/${pid}/structures`, { source: "inline", structure: SOLID, parentId: null });
+    const input = (change: Record<string, unknown> = {}) => ({
+      structureId: structure.body.id,
+      action: "md",
+      seed: 7,
+      parameters: md(1024),
+      inputs: [],
+      ...change,
+    });
+    const validate = (body: unknown) => post(`/projects/${pid}/recipes/validate`, body);
+    assert.equal((await validate(input({ structureId: "x" }))).status, 404);
+    assert.equal((await validate(input({ structureId: crypto.randomUUID() }))).status, 404);
+    for (const attemptId of ["x", crypto.randomUUID()]) {
+      assert.equal((await validate(input({ action: "analyze", inputs: [{ name: "run", attemptId }] }))).status, 404);
+    }
+    // A run without a manifest is no accepted result, whatever its row says.
+    const bare = await world.seedResult([], { projectId: pid });
+    const judged = await validate(input({ action: "analyze", inputs: [{ name: "pristine", attemptId: bare.attemptId }] }));
+    assert.equal(judged.status, 200);
+    assert.equal(judged.body.ok, false);
+
+    await world.writeEngines(world.engines.filter((e) => e.edition === "quantum"));
+    const none = await validate(input());
+    assert.deepEqual([none.status, none.body.ok, none.body.issues[0].code], [200, false, "unsupported"]);
+    await Deno.remove(`${world.dataDir}/engines.json`);
+    assert.equal((await validate(input())).status, 503);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

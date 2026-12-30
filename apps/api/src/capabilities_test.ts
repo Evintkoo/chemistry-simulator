@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { lockStoreShared, placeFile, type Sql } from "@bstudio/server-kit";
 import { startApi } from "../../../tests/backend/helpers/api.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
-import { capabilityRoutes, loadReferences, parseDf } from "./capabilities.ts";
+import { capabilityRoutes, loadReferences, parseDf, readEngines } from "./capabilities.ts";
 
 Deno.test("parseDf reads the available column", () => {
   const df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 482797652 388000000 12345 97% /System Volumes\n";
@@ -81,6 +81,25 @@ Deno.test("capabilities come from engines.json and the database", async () => {
     const [reference] = (await read()).references;
     assert.equal(reference.status, "not_run");
     assert.equal(reference.measured, null);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});
+
+Deno.test("a current engine shows what was measured; unreadable files are errors", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [capabilityRoutes]);
+  try {
+    await world.sql`insert into app.verifications values ('g', '1', 'a', ${world.engines[0].digest}, 1e-8, 2e-9, 'pass', 'c')`;
+    const [reference] = (await (await api.request("/api/v1/capabilities")).json()).references;
+    assert.deepEqual([reference.status, reference.measured], ["pass", 2e-9]);
+
+    const file = `${world.root}/references.json`;
+    await Deno.writeTextFile(file, "[1]");
+    await assert.rejects(loadReferences(world.sql, file), /invalid references file/);
+    await assert.rejects(loadReferences(world.sql, world.root), (e: Error) => !(e instanceof Deno.errors.NotFound));
+    await assert.rejects(readEngines(file), (e: Error) => !(e instanceof Deno.errors.NotFound));
   } finally {
     await api.stop();
     await world.close();

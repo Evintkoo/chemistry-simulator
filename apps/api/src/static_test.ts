@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { serveStatic } from "./static.ts";
 import { startApi } from "../../../tests/backend/helpers/api.ts";
 import { raw } from "../../../tests/backend/helpers/client.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
@@ -34,6 +35,10 @@ Deno.test("static files, cache headers and no way out of the directory", async (
     assert.equal(missing.headers.get("content-type"), "application/problem+json");
     assert.equal((await missing.json()).code, "not_found");
 
+    const removed = await server.request("/materials", { method: "DELETE" });
+    assert.equal(removed.status, 404);
+    await removed.body?.cancel();
+
     for (const path of ["/..%2f..%2fsentinel", "/%2e%2e%2fsentinel", "/link", "/../sentinel"]) {
       const answer = await raw(server.port, `GET ${path} HTTP/1.1\r\nHost: localhost:${server.port}\r\nConnection: close\r\n\r\n`);
       assert.ok(!answer.body.includes("SENTINEL"), path);
@@ -41,5 +46,24 @@ Deno.test("static files, cache headers and no way out of the directory", async (
   } finally {
     await server.stop();
     await world.close();
+  }
+});
+
+Deno.test("folders, unreadable paths, unknown endings and a build that is not there", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    assert.equal(await serveStatic(`${root}/absent`, "/"), null);
+    await Deno.mkdir(`${root}/assets`);
+    assert.equal(await serveStatic(root, "/"), null);
+    await Deno.writeTextFile(`${root}/index.html`, "INDEX");
+    await Deno.writeTextFile(`${root}/data.xyz`, "XYZ");
+    for (const path of ["/assets", "/%zz", "/a%00b", "/"]) {
+      assert.equal(await (await serveStatic(root, path))!.text(), "INDEX", path);
+    }
+    const unknown = (await serveStatic(root, "/data.xyz"))!;
+    assert.equal(unknown.headers.get("content-type"), "application/octet-stream");
+    await unknown.body?.cancel();
+  } finally {
+    await Deno.remove(root, { recursive: true });
   }
 });

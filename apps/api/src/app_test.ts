@@ -3,7 +3,7 @@ import { startApi } from "../../../tests/backend/helpers/api.ts";
 import { raw } from "../../../tests/backend/helpers/client.ts";
 import { assertEvent } from "../../../tests/backend/helpers/logs.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
-import { type Mount } from "./app.ts";
+import { type Mount, uuidParam } from "./app.ts";
 import { jsonBody } from "./body.ts";
 import { health } from "./routes/health.ts";
 import { preferences } from "./routes/preferences.ts";
@@ -76,6 +76,32 @@ Deno.test("guard before every route, limits, and unknown errors", async () => {
     assert.ok(world.lines.every((line) => !line.includes("secret marker")));
     assertEvent(world.lines, "internal_error");
     assertEvent(world.lines, "http_request", { route: "/api/v1/boom", status: 503, method: "GET" });
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});
+
+Deno.test("a value the database cannot take is the caller's mistake; a path that is no id names nothing", async () => {
+  const world = await makeWorld(import.meta.url, { migrate: false });
+  const probe: Mount = (app, { sql }) => {
+    app.get("/api/v1/cast/:id", async (c) => c.json(await sql`select ${uuidParam(c, "id")}::uuid`));
+    app.get("/api/v1/date", async (c) => c.json(await sql`select ${"2000-99-99"}::text::timestamptz`));
+  };
+  const api = startApi(world, [probe]);
+  try {
+    const bad = await api.request("/api/v1/date");
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).code, "validation");
+    const none = await api.request("/api/v1/cast/nothing");
+    assert.equal(none.status, 404);
+    await none.body?.cancel();
+    // Without a web build a page is not found, and nothing but GET and HEAD is ever answered with one.
+    for (const method of ["GET", "HEAD", "DELETE"]) {
+      const page = await api.request("/materials", { method });
+      assert.equal(page.status, 404, method);
+      await page.body?.cancel();
+    }
   } finally {
     await api.stop();
     await world.close();

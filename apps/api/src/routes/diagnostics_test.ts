@@ -34,3 +34,22 @@ Deno.test("two attempts give two entries with exactly the listed fields", async 
     await world.close();
   }
 });
+
+Deno.test("an id that is no id names nothing, and a run that never started has empty engine fields", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [diagnostics]);
+  const ask = async (attemptIds: string[]) => {
+    const response = await api.request("/api/v1/diagnostics/export", { method: "POST", json: { attemptIds } });
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    assert.equal((await ask(["not-an-id"])).status, 404);
+    const run = await world.seedResult([], { state: "queued" });
+    await world.sql`update app.attempts set engine_version = null, worker_digest = null`;
+    const [entry] = (await ask([run.attemptId])).body.attempts;
+    assert.deepEqual([entry.engineVersion, entry.workerDigest, entry.wallMs], ["", "", 5]);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

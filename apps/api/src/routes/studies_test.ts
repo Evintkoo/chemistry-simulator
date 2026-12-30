@@ -96,3 +96,39 @@ Deno.test("a study creates all of its jobs or none, and comparisons are checked"
     await world.close();
   }
 });
+
+Deno.test("studies and comparisons of what is not there", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [studies]);
+  const call = async (path: string, init: Parameters<typeof api.request>[1] = {}) => {
+    const response = await api.request(`/api/v1${path}`, init);
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    const study = (projectId: string, recipeId: string, key: string) =>
+      call("/studies", { method: "POST", key, json: { projectId, recipeId, kind: "bond_scan", distancesBohr: [1] } });
+    const run = await world.seedResult([{ name: "manifest.json", bytes: new TextEncoder().encode("{}") }]);
+    const missing = crypto.randomUUID();
+    assert.equal((await study("x", missing, "study-bad-id")).status, 404);
+    assert.equal((await study(missing, missing, "study-no-project")).status, 404);
+    assert.equal((await study(run.projectId, missing, "study-no-recipe")).status, 404);
+    await world.sql`update app.projects set archived_at = clock_timestamp()`;
+    assert.equal((await study(run.projectId, run.recipeId, "study-archived")).status, 409);
+    assert.equal((await call(`/studies/${missing}`)).status, 404);
+    assert.equal((await call(`/comparisons/${missing}`)).status, 404);
+
+    const compare = (attemptIds: string[]) =>
+      call("/comparisons", { method: "POST", json: { attemptIds, allowModelDifference: false } });
+    assert.equal((await compare([run.attemptId, run.attemptId])).status, 400);
+    assert.equal((await compare([run.attemptId, "x"])).status, 404);
+    assert.equal((await compare([run.attemptId, missing])).status, 404);
+    // A manifest without a summary compares as one with no numbers.
+    const second = await world.seedResult([{ name: "manifest.json", bytes: new TextEncoder().encode("{}") }]);
+    const compared = await compare([run.attemptId, second.attemptId]);
+    assert.equal(compared.status, 201);
+    assert.deepEqual(compared.body.series.map((s: { summary: unknown }) => s.summary), [{}, {}]);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

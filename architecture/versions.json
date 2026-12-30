@@ -88,6 +88,20 @@
     "PyYAML": "6.0.5",
     "rfc8785": "0.1.4"
   },
-  "images": {},
-  "actions": {}
+  "images": {
+    "postgres": "postgres@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc",
+    "ubuntu": "ubuntu@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09",
+    "python": "python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f",
+    "deno": "denoland/deno@sha256:8d24854de78a79c56e74b49aa4c5996c60e1fe3730efba8fbdd2692c582e6e29",
+    "node": "node@sha256:25b3eb23a00590b7499f2a2ce939322727fcce1b15fdd69754fcd09536a3ae2c"
+  },
+  "actions": {
+    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+    "denoland/setup-deno": "22d081ff2d3a40755e97629de92e3bcbfa7cf2ed",
+    "pnpm/action-setup": "73e46992e05b19abd31f2f3c20e0e7370d762115",
+    "astral-sh/setup-uv": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+  }
 }

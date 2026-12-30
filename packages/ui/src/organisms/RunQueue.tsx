@@ -4,6 +4,12 @@ import { EmptyState } from "../molecules/EmptyState.tsx";
 import { RunStatus } from "../molecules/RunStatus.tsx";
 import "./organisms.css";
 
+// Plain words first; an action without a name here is shown as it is.
+const ACTIONS: Record<string, string> = {
+  md: "Molecular dynamics", mc: "Monte Carlo", relax: "Energy minimisation", analyze: "Analysis",
+  scf: "Electronic structure", field: "Density and orbitals",
+};
+
 export function RunQueue(p: RunQueueProps) {
   if (p.rows.length === 0) return <EmptyState title="No runs" body="Submitted runs appear here." />;
   return (
@@ -25,7 +31,7 @@ export function RunQueue(p: RunQueueProps) {
             <tr key={r.attemptId} role="row">
               <td role="cell">{r.projectName}</td>
               <td role="cell">
-                {r.edition} {r.action}
+                {ACTIONS[r.action] ?? r.action}
               </td>
               <td role="cell">
                 <RunStatus state={r.state} phase={null} progress={r.progress} />

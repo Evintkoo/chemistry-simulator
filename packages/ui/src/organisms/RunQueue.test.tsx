@@ -28,3 +28,8 @@ test("controls that are not allowed are absent", () => {
   const { container } = renderThemed(<RunQueue rows={[row]} {...handlers} />);
   expect([...container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Open"]);
 });
+
+test("names the action in plain words", () => {
+  const { container } = renderThemed(<RunQueue rows={[queueRow]} {...handlers} />);
+  expect(container.querySelectorAll('[role="cell"]')[1]!.textContent).toBe("Molecular dynamics");
+});

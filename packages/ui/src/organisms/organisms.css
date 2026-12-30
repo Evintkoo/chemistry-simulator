@@ -65,3 +65,7 @@ form.ui-panel > details[open] > summary { margin-bottom: var(--space-4); }
   .ui-reference td:nth-child(2), .ui-reference td:last-child { flex: 1 1 100%; min-width: 0; }
   .ui-reference td[data-label]::before { content: attr(data-label) " "; color: var(--ink-muted); }
 }
+/* The same long citation repeats on every row: two lines on a phone. */
+@media (max-width: 700px) {
+  .ui-reference td:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}

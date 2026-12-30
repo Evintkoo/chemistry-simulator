@@ -1,4 +1,5 @@
 import type { Edition, ShellNavProps } from "@bstudio/contracts";
+import "../atoms/atoms.css";
 import "./organisms.css";
 
 const EDITIONS: readonly { id: Edition; label: string }[] = [

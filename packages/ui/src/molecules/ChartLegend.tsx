@@ -1,4 +1,5 @@
 import type { ChartLegendProps } from "@bstudio/contracts";
+import "../atoms/atoms.css";
 import "./molecules.css";
 
 export function ChartLegend(p: ChartLegendProps) {

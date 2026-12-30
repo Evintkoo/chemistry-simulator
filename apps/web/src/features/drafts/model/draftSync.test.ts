@@ -51,6 +51,16 @@ describe("draftSyncStep", () => {
     expect([use.state.status, use.state.structure, use.state.rowVersion]).toEqual(["saved", { theirs: 1 }, 4]);
   });
 
+  it("keeps mine without reverting a section this tab never touched", () => {
+    const base = draft(1, { a: 1, b: 2 }, { r: 1 });
+    // The server may return the keys in another order: that is not a change of this tab.
+    const loaded: SyncState = { ...saved, rowVersion: 1, structure: { b: 2, a: 1 }, recipe: { r: 1 }, server: base };
+    const mine: SyncEvent = { type: "edit", section: "recipe", value: { r: 2 } };
+    const theirs = draft(4, { a: 9 }, { r: 8 });
+    const kept = run(loaded, [mine, timer, { type: "rejected" }, { type: "conflict", server: theirs }, { type: "keepMine" }]);
+    expect(puts(kept.effects).at(-1)).toEqual({ type: "put", rowVersion: 4, body: { structure: { a: 9 }, recipe: { r: 2 } } });
+  });
+
   it("flushes, retries and reads on a refusal", () => {
     const dirty = run(saved, [edit]).state;
     expect(run(dirty, [{ type: "flush" }]).effects.map((e) => e.type)).toEqual(["cancel", "put"]);

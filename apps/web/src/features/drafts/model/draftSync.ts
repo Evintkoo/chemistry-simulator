@@ -23,6 +23,11 @@ export const initialSync: SyncState = { status: "saved", rowVersion: 0, structur
 type Stored = PutDraftRequest["structure"];
 const stay = (state: SyncState): SyncStep => ({ state, effects: [] });
 
+/** Equal as JSON values: the database does not keep the order of keys. */
+const ordered = (value: unknown) => JSON.stringify(value, (_, v: unknown) =>
+  (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
+const same = (a: unknown, b: unknown) => ordered(a) === ordered(b);
+
 function put(s: SyncState, rowVersion: number): SyncStep {
   const body: PutDraftRequest = { structure: s.structure as Stored, recipe: s.recipe as Stored };
   return { state: { ...s, status: "saving", dirty: false, rowVersion }, effects: [{ type: "put", body, rowVersion }] };
@@ -56,8 +61,13 @@ export function draftSyncStep(s: SyncState, e: SyncEvent): SyncStep {
       if (!s.dirty) return stay({ ...state, status: "saved" });
       return { state: { ...state, status: "unsaved" }, effects: [{ type: "schedule", ms: AUTOSAVE_MS }] };
     }
-    case "conflict":
-      return { state: { ...s, status: "conflict", server: e.server, dirty: true }, effects: [{ type: "cancel" }] };
+    case "conflict": {
+      // A section this tab did not change takes the other side's, so that "keep mine" reverts nothing of theirs.
+      const mine = (k: Section) => !same(s[k], s.server?.[k] ?? null);
+      const structure = mine("structure") ? s.structure : e.server.structure;
+      const recipe = mine("recipe") ? s.recipe : e.server.recipe;
+      return { state: { ...s, status: "conflict", structure, recipe, server: e.server, dirty: true }, effects: [{ type: "cancel" }] };
+    }
     case "useServer": {
       if (s.status !== "conflict" || !s.server) return stay(s);
       const { rowVersion, structure, recipe } = s.server;

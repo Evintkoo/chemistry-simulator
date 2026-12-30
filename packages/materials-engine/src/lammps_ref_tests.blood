@@ -1,0 +1,114 @@
+namespace mat.lammps_ref
+
+// Engine against LAMMPS fixtures (reference/lammps/gen_fixtures.py) and the NIST SRD 173
+// table (reference/lammps/fetch_nist.py). Paths are relative to the workspace root.
+
+@derive(std.Json)
+priv struct Engine { name: str, version: str, wheel: str, image_digest: str }
+
+@derive(std.Json)
+priv struct Convention { cutoff_mode: mat.lj.Cutoff, cutoff: f64, sigma: f64, epsilon: f64 }
+
+@derive(std.Json)
+priv struct Fixture {
+    schema: str,
+    engine: Engine,
+    input_sha256: str,
+    convention: Convention,
+    cell: Vec<f64>,
+    positions: Vec<Vec<f64>>,
+    energy_total: f64,
+    forces: Vec<Vec<f64>>,
+    virial: f64,
+}
+
+@derive(std.Json)
+priv struct CuboidRow {
+    configuration: str,
+    n: u64,
+    cutoff_mode: mat.lj.Cutoff,
+    cutoff: f64,
+    u_pair: str,
+    w_pair: str,
+}
+
+@derive(std.Json)
+priv struct Cuboid { rows: Vec<CuboidRow> }
+
+@derive(std.Json)
+priv struct Config { cell: Vec<f64>, positions: Vec<Vec<f64>>, sigma: f64, epsilon: f64 }
+
+priv fn flat(rows: Vec<Vec<f64>>) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new<f64>()
+    for row in rows {
+        for x in row { out.push(x) }
+    }
+    out
+}
+
+priv fn evaluate(cell: [f64], pos: [f64], sigma: f64, epsilon: f64, rc: f64, mode: mat.lj.Cutoff)
+    -> mat.forces.ForceResult fails { core.errors.SimError }
+{
+    let box_ = mat.cell.Cell.new(cell)?
+    let lj = mat.lj.Lj.new(sigma, epsilon, rc, mode)?
+    let out = mat.forces.ForceResult.new(pos.len() / 3)
+    mat.forces.direct(box_, lj, pos, mut out)?
+    out
+}
+
+/// Half a unit of the last digit of a number printed like `-4.3515E+03`.
+priv fn half_last_digit(printed: str) -> f64 fails { std.Malformed, std.Overflow } {
+    // A string without the separator leaves an empty part, which does not parse.
+    let e = std.text.split(printed, "E")
+    if e.len() != 2 { fail std.Malformed { at: 0 } }
+    let dot = std.text.split(e[0], ".")
+    if dot.len() != 2 { fail std.Malformed { at: 0 } }
+    let exponent = std.num.parse_i64(e[1])?
+    0.5 * std.f64.pow(10.0, (exponent - dot[1].len().to_i64()).to_f64())
+}
+
+test "half_last_digit_of_printed_numbers" {
+    assert core.testkit.close(half_last_digit("-4.3515E+03")?, 0.05, 0.0, 1e-14)
+    assert core.testkit.close(half_last_digit("3.1754E+02")?, 0.005, 0.0, 1e-14)
+    assert core.testkit.close(half_last_digit("-1.5001E-01")?, 0.000005, 0.0, 1e-14)
+}
+
+test "lammps_matches_all_modes" {
+    provide { std.sys.Host } {
+        let dir = "fixtures/reference/materials/lammps"
+        let loaded: u64 = 0
+        for entry in std.sys.Fs.list(dir)? {
+            let text = std.sys.Fs.read_text(std.path.join(dir, entry.name))?
+            let f: Fixture = std.json.decode<Fixture>(text)?
+            assert f.schema == "reference/1"
+            assert f.engine.version.len() > 0 && f.input_sha256.len() == 64
+            let c = f.convention
+            let got = evaluate(f.cell, flat(f.positions), c.sigma, c.epsilon, c.cutoff, c.cutoff_mode)?
+            assert core.testkit.close(got.potential, f.energy_total, 1e-10, 1e-8)
+            assert core.testkit.close(got.virial, f.virial, 1e-10, 1e-8)
+            assert core.testkit.close_scaled(got.f, flat(f.forces), 1e-10, 1e-8)
+            loaded = loaded + 1
+        }
+        // Guards an empty directory passing.
+        assert loaded >= 30
+    }
+}
+
+test "nist_table" {
+    provide { std.sys.Host } {
+        let dir = "fixtures/reference/materials/nist"
+        let table: Cuboid = std.json.decode<Cuboid>(std.sys.Fs.read_text(std.path.join(dir, "cuboid.json"))?)?
+        assert table.rows.len() == 12
+        for row in table.rows {
+            let file = "$dir/configs/${row.configuration}.json"
+            let config: Config = std.json.decode<Config>(std.sys.Fs.read_text(file)?)?
+            assert config.positions.len() == row.n
+            let got = evaluate(config.cell, flat(config.positions), config.sigma, config.epsilon, row.cutoff,
+                               row.cutoff_mode)?
+            let u = std.num.parse_f64(row.u_pair)?
+            let w = std.num.parse_f64(row.w_pair)?
+            assert std.f64.abs(got.potential - u) <= half_last_digit(row.u_pair)?
+            assert std.f64.abs(got.virial - w) <= half_last_digit(row.w_pair)?
+        }
+    }
+}

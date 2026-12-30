@@ -2,6 +2,7 @@ import type { AttemptSnapshot, StreamEvent } from "@bstudio/contracts";
 import type { Api } from "../api/endpoints.ts";
 import { initialStream, type StreamEffect, type StreamInput, streamStep, type StreamView, streamView, type TimerId } from "./streamStep.ts";
 
+const REOPEN_MS = 3000;
 const EVENT_NAMES = ["phase", "metrics", "warning", "terminal", "resync"] as const;
 
 type Input = StreamInput extends infer I ? (I extends StreamInput ? Omit<I, "at"> : never) : never;
@@ -19,13 +20,15 @@ export function watchAttempt(o: {
   let source: EventSource | null = null;
   const pending = new Map<TimerId, number>();
   const requests = new Map<AbortController, number>();
+  let reopen: number | null = null;
 
   function dispatch(input: Input): void {
     const before = state;
     const step = streamStep(state, { ...input, at: o.now() } as StreamInput);
     state = step.state;
     if (state === before && step.effects.length === 0) return;
-    if (state.connectivity.status !== before.connectivity.status) {
+    const firstConfirmation = before.connectivity.lastConfirmedAt === null && state.connectivity.lastConfirmedAt !== null;
+    if (state.connectivity.status !== before.connectivity.status || firstConfirmation) {
       o.api.log.info("client_stream_state", { attemptId, status: state.connectivity.status });
     }
     if (state.resyncs !== before.resyncs && state.resyncReason !== null) {
@@ -35,7 +38,13 @@ export function watchAttempt(o: {
     o.onState(streamView(state));
   }
 
+  function clearReopen(): void {
+    if (reopen !== null) o.timers.clear(reopen);
+    reopen = null;
+  }
+
   function closeSource(): void {
+    clearReopen();
     source?.close();
     source = null;
   }
@@ -58,7 +67,15 @@ export function watchAttempt(o: {
       });
     }
     opened.addEventListener("error", () => {
-      if (source === opened) dispatch({ type: "streamError" });
+      if (source !== opened) return;
+      dispatch({ type: "streamError" });
+      // A closed source (an HTTP error reply) never reconnects by itself.
+      if (source === opened && opened.readyState === 2) {
+        reopen = o.timers.set(() => {
+          reopen = null;
+          if (source === opened) openSource(state.cursor.seq);
+        }, REOPEN_MS);
+      }
     });
   }
 
@@ -124,6 +141,7 @@ export function watchAttempt(o: {
       state = step.state;
       // A stream that ended by itself has nothing left to clear except a request in flight.
       step.effects.forEach(run);
+      closeSource();
       for (const [controller, timer] of requests) {
         o.timers.clear(timer);
         controller.abort();

@@ -39,3 +39,23 @@ test "message_is_at_field" {
     assert w.message == "cell"
     assert w.code == core.protocol.ErrorCode.InvalidShape
 }
+
+fn message_of(e: SimError) -> str {
+    e.worker_error().message
+}
+
+test "the_message_names_a_field_and_never_more" {
+    assert message_of(SimError.InvalidShape { at: "a" }) == "a"
+    assert message_of(SimError.InvalidUnits { at: "b" }) == "b"
+    assert message_of(SimError.InvalidCell { at: "c" }) == "c"
+    assert message_of(SimError.OverlappingAtoms { a: 0, b: 1 }) == "positions"
+    assert message_of(SimError.NonFinite { at: "d", step: 1 }) == "d"
+    assert message_of(SimError.BudgetExceeded { need: 2, limit: 1 }) == "memory_budget_mib"
+    assert message_of(SimError.IncompatibleCheckpoint { at: "e" }) == "e"
+    assert message_of(SimError.UnsupportedModel { at: "f" }) == "f"
+    assert message_of(SimError.InvalidElectronicState { at: "g" }) == "g"
+    assert message_of(SimError.SingularOverlap { at: "h" }) == "h"
+    assert message_of(SimError.ConfigDigestMismatch) == "config_sha256"
+    assert message_of(SimError.InputIntegrity { at: "i" }) == "i"
+    assert message_of(SimError.Io { at: "j" }) == "j"
+}

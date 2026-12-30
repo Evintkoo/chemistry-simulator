@@ -25,3 +25,9 @@ test "close_table" {
 test "max_abs picks the largest magnitude" {
     assert max_abs([-3.0, 2.0]) == 3.0
 }
+
+test "nan_and_infinity_are_never_within_a_tolerance" {
+    assert max_abs([1.0, std.f64.NAN, 3.0]) != max_abs([1.0, std.f64.NAN, 3.0])
+    assert !close_scaled([1.0], [std.f64.INFINITY], 1.0, 1.0)
+    assert !close_scaled([1.0], [std.f64.NAN], 1.0, 1.0)
+}

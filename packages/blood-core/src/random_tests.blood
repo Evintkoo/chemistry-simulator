@@ -103,3 +103,19 @@ test "normal_moments" {
     assert core.testkit.close(mean, 0.0, 0.02, 0.0)
     assert core.testkit.close(squares / 100000.0 - mean * mean, 1.0, 0.03, 0.0)
 }
+
+test "below_throws_away_draws_of_the_uneven_part" {
+    // With n just above 2^63 about half of all draws fall in the part that is thrown away.
+    let n: u64 = 0x8000_0000_0000_0001
+    let rng = Stream.open(1, TEST)
+    let plain = Stream.open(1, TEST)
+    let draws: u64 = 0
+    for _i in 0..64 {
+        assert rng.below(n) < n
+        draws = draws + 1
+    }
+    for _i in 0..draws {
+        let _ = plain.next()
+    }
+    assert rng.state() != plain.state()
+}

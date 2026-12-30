@@ -78,8 +78,8 @@ pub struct Estimate {
 pub fn block_estimate(xs: [f64]) -> Estimate {
     let n = xs.len()
     let tau = tau_int(xs)
-    let wanted = std.f64.ceil(10.0 * tau).to_u64()
-    let block_len = if wanted > 1 { wanted } else { 1 }
+    // `tau_int` is at least 0.5, so a block has at least five values.
+    let block_len = std.f64.ceil(10.0 * tau).to_u64()
     let blocks = n / block_len
     let m = mean(xs)
     if blocks < 5 {

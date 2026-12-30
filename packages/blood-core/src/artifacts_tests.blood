@@ -186,3 +186,69 @@ test "missing_artifact_is_io" {
         assert artifact_outcome(t.path(), a) == "\"io_error\""
     }
 }
+
+fn code_of_put_array(dir: str, file: str, move bytes: Vec<u8>) -> str needs { std.sys.Fs } {
+    try {
+        let _ = put_array(dir, file, "k", bytes)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "columns_without_scalars_need_no_comma" {
+    let none: Vec<Scalar> = Vec.new<Scalar>()
+    let empty: Vec<str> = Vec.new<str>()
+    assert summary_json(none, empty, ["iter"])? == r#"{"trace_columns":["iter"]}"#
+}
+
+test "a_plain_name_has_letters_digits_and_three_signs" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_file(t.path(), "Run_2-a.tar.gz", "k", std.bytes.of_str("x"))?
+        assert a.name == "Run_2-a.tar" && a.path == "Run_2-a.tar.gz"
+        assert put_file(t.path(), "plain", "k", std.bytes.of_str("x"))?.name == "plain"
+        for bad in ["", "a b", "a/b", "a:b", "{", "@"] {
+            assert put_file_outcome(t.path(), bad) == "\"invalid_shape\""
+        }
+        assert code_of_put_array(t.path(), "../p.bsar", array_bytes()?) == "\"invalid_shape\""
+        assert code_of_put_array(t.path(), "p.bsar", std.bytes.of_str("not an array")) == "\"invalid_shape\""
+    }
+}
+
+test "writing_into_a_missing_folder_is_io" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let absent = std.path.join(t.path(), "none")
+        assert put_file_outcome(absent, "x") == "\"io_error\""
+        assert code_of_put_array(absent, "p.bsar", array_bytes()?) == "\"io_error\""
+        assert read_outcome(absent, "ab") == "\"io_error\""
+    }
+}
+
+test "a_manifest_with_the_right_digest_must_still_decode" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let path = std.path.join(t.path(), "manifest.json")
+        std.sys.write_text(path, "{")?
+        assert read_outcome(t.path(), core.protocol.sha256_hex(std.bytes.of_str("{"))) == "\"input_integrity\""
+        let raw: Vec<u8> = Vec.new<u8>()
+        raw.push(0xFF)
+        let digest = core.protocol.sha256_hex(raw)
+        core.arrayio.write_atomic(t.path(), "manifest.json", raw)?
+        assert read_outcome(t.path(), digest) == "\"input_integrity\""
+    }
+}
+
+test "an_artifact_path_that_leaves_the_folder_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_file(t.path(), "x.bin", "k", std.bytes.of_str("abc"))?
+        a.path = "../x.bin"
+        assert artifact_outcome(t.path(), a) == "\"input_integrity\""
+    }
+}

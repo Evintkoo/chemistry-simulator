@@ -133,3 +133,26 @@ test "bootstrap_width" {
         .None => assert false,
     }
 }
+
+test "autocorr_of_nothing_a_constant_and_a_short_window" {
+    let none: Vec<f64> = Vec.new<f64>()
+    assert autocorr(none, 3).len() == 0
+    let flat = autocorr([4.0, 4.0, 4.0], 2)
+    assert flat.len() == 3 && flat[0] == 1.0 && flat[1] == 0.0 && flat[2] == 0.0
+    let short = autocorr([1.0, 2.0, 3.0], 1)
+    assert short.len() == 2 && short[1] == 0.0
+}
+
+test "a_window_that_never_closes_ends_with_the_series" {
+    assert tau_int([1.0]) == 0.5
+    assert tau_int([1.0, 2.0]) == 0.5
+}
+
+test "bootstrap_needs_resamples_and_one_resample_is_both_ends" {
+    let rng = core.random.Stream.open(5, core.random.BOOTSTRAP)
+    assert bootstrap_ci(ramp(30), 0, mut rng) is .None
+    match bootstrap_ci(ramp(30), 1, mut rng) {
+        .Some((lo, hi)) => assert lo == hi,
+        .None => assert false,
+    }
+}

@@ -16,3 +16,10 @@ test "vec3_ops" {
     assert !Vec3 { x: 0.0, y: std.f64.NAN, z: 0.0 }.is_finite()
     assert !Vec3 { x: 0.0, y: 0.0, z: std.f64.INFINITY }.is_finite()
 }
+
+test "each_component_must_be_finite" {
+    let inf = std.f64.INFINITY
+    assert !Vec3 { x: inf, y: 0.0, z: 0.0 }.is_finite()
+    assert !Vec3 { x: 0.0, y: inf, z: 0.0 }.is_finite()
+    assert !Vec3 { x: 0.0, y: 0.0, z: inf }.is_finite()
+}

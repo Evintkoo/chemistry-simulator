@@ -249,3 +249,71 @@ test "write_manifest returns the digest of the written file" {
         assert digest == sha256_hex(std.bytes.of_str(text))
     }
 }
+
+test "every_event_after_the_terminal_line_is_refused" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.terminal(Outcome.Failed, .None, .None)?
+        let refused: u64 = 0
+        try { e.metrics(1, .None, Map.new<str, f64>())? } catch {
+            ProtocolError.AlreadyTerminated => refused = refused + 1,
+            _ => {},
+        }
+        try { e.warning("c", "m")? } catch {
+            ProtocolError.AlreadyTerminated => refused = refused + 1,
+            _ => {},
+        }
+        try { e.terminal(Outcome.Failed, .None, .None)? } catch {
+            ProtocolError.AlreadyTerminated => refused = refused + 1,
+            _ => {},
+        }
+        assert refused == 3
+    }
+}
+
+test "progress_is_a_finite_number_and_a_line_has_a_limit" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.phase("compute", .Some(0.5))?
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("\"progress\":0.5")
+        std.sys.Stdio.Capture.clear_stdout()
+        let refused: u64 = 0
+        try { e.phase("compute", .Some(std.f64.INFINITY))? } catch {
+            ProtocolError.NonFiniteValue => refused = refused + 1,
+            _ => {},
+        }
+        let long = padded("x", MAX_LINE_BYTES)
+        try { e.warning("c", long)? } catch {
+            ProtocolError.LineTooLong { .. } => refused = refused + 1,
+            _ => {},
+        }
+        assert refused == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == "" && e.seq == 1
+    }
+}
+
+test "a_request_that_is_not_utf8_or_not_a_request_is_bad" {
+    let bytes: Vec<u8> = Vec.new<u8>()
+    bytes.push(0xFF)
+    let got = try {
+        let _ = parse_request(bytes)?
+        "ok"
+    } catch {
+        ProtocolError.BadRequest => "BadRequest",
+        _ => "other",
+    }
+    assert got == "BadRequest"
+    assert parse_outcome(RUN_LINE.replace("\"1.0\"", "\"2.0\"")) == "BadRequest"
+    assert parse_outcome(RUN_LINE.replace("\"type\":\"request\"", "\"type\":\"event\"")) == "BadRequest"
+}
+
+test "a_bad_line_on_stdin_refuses_the_whole_input" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("nonsense\n${CAPS_LINE}\n")
+        assert read_outcome() == "BadRequest"
+    }
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("${CAPS_LINE}\nnonsense")
+        assert read_outcome() == "BadRequest"
+    }
+}

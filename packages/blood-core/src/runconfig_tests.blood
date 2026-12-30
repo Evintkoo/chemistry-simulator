@@ -79,3 +79,23 @@ test "missing_seed_fails" {
     assert header_outcome(CONFIG.replace("\"seed\"", "\"other\"")) == "\"invalid_shape\""
     assert header_outcome("{") == "\"invalid_shape\""
 }
+
+test "a_directory_can_be_seen_but_not_read" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("runconfig")?
+        defer t.close() ?? ()
+        assert read_outcome(t.path(), .None, 1_000_000) == "\"io_error\""
+    }
+}
+
+test "a_header_that_is_not_utf8_is_invalid_shape" {
+    let bytes: Vec<u8> = Vec.new<u8>()
+    bytes.push(0xFF)
+    let code = try {
+        let _ = header(bytes)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+    assert code == "\"invalid_shape\""
+}

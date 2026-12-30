@@ -16,7 +16,7 @@ export function WaitingPanel({ waiting, onFullSpeed, onCancel }: {
           <p><Link href={`/${waiting.edition}/runs/${waiting.attemptId}`}>Open that run</Link></p>
           <div className="ui-row">
             <Button variant="primary" onPress={onFullSpeed}>Let it finish at full speed</Button>
-            <Button variant="danger" onPress={onCancel}>Cancel that run</Button>
+            <Button variant="danger" onPress={onCancel}>Stop that run</Button>
           </div>
         </>
       )}

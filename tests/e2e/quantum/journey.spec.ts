@@ -11,14 +11,15 @@ async function follow(page: Page, text: string, timeout: number) {
   for (const name of labels(text)) {
     const control = page.getByRole("button", { name, exact: true })
       .or(page.getByRole("tab", { name, exact: true }))
-      .or(page.getByRole("link", { name, exact: true }));
+      .or(page.getByRole("link", { name, exact: true }))
+      .or(page.getByRole("radio", { name, exact: true }));
     // A tab appears once the run has a result view; a button once the step before it ended.
     await control.first().waitFor({ timeout });
     if (name === "Download ZIP") {
       [download] = await Promise.all([page.waitForEvent("download", { timeout }), control.first().click()]);
     } else {
-      if (name === "Fields") await expect(page.getByRole("main").getByText("Succeeded").first()).toBeVisible({ timeout });
-      await control.first().click();
+      // A choice under the picture is a radio drawn as a button.
+      await control.first().click({ force: name === "Electron density" });
     }
   }
   return download;
@@ -34,7 +35,7 @@ test("T-Q-S14 journey", async ({ page }) => {
 });
 
 test("a label that is not on screen makes the journey fail", async ({ page }) => {
-  const changed = doc.replace("**Compute field**", "**Calculate field**");
+  const changed = doc.replace("**Electron density**", "**Electron cloud**");
   expect(changed).not.toBe(doc);
-  await expect(follow(page, changed, 30_000)).rejects.toThrow(/Calculate field|Timeout/);
+  await expect(follow(page, changed, 30_000)).rejects.toThrow(/Electron cloud|Timeout/);
 });

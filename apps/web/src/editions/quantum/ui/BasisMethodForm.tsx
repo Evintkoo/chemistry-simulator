@@ -49,7 +49,7 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
   const rows = (values: BasisMethodFormProps["eri"], unit: string) =>
     PROVIDERS.map((provider) => ({ label: provider, value: values ? String(values[provider]) : "—", unit }));
   return (
-    <div className="ui-stack">
+    <div className="ui-page">
       <StageLayout
         label="Molecule"
         stage={p.stage}

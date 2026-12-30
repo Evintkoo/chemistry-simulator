@@ -15,7 +15,7 @@ it("says which run holds the slot, links to it and offers both ways out", async 
   await expect.element(page.getByText("Waiting for: Crystal melting into a liquid, paused")).toBeVisible();
   await expect.element(page.getByRole("link", { name: "Open that run" })).toHaveAttribute("href", "/materials/runs/a9");
   await page.getByRole("button", { name: "Let it finish at full speed" }).click();
-  await page.getByRole("button", { name: "Cancel that run" }).click();
+  await page.getByRole("button", { name: "Stop that run" }).click();
   expect(pressed).toEqual(["full", "cancel"]);
 });
 

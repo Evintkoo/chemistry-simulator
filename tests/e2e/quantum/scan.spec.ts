@@ -32,6 +32,8 @@ const settled = async (studyId: string) => {
 };
 const cell = (page: Page, point: number, column: string) =>
   page.locator(`tr[data-point="${point}"] td[data-column="${column}"]`);
+/** The table of points is folded under the curve; folded content has no rendered text. */
+const openPoints = (page: Page) => page.getByText("All points", { exact: true }).click();
 const csvRows = async (page: Page) => {
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download CSV" }).click()]);
   return readFileSync((await file.path())!, "utf8").trimEnd().split("\r\n").slice(1).map((line) => line.split(","));
@@ -57,7 +59,7 @@ test("T-Q-D06 T-Q-A20 scan converged", async ({ page }) => {
   const done = await settled(studyId);
   expect(done.map((p) => p.attempt.state)).toEqual(SORTED.map(() => "succeeded"));
   await page.reload();
-  await page.getByText("All points", { exact: true }).click();
+  await openPoints(page);
 
   converged = { iterations: [], energies: [] };
   const hashes = new Set<string>();
@@ -97,6 +99,7 @@ test("T-Q-A20 scan failed point", async ({ page }) => {
   const done = await settled(studyId);
   expect(done.map((p) => p.attempt.state)).toEqual(SORTED.map((d) => (d === SLOW ? "nonconverged" : "succeeded")));
   await page.reload();
+  await openPoints(page);
 
   const failed = done[slow]!;
   await expect(cell(page, failed.index + 1, "energy")).toHaveText("—");
@@ -116,6 +119,7 @@ test("T-Q-A20 scan failed point", async ({ page }) => {
   expect(after.count).toBe(before.count);
   expect(after.states.length).toBe(before.states.length + 1);
   await page.reload();
+  await openPoints(page);
   await expect(cell(page, failed.index + 1, "energy")).toHaveText("—");
   await expect(page.getByText("1 excluded", { exact: true })).toBeVisible();
 });
@@ -141,7 +145,7 @@ test("T-Q-D06 scan cancelled point", async ({ page }) => {
   await settled(studyId);
 
   await page.goto(`/quantum/studies/${studyId}`);
-  await page.getByText("All points", { exact: true }).click();
+  await openPoints(page);
   await expect(cell(page, 3, "energy")).toHaveText("—");
   await expect(page.getByText("1 excluded", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();

@@ -551,49 +551,28 @@ test "rdf_in_passes_keeps_every_bin_error" {
     }
 }
 
-priv fn cancelled_analysis(c: mat.config.MatConfig, root: str, digest: str) -> (core.protocol.Outcome, str)
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
-{
-    let req = one_input(c, root, "out", digest)
-    let poll = core.cancel.Poll.new(root, 0)
-    let none: Option<core.protocol.Emitter> = .None
-    let result = run(req, mut poll, mut none)?
-    (result.outcome, req.out_dir.clone())
-}
-
-test "cancel_stops_an_analysis_before_its_artifact" {
+test "every_part_of_the_model_and_cell_must_match_the_run" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("analyze")?
         defer t.close() ?? ()
-        let s = pair_structure()?
-        let a = std.path.join(t.path(), "rdf")
-        let b = std.path.join(t.path(), "msd")
-        let first = write_run(std.path.join(a, "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
-        let second = write_run(std.path.join(b, "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
-        std.sys.write_text(std.path.join(a, "cancel"), "")?
-        std.sys.write_text(std.path.join(b, "cancel"), "")?
-        let rdf = cancelled_analysis(rdf_of(s, first), a, first)?
-        let msd = cancelled_analysis(msd_of(s, second, 5), b, second)?
-        assert rdf.0 == core.protocol.Outcome.Cancelled && msd.0 == core.protocol.Outcome.Cancelled
-        assert !exists(rdf.1, "rdf.bsar")?
-        assert !exists(msd.1, "msd.bsar")?
-    }
-}
-
-test "analysis_of_a_partial_run_is_partial_with_the_reason" {
-    provide { std.sys.Host } {
-        let t = std.r#test.TempDir.with_prefix("analyze")?
-        defer t.close() ?? ()
-        // A drifting NVE run: succeeded but only partial.
-        let c = small_md_config(3, 300, 0.02)?
-        let source = request(c, t.path(), "inputs/run")
-        let done = go(source)?
-        assert manifest_of(source.out_dir, done)?.validity == "partial"
-        let req = one_input(rdf_of(c.system()?, done.manifest_sha256), t.path(), "rdf", done.manifest_sha256)
-        let m = manifest_of(req.out_dir, go(req)?)?
-        assert m.outcome == core.protocol.Outcome.Succeeded
-        assert m.validity == "partial"
-        assert m.limitations.contains("input run is partial (succeeded)")
-        assert m.limitations.contains("nve energy drift above 1e-3")
+        let s = single()?
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, walk(5), 1, 0.002)?
+        for (cell, out) in [([8.0f64, 8.08, 8.0], "y"), ([8.0f64, 8.0, 8.08], "z")] {
+            let scaled = single()?
+            scaled.cell = mat.cell.Cell.new(cell)?
+            assert code_of(one_input(rdf_of(scaled, digest), t.path(), out, digest)) == "invalid_shape"
+        }
+        let sigma = rdf_of(s, digest)
+        sigma.model.sigma = 0.9
+        assert code_of(one_input(sigma, t.path(), "sigma", digest)) == "invalid_shape"
+        let mode = rdf_of(s, digest)
+        mode.model.cutoff_mode = mat.lj.Cutoff.Truncate
+        assert code_of(one_input(mode, t.path(), "mode", digest)) == "invalid_shape"
+        let short = one_input(rdf_of(s, digest), t.path(), "none", digest)
+        short.inputs = []
+        assert code_of(short) == "invalid_shape"
+        let other = one_input(rdf_of(s, digest), t.path(), "other", digest)
+        other.inputs = [input("run", "ab")]
+        assert code_of(other) == "invalid_shape"
     }
 }

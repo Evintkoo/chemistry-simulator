@@ -615,3 +615,127 @@ test "relax_reports_progress_and_honours_stop_after" {
         assert read_array(req.out_dir, "relax_trace")?.0[0] == 3
     }
 }
+
+/// A run of `c` stopped after `stop`, left where a resume looks for it, with its manifest.
+priv fn stopped_run(c: mat.config.MatConfig, root: str, stop: u64) -> (str, core.protocol.Manifest)
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let first = request(c, root, "inputs/previous")
+    first.stop_after = .Some(stop)
+    let done = go(first)?
+    assert done.outcome == core.protocol.Outcome.Cancelled
+    (std.path.join(root, "inputs/previous"), manifest_of(first.out_dir, done)?)
+}
+
+/// Writes `bytes` as `file` of the previous run and records their digest in its manifest.
+priv fn replaced(dir: str, mut m: core.protocol.Manifest, name: str, file: str, bytes: Vec<u8>) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError, std.sys.IoError }
+{
+    std.sys.Fs.write(std.path.join(dir, file), bytes)?
+    for i in 0..m.artifacts.len() {
+        if m.artifacts[i].name == name {
+            m.artifacts[i].sha256 = core.protocol.sha256_hex(bytes)
+            m.artifacts[i].bytes = bytes.len()
+        }
+    }
+    commit_manifest(dir, m)?
+}
+
+priv fn resume_code(c: mat.config.MatConfig, root: str, out: str, digest: str) -> str needs { std.sys.Fs, std.sys.Stdio } {
+    let req = request(c, root, out)
+    req.inputs = [input("previous", digest)]
+    code_of(req)
+}
+
+test "a_resume_is_refused_when_the_checkpoint_does_not_belong_to_the_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 40, 0.002)?
+        let sha = request(c, t.path(), "x").config_sha256
+
+        // A checkpoint of the other sampler.
+        let (dir, m) = stopped_run(c, std.path.join(t.path(), "action"), 20)?
+        let ck = mat.checkpoint.decode(std.sys.Fs.read(std.path.join(dir, "checkpoint.bin"))?, sha, "0.1.0", "macos-arm64")?
+        ck.action = mat.checkpoint.ACTION_MC
+        let other = replaced(dir, mut m, "checkpoint", "checkpoint.bin", mat.checkpoint.encode(ck))?
+        assert resume_code(c, std.path.join(t.path(), "action"), "out", other) == "incompatible_checkpoint"
+
+        // A checkpoint of fewer atoms.
+        let (dir2, m2) = stopped_run(c, std.path.join(t.path(), "atoms"), 20)?
+        let small = mat.checkpoint.decode(std.sys.Fs.read(std.path.join(dir2, "checkpoint.bin"))?, sha, "0.1.0", "macos-arm64")?
+        small.n = 1
+        small.pos = small.pos[0..3].to_vec()
+        small.images = small.images[0..3].to_vec()
+        small.vel = small.vel[0..3].to_vec()
+        small.force = small.force[0..3].to_vec()
+        small.ref_pos = small.ref_pos[0..3].to_vec()
+        let fewer = replaced(dir2, mut m2, "checkpoint", "checkpoint.bin", mat.checkpoint.encode(small))?
+        assert resume_code(c, std.path.join(t.path(), "atoms"), "out", fewer) == "incompatible_checkpoint"
+
+        // A checkpoint that is not the one the manifest names.
+        let (dir3, m3) = stopped_run(c, std.path.join(t.path(), "digest"), 20)?
+        let changed = mat.checkpoint.decode(std.sys.Fs.read(std.path.join(dir3, "checkpoint.bin"))?, sha, "0.1.0", "macos-arm64")?
+        changed.recompute_warnings = 7
+        std.sys.Fs.write(std.path.join(dir3, "checkpoint.bin"), mat.checkpoint.encode(changed))?
+        assert resume_code(c, std.path.join(t.path(), "digest"), "out", commit_manifest(dir3, m3)?) == "input_integrity"
+
+        // Positions that do not have one frame per recorded step.
+        let (dir4, m4) = stopped_run(c, std.path.join(t.path(), "frames"), 20)?
+        let steps = core.arrayio.encode_u32("steps", "1", [1], [10u32])?
+        let uneven = replaced(dir4, mut m4, "steps", "steps.bsar", steps)?
+        assert resume_code(c, std.path.join(t.path(), "frames"), "out", uneven) == "input_integrity"
+
+        // A run that left no checkpoint.
+        let (dir5, m5) = stopped_run(c, std.path.join(t.path(), "none"), 20)?
+        let kept: Vec<core.protocol.Artifact> = []
+        for a in m5.artifacts { if a.name != "checkpoint" { kept.push(a.clone()) } }
+        m5.artifacts = kept
+        assert resume_code(c, std.path.join(t.path(), "none"), "out", commit_manifest(dir5, m5)?) == "incompatible_checkpoint"
+    }
+}
+
+test "only_one_input_called_previous_can_be_resumed_from" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 40, 0.002)?
+        let other = request(c, t.path(), "a")
+        other.inputs = [input("run", "ab")]
+        assert code_of(other) == "invalid_shape"
+        let twice = request(c, t.path(), "b")
+        twice.inputs = [input("previous", "ab"), input("previous", "ab")]
+        assert code_of(twice) == "invalid_shape"
+        let wrong = request(c, t.path(), "c")
+        wrong.config_sha256 = "ab"
+        assert code_of(wrong) == "config_digest_mismatch"
+    }
+}
+
+priv fn cancelled_from_the_start(c: mat.config.MatConfig, root: str) -> (core.protocol.Outcome, str)
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
+{
+    std.sys.write_text(std.path.join(root, "cancel"), "")?
+    let req = request(c, root, "out")
+    let poll = core.cancel.Poll.new(root, 0)
+    let none: Option<core.protocol.Emitter> = .None
+    let done = run(req, mut poll, mut none)?
+    (done.outcome, manifest_of(req.out_dir, done)?.validity.clone())
+}
+
+test "mc_and_relax_stop_on_a_cancel_request_and_are_partial" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let mc = std.path.join(t.path(), "mc")
+        let relax = std.path.join(t.path(), "relax")
+        std.sys.Fs.make_dir_all(mc)?
+        std.sys.Fs.make_dir_all(relax)?
+        let a = cancelled_from_the_start(small_mc_config(3, 200)?, mc)?
+        assert a.0 == core.protocol.Outcome.Cancelled && a.1 == "partial"
+        let s = lattice(3, 0.8)?
+        s.pos[0] = 0.2
+        let b = cancelled_from_the_start(relax_config(s, 50), relax)?
+        assert b.0 == core.protocol.Outcome.Cancelled && b.1 == "partial"
+    }
+}

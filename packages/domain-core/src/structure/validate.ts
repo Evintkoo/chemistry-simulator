@@ -46,6 +46,8 @@ export function closePair(positions: readonly Vec3[], limit: number, cell: Vec3 
   return null;
 }
 
+const MAX_ATOMIC_NUMBER = 10;
+
 const issue = (path: string, code: string, message: string): Issue => ({ path, code, message });
 
 const finite3 = (v: readonly number[]) => v.length === 3 && v.every(Number.isFinite);
@@ -89,6 +91,10 @@ function quantumIssues(s: QuantumStructure): Issue[] {
   const issues = idIssues(s.atoms.map((a) => a.id), "/atoms");
   if (!s.atoms.every((a) => Number.isInteger(a.z) && a.z > 0)) {
     issues.push(issue("/atoms", "invalid_element", "atomic numbers must be positive integers"));
+  } else {
+    // The basis sets and the restricted method cover closed-shell molecules of H to Ne only.
+    const heavy = s.atoms.findIndex((a) => a.z > MAX_ATOMIC_NUMBER);
+    if (heavy !== -1) issues.push(issue(`/atoms/${heavy}/z`, "unsupported_element", "elements up to neon are supported"));
   }
   const positions = s.atoms.map((a) => a.xyz_bohr);
   if (!positions.every(finite3)) {
@@ -103,6 +109,8 @@ function quantumIssues(s: QuantumStructure): Issue[] {
   const unpaired = s.multiplicity - 1;
   if (!Number.isInteger(s.charge) || !Number.isInteger(unpaired) || unpaired < 0 || electrons < unpaired || (electrons - unpaired) % 2 !== 0) {
     issues.push(issue("/multiplicity", "electron_parity", `${electrons} electrons cannot have multiplicity ${s.multiplicity}`));
+  } else if (s.multiplicity !== 1) {
+    issues.push(issue("/multiplicity", "unsupported_multiplicity", "only closed-shell singlets are supported"));
   }
   return issues;
 }

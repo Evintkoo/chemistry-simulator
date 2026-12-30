@@ -36,3 +36,15 @@ it("finds a pair across a periodic face only with a cell", () => {
   expect(closePair(atoms, 0.3, null)).toBeNull();
   expect(closePair(atoms, 0.19, [10, 10, 10])).toBeNull();
 });
+
+it("refuses molecules the engine cannot calculate", () => {
+  const codes = (s: QuantumStructure) => validateStructure(s).map((i) => [i.path, i.code]);
+  expect(codes(hydrogen(1.4))).toEqual([]);
+  expect(codes(hydrogen(1.4, 3))).toEqual([["/multiplicity", "unsupported_multiplicity"]]);
+  const pair = (z: number, charge: number): QuantumStructure => ({
+    schema: "structure.quantum/1", charge, multiplicity: 1,
+    atoms: [{ id: 1, z: 1, xyz_bohr: [0, 0, 0] }, { id: 2, z, xyz_bohr: [0, 0, 5] }],
+  });
+  expect(codes(pair(10, 1))).toEqual([]);
+  expect(codes(pair(11, 0))).toEqual([["/atoms/1/z", "unsupported_element"]]);
+});

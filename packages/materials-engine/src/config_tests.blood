@@ -126,7 +126,7 @@ test "a_sampler_or_definition_that_does_not_fit_its_action_is_refused" {
     assert code_of(edit(analyze(), r#""r_max":3.0"#, r#""r_max":0.0"#)) == INVALID_SHAPE
     assert code_of(edit(base(), r#""edition":"materials""#, r#""edition":"quantum""#)) == UNSUPPORTED
     assert code_of(edit(base(), r#""skin":0.3"#, r#""skin":-0.1"#)) == INVALID_SHAPE
-    assert code_of(edit(base(), r#""sigma":1.0"#, r#""sigma":0.0"#)) == UNSUPPORTED
+    assert code_of(edit(base(), r#""sigma":1.0"#, r#""sigma":0.0"#)) == INVALID_SHAPE
     assert code_of(edit(base(), r#""action":"md""#, r#""action":"scf""#)) == INVALID_SHAPE
     assert code_of(edit(base(), r#""initial_temperature":1.2"#, r#""initial_temperature":1e400"#)) == r#""non_finite""#
 }

@@ -93,9 +93,9 @@ test "beyond_cutoff_zero" {
 
 test "bad_params" {
     let a = try mat.lj.Lj.new(0.0, 1.0, 2.5, mat.lj.Cutoff.Truncate)
-    assert a is .Err(.UnsupportedModel { .. })
+    assert a is .Err(.InvalidShape { .. })
     let b = try mat.lj.Lj.new(1.0, 1.0, std.f64.NAN, mat.lj.Cutoff.Truncate)
-    assert b is .Err(.UnsupportedModel { .. })
+    assert b is .Err(.InvalidShape { .. })
 }
 
 test "sigma_epsilon_scaling" {

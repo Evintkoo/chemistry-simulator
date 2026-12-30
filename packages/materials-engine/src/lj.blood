@@ -28,7 +28,7 @@ priv fn pair_terms(sigma: f64, epsilon: f64, r2: f64) -> (f64, f64) {
 
 pub fn Lj.new(sigma: f64, epsilon: f64, rc: f64, mode: Cutoff) -> Lj fails { core.errors.SimError } {
     if !(positive(sigma) && positive(epsilon) && positive(rc)) {
-        fail core.errors.SimError.UnsupportedModel { at: "model" }
+        fail core.errors.SimError.InvalidShape { at: "model" }
     }
     let at_rc = pair_terms(sigma, epsilon, rc * rc)
     Lj { sigma, epsilon, rc, mode, u_rc: at_rc.0, du_rc: -at_rc.1 * rc }

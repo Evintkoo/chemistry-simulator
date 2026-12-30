@@ -47,11 +47,15 @@ export function parseVmHwm(text: string): number | null {
   return kib === undefined ? null : Math.ceil(Number(kib) / 1024);
 }
 
-async function readOr(path: string, fallback: string): Promise<string> {
+/** A file of /proc goes with its process: not found before the open, ESRCH when it is reaped before the read. */
+export async function readOr(file: string | Deno.FsFile, fallback: string): Promise<string> {
   try {
-    return await Deno.readTextFile(path);
+    if (typeof file === "string") return await Deno.readTextFile(file);
+    const buffer = new Uint8Array(64 * 1024); // more than a /proc status file holds
+    return new TextDecoder().decode(buffer.subarray(0, await file.read(buffer) ?? 0));
   } catch (e) {
-    if (e instanceof Deno.errors.NotFound) return fallback;
+    // ESRCH has no error class and no `code` in Deno: only the message tells it.
+    if (e instanceof Deno.errors.NotFound || (e as Error).message.includes("(os error 3)")) return fallback;
     throw e;
   }
 }

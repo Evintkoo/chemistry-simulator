@@ -1,16 +1,30 @@
 import assert from "node:assert/strict";
 import type { Claim, Deps, WorkerResult } from "./supervisor.ts";
-import { directoryBytes, OOM_EVENTS_PATH, parseOomKills, parseVmHwm, supervise } from "./supervisor.ts";
+import { directoryBytes, OOM_EVENTS_PATH, parseOomKills, parseVmHwm, readOr, supervise } from "./supervisor.ts";
 import { cancelAttempt } from "@bstudio/server-kit";
 import { pidsRunningAs, slotId } from "./limits.ts";
 import { queueRun, states, until } from "../../../tests/backend/helpers/queue.ts";
 import { makeWorld, type ProbeOptions, type World } from "../../../tests/backend/helpers/world.ts";
-import { sha } from "./testdata/output.ts";
+import { manifestOf, sha } from "./testdata/output.ts";
 
 Deno.test("parseOomKills reads the oom_kill counter", () => {
   assert.equal(parseOomKills("low 0\nhigh 0\nmax 3\noom 2\noom_kill 7\noom_group_kill 1\n"), 7);
   assert.equal(parseOomKills("oom 2\noom_group_kill 1\n"), 0);
   assert.equal(parseOomKills(""), 0);
+});
+
+Deno.test("a status file whose process is reaped before the read counts as gone", async () => {
+  const child = new Deno.Command("sleep", { args: ["60"] }).spawn();
+  // Opened while it lives: reading this handle after the reap gives the ESRCH a late read of the path can give.
+  const status = await Deno.open(`/proc/${child.pid}/status`);
+  child.kill("SIGKILL");
+  await child.status;
+  try {
+    assert.equal(await readOr(status, "gone"), "gone");
+  } finally {
+    status.close();
+  }
+  assert.equal(await readOr(`/proc/${child.pid}/status`, "gone"), "gone");
 });
 
 Deno.test("parseVmHwm gives whole MiB, rounded up", () => {
@@ -164,7 +178,9 @@ Deno.test("linux: two files that together pass the output limit are disk_exceede
 Deno.test("linux: staged inputs equal their sources and a damaged one is input_integrity", () =>
   withWorld(async ({ world, deps }) => {
     const data = new TextEncoder().encode("previous output");
-    const manifest = new TextEncoder().encode(JSON.stringify({ artifacts: [{ path: "checkpoint.bin" }] }));
+    // A whole manifest/1: the worker verifies every named input, not only the files.
+    const checkpoint = { path: "checkpoint.bin", kind: "checkpoint", bytes: data, dtype: "", shape: [], units: "" };
+    const manifest = new TextEncoder().encode(JSON.stringify(manifestOf(sha("previous"), [checkpoint], "cancelled", "invalid")));
     const source = await world.seedResult([
       { name: "checkpoint.bin", bytes: data },
       { name: "manifest.json", bytes: manifest },

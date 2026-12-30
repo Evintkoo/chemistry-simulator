@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { artifactListMd, attemptSucceeded } from "../../../../../tests/web/fixtures.ts";
-import { cleanupApp, renderApp } from "../../app/testdata/app.tsx";
+import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { summaryLabel } from "../../features/results/model/summary.ts";
 import { moduleWith } from "../../app/testModules.ts";
 import { RunRoute } from "./Run.tsx";
@@ -35,4 +35,22 @@ it("shows the summary values and a module's view, and closes the stream on unmou
   await expect.element(page.getByRole("tab", { name: "Probe view" })).toBeVisible();
   app.unmount();
   await expect.poll(() => app.streams()).toBe(0);
+});
+
+it("keeps the run on screen when reading it again fails", async () => {
+  const running = { ...attemptSucceeded, state: "running" as const, validity: null };
+  const problem = { type: "about:blank", title: "t", status: 503, code: "unavailable", detail: "d", traceId: "tr", recoverable: true, issues: [] };
+  const app = await renderApp(
+    <RunRoute edition={running.edition} attemptId={running.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: running }, { status: 503, json: problem }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`POST ${base}/cancel`]: [{ status: 202, json: running }],
+    },
+  );
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  expect((await sent(app, "GET", base)).length).toBeGreaterThan(1);
+  await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 });

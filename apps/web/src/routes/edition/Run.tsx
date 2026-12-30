@@ -132,7 +132,8 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate 
     ...artifactsQuery(api, attemptId, stream?.snapshot.state ?? ""),
     enabled: stream !== null,
   });
-  if (attempt.error) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
+  // A later read that fails leaves the last values and the stale badge on screen, under the error.
+  if (attempt.error && !attempt.data) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
   if (!stream) return <Spinner label="Loading" />;
   if (stream.snapshot.edition !== edition) return <RouteNotFound />;
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(
@@ -144,7 +145,7 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate 
     <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
       artifactHref={(id, count) => api.artifactDataUrl(id, 0, count)}
       extraViews={module?.views(stream.snapshot, { series, warnings, connectivity }) ?? []}
-      actionError={action.error ?? (artifacts.error as ApiError | null)} exportState={exporter}
+      actionError={action.error ?? ((attempt.error ?? artifacts.error) as ApiError | null)} exportState={exporter}
       onCancel={() => void action.run(() => api.cancelAttempt(attemptId))} onRetry={() => follow("retryAttempt")}
       onResume={() => follow("resumeAttempt")} onExport={() => void exporter.start([attemptId])} onReload={action.reload} />
   );

@@ -86,7 +86,7 @@ priv fn cancelled(job: Job, mut ctx: qc.job.Ctx, started_ns: u64) -> u8 needs { 
 }
 
 /// One run request. The exit code is 0 whenever a terminal line was written.
-priv fn attempt(in_dir: str, out_dir: str, job_id: str, attempt_id: str, config_ref: str, config_sha256: str,
+priv fn attempt(in_dir: str, out_dir: str, live_dir: Option<str>, job_id: str, attempt_id: str, config_ref: str, config_sha256: str,
     inputs: [core.protocol.InputRef], budget_mib: u64) -> u8
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
 {
@@ -100,6 +100,9 @@ priv fn attempt(in_dir: str, out_dir: str, job_id: str, attempt_id: str, config_
         e => { return failed(mut ctx, e, started) }
     }
     app.bqchem.log.run_start(action_name(job.config.action), job.config.molecule.atoms.len(), config_sha256)
+    if live_dir is .Some(dir) {
+        ctx.watch(in_dir, dir, job.config.molecule.atoms.len())
+    }
     try {
         let done = execute(job.run, job.config, job.scf_dir, job.scf_sha256, mut ctx)?
         run_end(ctx, outcome_name(done.outcome), started)
@@ -112,6 +115,11 @@ priv fn attempt(in_dir: str, out_dir: str, job_id: str, attempt_id: str, config_
 
 /// Worker protocol v1: requests on stdin, events and one terminal line per run on stdout.
 pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    worker_live(in_dir, out_dir, .None)
+}
+
+/// `worker`, writing live frames into `live_dir` when there is one.
+pub fn worker_live(in_dir: str, out_dir: str, live_dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     let requests = try {
         core.protocol.read_requests()?
     } catch {
@@ -126,7 +134,7 @@ pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio
         match request {
             core.protocol.Request.Capabilities { request_id, .. } => {
                 try {
-                    core.protocol.emit_capabilities(request_id, app.bqchem.artifacts.ENGINE_VERSION, ["scf", "field"])?
+                    core.protocol.emit_capabilities(request_id, app.bqchem.artifacts.ENGINE_VERSION, ["scf", "field", "live"])?
                 } catch {
                     _ => { status = 1 }
                 }
@@ -136,7 +144,7 @@ pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio
                     let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new(job_id, attempt_id)))
                     failed(mut ctx, core.errors.SimError.UnsupportedModel { at: "second_run" }, std.perf.now_ns())
                 } else {
-                    attempt(in_dir, out_dir, job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib)
+                    attempt(in_dir, out_dir, live_dir, job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib)
                 }
                 ran = true
                 if code != 0 { status = code }

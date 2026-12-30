@@ -108,3 +108,57 @@ pub fn aligned_error(got: [f64], reference: [f64]) -> f64 {
     }
     worst / scale
 }
+
+/// Voxels this close to a nucleus hold the average over their cell: the core density is too sharp
+/// for one sample per voxel to add up to the electron count.
+priv const CORE_RADIUS: f64 = 1.0
+priv const SUBSAMPLES: u64 = 4
+
+priv fn contract(p: core.matrix.Matrix, chi: [f64]) -> f64 {
+    let rho = 0.0f64
+    for m in 0..chi.len() {
+        let row = 0.0f64
+        for n in 0..chi.len() { row = row + p.get(m, n) * chi[n] }
+        rho = rho + row * chi[m]
+    }
+    rho
+}
+
+priv fn near_nucleus(aos: [qc.basis.Ao], r: core.vec3.Vec3) -> bool {
+    for mu in 0..aos.len() {
+        if r.sub(aos[mu].center).norm2() < CORE_RADIUS * CORE_RADIUS { return true }
+    }
+    false
+}
+
+/// The density of a picture: f32 on an orthogonal grid, row-major, core voxels averaged. It polls
+/// nothing and records nothing, so drawing it cannot change a run.
+pub fn preview(aos: [qc.basis.Ao], p: core.matrix.Matrix, g: qc.grid.Grid) -> Vec<f32> {
+    let total = g.shape[0] * g.shape[1] * g.shape[2]
+    let out = Vec.with_capacity<f32>(total)
+    let chi = Vec.filled(aos.len(), 0.0f64)
+    let h = g.axes[0].x
+    for index in 0..total {
+        let center = point(g, index)
+        let rho = 0.0f64
+        if near_nucleus(aos, center) {
+            let step = h / SUBSAMPLES.to_f64()
+            let first = -0.5 * h + 0.5 * step
+            for i in 0..SUBSAMPLES {
+                for j in 0..SUBSAMPLES {
+                    for k in 0..SUBSAMPLES {
+                        let offset = core.vec3.Vec3 { x: first + i.to_f64() * step, y: first + j.to_f64() * step, z: first + k.to_f64() * step }
+                        basis_values(aos, center.add(offset), mut chi)
+                        rho = rho + contract(p, chi)
+                    }
+                }
+            }
+            rho = rho / (SUBSAMPLES * SUBSAMPLES * SUBSAMPLES).to_f64()
+        } else {
+            basis_values(aos, center, mut chi)
+            rho = contract(p, chi)
+        }
+        out.push(rho.to_f32())
+    }
+    out
+}

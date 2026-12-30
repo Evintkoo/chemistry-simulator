@@ -188,6 +188,12 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
     let done = false
 
     ctx.phase("scf_iterate")?
+    // The starting guess, shown before the first iteration.
+    if ctx.writer.active() {
+        ctx.writer.write(qc.live.frame(m.atoms, aos, p, 0, std.f64.NAN, std.f64.NAN, std.f64.NAN))
+        ctx.pace()?
+    }
+    let shown_delta_e = std.f64.NAN
     let iter: u64 = 0
     while !done && iter < o.max_iterations {
         iter = iter + 1
@@ -243,10 +249,22 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
                 ctx.phase("scf_iterate")?
             }
         }
+        shown_delta_e = delta_e
+        // The last state is written after the loop.
+        if !done && iter < o.max_iterations {
+            if ctx.writer.due() || ctx.pacer.holding() {
+                ctx.writer.write(qc.live.frame(m.atoms, aos, p_raw, iter, e, delta_e, residual))
+            }
+            ctx.pace()?
+        }
         if !done {
             p = if diis_size == 0 { mix(p_raw, p, o.damping) } else { p_raw.clone() }
             e_prev = e
         }
+    }
+
+    if ctx.writer.active() {
+        ctx.writer.write(qc.live.frame(m.atoms, aos, density, iter, e_total, shown_delta_e, residual))
     }
 
     let checks = measure(density, s, coefficients, electrons.n_electrons, residual)?

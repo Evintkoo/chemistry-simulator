@@ -1,0 +1,56 @@
+namespace qc.live
+
+priv const MARGIN: f64 = 4.0
+priv const MAX_POINTS: u64 = 40
+
+/// The grid of the live picture: cubic voxels, the nuclei plus 4 bohr, at most 40 points per axis.
+pub fn grid(atoms: [qc.domain.Atom]) -> qc.grid.Grid {
+    let low = atoms[0].pos
+    let high = atoms[0].pos
+    for a in atoms {
+        low = core.vec3.Vec3 { x: std.f64.min(low.x, a.pos.x), y: std.f64.min(low.y, a.pos.y), z: std.f64.min(low.z, a.pos.z) }
+        high = core.vec3.Vec3 { x: std.f64.max(high.x, a.pos.x), y: std.f64.max(high.y, a.pos.y), z: std.f64.max(high.z, a.pos.z) }
+    }
+    let margin = core.vec3.Vec3 { x: MARGIN, y: MARGIN, z: MARGIN }
+    let origin = low.sub(margin)
+    let extent = high.add(margin).sub(origin)
+    let h = std.f64.max(extent.x, std.f64.max(extent.y, extent.z)) / (MAX_POINTS - 1).to_f64()
+    qc.grid.Grid {
+        origin,
+        axes: [
+            core.vec3.Vec3 { x: h, y: 0.0, z: 0.0 },
+            core.vec3.Vec3 { x: 0.0, y: h, z: 0.0 },
+            core.vec3.Vec3 { x: 0.0, y: 0.0, z: h },
+        ],
+        shape: [points(extent.x, h), points(extent.y, h), points(extent.z, h)],
+    }
+}
+
+priv fn points(length: f64, h: f64) -> u64 {
+    std.num.min((length / h - 1.0e-9).ceil().to_u64() + 1, MAX_POINTS)
+}
+
+@derive(std.Json)
+priv struct Nucleus { z: u64, xyz_bohr: Vec<f64> }
+
+/// The density of `p` on the live grid as a BSLV `density` frame. `values` without a number yet
+/// (the starting guess has none) are left out.
+pub fn frame(atoms: [qc.domain.Atom], aos: [qc.basis.Ao], p: core.matrix.Matrix, step: u64,
+    e_total: f64, delta_e: f64, residual: f64) -> core.live.Frame
+{
+    let g = grid(atoms)
+    let values = Map.new<str, f64>()
+    for (name, v) in [("e_total", e_total), ("delta_e", delta_e), ("residual", residual)] {
+        if v.is_finite() { values.insert(name.clone(), v) }
+    }
+    let nuclei: Vec<Nucleus> = []
+    for a in atoms { nuclei.push(Nucleus { z: a.z, xyz_bohr: [a.pos.x, a.pos.y, a.pos.z].to_vec() }) }
+    let origin = [g.origin.x, g.origin.y, g.origin.z].to_vec()
+    let extra: Vec<str> = []
+    extra.push("\"atoms\":${std.json.encode(nuclei)}")
+    extra.push("\"origin\":${std.json.encode(origin)}")
+    extra.push("\"spacing\":${std.json.encode(g.axes[0].x)}")
+    let arrays: Vec<core.live.Array> = []
+    arrays.push(core.live.Array { name: "density", shape: [g.shape[0], g.shape[1], g.shape[2]].to_vec(), data: qc.grid.preview(aos, p, g) })
+    core.live.Frame { kind: "density", action: "scf", step, total: .None, values, extra, arrays }
+}

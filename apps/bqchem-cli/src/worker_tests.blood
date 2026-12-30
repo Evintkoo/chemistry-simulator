@@ -37,7 +37,7 @@ test "capabilities_features" {
     provide { std.sys.Host } {
         let r = speak(".", ".", "{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r1\",\"action\":\"capabilities\"}\n")?
         assert r.code == 0
-        assert r.out.contains(r#""features":["scf","field"]"#)
+        assert r.out.contains(r#""features":["scf","field","live"]"#)
     }
 }
 

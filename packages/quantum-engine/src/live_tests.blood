@@ -1,0 +1,60 @@
+namespace qc.live
+
+priv fn atom(id: u64, z: u64, x: f64, y: f64, z_pos: f64) -> qc.domain.Atom {
+    qc.domain.Atom { id, z, pos: core.vec3.Vec3 { x, y, z: z_pos } }
+}
+
+priv fn water() -> Vec<qc.domain.Atom> {
+    [atom(1, 8, 0.0, 0.0, 0.0), atom(2, 1, 0.0, 1.4309, 1.1078), atom(3, 1, 0.0, -1.4309, 1.1078)]
+}
+
+/// Electrons in the live frame of the converged density of `atoms`.
+priv fn electrons(atoms: Vec<qc.domain.Atom>, basis: str) -> f64
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let o = qc.scf.Options {
+        energy_tol: 1.0e-10, density_rms_tol: 1.0e-8, residual_tol: 1.0e-8, max_iterations: 100, damping: 0.0,
+        diis: true, diis_max_coefficient: 1.0e4, overlap_threshold: 1.0e-8, provider: qc.eri.Provider.Dense,
+        screening_threshold: 0.0,
+    }
+    let m = qc.domain.Molecule { atoms: atoms.clone(), charge: 0, multiplicity: 1 }
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+    let r = qc.scf.run(m, qc.basis.pinned(basis)?, o, 2048, mut ctx)?
+    let aos = qc.basis.build(m, qc.basis.pinned(basis)?)?
+    let f = frame(atoms, aos, r.density, r.iterations, r.e_total, 0.0, 0.0)
+    let h = grid(atoms).axes[0].x
+    let sum = 0.0f64
+    for v in f.arrays[0].data { sum = sum + v.to_f64() }
+    sum * h * h * h
+}
+
+test "grid_covers_the_nuclei_with_at_most_40_points" {
+    let g = grid(water())
+    for n in g.shape { assert n >= 2 && n <= 40 }
+    let h = g.axes[0].x
+    assert g.axes[1].y == h && g.axes[2].z == h
+    assert g.origin.x == -4.0 && g.origin.y == -5.4309 && g.origin.z == -4.0
+    assert g.origin.y + h * (g.shape[1] - 1).to_f64() >= 5.4309 - 1.0e-9
+    assert g.origin.z + h * (g.shape[2] - 1).to_f64() >= 5.1078 - 1.0e-9
+}
+
+test "frame_density_integrates_to_the_electron_count" {
+    provide { std.sys.Host } {
+        let h2: Vec<qc.domain.Atom> = [atom(1, 1, 0.0, 0.0, 0.0), atom(2, 1, 0.0, 0.0, 1.4)]
+        assert (electrons(h2, "sto-3g")? - 2.0).abs() <= 0.02
+        assert (electrons(water(), "6-31g")? - 10.0).abs() <= 0.05
+    }
+}
+
+test "starting_frame_leaves_out_values_it_does_not_have" {
+    let atoms: Vec<qc.domain.Atom> = [atom(1, 2, 0.0, 0.0, 0.0)]
+    let aos = qc.basis.build(qc.domain.Molecule { atoms: atoms.clone(), charge: 0, multiplicity: 1 }, qc.basis.pinned("sto-3g")?)?
+    let p = core.matrix.Matrix.from_vec(1, 1, [2.0])?
+    let f = frame(atoms, aos, p, 0, std.f64.NAN, std.f64.NAN, std.f64.NAN)
+    assert f.values.len() == 0 && f.kind == "density" && f.action == "scf"
+    let bytes = core.live.encode(f, 1)
+    let header = std.text.from_utf8_slice(bytes[12..12 + std.bytes.load_u32_le(bytes, 8).to_u64()])?
+    assert header.contains("\"atoms\":[{\"z\":2,\"xyz_bohr\":[0.0,0.0,0.0]}]")
+    assert header.contains("\"origin\":[-4.0,-4.0,-4.0]") && header.contains("\"spacing\":")
+    assert header.contains("\"arrays\":[{\"name\":\"density\",\"shape\":[")
+}

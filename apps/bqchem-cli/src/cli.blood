@@ -7,7 +7,7 @@ pub fn main() -> u8 {
 namespace app.bqchem
 
 priv const MAX_CONFIG_BYTES: u64 = 67108864
-priv const USAGE: str = "usage: bqchem validate|estimate --config F | energy --config F --out D | benchmark --config F --repeats N | field --config F --scf D --out D | inspect --run D | basis --name N --elements Z,.. | worker --in D --out D"
+priv const USAGE: str = "usage: bqchem validate|estimate --config F | energy --config F --out D | benchmark --config F --repeats N | field --config F --scf D --out D | inspect --run D | basis --name N --elements Z,.. | worker --in D --out D [--live D]"
 
 /// What a run produced.
 pub struct Done { outcome: core.protocol.Outcome, manifest_sha256: str, iterations: u64 }
@@ -62,6 +62,7 @@ priv fn options(args: [str], required: [str]) -> Option<Map<str, str>> {
         if level != "debug" && level != "info" { return .None }
         extra = 1
     }
+    if args[0] == "worker" && found.contains("--live") { extra = extra + 1 }
     if found.len() != required.len() + extra { return .None }
     .Some(found)
 }
@@ -334,7 +335,7 @@ pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
         }
         "worker" => {
             let .Some(o) = options(args, ["--in", "--out"]) else { return usage() }
-            app.bqchem.worker(option(o, "--in"), option(o, "--out"))
+            app.bqchem.worker_live(option(o, "--in"), option(o, "--out"), o.lookup("--live"))
         }
         _ => usage(),
     }

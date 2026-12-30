@@ -20,10 +20,13 @@ pub struct Ctx {
     debug: bool,
     /// SCF iterations recorded so far, for `qc.run_end`.
     iterations: u64,
+    /// Both off unless the run is watched (`watch`).
+    pacer: core.live.Pacer,
+    writer: core.live.Writer,
 }
 
 pub fn Ctx.new(move cancel: core.cancel.Poll, move emit: Option<core.protocol.Emitter>) -> qc.job.Ctx {
-    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, step: "validate", debug: false, iterations: 0 }
+    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, step: "validate", debug: false, iterations: 0, pacer: core.live.Pacer.off(), writer: core.live.Writer.off() }
 }
 
 /// Fails `Cancelled` once a cancel request is seen; the first one is acknowledged with a phase line.
@@ -113,4 +116,16 @@ pub fn Ctx.warning(mut c: qc.job.Ctx, code: str) needs { std.sys.Fs, std.sys.Std
         c.emit = .Some(move e)
         if !sent { fail core.errors.SimError.Io { at: "emit" } }
     }
+}
+
+/// Shows the run: frames go to `live_dir`, speed and pause come from `<in_dir>/live.json`.
+pub fn Ctx.watch(mut c: qc.job.Ctx, in_dir: str, live_dir: str, atoms: u64) {
+    c.pacer = core.live.Pacer.new(in_dir)
+    c.writer = core.live.Writer.new(live_dir, atoms)
+}
+
+/// Holds a watched run to its speed and pause. A cancel seen while waiting ends the run like any other.
+pub fn Ctx.pace(mut c: qc.job.Ctx) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled } {
+    if !c.writer.active() { return }
+    if c.pacer.wait(mut c.cancel) { c.check()? }
 }

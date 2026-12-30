@@ -248,3 +248,23 @@ def test_refused_request_is_logged(tmp_path):
     )
     errors = [json.loads(line) for line in done.stderr.splitlines() if '"mat.error"' in line]
     assert [e["code"] for e in errors] == ["config_digest_mismatch"]
+
+
+def test_a_closed_stdout_ends_the_worker_with_a_failure(tmp_path):
+    in_dir, out_dir, digest = stage(tmp_path / "pipe", md_config())
+    # SIGPIPE stays ignored, so the write reports the broken pipe to the engine.
+    child = subprocess.Popen(
+        [str(bmat_path()), "worker", "--in", str(in_dir), "--out", str(out_dir)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        restore_signals=False,
+        text=True,
+    )
+    child.stdout.close()
+    child.stdin.write(stdin_of([run_request(digest)]))
+    child.stdin.close()
+    stderr = child.stderr.read()
+    assert child.wait(timeout=120) == 1
+    assert "bmat worker: protocol failure" in stderr
+    assert not (out_dir / "manifest.json").exists()

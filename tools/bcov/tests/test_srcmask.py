@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from srcmask import mask  # noqa: E402
 
 CASES = [
-    ("blood", 'let a = "x { y" // z }', 'let a = "     "     '),
+    ("blood", 'let a = "x { y" // z }', 'let a = "     "' + " " * 7),
     ("blood", 'let a = "n ${f(1)} m" + 2', 'let a = "  ${f(1)}  " + 2'),
     ("blood", 'let a = r#"a "b" c"# + 1', 'let a = r#"       "# + 1'),
     ("ts", "const r = /a\\/b{/.test(s); /* { */", "const r = /     /.test(s);        "),

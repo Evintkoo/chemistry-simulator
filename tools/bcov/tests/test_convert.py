@@ -40,6 +40,18 @@ def test_convert_keeps_line_numbers():
         ("demo.calc.cov_test_4", "seeded", ["slow"], True)]
 
 
+def test_host_is_left_to_the_program_root():
+    out, _ = convert.convert('test "a" {\n    provide { std.sys.Host } {\n        run()\n    }\n}\n')
+    assert out == "pub fn cov_test_0() {\n    {\n        run()\n    }\n}\n"
+
+
+def test_a_test_that_calls_main_runs_in_the_root():
+    out, [test] = convert.convert('namespace app.cli\ntest "a" {\n    assert main() == 2\n}\n')
+    assert out == "namespace app.cli\n\n\n\n"
+    assert test.inline == "    assert app.cli.main() == 2"
+    assert test.inline in convert.main_source([test], {})
+
+
 def test_tape_test_is_refused():
     with pytest.raises(convert.ConvertError, match="draws"):
         convert.convert('test "draws" (seed: u64, mut t: std.Tape) {\n}\n')

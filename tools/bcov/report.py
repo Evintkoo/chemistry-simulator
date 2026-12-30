@@ -49,6 +49,27 @@ def find_root(package: Path) -> Path:
     return package
 
 
+def members_needed(root: Path, package: Path) -> list[str]:
+    """The workspace members the package depends on, and itself.
+
+    Others are left out while it is tested: they would refuse the grants its tests add.
+    """
+    workspace = (root / "workspace.blood").read_text(encoding="utf-8")
+    listed = re.search(r"members:\s*\[(.*?)\]", workspace, re.S).group(1)
+    by_name = {}
+    for member in re.findall(r'"([^"]+)"', listed):
+        manifest = (root / member / "package.blood").read_text(encoding="utf-8")
+        by_name[manifest_field(manifest, "name")] = (member, manifest)
+    needed: list[str] = []
+    wanted = [manifest_field((package / "package.blood").read_text(encoding="utf-8"), "name")]
+    while wanted:
+        member, manifest = by_name[wanted.pop()]
+        if member not in needed:
+            needed.append(member)
+            wanted += [n for n in re.findall(r'Dep\s*\{\s*name:\s*"([^"]+)"', manifest) if n in by_name]
+    return needed
+
+
 def copy_sources(root: Path, tree: Path) -> None:
     """A fresh copy of what git tracks or would track, plus the generated build information."""
     shutil.rmtree(tree, ignore_errors=True)
@@ -68,7 +89,8 @@ def copy_sources(root: Path, tree: Path) -> None:
             shutil.copy2(source, target)
     for modules in [root / "node_modules", *root.glob("apps/*/node_modules"),
                     *root.glob("packages/*/node_modules")]:
-        if modules.is_dir():
+        # Blood refuses a symbolic link inside a package.
+        if modules.is_dir() and not (modules.parent / "package.blood").is_file():
             link = tree / modules.relative_to(root)
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(modules)
@@ -166,9 +188,11 @@ class Run:
         copy = self.tree / relative
         manifest_path = copy / "package.blood"
         lock = self.tree / "package.lock"
+        workspace = self.tree / "workspace.blood"
         saved = {manifest_path: manifest_path.read_text(encoding="utf-8")}
-        if lock.is_file():
-            saved[lock] = lock.read_text(encoding="utf-8")
+        for path in (lock, workspace):
+            if path.is_file():
+                saved[path] = path.read_text(encoding="utf-8")
         files = {}
         count = 0
         removed = {}
@@ -183,7 +207,15 @@ class Run:
         for path in removed:
             path.unlink()
         try:
-            manifest_path.write_text(merged_manifest(saved[manifest_path]), encoding="utf-8")
+            manifest = merged_manifest(saved[manifest_path])
+            # Only the entry is a program root, and only a root may call another `main`.
+            manifest = re.sub(r'(?m)^\s*entry:.*\n', "", manifest)
+            manifest = manifest.replace("{", '{\n    entry: "bcov_main.main"', 1)
+            manifest_path.write_text(manifest, encoding="utf-8")
+            if workspace in saved:
+                members = ", ".join(f'"{m}"' for m in members_needed(self.root, package))
+                workspace.write_text(re.sub(r"(?s)members:\s*\[.*?\]", f"members: [{members}]",
+                                            saved[workspace]), encoding="utf-8")
             if lock in saved:
                 lock.write_text(re.sub(r"(?m)^\s*test_only: true\n", "", saved[lock]), encoding="utf-8")
             tree = Tree(self.tree, copy, files, self.work / "checkdb", self.env)
@@ -247,12 +279,12 @@ class Run:
         """Repository path -> the functions Blood knows in it, built or not."""
         result = {}
         for name in self.sources():
-            package = next(p for p in self.packages if (self.root / name).is_relative_to(p))
-            done = blood(["--db", str(self.work / "mapdb"), "--json", "map",
-                          str(self.tree / name)], self.tree / package.relative_to(self.root), self.env)
-            if done.returncode != 0:
-                raise BcovError(f"blood map {name} failed:\n{done.stdout}{done.stderr}")
-            result[name] = [x["name"] for x in json.loads(done.stdout) if x["kind"] == "fn"]
+            # From the root with a relative path: another spelling also matches namesake files.
+            done = blood(["--db", str(self.work / "mapdb"), "--json", "map", name], self.tree, self.env)
+            listed = json.loads(done.stdout) if done.returncode == 0 else None
+            if not isinstance(listed, list):
+                raise BcovError(f"blood map {name} did not list the file:\n{done.stdout[:600]}{done.stderr}")
+            result[name] = [x["name"] for x in listed if x["kind"] == "fn"]
         return result
 
     def relative(self, path: str) -> str | None:
@@ -289,6 +321,16 @@ def _function_lines(source: str, name: str) -> tuple[int, list[int]]:
     return first, lines or [first]
 
 
+def _derived(source: str, line: int) -> bool:
+    """A derived implementation points at its type, not at a `fn`: nobody wrote its branches."""
+    for text in mask(source, "blood").split("\n")[max(line - 1, 0):]:
+        if re.search(r"\b(?:struct|enum)\b", text):
+            return True
+        if text.strip() and not text.strip().startswith("@"):
+            return False
+    return False
+
+
 def report(found: list[Block], hits: set[str], sources: dict[str, str],
            listed: dict[str, list[str]]) -> dict:
     """Joins blocks and recorded sites into the `bcov/1` report. Copies of one block are one."""
@@ -301,6 +343,8 @@ def report(found: list[Block], hits: set[str], sources: dict[str, str],
         if name not in sources:
             continue
         hit = block.site in hits
+        if _derived(sources[name], block.function_line):
+            continue
         label = block.site.rsplit(":", 1)[1]
         key = (block.function, label, block.line, block.column)
         _, called = functions[name].get(block.function, (0, False))

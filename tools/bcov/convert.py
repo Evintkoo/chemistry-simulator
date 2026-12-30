@@ -14,6 +14,7 @@ from srcmask import mask  # noqa: E402
 LEFT_OUT = {"timing", "science"}
 MAX_ROUNDS = 10
 SEEDS = range(8)
+_CALLS_MAIN = re.compile(r"(?<![\w.])main\s*\(")
 _ATTRIBUTE = re.compile(r"@(\w+)(?:\(([^()]*)\))?\s*")
 _TEST = re.compile(r'(?m)^[ \t]*((?:@\w+(?:\([^()\n]*\))?\s*)*)(test\s*"[^"\n]*"\s*(\([^)]*\))?\s*\{)')
 
@@ -25,6 +26,7 @@ class Converted:
     tags: list[str]
     seeded: bool
     namespace: str = ""
+    inline: str = ""  # the body of a test that calls `main`: only a program root may do that
 
     @property
     def qualified(self) -> str:
@@ -57,8 +59,26 @@ def _runs_here(attributes: list[tuple[str, str]]) -> bool:
     return True
 
 
+def _without_host(source: str) -> str:
+    """Only a test or `main` may grant `std.sys.Host`; the converted function is neither.
+
+    Its block then asks for the services it uses, which `solve` writes into `needs`.
+    """
+    masked = mask(source, "blood")
+    for found in reversed(list(re.finditer(r"provide\s*\{([^{}]*)\}[ \t]*", masked))):
+        services = [x.strip() for x in found.group(1).split(",") if x.strip()]
+        if "std.sys.Host" not in services:
+            continue
+        others = [x for x in services if x != "std.sys.Host"]
+        kept = f"provide {{ {', '.join(others)} }} " if others else ""
+        kept += "\n" * source.count("\n", found.start(), found.end())
+        source = source[:found.start()] + kept + source[found.end():]
+    return source
+
+
 def convert(source: str, start: int = 0) -> tuple[str, list[Converted]]:
     """Each test block becomes `pub fn cov_test_N`; the line count does not change."""
+    source = _without_host(source)
     masked = mask(source, "blood")
     found = re.search(r"(?m)^namespace\s+([\w.#]+)", masked)
     namespace = found.group(1) if found else ""
@@ -84,6 +104,16 @@ def convert(source: str, start: int = 0) -> tuple[str, list[Converted]]:
             continue
         test = Converted(f"cov_test_{start + len(tests)}", name, tags, bool(params), namespace)
         tests.append(test)
+        closing = _closing_brace(masked, match.end() - 1)
+        if _CALLS_MAIN.search(masked, match.end(), closing):
+            body = source[match.end():closing]
+            for call in reversed(list(_CALLS_MAIN.finditer(masked, match.end(), closing))):
+                body = (body[:call.start() - match.end()] + f"{namespace}.main("
+                        + body[call.end() - match.end():])
+            test.inline = body.strip("\n")
+            done = closing + 1
+            pieces.append("\n" * source.count("\n", match.start(), done))
+            continue
         signature = f"pub fn {test.fn}{'(seed: u64)' if test.seeded else '()'} {{"
         pieces.append("\n" * head.count("\n") + signature)
         done = match.end()
@@ -125,6 +155,10 @@ def main_source(tests: list[Converted], effects: Effects) -> str:
         if test.seeded:
             argument = " ".join(f'if a[1] == "{s}" {{ {s}u64 }} else' for s in SEEDS[:-1])
             argument = f"{argument} {{ {SEEDS[-1]}u64 }}"
+        if test.inline:
+            seed = f"\n            let seed = {argument}" if test.seeded else ""
+            lines.append(f'        if a[0] == "{number}" {{{seed}\n{test.inline}\n        }}')
+            continue
         question = "?" if effects.get(test.qualified, (set(), set()))[1] else ""
         lines.append(f'        if a[0] == "{number}" {{ {test.qualified}({argument}){question} }}')
     return "\n".join(lines + ["    }", "}", ""])

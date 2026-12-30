@@ -26,6 +26,10 @@ _RECORDER = """
 @.bcov.path = private constant [{size} x i8] c"{path}\\00"
 define private void @bcov_hit(ptr %s) noinline {{
 e:
+  %done = load atomic i8, ptr %s monotonic, align 1
+  %known = icmp ne i8 %done, 0
+  br i1 %known, label %r, label %f
+f:
   %old = atomicrmw xchg ptr %s, i8 1 monotonic
   %seen = icmp ne i8 %old, 0
   br i1 %seen, label %r, label %a

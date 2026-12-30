@@ -13,3 +13,279 @@ test "providers_are_distinct" {
     assert ordinal(Provider.Packed) == 1u64
     assert ordinal(Provider.Direct) == 2u64
 }
+
+priv fn vec(x: f64, y: f64, z: f64) -> core.vec3.Vec3 { core.vec3.Vec3 { x, y, z } }
+
+priv fn ao(exponent: f64, center: core.vec3.Vec3, powers: [u64; 3]) -> qc.basis.Ao {
+    qc.basis.Ao { atom: 0, center, powers, exps: [exponent], coefs: [1.0] }
+}
+
+priv fn s_ao(exponent: f64, center: core.vec3.Vec3) -> qc.basis.Ao { ao(exponent, center, [0, 0, 0]) }
+
+priv fn p_ao(exponent: f64, center: core.vec3.Vec3, axis: u64) -> qc.basis.Ao {
+    let powers: [u64; 3] = [0, 0, 0]
+    powers[axis] = 1
+    ao(exponent, center, powers)
+}
+
+priv fn f0(x: f64) -> f64 {
+    if x < 1.0e-12 { return 1.0 }
+    let root = std.f64.sqrt(x)
+    std.f64.sqrt(std.f64.PI) * std.f64.erf(root) / (2.0 * root)
+}
+
+priv fn analytic_eri(a: f64, x: core.vec3.Vec3, b: f64, y: core.vec3.Vec3, c: f64, z: core.vec3.Vec3, d: f64, w: core.vec3.Vec3) -> f64 {
+    let p = a + b
+    let q = c + d
+    let bra = x.scale(a / p).add(y.scale(b / p))
+    let ket = z.scale(c / q).add(w.scale(d / q))
+    let pi = std.f64.PI
+    2.0 * pi * pi * std.f64.sqrt(pi) / (p * q * std.f64.sqrt(p + q))
+        * std.f64.exp(-a * b / p * x.sub(y).norm2() - c * d / q * z.sub(w).norm2())
+        * f0(p * q / (p + q) * bra.sub(ket).norm2())
+}
+
+priv fn draw(mut rng: core.random.Stream) -> f64 { core.random.Stream.open_unit(mut rng) }
+
+priv fn point(mut rng: core.random.Stream) -> core.vec3.Vec3 {
+    let x = 3.0 * draw(mut rng) - 1.5
+    let y = 3.0 * draw(mut rng) - 1.5
+    let z = 3.0 * draw(mut rng) - 1.5
+    vec(x, y, z)
+}
+
+test "ssss_analytic" {
+    let rng = core.random.Stream.open(7, core.random.TEST)
+    for _ in 0..20u64 {
+        let aos: Vec<qc.basis.Ao> = []
+        for _ in 0..4u64 {
+            let exponent = 0.1 + 4.0 * draw(mut rng)
+            let center = point(mut rng)
+            aos.push(s_ao(exponent, center))
+        }
+        let got = integral(qc.oneint.pair_table(aos), 0, 1, 2, 3)
+        let want = analytic_eri(aos[0].exps[0], aos[0].center, aos[1].exps[0], aos[1].center,
+            aos[2].exps[0], aos[2].center, aos[3].exps[0], aos[3].center)
+        assert core.testkit.close(got, want, 1.0e-10, 1.0e-9)
+    }
+}
+
+priv fn shifted(c: core.vec3.Vec3, axis: u64, d: f64) -> core.vec3.Vec3 {
+    if axis == 0 { return vec(c.x + d, c.y, c.z) }
+    if axis == 1 { return vec(c.x, c.y + d, c.z) }
+    vec(c.x, c.y, c.z + d)
+}
+
+priv fn p_from_s(f: (core.vec3.Vec3) -> f64, exponent: f64, center: core.vec3.Vec3, axis: u64) -> f64 {
+    let h = 1.0e-3
+    (-f(shifted(center, axis, 2.0 * h)) + 8.0 * f(shifted(center, axis, h)) - 8.0 * f(shifted(center, axis, -h))
+        + f(shifted(center, axis, -2.0 * h))) / (12.0 * h) / (2.0 * exponent)
+}
+
+priv fn scaled_close(got: f64, want: f64) -> bool { (got - want).abs() <= 1.0e-8 * std.f64.max(1.0, want.abs()) }
+
+test "p_eri_matches_s_derivatives" {
+    let x = vec(0.2, -0.3, 0.4)
+    let y = vec(-0.5, 0.6, 0.1)
+    let z = vec(0.3, 0.5, -0.7)
+    let w = vec(-0.2, -0.4, -0.1)
+    // (px s|s s)
+    let aos = [p_ao(0.9, x, 0), s_ao(0.6, y), s_ao(1.1, z), s_ao(0.7, w)]
+    assert scaled_close(integral(qc.oneint.pair_table(aos), 0, 1, 2, 3),
+        p_from_s({ c => analytic_eri(0.9, c, 0.6, y, 1.1, z, 0.7, w) }, 0.9, x, 0))
+    // (px py|s s)
+    let aos = [p_ao(0.9, x, 0), p_ao(0.6, y, 1), s_ao(1.1, z), s_ao(0.7, w)]
+    assert scaled_close(integral(qc.oneint.pair_table(aos), 0, 1, 2, 3),
+        p_from_s({ c => p_from_s({ d => analytic_eri(0.9, c, 0.6, d, 1.1, z, 0.7, w) }, 0.6, y, 1) }, 0.9, x, 0))
+    // (px s|py s)
+    let aos = [p_ao(0.9, x, 0), s_ao(0.6, y), p_ao(1.1, z, 1), s_ao(0.7, w)]
+    assert scaled_close(integral(qc.oneint.pair_table(aos), 0, 1, 2, 3),
+        p_from_s({ c => p_from_s({ d => analytic_eri(0.9, c, 0.6, y, 1.1, d, 0.7, w) }, 1.1, z, 1) }, 0.9, x, 0))
+}
+
+priv fn atom(id: u64, z: u64, x: f64, y: f64, z_pos: f64) -> qc.domain.Atom {
+    qc.domain.Atom { id, z, pos: vec(x, y, z_pos) }
+}
+
+priv fn water(dx: f64, first: u64) -> Vec<qc.domain.Atom> {
+    [atom(first, 8, dx, 0.0, 0.0), atom(first + 1, 1, dx + 1.43, 0.0, 1.1), atom(first + 2, 1, dx - 1.43, 0.0, 1.1)]
+}
+
+priv fn pairs(move atoms: Vec<qc.domain.Atom>, basis: str) -> qc.oneint.PairTable fails { core.errors.SimError } {
+    let m = qc.domain.Molecule { atoms, charge: 0, multiplicity: 1 }
+    qc.oneint.pair_table(qc.basis.build(m, qc.basis.pinned(basis)?)?)
+}
+
+priv fn context() -> qc.job.Ctx { qc.job.Ctx.new(core.cancel.Poll.never(), .None) }
+
+priv fn water_pairs() -> qc.oneint.PairTable fails { core.errors.SimError } { pairs(water(0.0, 1), "sto-3g")? }
+
+priv fn built(t: qc.oneint.PairTable, provider: Provider, threshold: f64) -> qc.eri.Eri
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let ctx = context()
+    build(t, provider, threshold, mut ctx)?
+}
+
+/// A seeded symmetric matrix.
+priv fn symmetric_p(n: u64) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let rng = core.random.Stream.open(11, core.random.TEST)
+    let p = core.matrix.Matrix.new(n, n, qc.memory.MAX_LEN)?
+    for i in 0..n {
+        for j in 0..(i + 1) {
+            let v = draw(mut rng) - 0.5
+            p.set(i, j, v)
+            p.set(j, i, v)
+        }
+    }
+    p
+}
+
+priv fn jk_of(e: qc.eri.Eri, t: qc.oneint.PairTable, p: core.matrix.Matrix) -> (core.matrix.Matrix, core.matrix.Matrix)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let j = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    let k = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    let ctx = context()
+    jk(e, t, p, mut j, mut k, mut ctx)?
+    (j, k)
+}
+
+priv fn largest_difference(a: core.matrix.Matrix, b: core.matrix.Matrix) -> f64 {
+    let worst = 0.0f64
+    for i in 0..a.data.len() { worst = std.f64.max(worst, (a.data[i] - b.data[i]).abs()) }
+    worst
+}
+
+test "eightfold_symmetry" {
+    provide { std.sys.Host } {
+        let t = water_pairs()?
+        let n = t.n
+        let e = built(t, Provider.Dense, 0.0)?
+        assert e.values.len() == 2401
+        for i in 0..n {
+            for j in 0..(i + 1) {
+                for k in 0..n {
+                    for l in 0..(k + 1) {
+                        let v = integral(t, i, j, k, l)
+                        for q in [[i, j, k, l], [j, i, k, l], [i, j, l, k], [j, i, l, k], [k, l, i, j], [l, k, i, j], [k, l, j, i], [l, k, j, i]] {
+                            assert (e.values[((q[0] * n + q[1]) * n + q[2]) * n + q[3]] - v).abs() <= 1.0e-12
+                            assert (integral(t, q[0], q[1], q[2], q[3]) - v).abs() <= 1.0e-12
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "schwarz_bound" {
+    provide { std.sys.Host } {
+        let t = water_pairs()?
+        let n = t.n
+        let e = built(t, Provider.Packed, 0.0)?
+        assert e.bound.len() == 28
+        assert e.values.len() == 406
+        for i in 0..n {
+            for j in 0..(i + 1) {
+                for k in 0..n {
+                    for l in 0..(k + 1) {
+                        let limit = e.bound[pair_index(i, j)] * e.bound[pair_index(k, l)] * (1.0 + 1.0e-12) + 1.0e-15
+                        assert integral(t, i, j, k, l).abs() <= limit
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "pair_index_enumerates_without_gaps" {
+    let next: u64 = 0
+    for i in 0..9u64 {
+        for j in 0..(i + 1) {
+            assert pair_index(i, j) == next
+            next = next + 1
+        }
+    }
+    assert next == 45
+}
+
+test "jk_identical_across_providers" {
+    provide { std.sys.Host } {
+        let t = water_pairs()?
+        let p = symmetric_p(t.n)?
+        let dense = jk_of(built(t, Provider.Dense, 0.0)?, t, p)?
+        let packed = jk_of(built(t, Provider.Packed, 0.0)?, t, p)?
+        let direct = jk_of(built(t, Provider.Direct, 0.0)?, t, p)?
+        assert largest_difference(dense.0, packed.0) <= 1.0e-11
+        assert largest_difference(dense.1, packed.1) <= 1.0e-11
+        assert largest_difference(dense.0, direct.0) <= 1.0e-11
+        assert largest_difference(dense.1, direct.1) <= 1.0e-11
+    }
+}
+
+test "jk_symmetric" {
+    provide { std.sys.Host } {
+        let t = water_pairs()?
+        let p = symmetric_p(t.n)?
+        let out = jk_of(built(t, Provider.Direct, 0.0)?, t, p)?
+        assert largest_difference(out.0, out.0.transpose()) <= 1.0e-11
+        assert largest_difference(out.1, out.1.transpose()) <= 1.0e-11
+        assert out.0.data[0] != 0.0
+    }
+}
+
+test "threshold_zero_skips_nothing" {
+    provide { std.sys.Host } {
+        let e = built(water_pairs()?, Provider.Dense, 0.0)?
+        assert e.unique == 406
+        assert e.skipped == 0
+    }
+}
+
+test "screened_dimer_skips" {
+    provide { std.sys.Host } {
+        let atoms = water(0.0, 1)
+        for a in water(12.0, 4) { atoms.push(a.clone()) }
+        let t = pairs(atoms, "6-31g")?
+        assert t.n == 26
+        let p = symmetric_p(t.n)?
+        let screened = built(t, Provider.Direct, 1.0e-10)?
+        assert screened.unique == 61776
+        assert screened.skipped > 0 && screened.skipped < screened.unique
+        let a = jk_of(screened, t, p)?
+        let b = jk_of(built(t, Provider.Direct, 0.0)?, t, p)?
+        assert largest_difference(a.0, b.0) <= 1.0e-8
+        assert largest_difference(a.1, b.1) <= 1.0e-8
+    }
+}
+
+test "check_counts" {
+    provide { std.sys.Host } {
+        let t = water_pairs()?
+        let p = symmetric_p(t.n)?
+        let ctx = context()
+        let dense = build(t, Provider.Dense, 0.0, mut ctx)?
+        assert ctx.checks == 2
+        let j = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+        let k = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+        jk(dense, t, p, mut j, mut k, mut ctx)?
+        assert ctx.checks == 9
+        let direct = built(t, Provider.Direct, 0.0)?
+        let ctx = context()
+        jk(direct, t, p, mut j, mut k, mut ctx)?
+        assert ctx.checks == 2
+
+        let dir = std.r#test.TempDir.with_prefix("qc-eri")?
+        defer dir.close() ?? ()
+        std.sys.write_text(dir.join("cancel")?, "")?
+        let stopped: u64 = 0
+        let a = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
+        try { let _ = build(t, Provider.Dense, 0.0, mut a)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => {} }
+        let b = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
+        try { jk(dense, t, p, mut j, mut k, mut b)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => {} }
+        let c = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
+        try { jk(direct, t, p, mut j, mut k, mut c)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => {} }
+        assert stopped == 3
+    }
+}

@@ -1,0 +1,61 @@
+namespace qc.orth
+
+priv fn matrix(n: u64, move data: Vec<f64>) -> core.matrix.Matrix fails { core.errors.SimError } { core.matrix.Matrix.from_vec(n, n, move data)? }
+
+priv fn refused(s: core.matrix.Matrix, n_occ: u64) -> bool {
+    try { canonical(s, 1.0e-8, n_occ)?; false } catch {
+        core.errors.SimError.SingularOverlap { .. } => true,
+        _ => false,
+    }
+}
+
+test "orth_gives_identity" {
+    let s = matrix(3, [1.0, 0.4, 0.2, 0.4, 1.0, 0.3, 0.2, 0.3, 1.0])?
+    let o = canonical(s, 1.0e-8, 1)?
+    assert o.rank == 3
+    for a in 0..3u64 {
+        for b in 0..3u64 {
+            let v = 0.0f64
+            for i in 0..3u64 {
+                for j in 0..3u64 { v = v + o.x.get(i, a) * s.get(i, j) * o.x.get(j, b) }
+            }
+            assert (v - (if a == b { 1.0 } else { 0.0 })).abs() <= 1.0e-10
+        }
+    }
+}
+
+test "orth_drops_dependent" {
+    let off = 1.0 - 1.0e-12
+    let o = canonical(matrix(2, [1.0, off, off, 1.0])?, 1.0e-8, 1)?
+    assert o.rank == 1
+    assert o.x.cols() == 1
+    assert (o.smallest - 1.0e-12).abs() <= 1.0e-15
+}
+
+test "orth_too_few_fails" {
+    let off = 1.0 - 1.0e-12
+    assert refused(matrix(2, [1.0, off, off, 1.0])?, 2)
+    assert !refused(matrix(2, [1.0, off, off, 1.0])?, 1)
+}
+
+test "orth_negative_fails" {
+    assert refused(matrix(2, [1.0, 2.0, 2.0, 1.0])?, 1)
+}
+
+test "solve_returns_s_orthonormal_coefficients" {
+    let s = matrix(2, [1.0, 0.5, 0.5, 1.0])?
+    let f = matrix(2, [-1.0, -0.5, -0.5, -1.0])?
+    let e = solve(f, canonical(s, 1.0e-8, 1)?.x)?
+    // F v = e S v for v = (1,1) and (1,-1): e = -1.5/1.5 and -0.5/0.5.
+    assert (e.values[0] + 1.0).abs() <= 1.0e-12
+    assert (e.values[1] + 1.0).abs() <= 1.0e-12
+    for a in 0..2u64 {
+        for b in 0..2u64 {
+            let v = 0.0f64
+            for i in 0..2u64 {
+                for j in 0..2u64 { v = v + e.vectors.get(i, a) * s.get(i, j) * e.vectors.get(j, b) }
+            }
+            assert (v - (if a == b { 1.0 } else { 0.0 })).abs() <= 1.0e-12
+        }
+    }
+}

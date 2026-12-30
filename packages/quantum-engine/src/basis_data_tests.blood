@@ -1,0 +1,6 @@
+namespace qc.basis_data
+
+test "constants_hash_to_digests" {
+    assert core.protocol.sha256_hex(std.bytes.of_str(STO_3G_JSON)) == STO_3G_SHA256
+    assert core.protocol.sha256_hex(std.bytes.of_str(SIX_31G_JSON)) == SIX_31G_SHA256
+}

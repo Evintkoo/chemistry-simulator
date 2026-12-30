@@ -1,0 +1,164 @@
+namespace qc.basis
+
+priv fn atom(id: u64, z: u64, x: f64) -> qc.domain.Atom {
+    qc.domain.Atom { id, z, pos: core.vec3.Vec3 { x, y: 0.0, z: 0.0 } }
+}
+
+priv fn h2() -> qc.domain.Molecule {
+    qc.domain.Molecule { atoms: [atom(1, 1, 0.0), atom(2, 1, 1.4)], charge: 0, multiplicity: 1 }
+}
+
+priv fn water() -> qc.domain.Molecule {
+    qc.domain.Molecule { atoms: [atom(1, 8, 0.0), atom(2, 1, 1.8), atom(3, 1, -1.8)], charge: 0, multiplicity: 1 }
+}
+
+/// The shells of H and O only, as a config for water would carry them.
+priv fn water_entry() -> qc.basis.Snapshot fails { core.errors.SimError } {
+    let s = pinned("sto-3g")?
+    let shells: Vec<qc.basis.Shell> = []
+    for shell in s.shells {
+        if shell.z == 1 || shell.z == 8 { shells.push(shell.clone()) }
+    }
+    qc.basis.Snapshot { name: s.name.clone(), version: s.version.clone(), source: s.source.clone(), sha256: s.sha256.clone(), shells }
+}
+
+priv fn refused(s: qc.basis.Snapshot) -> bool {
+    try { verify(s, [8u64, 1u64, 1u64])?; false } catch {
+        core.errors.SimError.UnsupportedModel { .. } => true,
+        _ => false,
+    }
+}
+
+/// Index of the `nth` shell of element `z`.
+priv fn shell_at(s: qc.basis.Snapshot, z: u64, nth: u64) -> u64 {
+    let seen: u64 = 0
+    for i in 0..s.shells.len() {
+        if s.shells[i].z == z {
+            if seen == nth { return i }
+            seen = seen + 1
+        }
+    }
+    std.u64.MAX
+}
+
+priv fn without(s: qc.basis.Snapshot, index: u64) -> qc.basis.Snapshot {
+    let shells: Vec<qc.basis.Shell> = []
+    for i in 0..s.shells.len() {
+        if i != index { shells.push(s.shells[i].clone()) }
+    }
+    let out = s.clone()
+    out.shells = shells
+    out
+}
+
+test "whole_catalog_entry_accepted" {
+    let s = pinned("sto-3g")?
+    verify(s, [1u64, 1u64])?
+    assert build(h2(), s)?.len() == 2
+}
+
+test "ao_counts" {
+    assert build(h2(), pinned("sto-3g")?)?.len() == 2
+    assert build(water(), pinned("sto-3g")?)?.len() == 7
+    assert build(water(), pinned("6-31g")?)?.len() == 13
+}
+
+test "p_order_xyz" {
+    let aos = build(water(), pinned("sto-3g")?)?
+    let want: [[u64; 3]; 7] = [[0, 0, 0], [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0], [0, 0, 0]]
+    assert aos.len() == 7
+    for i in 0..7u64 {
+        assert aos[i].powers[0] == want[i][0] && aos[i].powers[1] == want[i][1] && aos[i].powers[2] == want[i][2]
+    }
+}
+
+test "shells_sorted_by_l" {
+    let s = pinned("6-31g")?
+    let ls: Vec<u64> = []
+    for shell in s.shells {
+        if shell.z == 8 { ls.push(shell.l) }
+    }
+    let want: [u64; 5] = [0, 0, 0, 1, 1]
+    assert ls.len() == 5
+    for i in 0..5u64 { assert ls[i] == want[i] }
+}
+
+test "pinned_digest_matches" {
+    assert pinned("sto-3g")?.sha256 == core.protocol.sha256_hex(std.bytes.of_str(qc.basis_data.STO_3G_JSON))
+    assert pinned("6-31g")?.sha256 == core.protocol.sha256_hex(std.bytes.of_str(qc.basis_data.SIX_31G_JSON))
+}
+
+test "poisoned_basis_rejected" {
+    let good = water_entry()?
+    assert !refused(good)
+
+    let s = good.clone()
+    let i = shell_at(s, 8, 0)
+    s.shells[i].exponents[0] = s.shells[i].exponents[0] * 1.000001
+    assert refused(s)
+
+    let s = good.clone()
+    let i = shell_at(s, 8, 0)
+    s.shells[i].coefficients[0] = s.shells[i].coefficients[0] * 1.000001
+    assert refused(s)
+
+    let s = good.clone()
+    let i = shell_at(s, 8, 2)
+    s.shells[i].l = 0
+    assert refused(s)
+
+    // Oxygen's p shell, then a shell of an element the molecule does not use.
+    assert refused(without(good, shell_at(good, 8, 2)))
+    let whole = pinned("sto-3g")?
+    assert !refused(whole)
+    assert refused(without(whole, shell_at(whole, 6, 1)))
+
+    let s = good.clone()
+    s.shells.push(s.shells[shell_at(s, 1, 0)].clone())
+    assert refused(s)
+
+    let s = good.clone()
+    let a = s.shells[shell_at(s, 8, 0)].clone()
+    let b = s.shells[shell_at(s, 8, 1)].clone()
+    let i = shell_at(s, 8, 0)
+    let j = shell_at(s, 8, 1)
+    s.shells[i] = b
+    s.shells[j] = a
+    assert refused(s)
+
+    assert refused(without(good, shell_at(good, 1, 0)))
+
+    let s = good.clone()
+    s.name = "6-31g"
+    assert refused(s)
+    let s = good.clone()
+    s.version = "0"
+    assert refused(s)
+    let s = good.clone()
+    s.source = "elsewhere"
+    assert refused(s)
+    let s = good.clone()
+    s.sha256 = "00"
+    assert refused(s)
+
+    let unknown = try { pinned("cc-pvdz")?; false } catch {
+        core.errors.SimError.UnsupportedModel { .. } => true,
+        _ => false,
+    }
+    assert unknown
+}
+
+test "contraction_renormalized" {
+    let shell = qc.basis.Shell { z: 1, l: 0, exponents: [0.8, 0.8], coefficients: [1.0, 1.0] }
+    let s = qc.basis.Snapshot { name: "x", version: "1", source: "t", sha256: "0", shells: [shell] }
+    let m = qc.domain.Molecule { atoms: [atom(1, 1, 0.0)], charge: -1, multiplicity: 1 }
+    let aos = build(m, s)?
+    let overlap = 0.0f64
+    for i in 0..2u64 {
+        for j in 0..2u64 {
+            let q = std.f64.PI / (aos[0].exps[i] + aos[0].exps[j])
+            overlap = overlap + aos[0].coefs[i] * aos[0].coefs[j] * q * q.sqrt()
+        }
+    }
+    assert (overlap - 1.0).abs() <= 1.0e-12
+}

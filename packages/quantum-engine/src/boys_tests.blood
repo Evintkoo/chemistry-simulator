@@ -1,0 +1,58 @@
+namespace qc.boys
+
+@derive(std.Json) priv struct Case { m: u64, x: f64, value: f64 }
+@derive(std.Json) priv struct Fixture { cases: Vec<Case> }
+
+priv fn all(x: f64) -> Vec<f64> {
+    let out = Vec.filled(9u64, 0.0f64)
+    fill(x, mut out)
+    out
+}
+
+test "boys_at_zero" {
+    let f = all(0.0)
+    for m in 0..9u64 { assert (f[m] - 1.0 / (2 * m + 1).to_f64()).abs() <= 1.0e-15 }
+}
+
+test "boys_matches_mpmath" {
+    provide { std.sys.Host } {
+    let text = std.sys.Fs.read_text("fixtures/reference/quantum/boys.json")?
+    let fixture: Fixture = std.json.decode<Fixture>(text)?
+    assert fixture.cases.len() == 135
+    for c in fixture.cases {
+        let out = Vec.filled(c.m + 1, 0.0f64)
+        fill(c.x, mut out)
+        assert core.testkit.close(out[c.m], c.value, 0.0, 1.0e-10)
+        assert core.testkit.close(all(c.x)[c.m], c.value, 0.0, 1.0e-10)
+    }
+    }
+}
+
+test "boys_f0_matches_erf" {
+    for x in [0.01f64, 1.0, 20.0] {
+        let root = std.f64.sqrt(x)
+        let want = std.f64.sqrt(std.f64.PI) * std.f64.erf(root) / (2.0 * root)
+        assert core.testkit.close(all(x)[0], want, 0.0, 1.0e-10)
+    }
+}
+
+test "boys_derivative" {
+    let h = 1.0e-3
+    for x in [0.5f64, 10.0, 30.0, 34.99, 35.01] {
+        let a = all(x - 2.0 * h)
+        let b = all(x - h)
+        let c = all(x + h)
+        let d = all(x + 2.0 * h)
+        let at = all(x)
+        for m in 0..8u64 {
+            let slope = (a[m] - 8.0 * b[m] + 8.0 * c[m] - d[m]) / (12.0 * h)
+            assert core.testkit.close(slope, -at[m + 1], 0.0, 1.0e-9)
+        }
+    }
+}
+
+test "boys_switch_continuous" {
+    let below = all(34.999999999999)
+    let above = all(35.0)
+    for m in 0..9u64 { assert core.testkit.close(below[m], above[m], 0.0, 1.0e-10) }
+}

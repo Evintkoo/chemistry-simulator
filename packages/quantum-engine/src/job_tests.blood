@@ -1,0 +1,44 @@
+namespace qc.job
+
+priv fn count(text: str, needle: str) -> u64 { text.split(needle).len() - 1 }
+
+priv fn record(iter: u64) -> qc.job.IterationRecord {
+    qc.job.IterationRecord { iter, e_total: -1.0, delta_e: std.f64.NAN, delta_p: 0.5, residual: 0.25, diis_size: 0 }
+}
+
+test "ctx_cancel_sends_cancelling_once" {
+    provide { std.sys.Host } {
+        provide { std.sys.Stdio.Capture } {
+            let dir = std.r#test.TempDir.with_prefix("qc-job")?
+            defer dir.close() ?? ()
+            std.sys.write_text(dir.join("cancel")?, "")?
+            let ctx = Ctx.new(core.cancel.Poll.new(dir.path(), 0), .Some(core.protocol.Emitter.new("j", "a")))
+            let cancelled: u64 = 0
+            for _ in 0..2u64 {
+                try { ctx.check()? } catch {
+                    qc.job.Cancelled { .. } => { cancelled = cancelled + 1 },
+                    _ => {},
+                }
+            }
+            assert cancelled == 2
+            assert ctx.checks == 2
+            let out = std.sys.Stdio.CaptureControl.stdout_bytes().to_str()?
+            assert count(out, "\"cancelling\"") == 1
+        }
+    }
+}
+
+test "ctx_metrics_rate_limited" {
+    provide { std.sys.Host } {
+        provide { std.sys.Stdio.Capture } {
+            let ctx = Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))
+            for i in 1..4u64 { ctx.iteration(record(i))? }
+            let out = std.sys.Stdio.CaptureControl.stdout_bytes().to_str()?
+            assert count(out, "\"metrics\"") == 1
+            assert !out.contains("delta_e")
+            assert ctx.diagnostics.len() == 3
+            assert ctx.diagnostics[0].contains("\"event\":\"qc.scf_iteration\"")
+            assert !ctx.diagnostics[0].contains("delta_e")
+        }
+    }
+}

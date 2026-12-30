@@ -1,0 +1,196 @@
+namespace qc.oneint
+
+priv fn vec(x: f64, y: f64, z: f64) -> core.vec3.Vec3 { core.vec3.Vec3 { x, y, z } }
+
+/// One unnormalized primitive with weight 1.
+priv fn ao(exponent: f64, center: core.vec3.Vec3, powers: [u64; 3]) -> qc.basis.Ao {
+    qc.basis.Ao { atom: 0, center, powers, exps: [exponent], coefs: [1.0] }
+}
+
+priv fn s_ao(exponent: f64, center: core.vec3.Vec3) -> qc.basis.Ao { ao(exponent, center, [0, 0, 0]) }
+
+priv fn p_ao(exponent: f64, center: core.vec3.Vec3, axis: u64) -> qc.basis.Ao {
+    let powers: [u64; 3] = [0, 0, 0]
+    powers[axis] = 1
+    ao(exponent, center, powers)
+}
+
+priv fn f0(x: f64) -> f64 {
+    if x < 1.0e-12 { return 1.0 }
+    let root = std.f64.sqrt(x)
+    std.f64.sqrt(std.f64.PI) * std.f64.erf(root) / (2.0 * root)
+}
+
+priv fn analytic_s(a: f64, x: core.vec3.Vec3, b: f64, y: core.vec3.Vec3) -> f64 {
+    let p = a + b
+    let q = std.f64.PI / p
+    q * std.f64.sqrt(q) * std.f64.exp(-a * b / p * x.sub(y).norm2())
+}
+
+priv fn analytic_t(a: f64, x: core.vec3.Vec3, b: f64, y: core.vec3.Vec3) -> f64 {
+    let mu = a * b / (a + b)
+    mu * (3.0 - 2.0 * mu * x.sub(y).norm2()) * analytic_s(a, x, b, y)
+}
+
+priv fn analytic_v(a: f64, x: core.vec3.Vec3, b: f64, y: core.vec3.Vec3, c: core.vec3.Vec3, z: f64) -> f64 {
+    let p = a + b
+    let center = x.scale(a / p).add(y.scale(b / p))
+    -z * 2.0 * std.f64.PI / p * std.f64.exp(-a * b / p * x.sub(y).norm2()) * f0(p * center.sub(c).norm2())
+}
+
+/// Twenty seeded pairs of exponents, centers and a nucleus.
+priv struct Sample { a: f64, b: f64, x: core.vec3.Vec3, y: core.vec3.Vec3, c: core.vec3.Vec3 }
+
+priv fn draw(mut rng: core.random.Stream) -> f64 { core.random.Stream.open_unit(mut rng) }
+
+priv fn point(mut rng: core.random.Stream) -> core.vec3.Vec3 {
+    let x = 3.0 * draw(mut rng) - 1.5
+    let y = 3.0 * draw(mut rng) - 1.5
+    let z = 3.0 * draw(mut rng) - 1.5
+    vec(x, y, z)
+}
+
+priv fn samples() -> Vec<Sample> {
+    let rng = core.random.Stream.open(7, core.random.TEST)
+    let out: Vec<Sample> = []
+    for _ in 0..20u64 {
+        let a = 0.1 + 4.0 * draw(mut rng)
+        let b = 0.1 + 4.0 * draw(mut rng)
+        let x = point(mut rng)
+        let y = point(mut rng)
+        let c = point(mut rng)
+        out.push(Sample { a, b, x, y, c })
+    }
+    out
+}
+
+priv fn nucleus(c: core.vec3.Vec3, z: u64) -> qc.domain.Atom { qc.domain.Atom { id: 1, z, pos: c } }
+
+test "s_overlap_analytic" {
+    let cases = samples()
+    assert cases.len() == 20
+    for k in cases {
+        let aos = [s_ao(k.a, k.x), s_ao(k.b, k.y)]
+        let s = overlap(aos, pair_table(aos))?
+        assert core.testkit.close(s.get(1, 0), analytic_s(k.a, k.x, k.b, k.y), 1.0e-10, 1.0e-9)
+        assert s.get(0, 1) == s.get(1, 0)
+    }
+}
+
+test "s_kinetic_analytic" {
+    for k in samples() {
+        let aos = [s_ao(k.a, k.x), s_ao(k.b, k.y)]
+        let t = kinetic(aos, pair_table(aos))?
+        assert core.testkit.close(t.get(1, 0), analytic_t(k.a, k.x, k.b, k.y), 1.0e-10, 1.0e-9)
+    }
+}
+
+test "s_attraction_analytic" {
+    for k in samples() {
+        let aos = [s_ao(k.a, k.x), s_ao(k.b, k.y)]
+        let v = attraction(aos, pair_table(aos), [nucleus(k.c, 3)])?
+        assert core.testkit.close(v.get(1, 0), analytic_v(k.a, k.x, k.b, k.y, k.c, 3.0), 1.0e-10, 1.0e-9)
+    }
+    // A nucleus at the product center.
+    let aos = [s_ao(0.8, vec(0.0, 0.0, 0.0)), s_ao(0.8, vec(0.0, 0.0, 1.0))]
+    let c = vec(0.0, 0.0, 0.5)
+    let v = attraction(aos, pair_table(aos), [nucleus(c, 1)])?
+    assert core.testkit.close(v.get(1, 0), analytic_v(0.8, aos[0].center, 0.8, aos[1].center, c, 1.0), 1.0e-10, 1.0e-9)
+}
+
+priv fn z_water() -> qc.domain.Molecule {
+    qc.domain.Molecule {
+        atoms: [
+            qc.domain.Atom { id: 1, z: 8, pos: vec(0.0, 0.0, 0.0) },
+            qc.domain.Atom { id: 2, z: 1, pos: vec(1.2, 0.9, 0.7) },
+            qc.domain.Atom { id: 3, z: 1, pos: vec(-1.3, 0.5, 0.8) },
+        ],
+        charge: 0,
+        multiplicity: 1,
+    }
+}
+
+test "self_overlap_is_one" {
+    let count: u64 = 0
+    for name in ["sto-3g", "6-31g"] {
+        let s = qc.basis.pinned(name)?
+        for z in 1..11u64 {
+            let m = qc.domain.Molecule { atoms: [nucleus(vec(0.1, 0.2, 0.3), z)], charge: 0, multiplicity: 1 }
+            let aos = qc.basis.build(m, s)?
+            let o = overlap(aos, pair_table(aos))?
+            for i in 0..aos.len() {
+                assert (o.get(i, i) - 1.0).abs() <= 1.0e-12
+                count = count + 1
+            }
+        }
+    }
+    assert count > 100
+}
+
+/// (1/(2 exponent)) d f / d center[axis], by a five-point stencil.
+priv fn shifted(c: core.vec3.Vec3, axis: u64, d: f64) -> core.vec3.Vec3 {
+    if axis == 0 { return vec(c.x + d, c.y, c.z) }
+    if axis == 1 { return vec(c.x, c.y + d, c.z) }
+    vec(c.x, c.y, c.z + d)
+}
+
+priv fn p_from_s(f: (core.vec3.Vec3) -> f64, exponent: f64, center: core.vec3.Vec3, axis: u64) -> f64 {
+    let h = 1.0e-3
+    (-f(shifted(center, axis, 2.0 * h)) + 8.0 * f(shifted(center, axis, h)) - 8.0 * f(shifted(center, axis, -h))
+        + f(shifted(center, axis, -2.0 * h))) / (12.0 * h) / (2.0 * exponent)
+}
+
+priv fn scaled_close(got: f64, want: f64) -> bool { (got - want).abs() <= 1.0e-8 * std.f64.max(1.0, want.abs()) }
+
+test "p_overlap_kinetic_match_s_derivatives" {
+    let a = 0.9
+    let b = 0.6
+    let x = vec(0.2, -0.3, 0.4)
+    let y = vec(-0.5, 0.6, 0.1)
+    for i in 0..3u64 {
+        let aos = [p_ao(a, x, i), s_ao(b, y)]
+        let s = overlap(aos, pair_table(aos))?
+        let t = kinetic(aos, pair_table(aos))?
+        assert scaled_close(s.get(0, 1), p_from_s({ c => analytic_s(a, c, b, y) }, a, x, i))
+        assert scaled_close(t.get(0, 1), p_from_s({ c => analytic_t(a, c, b, y) }, a, x, i))
+        for j in 0..3u64 {
+            let aos = [p_ao(a, x, i), p_ao(b, y, j)]
+            let s = overlap(aos, pair_table(aos))?
+            let t = kinetic(aos, pair_table(aos))?
+            assert scaled_close(s.get(0, 1),
+                p_from_s({ c => p_from_s({ d => analytic_s(a, c, b, d) }, b, y, j) }, a, x, i))
+            assert scaled_close(t.get(0, 1),
+                p_from_s({ c => p_from_s({ d => analytic_t(a, c, b, d) }, b, y, j) }, a, x, i))
+        }
+    }
+}
+
+test "p_attraction_matches_s_derivatives" {
+    let a = 0.9
+    let b = 0.6
+    let x = vec(0.2, -0.3, 0.4)
+    let y = vec(-0.5, 0.6, 0.1)
+    let n = vec(0.7, 0.2, -0.6)
+    for i in 0..3u64 {
+        let aos = [p_ao(a, x, i), s_ao(b, y)]
+        let v = attraction(aos, pair_table(aos), [nucleus(n, 2)])?
+        assert scaled_close(v.get(0, 1), p_from_s({ c => analytic_v(a, c, b, y, n, 2.0) }, a, x, i))
+        for j in 0..3u64 {
+            let aos = [p_ao(a, x, i), p_ao(b, y, j)]
+            let v = attraction(aos, pair_table(aos), [nucleus(n, 2)])?
+            assert scaled_close(v.get(0, 1),
+                p_from_s({ c => p_from_s({ d => analytic_v(a, c, b, d, n, 2.0) }, b, y, j) }, a, x, i))
+        }
+    }
+}
+
+test "attraction_is_symmetric_negative_diagonal" {
+    let m = z_water()
+    let aos = qc.basis.build(m, qc.basis.pinned("sto-3g")?)?
+    let v = attraction(aos, pair_table(aos), m.atoms)?
+    assert v.rows() == 7
+    for i in 0..7u64 {
+        assert v.get(i, i) < 0.0
+        for j in 0..7u64 { assert v.get(i, j) == v.get(j, i) }
+    }
+}

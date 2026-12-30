@@ -1,0 +1,133 @@
+namespace core.stats
+
+pub fn mean(xs: [f64]) -> f64 {
+    core.sums.total(xs) / xs.len().to_f64()
+}
+
+/// Sum of squared deviations from `m`.
+priv fn squares(xs: [f64], m: f64) -> f64 {
+    let s = core.sums.Sum.zero()
+    for i in 0..xs.len() {
+        s.add((xs[i] - m) * (xs[i] - m))
+    }
+    s.value()
+}
+
+/// Sample variance (divisor n - 1); 0 below two values.
+pub fn variance(xs: [f64]) -> f64 {
+    let n = xs.len()
+    if n < 2 { return 0.0 }
+    squares(xs, mean(xs)) / (n - 1).to_f64()
+}
+
+/// Sum over `i` of `(x[i] - m)(x[i + lag] - m)`, divided by `norm`; 0 for a constant series.
+priv fn rho(xs: [f64], m: f64, norm: f64, lag: u64) -> f64 {
+    if norm == 0.0 { return 0.0 }
+    let s: f64 = 0.0
+    for i in 0..xs.len() - lag {
+        s = s + (xs[i] - m) * (xs[i + lag] - m)
+    }
+    s / norm
+}
+
+/// Normalised autocorrelation for lags 0 to `max_lag`, at most `n - 1`.
+pub fn autocorr(xs: [f64], max_lag: u64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new<f64>()
+    let n = xs.len()
+    if n == 0 { return out }
+    let m = mean(xs)
+    let norm = squares(xs, m)
+    out.push(1.0)
+    let last = if max_lag < n - 1 { max_lag } else { n - 1 }
+    for t in 1..last + 1 {
+        out.push(rho(xs, m, norm, t))
+    }
+    out
+}
+
+/// Integrated autocorrelation time with the self-consistent window `M >= 5 tau(M)`, at least 0.5.
+pub fn tau_int(xs: [f64]) -> f64 {
+    let n = xs.len()
+    if n < 2 { return 0.5 }
+    let m = mean(xs)
+    let norm = squares(xs, m)
+    if norm == 0.0 { return 0.5 }
+    let sum: f64 = 0.5
+    let tau: f64 = 0.5
+    for t in 1..n {
+        sum = sum + rho(xs, m, norm, t)
+        tau = if sum > 0.5 { sum } else { 0.5 }
+        if t.to_f64() >= 5.0 * tau { break }
+    }
+    tau
+}
+
+@derive(Copy)
+pub struct Estimate {
+    pub mean: f64,
+    pub stderr: Option<f64>,
+    pub ci_low: Option<f64>,
+    pub ci_high: Option<f64>,
+    pub blocks: u64,
+    pub block_len: u64,
+    pub tau_int: f64,
+    pub n: u64,
+}
+
+/// Mean with a block-average error; no error bar below five blocks.
+pub fn block_estimate(xs: [f64]) -> Estimate {
+    let n = xs.len()
+    let tau = tau_int(xs)
+    let wanted = std.f64.ceil(10.0 * tau).to_u64()
+    let block_len = if wanted > 1 { wanted } else { 1 }
+    let blocks = n / block_len
+    let m = mean(xs)
+    if blocks < 5 {
+        return Estimate { mean: m, stderr: .None, ci_low: .None, ci_high: .None, blocks, block_len, tau_int: tau, n }
+    }
+    let means: Vec<f64> = Vec.with_capacity<f64>(blocks)
+    for b in 0..blocks {
+        means.push(mean(xs[b * block_len..(b + 1) * block_len]))
+    }
+    let err = (variance(means) / blocks.to_f64()).sqrt()
+    let half = t975(blocks - 1) * err
+    Estimate {
+        mean: m,
+        stderr: .Some(err),
+        ci_low: .Some(m - half),
+        ci_high: .Some(m + half),
+        blocks,
+        block_len,
+        tau_int: tau,
+        n,
+    }
+}
+
+/// Two-sided 95% Student t; above 30 degrees of freedom the value for 30, slightly wide.
+pub fn t975(df: u64) -> f64 requires df > 0 {
+    T975[(if df > 30 { 30 } else { df }) - 1]
+}
+
+/// The `q` quantile of sorted values, linear between neighbours.
+priv fn quantile(sorted: [f64], q: f64) -> f64 {
+    let at = q * (sorted.len() - 1).to_f64()
+    let low = at.to_u64()
+    if low + 1 >= sorted.len() { return sorted[sorted.len() - 1] }
+    sorted[low] + (at - low.to_f64()) * (sorted[low + 1] - sorted[low])
+}
+
+/// Percentiles 2.5 and 97.5 of resampled means; `.None` below 30 values or with no resamples.
+pub fn bootstrap_ci(values: [f64], resamples: u64, mut rng: core.random.Stream) -> Option<(f64, f64)> {
+    let n = values.len()
+    if n < 30 || resamples == 0 { return .None }
+    let means: Vec<f64> = Vec.with_capacity<f64>(resamples)
+    for _r in 0..resamples {
+        let s = core.sums.Sum.zero()
+        for _i in 0..n {
+            s.add(values[rng.below(n)])
+        }
+        means.push(s.value() / n.to_f64())
+    }
+    means.sort()
+    .Some((quantile(means, 0.025), quantile(means, 0.975)))
+}

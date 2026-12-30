@@ -1,0 +1,135 @@
+namespace core.stats
+
+fn normals(n: u64, seed: u64) -> Vec<f64> {
+    let rng = core.random.Stream.open(seed, core.random.TEST)
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    for _i in 0..n {
+        out.push(rng.normal())
+    }
+    out
+}
+
+fn ar1(n: u64, seed: u64) -> Vec<f64> {
+    let rng = core.random.Stream.open(seed, core.random.TEST)
+    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+    let x: f64 = 0.0
+    for _i in 0..n {
+        x = 0.8 * x + rng.normal()
+        out.push(x)
+    }
+    out
+}
+
+test "mean_and_variance" {
+    assert mean([1.0, 3.0]) == 2.0
+    assert variance([1.0, 3.0]) == 2.0
+    assert variance([5.0]) == 0.0
+}
+
+test "autocorr_of_a_ramp" {
+    let r = autocorr([1.0, 2.0, 3.0], 10)
+    assert r.len() == 3
+    assert r[0] == 1.0
+    assert r[1] == 0.0
+    assert r[2] == -0.5
+}
+
+test "constant_series_tau_half" {
+    assert tau_int([2.0, 2.0, 2.0, 2.0]) == 0.5
+}
+
+test "iid_tau_half" {
+    assert tau_int(normals(20000, 11)) < 0.7
+}
+
+test "ar1_tau" {
+    assert core.testkit.close(tau_int(ar1(200000, 12)), 4.5, 0.0, 0.15)
+}
+
+test "short_series_has_no_error" {
+    let e = block_estimate(ar1(30, 12))
+    assert e.n == 30
+    assert e.stderr is .None
+    assert e.ci_low is .None && e.ci_high is .None
+}
+
+test "iid_stderr" {
+    let e = block_estimate(normals(20000, 14))
+    match e.stderr {
+        .Some(s) => assert core.testkit.close(s, 1.0 / 20000.0f64.sqrt(), 0.0, 0.3),
+        .None => assert false,
+    }
+}
+
+test "t_interval_five_blocks" {
+    let xs: Vec<f64> = Vec.new<f64>()
+    for i in 0..25 {
+        xs.push((i % 2).to_f64())
+    }
+    let e = block_estimate(xs)
+    assert e.tau_int == 0.5
+    assert e.block_len == 5 && e.blocks == 5
+    // Block means 0.4, 0.6, 0.4, 0.6, 0.4: variance 0.012.
+    assert core.testkit.close(e.mean, 0.48, 1e-15, 0.0)
+    let want = (0.012f64 / 5.0).sqrt()
+    match (e.stderr, e.ci_low, e.ci_high) {
+        (.Some(s), .Some(lo), .Some(hi)) => {
+            assert core.testkit.close(s, want, 0.0, 1e-12)
+            assert core.testkit.close(hi - e.mean, t975(4) * want, 0.0, 1e-12)
+            assert core.testkit.close(e.mean - lo, t975(4) * want, 0.0, 1e-12)
+        },
+        _ => assert false,
+    }
+}
+
+test "empty_series" {
+    let none: Vec<f64> = Vec.new<f64>()
+    let e = block_estimate(none)
+    assert e.n == 0 && e.blocks == 0
+    assert e.mean != e.mean
+    assert e.stderr is .None && e.ci_low is .None && e.ci_high is .None
+}
+
+test "t975_above_30_uses_30" {
+    assert t975(31) == t975(30)
+    assert t975(30) < t975(29)
+}
+
+fn ramp(n: u64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new<f64>()
+    for i in 0..n {
+        out.push(i.to_f64())
+    }
+    out
+}
+
+test "bootstrap_reproducible" {
+    let a = core.random.Stream.open(5, core.random.BOOTSTRAP)
+    let b = core.random.Stream.open(5, core.random.BOOTSTRAP)
+    match (bootstrap_ci(ramp(100), 500, mut a), bootstrap_ci(ramp(100), 500, mut b)) {
+        (.Some((alo, ahi)), .Some((blo, bhi))) => assert alo == blo && ahi == bhi && alo < ahi,
+        _ => assert false,
+    }
+}
+
+test "bootstrap_refuses_five" {
+    let rng = core.random.Stream.open(5, core.random.BOOTSTRAP)
+    assert bootstrap_ci(ramp(5), 500, mut rng) is .None
+}
+
+test "none_at_29_some_at_30" {
+    let rng = core.random.Stream.open(5, core.random.BOOTSTRAP)
+    assert bootstrap_ci(ramp(29), 100, mut rng) is .None
+    assert bootstrap_ci(ramp(30), 100, mut rng) is .Some(_)
+}
+
+test "bootstrap_width" {
+    let values = ramp(100)
+    // Sum of (i - 49.5)^2 over 0..99 is 100 * (100^2 - 1) / 12 = 83325.
+    let sd = (83325.0f64 / 99.0).sqrt()
+    let rng = core.random.Stream.open(6, core.random.BOOTSTRAP)
+    match bootstrap_ci(values, 4000, mut rng) {
+        .Some((lo, hi)) => assert core.testkit.close((hi - lo) / 2.0, 1.96 * sd / 10.0, 0.0, 0.2),
+        .None => assert false,
+    }
+}

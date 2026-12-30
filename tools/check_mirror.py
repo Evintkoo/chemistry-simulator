@@ -33,7 +33,8 @@ def expected_tests(path: str) -> list[str]:
         if path.startswith(UNDERSCORE_TESTS):
             return [f"{folder}/{stem}_test.ts"]
         if path.startswith(("packages/", "apps/web/")):
-            return [f"{folder}/{stem}.test.{suffix}"]
+            # A .ts source that needs a browser has its test in a .test.tsx file.
+            return [f"{folder}/{stem}.test.ts", f"{folder}/{stem}.test.tsx"][suffix == "tsx":]
         return []
     if suffix == "py" and path.startswith("tools/"):
         places = [f"tools/tests/test_{name}", f"tests/release/unit/test_{name}"]

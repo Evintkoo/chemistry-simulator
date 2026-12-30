@@ -79,3 +79,8 @@ def test_installed_and_hidden_folders_are_not_sources(tmp_path):
     tree(tmp_path, "packages/ui/node_modules/lib/x.ts", "apps/web/dist/x.ts",
          "apps/web/.storybook/preview.tsx")
     assert check_mirror.missing_tests(tmp_path) == []
+
+
+def test_ts_source_may_have_a_browser_test(tmp_path):
+    tree(tmp_path, "packages/ui-science/src/meshClient.ts", "packages/ui-science/src/meshClient.test.tsx")
+    assert check_mirror.missing_tests(tmp_path) == []

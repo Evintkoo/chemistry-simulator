@@ -233,7 +233,7 @@ test "rdf_from_run_dir" {
     }
 }
 
-test "rdf_from_mc_run_and_msd_from_mc_rejected" {
+test "rdf_from_mc_run" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("analyze")?
         defer t.close() ?? ()
@@ -242,6 +242,17 @@ test "rdf_from_mc_run_and_msd_from_mc_rejected" {
         let s = c.system()?
         let digest = done.manifest_sha256
         assert code_of(one_input(rdf_of(s, digest), t.path(), "rdf", digest)) == "accepted"
+    }
+}
+
+test "msd_from_mc_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let c = small_mc_config(3, 200)?
+        let done = go(request(c, t.path(), "inputs/run"))?
+        let s = c.system()?
+        let digest = done.manifest_sha256
         let msd = one_input(msd_of(s, digest, 1), t.path(), "msd", digest)
         assert code_of(msd) == "unsupported_model"
         assert !exists(msd.out_dir, "msd.bsar")?

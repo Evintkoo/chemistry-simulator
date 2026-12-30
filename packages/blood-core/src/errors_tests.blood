@@ -1,0 +1,41 @@
+namespace core.errors
+
+fn code_text(e: SimError) -> str {
+    std.json.encode(e.code())
+}
+
+test "every_variant_maps_to_its_code" {
+    assert code_text(SimError.InvalidShape { at: "x" }) == "\"invalid_shape\""
+    assert code_text(SimError.InvalidUnits { at: "x" }) == "\"invalid_units\""
+    assert code_text(SimError.InvalidCell { at: "x" }) == "\"invalid_cell\""
+    assert code_text(SimError.OverlappingAtoms { a: 0, b: 1 }) == "\"overlapping_atoms\""
+    assert code_text(SimError.NonFinite { at: "x", step: 1 }) == "\"non_finite\""
+    assert code_text(SimError.BudgetExceeded { need: 2, limit: 1 }) == "\"budget_exceeded\""
+    assert code_text(SimError.IncompatibleCheckpoint { at: "x" }) == "\"incompatible_checkpoint\""
+    assert code_text(SimError.UnsupportedModel { at: "x" }) == "\"unsupported_model\""
+    assert code_text(SimError.InvalidElectronicState { at: "x" }) == "\"invalid_electronic_state\""
+    assert code_text(SimError.SingularOverlap { at: "x" }) == "\"singular_overlap\""
+    assert code_text(SimError.ConfigDigestMismatch) == "\"config_digest_mismatch\""
+    assert code_text(SimError.InputIntegrity { at: "x" }) == "\"input_integrity\""
+    assert code_text(SimError.Io { at: "x" }) == "\"io_error\""
+}
+
+test "too_large_is_budget" {
+    assert from_bsar(core.arrayio.BsarError.TooLarge).code() == core.protocol.ErrorCode.BudgetExceeded
+}
+
+test "bad_magic_is_invalid_shape" {
+    assert from_bsar(core.arrayio.BsarError.BadMagic).code() == core.protocol.ErrorCode.InvalidShape
+}
+
+test "io_maps_to_io_error" {
+    let e = from_io(std.sys.io(std.sys.IoKind.NotFound, "/secret/path"))
+    assert e.code() == core.protocol.ErrorCode.IoError
+    assert e.worker_error().message == "io"
+}
+
+test "message_is_at_field" {
+    let w = SimError.InvalidShape { at: "cell" }.worker_error()
+    assert w.message == "cell"
+    assert w.code == core.protocol.ErrorCode.InvalidShape
+}

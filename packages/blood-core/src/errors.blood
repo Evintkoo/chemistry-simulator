@@ -1,0 +1,68 @@
+namespace core.errors
+
+/// Every way a simulation refuses or stops. `at` names a field, never raw error text.
+@derive(std.Eq, std.Show)
+pub enum SimError {
+    InvalidShape { at: str },
+    InvalidUnits { at: str },
+    InvalidCell { at: str },
+    OverlappingAtoms { a: u64, b: u64 },
+    NonFinite { at: str, step: u64 },
+    BudgetExceeded { need: u64, limit: u64 },
+    IncompatibleCheckpoint { at: str },
+    UnsupportedModel { at: str },
+    InvalidElectronicState { at: str },
+    SingularOverlap { at: str },
+    ConfigDigestMismatch,
+    InputIntegrity { at: str },
+    Io { at: str },
+}
+
+pub fn SimError.code(e: SimError) -> core.protocol.ErrorCode {
+    match e {
+        SimError.InvalidShape { .. } => core.protocol.ErrorCode.InvalidShape,
+        SimError.InvalidUnits { .. } => core.protocol.ErrorCode.InvalidUnits,
+        SimError.InvalidCell { .. } => core.protocol.ErrorCode.InvalidCell,
+        SimError.OverlappingAtoms { .. } => core.protocol.ErrorCode.OverlappingAtoms,
+        SimError.NonFinite { .. } => core.protocol.ErrorCode.NonFinite,
+        SimError.BudgetExceeded { .. } => core.protocol.ErrorCode.BudgetExceeded,
+        SimError.IncompatibleCheckpoint { .. } => core.protocol.ErrorCode.IncompatibleCheckpoint,
+        SimError.UnsupportedModel { .. } => core.protocol.ErrorCode.UnsupportedModel,
+        SimError.InvalidElectronicState { .. } => core.protocol.ErrorCode.InvalidElectronicState,
+        SimError.SingularOverlap { .. } => core.protocol.ErrorCode.SingularOverlap,
+        SimError.ConfigDigestMismatch => core.protocol.ErrorCode.ConfigDigestMismatch,
+        SimError.InputIntegrity { .. } => core.protocol.ErrorCode.InputIntegrity,
+        SimError.Io { .. } => core.protocol.ErrorCode.IoError,
+    }
+}
+
+pub fn SimError.worker_error(e: SimError) -> core.protocol.WorkerError {
+    let message = match e {
+        SimError.InvalidShape { at } => at.clone(),
+        SimError.InvalidUnits { at } => at.clone(),
+        SimError.InvalidCell { at } => at.clone(),
+        SimError.OverlappingAtoms { .. } => "positions",
+        SimError.NonFinite { at, .. } => at.clone(),
+        SimError.BudgetExceeded { .. } => "memory_budget_mib",
+        SimError.IncompatibleCheckpoint { at } => at.clone(),
+        SimError.UnsupportedModel { at } => at.clone(),
+        SimError.InvalidElectronicState { at } => at.clone(),
+        SimError.SingularOverlap { at } => at.clone(),
+        SimError.ConfigDigestMismatch => "config_sha256",
+        SimError.InputIntegrity { at } => at.clone(),
+        SimError.Io { at } => at.clone(),
+    }
+    core.protocol.WorkerError { code: e.code(), message }
+}
+
+pub fn from_bsar(e: core.arrayio.BsarError) -> SimError {
+    match e {
+        core.arrayio.BsarError.TooLarge =>
+            SimError.BudgetExceeded { need: std.u64.MAX, limit: std.u32.MAX.to_u64() },
+        _ => SimError.InvalidShape { at: "bsar" },
+    }
+}
+
+pub fn from_io(e: std.sys.IoError) -> SimError {
+    SimError.Io { at: "io" }
+}

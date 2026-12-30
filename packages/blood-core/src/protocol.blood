@@ -1,0 +1,344 @@
+namespace core.protocol
+
+pub const MAX_LINE_BYTES: u64 = 262144
+pub const MAX_STDIN_BYTES: u64 = 1048576
+
+@derive(std.Json)
+pub struct InputRef {
+    pub name: str,
+    @std.Json(rename: "ref") pub path: str,
+    pub sha256: str,
+}
+
+@derive(std.Json)
+@std.Json(tag: "action", rename_all: "snake_case", deny_unknown_fields)
+pub enum Request {
+    Capabilities { protocol: str, @std.Json(rename: "type") kind: str, request_id: str },
+    Run {
+        protocol: str,
+        @std.Json(rename: "type") kind: str,
+        request_id: str,
+        job_id: str,
+        attempt_id: str,
+        config_ref: str,
+        config_sha256: str,
+        inputs: Vec<InputRef>,
+        memory_budget_mib: u64,
+    },
+}
+
+@derive(Copy, std.Eq, std.Show, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Outcome { Succeeded, Nonconverged, Failed, Cancelled }
+
+/// The C2 worker error codes; these derives are their only definition.
+@derive(Copy, std.Eq, std.Show, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum ErrorCode {
+    InvalidShape,
+    InvalidUnits,
+    InvalidCell,
+    OverlappingAtoms,
+    NonFinite,
+    BudgetExceeded,
+    IncompatibleCheckpoint,
+    UnsupportedModel,
+    InvalidElectronicState,
+    SingularOverlap,
+    ConfigDigestMismatch,
+    InputIntegrity,
+    IoError,
+}
+
+@derive(std.Json)
+pub struct WorkerError { pub code: ErrorCode, pub message: str }
+
+@derive(std.Show)
+pub enum ProtocolError { BadRequest, LineTooLong { bytes: u64 }, NonFiniteValue, AlreadyTerminated }
+
+/// Writes the event lines of one attempt. `seq` is the number of the last line written.
+pub struct Emitter {
+    pub job_id: str,
+    pub attempt_id: str,
+    pub seq: u64,
+    pub terminated: bool,
+}
+
+@derive(std.Json)
+priv struct PhaseLine {
+    protocol: str,
+    @std.Json(rename: "type") line_type: str,
+    job_id: str,
+    attempt_id: str,
+    seq: u64,
+    kind: str,
+    phase: str,
+    progress: Option<f64>,
+}
+
+@derive(std.Json)
+priv struct MetricsLine {
+    protocol: str,
+    @std.Json(rename: "type") line_type: str,
+    job_id: str,
+    attempt_id: str,
+    seq: u64,
+    kind: str,
+    step: u64,
+    total: Option<u64>,
+    @std.Json(raw: true) values: str,
+}
+
+@derive(std.Json)
+priv struct WarningLine {
+    protocol: str,
+    @std.Json(rename: "type") line_type: str,
+    job_id: str,
+    attempt_id: str,
+    seq: u64,
+    kind: str,
+    code: str,
+    message: str,
+}
+
+@derive(std.Json)
+priv struct TerminalLine {
+    protocol: str,
+    @std.Json(rename: "type") line_type: str,
+    job_id: str,
+    attempt_id: str,
+    seq: u64,
+    outcome: Outcome,
+    error: Option<WorkerError>,
+    manifest_ref: Option<str>,
+    manifest_sha256: Option<str>,
+}
+
+@derive(std.Json)
+priv struct CapabilitiesLine {
+    protocol: str,
+    @std.Json(rename: "type") line_type: str,
+    request_id: str,
+    engine_version: str,
+    features: Vec<str>,
+    schema_versions: Vec<str>,
+}
+
+pub fn Emitter.new(job_id: str, attempt_id: str) -> Emitter {
+    Emitter { job_id: job_id.clone(), attempt_id: attempt_id.clone(), seq: 0, terminated: false }
+}
+
+priv fn write_line(line: str) -> () needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    if line.len() > MAX_LINE_BYTES { fail ProtocolError.LineTooLong { bytes: line.len() } }
+    let out = std.bytes.Bytes.new()
+    out.push_str(line)
+    out.push_byte('\n')
+    std.sys.Stdio.write_out(std.bytes.Bytes.into_vec(move out))?
+}
+
+priv fn open_seq(e: Emitter) -> u64 fails { ProtocolError } {
+    if e.terminated { fail ProtocolError.AlreadyTerminated }
+    e.seq + 1
+}
+
+pub fn Emitter.phase(mut e: Emitter, phase: str, progress: Option<f64>) -> ()
+    needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    let seq = open_seq(e)?
+    if progress is .Some(p) {
+        if !p.is_finite() { fail ProtocolError.NonFiniteValue }
+    }
+    let line = PhaseLine {
+        protocol: "1.0",
+        line_type: "event",
+        job_id: e.job_id.clone(),
+        attempt_id: e.attempt_id.clone(),
+        seq,
+        kind: "phase",
+        phase: phase.clone(),
+        progress,
+    }
+    write_line(std.json.encode(line))?
+    e.seq = seq
+}
+
+pub fn Emitter.metrics(mut e: Emitter, step: u64, total: Option<u64>, values: Map<str, f64>) -> ()
+    needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    let seq = open_seq(e)?
+    let keys = values.keys_view()
+    for i in 0..keys.len() {
+        if values.lookup(keys[i]) is .Some(v) {
+            if !v.is_finite() { fail ProtocolError.NonFiniteValue }
+        }
+    }
+    let line = MetricsLine {
+        protocol: "1.0",
+        line_type: "event",
+        job_id: e.job_id.clone(),
+        attempt_id: e.attempt_id.clone(),
+        seq,
+        kind: "metrics",
+        step,
+        total,
+        values: std.json.encode(values),
+    }
+    write_line(std.json.encode(line))?
+    e.seq = seq
+}
+
+pub fn Emitter.warning(mut e: Emitter, code: str, message: str) -> ()
+    needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    let seq = open_seq(e)?
+    let line = WarningLine {
+        protocol: "1.0",
+        line_type: "event",
+        job_id: e.job_id.clone(),
+        attempt_id: e.attempt_id.clone(),
+        seq,
+        kind: "warning",
+        code: code.clone(),
+        message: message.clone(),
+    }
+    write_line(std.json.encode(line))?
+    e.seq = seq
+}
+
+/// The last line of an attempt. `manifest_ref` is "manifest.json" iff the digest is set.
+pub fn Emitter.terminal(mut e: Emitter, outcome: Outcome, error: Option<WorkerError>,
+                        manifest_sha256: Option<str>) -> ()
+    needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    let seq = open_seq(e)?
+    let manifest_ref: Option<str> = if manifest_sha256.is_some() { .Some("manifest.json") } else { .None }
+    let reason: Option<WorkerError> = match error {
+        .Some(w) => .Some(WorkerError { code: w.code, message: w.message.clone() }),
+        .None => .None,
+    }
+    let digest: Option<str> = match manifest_sha256 {
+        .Some(d) => .Some(d.clone()),
+        .None => .None,
+    }
+    let line = TerminalLine {
+        protocol: "1.0",
+        line_type: "terminal",
+        job_id: e.job_id.clone(),
+        attempt_id: e.attempt_id.clone(),
+        seq,
+        outcome,
+        error: reason,
+        manifest_ref,
+        manifest_sha256: digest,
+    }
+    write_line(std.json.encode(line))?
+    e.seq = seq
+    e.terminated = true
+}
+
+pub fn parse_request(line: [u8]) -> Request fails { ProtocolError } {
+    if line.len() > MAX_LINE_BYTES { fail ProtocolError.LineTooLong { bytes: line.len() } }
+    let request: Request = try {
+        let text = std.text.from_utf8_slice(line)?
+        std.json.decode<Request>(text)?
+    } catch {
+        std.Malformed { .. } => fail ProtocolError.BadRequest,
+        std.json.Bad { .. } => fail ProtocolError.BadRequest,
+    }
+    let ok = match request {
+        Request.Capabilities { protocol, kind, .. } => protocol == "1.0" && kind == "request",
+        Request.Run { protocol, kind, .. } => protocol == "1.0" && kind == "request",
+    }
+    if !ok { fail ProtocolError.BadRequest }
+    request
+}
+
+/// Every request on stdin, read to EOF. Empty lines are skipped.
+pub fn read_requests() -> Vec<Request> needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    loop {
+        let n = std.sys.Stdio.read_in(mut input)?
+        if input.len() > MAX_STDIN_BYTES { fail ProtocolError.BadRequest }
+        if n == 0 { break }
+    }
+    let bytes: [u8] = input.view_of()
+    let requests: Vec<Request> = Vec.new<Request>()
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] == '\n' {
+            if i > start { requests.push(parse_request(bytes[start..i])?) }
+            start = i + 1
+        }
+    }
+    if bytes.len() > start { requests.push(parse_request(bytes[start..bytes.len()])?) }
+    requests
+}
+
+pub fn emit_capabilities(request_id: str, engine_version: str, features: Vec<str>) -> ()
+    needs { std.sys.Stdio } fails { ProtocolError, std.sys.IoError } {
+    let versions: Vec<str> = Vec.new<str>()
+    versions.push("1.0")
+    let listed: Vec<str> = Vec.new<str>()
+    for i in 0..features.len() {
+        listed.push(features[i].clone())
+    }
+    let line = CapabilitiesLine {
+        protocol: "1.0",
+        line_type: "capabilities",
+        request_id: request_id.clone(),
+        engine_version: engine_version.clone(),
+        features: listed,
+        schema_versions: versions,
+    }
+    write_line(std.json.encode(line))?
+}
+
+/// True once the host has created the `cancel` file in the input directory.
+pub fn cancel_requested(in_dir: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists(std.path.join(in_dir, "cancel"))?
+}
+
+pub fn sha256_hex(data: [u8]) -> str {
+    std.enc.hex_str(std.crypto.sha256(data))
+}
+
+@derive(std.Json)
+pub struct EngineId {
+    pub name: str,
+    pub version: str,
+    pub git: str,
+    pub blood_version: str,
+    pub target: str,
+}
+
+@derive(std.Json)
+pub struct Artifact {
+    pub name: str,
+    pub kind: str,
+    pub path: str,
+    pub sha256: str,
+    pub bytes: u64,
+    pub dtype: str,
+    pub shape: Vec<u64>,
+    pub units: str,
+}
+
+@derive(std.Json)
+pub struct Manifest {
+    pub schema: str,
+    pub engine: EngineId,
+    pub config_sha256: str,
+    pub inputs: Vec<InputRef>,
+    pub seed: Option<u64>,
+    pub backend: str,
+    pub threads: u64,
+    pub outcome: Outcome,
+    pub validity: str,
+    pub artifacts: Vec<Artifact>,
+    @std.Json(raw: true, rename: "summary") pub summary_json: str,
+    pub limitations: Vec<str>,
+}
+
+/// Writes `manifest.json` and returns the SHA-256 of its bytes.
+pub fn write_manifest(out_dir: str, m: Manifest) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = std.json.encode(m)
+    let digest = sha256_hex(std.bytes.of_str(text))
+    core.arrayio.write_atomic(out_dir, "manifest.json", std.bytes.of_str(text))?
+    digest
+}

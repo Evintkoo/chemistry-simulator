@@ -1,0 +1,27 @@
+namespace core.testkit
+
+test "close_rejects_nan" {
+    assert !close(std.f64.NAN, 1.0, 1.0, 1.0)
+    assert !close(1.0, std.f64.NAN, 1.0, 1.0)
+    assert !close(1.0, std.f64.INFINITY, 1.0, 1.0)
+}
+
+test "close_scaled_length" {
+    assert close_scaled([1.0], [1.0], 1.0, 1.0)
+    assert !close_scaled([1.0], [1.0, 2.0], 1.0, 1.0)
+}
+
+test "close_table" {
+    assert !close(1.0, 2.0, 0.5, 0.0)
+    assert close(1.0, 1.4, 0.5, 0.0)
+    assert close(100.0, 101.0, 0.0, 0.02)
+    assert !close(100.0, 103.0, 0.0, 0.02)
+    assert !close_scaled([1.0], [2.0], 0.5, 0.0)
+    assert close_scaled([1.0], [1.4], 0.5, 0.0)
+    assert close_scaled([100.0], [101.0], 0.0, 0.02)
+    assert !close_scaled([100.0], [103.0], 0.0, 0.02)
+}
+
+test "max_abs picks the largest magnitude" {
+    assert max_abs([-3.0, 2.0]) == 3.0
+}

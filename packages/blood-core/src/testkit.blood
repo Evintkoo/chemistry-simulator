@@ -1,0 +1,29 @@
+namespace core.testkit
+
+/// `|a - b| <= atol + rtol * |b|`, where `b` is the expected value. NaN is never close.
+pub fn close(a: f64, b: f64, atol: f64, rtol: f64) -> bool {
+    if !a.is_finite() || !b.is_finite() { return a == b }
+    (a - b).abs() <= atol + rtol * b.abs()
+}
+
+/// Largest absolute value; 0 for an empty slice, NaN if any element is NaN.
+pub fn max_abs(xs: [f64]) -> f64 {
+    let m: f64 = 0.0
+    for i in 0..xs.len() {
+        let v = xs[i].abs()
+        if v != v { return v }
+        if v > m { m = v }
+    }
+    m
+}
+
+/// Element-wise comparison with one tolerance, `atol + rtol * max_abs(want)`.
+pub fn close_scaled(got: [f64], want: [f64], atol: f64, rtol: f64) -> bool {
+    if got.len() != want.len() { return false }
+    let tol = atol + rtol * max_abs(want)
+    if !tol.is_finite() { return false }
+    for i in 0..got.len() {
+        if !((got[i] - want[i]).abs() <= tol) { return false }
+    }
+    true
+}

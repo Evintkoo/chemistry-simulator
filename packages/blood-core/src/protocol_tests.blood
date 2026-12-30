@@ -1,0 +1,251 @@
+namespace core.protocol
+
+const RUN_LINE: str = r#"{"protocol":"1.0","type":"request","request_id":"r2","action":"run","job_id":"j","attempt_id":"a","config_ref":"config.json","config_sha256":"ab","inputs":[{"name":"scf","ref":"inputs/scf/manifest.json","sha256":"cd"}],"memory_budget_mib":2048}"#
+const CAPS_LINE: str = r#"{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities"}"#
+
+/// The given lines as they appear on stdout, each ended by a newline.
+fn ended(line: str) -> str {
+    let s = line.clone()
+    s.push("\n")
+    s
+}
+
+fn parse_outcome(line: str) -> str {
+    try {
+        let _ = parse_request(std.bytes.of_str(line))?
+        "ok"
+    } catch {
+        ProtocolError.BadRequest => "BadRequest",
+        ProtocolError.LineTooLong { bytes } => "LineTooLong ${bytes}",
+        _ => "other",
+    }
+}
+
+/// `line` followed by spaces up to `len` bytes; still the same JSON value.
+fn padded(line: str, len: u64) -> str {
+    let out = std.bytes.Bytes.with_capacity(len)
+    out.push_str(line)
+    for _i in line.len()..len {
+        out.push_byte(' ')
+    }
+    out.to_str() ?? ""
+}
+
+test "parses the run request of the program" {
+    match parse_request(std.bytes.of_str(RUN_LINE))? {
+        Request.Run { request_id, job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib, .. } => {
+            assert request_id == "r2"
+            assert job_id == "j"
+            assert attempt_id == "a"
+            assert config_ref == "config.json"
+            assert config_sha256 == "ab"
+            assert inputs.len() == 1
+            assert inputs[0].name == "scf"
+            assert inputs[0].path == "inputs/scf/manifest.json"
+            assert inputs[0].sha256 == "cd"
+            assert memory_budget_mib == 2048
+        },
+        _ => assert false,
+    }
+}
+
+test "unknown key is BadRequest" {
+    assert parse_outcome(CAPS_LINE) == "ok"
+    assert parse_outcome(r#"{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities","x":1}"#) == "BadRequest"
+    assert parse_outcome(r#"{"protocol":"2.0","type":"request","request_id":"r1","action":"capabilities"}"#) == "BadRequest"
+    assert parse_outcome(r#"{"protocol":"1.0","type":"event","request_id":"r1","action":"capabilities"}"#) == "BadRequest"
+    assert parse_outcome("not json") == "BadRequest"
+}
+
+test "line_exactly_262144_accepted" {
+    let exact = padded(CAPS_LINE, 262144)
+    assert exact.len() == 262144
+    assert parse_outcome(exact) == "ok"
+    assert parse_outcome(padded(CAPS_LINE, 262145)) == "LineTooLong 262145"
+}
+
+fn read_outcome() -> str needs { std.sys.Stdio } {
+    try {
+        let requests = read_requests()?
+        "ok ${requests.len()}"
+    } catch {
+        ProtocolError.BadRequest => "BadRequest",
+        ProtocolError.LineTooLong { bytes } => "LineTooLong ${bytes}",
+        _ => "other",
+    }
+}
+
+fn feed_four_full_lines() needs { std.sys.Stdio.CaptureControl } {
+    let line = padded(CAPS_LINE, 262143)
+    line.push("\n")
+    for _i in 0..4 {
+        std.sys.Stdio.Capture.feed_text(line)
+    }
+}
+
+test "stdin_1048576_read" {
+    provide { std.sys.Stdio.Capture } {
+        feed_four_full_lines()
+        assert std.sys.Stdio.Capture.stdin_left() == 1048576
+        assert read_outcome() == "ok 4"
+    }
+}
+
+test "stdin_1048577_refused" {
+    provide { std.sys.Stdio.Capture } {
+        feed_four_full_lines()
+        std.sys.Stdio.Capture.feed_text("\n")
+        assert read_outcome() == "BadRequest"
+    }
+}
+
+test "requests are read in order, the last one without a newline" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("${CAPS_LINE}\n\n${RUN_LINE}")
+        let requests = read_requests()?
+        assert requests.len() == 2
+        assert requests[0] is Request.Capabilities { .. }
+        assert requests[1] is Request.Run { .. }
+    }
+}
+
+test "input_integrity encodes in a terminal error" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.terminal(Outcome.Failed, .Some(WorkerError { code: ErrorCode.InputIntegrity, message: "x" }), .None)?
+        assert std.sys.Stdio.Capture.stdout_text()? == ended(r#"{"protocol":"1.0","type":"terminal","job_id":"j","attempt_id":"a","seq":1,"outcome":"failed","error":{"code":"input_integrity","message":"x"},"manifest_ref":null,"manifest_sha256":null}"#)
+    }
+}
+
+test "seq starts at 1 and increments" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.phase("validate", .None)?
+        let values = Map.new<str, f64>()
+        values.insert("energy_total", -1.5)
+        e.metrics(100, .Some(10000), values)?
+        assert e.seq == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == "${ended(r#"{"protocol":"1.0","type":"event","job_id":"j","attempt_id":"a","seq":1,"kind":"phase","phase":"validate","progress":null}"#)}${ended(r#"{"protocol":"1.0","type":"event","job_id":"j","attempt_id":"a","seq":2,"kind":"metrics","step":100,"total":10000,"values":{"energy_total":-1.5}}"#)}"
+    }
+}
+
+test "nan metric is refused" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        let values = Map.new<str, f64>()
+        values.insert("energy_total", std.f64.NAN)
+        let got = try {
+            e.metrics(1, .None, values)?
+            "sent"
+        } catch {
+            ProtocolError.NonFiniteValue => "NonFiniteValue",
+            _ => "other",
+        }
+        assert got == "NonFiniteValue"
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert e.seq == 0
+    }
+}
+
+test "no event after terminal" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.terminal(Outcome.Cancelled, .None, .None)?
+        std.sys.Stdio.Capture.clear_stdout()
+        let got = try {
+            e.phase("compute", .None)?
+            "sent"
+        } catch {
+            ProtocolError.AlreadyTerminated => "AlreadyTerminated",
+            _ => "other",
+        }
+        assert got == "AlreadyTerminated"
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}
+
+test "terminal_without_digest_has_null_ref" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.terminal(Outcome.Nonconverged, .None, .None)?
+        assert std.sys.Stdio.Capture.stdout_text()? == ended(r#"{"protocol":"1.0","type":"terminal","job_id":"j","attempt_id":"a","seq":1,"outcome":"nonconverged","error":null,"manifest_ref":null,"manifest_sha256":null}"#)
+    }
+}
+
+test "terminal_with_digest_names_manifest" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.terminal(Outcome.Succeeded, .None, .Some("ab"))?
+        assert std.sys.Stdio.Capture.stdout_text()? == ended(r#"{"protocol":"1.0","type":"terminal","job_id":"j","attempt_id":"a","seq":1,"outcome":"succeeded","error":null,"manifest_ref":"manifest.json","manifest_sha256":"ab"}"#)
+    }
+}
+
+test "warning_shape" {
+    provide { std.sys.Stdio.Capture } {
+        let e = Emitter.new("j", "a")
+        e.warning("energy_drift", "drift above limit")?
+        assert std.sys.Stdio.Capture.stdout_text()? == ended(r#"{"protocol":"1.0","type":"event","job_id":"j","attempt_id":"a","seq":1,"kind":"warning","code":"energy_drift","message":"drift above limit"}"#)
+    }
+}
+
+test "capabilities_reply_exact" {
+    provide { std.sys.Stdio.Capture } {
+        let features: Vec<str> = Vec.new<str>()
+        features.push("md")
+        features.push("mc")
+        emit_capabilities("r1", "0.1.0", features)?
+        assert std.sys.Stdio.Capture.stdout_text()? == ended(r#"{"protocol":"1.0","type":"capabilities","request_id":"r1","engine_version":"0.1.0","features":["md","mc"],"schema_versions":["1.0"]}"#)
+    }
+}
+
+test "sha256_hex of abc" {
+    assert sha256_hex(std.bytes.of_str("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+test "cancel_requested_table" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("protocol")?
+        defer t.close() ?? ()
+        let dir = t.path()
+        assert !cancel_requested(dir)?
+        std.sys.write_text(std.path.join(dir, "cancel"), "")?
+        assert cancel_requested(dir)?
+        let long = std.bytes.Bytes.new()
+        for _i in 0..5000 {
+            long.push_byte('x')
+        }
+        let name = long.to_str()?
+        let failed = try {
+            let _ = cancel_requested(name)?
+            false
+        } catch {
+            std.sys.IoError { .. } => true,
+        }
+        assert failed
+    }
+}
+
+test "write_manifest returns the digest of the written file" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("protocol")?
+        defer t.close() ?? ()
+        let m = Manifest {
+            schema: "manifest/1",
+            engine: EngineId { name: "e", version: "v", git: "g", blood_version: "0.0.27", target: "t" },
+            config_sha256: "ab",
+            inputs: Vec.new<InputRef>(),
+            seed: .None,
+            backend: "scalar",
+            threads: 1,
+            outcome: Outcome.Succeeded,
+            validity: "accepted",
+            artifacts: Vec.new<Artifact>(),
+            summary_json: "{}",
+            limitations: Vec.new<str>(),
+        }
+        let digest = write_manifest(t.path(), m)?
+        let text = std.sys.Fs.read_text(std.path.join(t.path(), "manifest.json"))?
+        assert text == r#"{"schema":"manifest/1","engine":{"name":"e","version":"v","git":"g","blood_version":"0.0.27","target":"t"},"config_sha256":"ab","inputs":[],"seed":null,"backend":"scalar","threads":1,"outcome":"succeeded","validity":"accepted","artifacts":[],"summary":{},"limitations":[]}"#
+        assert digest == sha256_hex(std.bytes.of_str(text))
+    }
+}

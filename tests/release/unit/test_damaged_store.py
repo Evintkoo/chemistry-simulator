@@ -134,6 +134,17 @@ def test_upgrade_goes_on_with_a_warning(world, tmp_path, capsys, damage, problem
     assert [n for n in backup.names(world.backups) if n.endswith("-pre_upgrade")]
 
 
+def test_a_backup_written_without_the_list_is_still_restorable(world):
+    good = make(world)
+    manifest = json.loads((good / "manifest.json").read_text())
+    del manifest["damaged"]
+    (good / "manifest.json").write_text(json.dumps(manifest | {"corrupt": []}))
+    content = world.path(world.artifact_sha).read_bytes()
+    world.path(world.artifact_sha).unlink()
+    assert restore.restore(good.name, world.url, world.data, world.backups) == []
+    assert world.path(world.artifact_sha).read_bytes() == content
+
+
 # Runs a real backup in its own process and stops it at the copying step.
 HELD = """
 import sys, time

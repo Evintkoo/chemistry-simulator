@@ -307,7 +307,8 @@ def verify(path: Path) -> dict:
     try:
         manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
         known = manifest["format"] == FORMAT
-        files, damaged = manifest["files"], manifest["damaged"]
+        # Backups written before this list existed were only made of whole stores.
+        files, damaged = manifest["files"], manifest.get("damaged", [])
         dump_sha = manifest["dump_sha256"]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise BackupError("manifest", f"unreadable manifest in {path.name}") from error

@@ -33,3 +33,44 @@ it("shows the code of a refusal", async () => {
   await userEvent.click(page.getByRole("button", { name: "Resume" }));
   await expect.element(page.getByText("unsupported")).toBeVisible();
 });
+
+it("opens, cancels and retries a run, and keeps the filters while it pages", async () => {
+  const running = { ...attempt, id: "0190f000-0000-7000-8000-0000000000aa", state: "running" as const };
+  const failed = { ...attempt, id: "0190f000-0000-7000-8000-0000000000bb", state: "failed" as const };
+  const items = [running, failed].map((a) => ({ jobId: a.jobId, attempt: a }));
+  const went: string[] = [];
+  const searches: object[] = [];
+  const app = await renderApp(
+    <JobsRoute search={{ state: "failed", cursor: "c1" }} onSearch={(s) => searches.push(s)} onNavigate={(to) => went.push(to)} />,
+    {
+      "GET /api/v1/jobs": [{ status: 200, json: { items, nextCursor: "c2" } }],
+      [`POST /api/v1/attempts/${running.id}/cancel`]: [{ status: 202, json: running }],
+      [`POST /api/v1/attempts/${failed.id}/retry`]: [{ status: 202, json: jobResponse }],
+    },
+  );
+  await userEvent.click(page.getByRole("button", { name: "Open" }).first());
+  expect(went).toEqual([`/materials/runs/${running.id}`]);
+  await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+  await expect.poll(async () => (await sent(app, "POST", `/api/v1/attempts/${running.id}/cancel`)).length).toBe(1);
+  await userEvent.click(page.getByRole("button", { name: "Retry" }));
+  await expect.poll(async () => (await sent(app, "POST", `/api/v1/attempts/${failed.id}/retry`)).length).toBe(1);
+  await userEvent.click(page.getByRole("button", { name: "Previous" }));
+  await userEvent.click(page.getByRole("button", { name: "Next" }));
+  await userEvent.selectOptions(page.getByLabelText("State"), "");
+  await userEvent.selectOptions(page.getByLabelText("Edition"), "quantum");
+  expect(searches).toEqual([
+    { state: "failed" }, { state: "failed", cursor: "c2" }, {}, { state: "failed", edition: "quantum" },
+  ]);
+});
+
+it("says that there are no runs, and that the list could not be read", async () => {
+  await renderApp(<JobsRoute search={{}} onSearch={() => {}} onNavigate={() => {}} />, {
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
+  });
+  await expect.element(page.getByText("Submitted runs appear here.")).toBeVisible();
+  await cleanupApp();
+  await renderApp(<JobsRoute search={{}} onSearch={() => {}} onNavigate={() => {}} />, {
+    "GET /api/v1/jobs": [{ status: 422, json: problem(422, "unsupported") }],
+  });
+  await expect.element(page.getByText("Request failed")).toBeVisible();
+});

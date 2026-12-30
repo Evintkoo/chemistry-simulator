@@ -1,10 +1,12 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { comparison, problemComparison } from "../../../../../tests/web/fixtures.ts";
+import { comparison, jobList, problemComparison } from "../../../../../tests/web/fixtures.ts";
 import { cleanup, render } from "../../../../../packages/ui/src/testdata/render.tsx";
-import { CompareView } from "./Compare.tsx";
+import { cleanupApp, renderApp } from "../../app/testdata/app.tsx";
+import { CompareRoute, CompareView } from "./Compare.tsx";
 
 afterEach(cleanup);
+afterEach(cleanupApp);
 
 const candidates = [
   { id: "a", label: "Run a", validity: "accepted" as const, selected: true },
@@ -30,4 +32,29 @@ it("lists the differences of a comparison", async () => {
   const rendered = render(<CompareView candidates={candidates} result={comparison} error={null} extra={null} onToggle={() => {}} onCompare={() => {}} />);
   await expect.element(page.getByRole("heading", { name: "Differences" })).toBeVisible();
   for (const d of comparison.differences) expect(rendered.container.textContent).toContain(d.path);
+});
+
+const paged = () => {
+  const old = jobList.items[0]!;
+  const job = (id: string, createdAt: string) => ({ ...old, jobId: id, attempt: { ...old.attempt, id, createdAt } });
+  return { "GET /api/v1/jobs": [
+    { status: 200, json: { items: [job(NEW, "2026-12-30T11:00:00Z")], nextCursor: "c1" } },
+    { status: 200, json: { items: [job(OLD, "2026-01-01T00:00:00Z")], nextCursor: null } },
+  ] };
+};
+const NEW = "00000000-0000-4000-8000-00000000000a";
+const OLD = "00000000-0000-4000-8000-00000000000b";
+
+it("reaches runs older than the first page", async () => {
+  const app = await renderApp(<CompareRoute edition="materials" runs={[]} module={undefined} onRuns={() => {}} />, paged());
+  await expect.element(page.getByRole("checkbox", { name: /11:00:00/ })).toBeVisible();
+  await page.getByRole("button", { name: "Show older runs" }).click();
+  await expect.element(page.getByRole("checkbox", { name: /2026-01-01/ })).toBeVisible();
+  const asked = (await app.requests()).filter((r) => r.path === "/api/v1/jobs");
+  expect(asked.at(-1)!.query.cursor).toBe("c1");
+});
+
+it("reads on until every run of the URL is listed and ticked", async () => {
+  await renderApp(<CompareRoute edition="materials" runs={[OLD]} module={undefined} onRuns={() => {}} />, paged());
+  await expect.element(page.getByRole("checkbox", { name: /2026-01-01/ })).toBeChecked();
 });

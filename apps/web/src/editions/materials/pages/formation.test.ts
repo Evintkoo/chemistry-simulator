@@ -22,3 +22,11 @@ it("reads the analyses of the project and picks the one of this pair", () => {
   expect(flow([ok(jobs), ok(list)])).toEqual({ done: { attempt: analyze.attempt, list } });
   expect(analysisFlow("pid", "p", "other")([ok(jobs), ok(list)])).toEqual({ done: null });
 });
+
+it("reads every page of the project's runs, so an old energy is still found", () => {
+  const flow = analysisFlow("pid", "p", "v");
+  const first = { items: [], nextCursor: "c1" };
+  expect(flow([ok(first)])).toEqual({ effect: { call: "listJobs", args: [{ projectId: "pid", cursor: "c1" }] } });
+  expect(flow([ok(first), ok(jobs)])).toEqual({ effect: { call: "listArtifacts", args: ["a"] } });
+  expect(flow([ok(first), ok(jobs), ok(list)])).toEqual({ done: { attempt: analyze.attempt, list } });
+});

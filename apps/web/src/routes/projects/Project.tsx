@@ -1,19 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import type { JobListResponse, ProjectDetail, ProjectListProps } from "@bstudio/contracts";
-import { Link, ProjectList, ProjectTemplate, RunQueue, Spinner } from "@bstudio/ui";
+import { Button, Link, ProjectList, ProjectTemplate, RunQueue, Spinner } from "@bstudio/ui";
 import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { useState } from "react";
 import { ActionError } from "../../app/ActionError.tsx";
 import { RouteEmpty, PageError } from "../../app/errors.tsx";
 import { useApi, useCapabilities } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
-import { jobsQuery } from "../../features/jobs/api/queries.ts";
+import { useRunPages } from "../../features/jobs/api/queries.ts";
 import { toQueueRows } from "../../features/jobs/model/viewModels.ts";
 import { projectIntents, projectQuery } from "../../features/projects/api/queries.ts";
 
 export type ProjectViewProps = Omit<ProjectListProps, "items"> & {
   readonly project: ProjectDetail;
   readonly jobs: JobListResponse | null;
+  readonly onOlderRuns?: (() => void) | null;
   readonly hasEditionPages: boolean;
   readonly actionError: ApiError | null;
   onReload(): void;
@@ -57,6 +58,7 @@ export function ProjectView(p: ProjectViewProps) {
         {p.jobs && p.jobs.items.length > 0 ? (
           <RunQueue rows={toQueueRows(p.jobs)} onOpen={p.onOpenRun} onCancel={p.onCancelRun} onRetry={p.onRetryRun} onResume={p.onResumeRun} />
         ) : null}
+        {p.onOlderRuns ? <Button variant="secondary" onPress={p.onOlderRuns}>Show older runs</Button> : null}
       </section>
     </ProjectTemplate>
   );
@@ -70,13 +72,13 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
   const capabilities = useCapabilities();
   const [intents] = useState(() => new Map<string, string>());
   const project = useQuery(projectQuery(api, projectId));
-  const jobs = useQuery(jobsQuery(api, { projectId }));
+  const jobs = useRunPages(api, { projectId });
   const error = (project.error ?? capabilities.error) as ApiError | null;
   if (error) return <PageError heading="Project" error={error} onRetry={action.reload} />;
   if (!project.data || !capabilities.data) return <Spinner label="Loading" />;
   const detail = project.data;
   return (
-    <ProjectView project={detail} jobs={jobs.data ?? null} hasEditionPages={hasEditionPages}
+    <ProjectView project={detail} jobs={jobs.jobs} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages}
       retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}
       onOpen={() => onNavigate(`/${detail.edition}/projects/${detail.id}`)}
       {...projectIntents(api, action, [detail])}

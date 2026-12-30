@@ -8,7 +8,7 @@ import { download } from "../../app/editionKit.ts";
 import { PageError } from "../../app/errors.tsx";
 import { useApi, useCapabilities } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
-import { jobsQuery } from "../../features/jobs/api/queries.ts";
+import { useRunPages } from "../../features/jobs/api/queries.ts";
 import { preferencesQuery } from "../../features/settings/api/queries.ts";
 import { formatBytes, retentionText } from "../../features/settings/model/viewModels.ts";
 
@@ -18,6 +18,7 @@ export type SettingsViewProps = {
   readonly retentionDays: number;
   readonly log: readonly ClientEvent[];
   readonly jobs: JobListResponse | null;
+  readonly onOlderRuns?: (() => void) | null;
   readonly actionError: ApiError | null;
   onPreferences(change: UpdatePreferencesRequest): void;
   onDiagnostics(attemptIds: string[]): void;
@@ -56,6 +57,7 @@ export function SettingsView(p: SettingsViewProps) {
                 checked={chosen.includes(a.id)}
                 onChange={(on) => setChosen((c) => (on ? [...c, a.id] : c.filter((id) => id !== a.id)))} />
             ))}
+            {p.onOlderRuns ? <Button variant="secondary" onPress={p.onOlderRuns}>Show older runs</Button> : null}
             <Button variant="secondary" onPress={() => p.onDiagnostics([...chosen])}>Download diagnostics</Button>
           </>
         }
@@ -71,14 +73,14 @@ export function SettingsRoute() {
   const action = useAction();
   const preferences = useQuery(preferencesQuery(api));
   const capabilities = useCapabilities();
-  const jobs = useQuery(jobsQuery(api, {}));
+  const jobs = useRunPages(api, {});
   const error = (preferences.error ?? capabilities.error) as ApiError | null;
   if (error) return <PageError heading="Settings" error={error} onRetry={action.reload} />;
   const current = preferences.data;
   if (!current || !capabilities.data) return <Spinner label="Loading" />;
   return (
     <SettingsView preferences={current} storage={capabilities.data.storage} retentionDays={capabilities.data.retentionDays}
-      log={api.log.entries()} jobs={jobs.data ?? null} actionError={action.error} onReload={action.reload}
+      log={api.log.entries()} jobs={jobs.jobs} onOlderRuns={jobs.older} actionError={action.error} onReload={action.reload}
       onPreferences={(change) => void action.run(() => api.updatePreferences(change, { ifMatch: current.rowVersion }))}
       onDiagnostics={(attemptIds) => void action.run(() => api.exportDiagnostics({ attemptIds }), (bundle) => download(json(bundle), "diagnostics.json"))}
       onDownloadLog={() => download(json(api.log.entries()), "client-log.json")} />

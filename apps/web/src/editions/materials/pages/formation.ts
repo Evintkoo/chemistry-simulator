@@ -10,9 +10,17 @@ export function analysisFlow(projectId: string, pristineSha256: string, vacancyS
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const [jobs, ...lists] = replies.map((r) => (r.ok ? r.value : undefined));
-    if (!jobs) return { effect: { call: "listJobs", args: [{ projectId }] } };
-    const analyses = (jobs as JobListResponse).items.map((j) => j.attempt).filter((a) => a.action === "analyze");
+    const values = replies.map((r) => (r.ok ? r.value : undefined));
+    // Every page of the project's runs comes first, then the artifacts of each analysis among them.
+    const pages: JobListResponse[] = [];
+    do {
+      const page = values[pages.length] as JobListResponse | undefined;
+      const cursor = pages.at(-1)?.nextCursor;
+      if (!page) return { effect: { call: "listJobs", args: [{ projectId, ...(cursor ? { cursor } : {}) }] } };
+      pages.push(page);
+    } while (pages.at(-1)!.nextCursor !== null);
+    const lists = values.slice(pages.length);
+    const analyses = pages.flatMap((p) => p.items).map((j) => j.attempt).filter((a) => a.action === "analyze");
     const next = analyses[lists.length];
     if (next) return { effect: { call: "listArtifacts", args: [next.id] } };
     const found = findFormation(analyses.map((a, i) => ({

@@ -1,14 +1,13 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import type { ComparePanelProps, ComparisonResponse, Edition } from "@bstudio/contracts";
-import { Checkbox, ComparePanel, CompareTemplate, MetricValue, Spinner } from "@bstudio/ui";
+import { Button, Checkbox, ComparePanel, CompareTemplate, MetricValue, Spinner } from "@bstudio/ui";
 import type { ApiError } from "@bstudio/web-client";
 import type { EditionModule } from "../../app/editionRegistry.ts";
 import { RouteEmpty, RouteError } from "../../app/errors.tsx";
 import { useApi } from "../../app/providers.tsx";
 import { useComparison } from "../../features/comparison/api/queries.ts";
 import { canCompare, toggleRun } from "../../features/comparison/model/viewModels.ts";
-import { jobsQuery } from "../../features/jobs/api/queries.ts";
+import { useRunPages } from "../../features/jobs/api/queries.ts";
 import { summaryLabel } from "../../features/results/model/summary.ts";
 import { validityOf } from "../../features/results/model/viewModels.ts";
 
@@ -17,6 +16,8 @@ export type CompareViewProps = {
   readonly result: ComparisonResponse | null;
   readonly error: ApiError | null;
   readonly extra: React.ReactNode;
+  /** Reads older runs; absent or null when every run is listed. */
+  readonly onOlder?: (() => void) | null;
   onToggle(id: string): void;
   onCompare(allowModelDifference: boolean): void;
 };
@@ -51,6 +52,7 @@ export function CompareView(p: CompareViewProps) {
           </>
         ) : null}
       </ComparePanel>
+      {p.onOlder ? <Button variant="secondary" onPress={p.onOlder}>Show older runs</Button> : null}
       <Checkbox id="allow-model-differences" label="Allow model differences" checked={allow} onChange={setAllow} />
       <p>Select 2 to 16 runs.</p>
     </CompareTemplate>
@@ -67,13 +69,18 @@ type Props = {
 export function CompareRoute({ edition, runs, module, onRuns }: Props) {
   const api = useApi();
   const comparison = useComparison(api);
-  const jobs = useQuery(jobsQuery(api, { edition }));
-  const candidates = jobs.data?.items.map(({ attempt: a }) => ({
+  const jobs = useRunPages(api, { edition });
+  // A link can name runs that are older than the first page: read on until they are listed.
+  const unlisted = jobs.jobs !== null && runs.some((id) => !jobs.jobs!.items.some((j) => j.attempt.id === id));
+  useEffect(() => {
+    if (unlisted && !jobs.reading) jobs.older?.();
+  }, [unlisted, jobs.reading, jobs.jobs?.items.length]);
+  const candidates = jobs.jobs?.items.map(({ attempt: a }) => ({
     id: a.id, label: `${a.projectName}: ${a.action}, ${a.createdAt}`, validity: validityOf(a), selected: runs.includes(a.id),
   })) ?? null;
   return (
     <CompareView candidates={candidates} result={comparison.result}
-      error={comparison.error ?? (jobs.error as ApiError | null)}
+      error={comparison.error ?? jobs.error} onOlder={jobs.older}
       extra={comparison.result ? module?.compareContent(comparison.result) : null}
       onToggle={(id) => { comparison.clear(); onRuns(toggleRun(runs, id)); }}
       onCompare={(allow) => void comparison.compare([...runs], allow)} />

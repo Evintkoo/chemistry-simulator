@@ -1,0 +1,101 @@
+# Laid over infrastructure/dev.compose.yaml by stack.py: the two apps as containers, from the
+# mounted repo. Every host path is absolute because compose resolves relative ones against the first file.
+x-deno: &deno
+  image: bstudio-engine-test
+  working_dir: /repo
+  volumes: &repo
+    - ${BSTUDIO_ROOT}:/repo:ro
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    networks: [default, appdb, enginedb]
+
+  # Gives the data volume to the app user; engine (root, group 1000) writes there too.
+  init:
+    <<: *deno
+    build:
+      context: ${BSTUDIO_ROOT}/tests/backend
+      dockerfile: engine.Dockerfile
+    user: "0"
+    entrypoint: []
+    command: ["sh", "-c", "chown 1000:1000 /data && chmod 2770 /data && chmod 0711 /work"]
+    network_mode: none
+    volumes:
+      - data:/data
+      - work:/work
+
+  app:
+    <<: *deno
+    user: "1000:1000"
+    entrypoint: []
+    command: ["deno", "run", "--frozen", "-A", "apps/api/src/main.ts"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks: [default, appdb]
+    ports:
+      - "127.0.0.1:${BSTUDIO_PORT}:8080"
+    environment:
+      DATABASE_URL: postgres://bstudio:${PGPASSWORD}@postgres:5432/bstudio
+      BSTUDIO_PORT: ${BSTUDIO_PORT}
+      BSTUDIO_DATA_DIR: /data
+      BSTUDIO_WEB_DIR: /repo/apps/web/dist
+      BSTUDIO_REFERENCES_FILE: /refs/references.json
+      APP_VERSION: ${APP_VERSION}
+      LOG_LEVEL: debug
+      DENO_DIR: /tmp/deno
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    volumes:
+      - ${BSTUDIO_ROOT}:/repo:ro
+      - ${BSTUDIO_STATE}/refs:/refs:ro
+      - data:/data
+
+  engine:
+    <<: *deno
+    user: "0:1000"
+    entrypoint: []
+    command: ["deno", "run", "--frozen", "-A", "apps/scheduler/src/main.ts"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks: [enginedb]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]
+    read_only: true
+    init: true
+    mem_limit: ${BSTUDIO_ENGINE_MEM}
+    tmpfs: ["/tmp:mode=0700"]
+    environment:
+      DATABASE_URL: postgres://bstudio:${PGPASSWORD}@postgres:5432/bstudio
+      BSTUDIO_DATA_DIR: /data
+      BSTUDIO_WORK_DIR: /work
+      BSTUDIO_WORKERS_FILE: /workers.json
+      APP_VERSION: ${APP_VERSION}
+      LOG_LEVEL: debug
+      DENO_DIR: /tmp/deno
+    volumes:
+      - ${BSTUDIO_ROOT}:/repo:ro
+      - ${BSTUDIO_ROOT}/dist/bin/linux-${BSTUDIO_ARCH}:/opt/workers:ro
+      - ${BSTUDIO_STATE}/workers.json:/workers.json:ro
+      - data:/data
+      - work:/work
+
+networks:
+  appdb:
+    internal: true
+  enginedb:
+    internal: true
+
+volumes:
+  data:
+  work:

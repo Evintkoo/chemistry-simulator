@@ -1,0 +1,4 @@
+[
+  {"edition": "materials", "path": "/opt/workers/bmat"},
+  {"edition": "quantum", "path": "/opt/workers/bqchem"}
+]

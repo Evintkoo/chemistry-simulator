@@ -11,3 +11,47 @@ test "budget_mib_is_the_smaller" {
     assert budget_mib(1024, 2048) == 1024
     assert budget_mib(4096, 2048) == 2048
 }
+
+priv fn request_line(config_ref: str, digest: str, inputs: str) -> str {
+    "{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r\",\"action\":\"run\",\"job_id\":\"j\",\"attempt_id\":\"a\",\"config_ref\":\"$config_ref\",\"config_sha256\":\"$digest\",\"inputs\":$inputs,\"memory_budget_mib\":2048}\n"
+}
+
+// The exit code and stdout of one worker given `stdin`.
+priv fn served(in_dir: str, out_dir: str, stdin: str) -> (u8, str) needs { std.sys.Fs, std.sys.Clock } {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(stdin)
+        let code = worker(in_dir.clone(), out_dir.clone())
+        (code, std.sys.Stdio.Capture.stdout_text() ?? "")
+    }
+}
+
+test "a_request_that_cannot_start_ends_in_a_failed_terminal_line" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("worker")?
+        defer t.close() ?? ()
+        let digest = core.protocol.sha256_hex(std.bytes.of_str("{}"))
+        std.sys.write_text(std.path.join(t.path(), "config.json"), "{}")?
+        let outside = served(t.path(), std.path.join(t.path(), "a"), request_line("../config.json", digest, "[]"))
+        assert outside.0 == 0 && outside.1.contains("\"code\":\"input_integrity\"")
+        // A name the engine does not know, and a known name at another path.
+        for (out, input) in [
+            ("b", "[{\"name\":\"other\",\"ref\":\"inputs/other/manifest.json\",\"sha256\":\"ab\"}]"),
+            ("c", "[{\"name\":\"run\",\"ref\":\"inputs/previous/manifest.json\",\"sha256\":\"ab\"}]"),
+        ] {
+            let done = served(t.path(), std.path.join(t.path(), out), request_line("config.json", digest, input))
+            assert done.0 == 0 && done.1.contains("\"code\":\"input_integrity\"")
+            assert done.1.contains("\"outcome\":\"failed\"")
+        }
+        // A config that does not decode is reported by the run.
+        let undecoded = served(t.path(), std.path.join(t.path(), "d"), request_line("config.json", digest, "[]"))
+        assert undecoded.0 == 0 && undecoded.1.contains("\"code\":\"invalid_shape\"")
+        let changed = served(t.path(), std.path.join(t.path(), "e"), request_line("config.json", "ab", "[]"))
+        assert changed.0 == 0 && changed.1.contains("\"outcome\":\"failed\"")
+    }
+}
+
+test "a_line_that_is_not_a_request_ends_the_worker_with_2" {
+    provide { std.sys.Host } {
+        assert served("in", "out", "nonsense\n").0 == 2
+    }
+}

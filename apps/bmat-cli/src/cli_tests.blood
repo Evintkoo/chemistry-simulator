@@ -267,3 +267,112 @@ test "verify_fails" {
         assert done.1.contains("nist/config4/force_shift/rc3.0 pass\n")
     }
 }
+
+test "arguments_that_are_not_options_are_usage_errors" {
+    provide { std.sys.Host } {
+        assert exit_of(["validate", "c.json"]) == 2
+        assert exit_of(["validate", "--config", "a", "--config", "b"]) == 2
+        assert exit_of(["validate", "--other", "a"]) == 2
+        assert exit_of(["validate", "--config"]) == 2
+        assert exit_of(["version", "now"]) == 2
+        assert exit_of(["benchmark", "--suite", "neighbor-scaling", "--atoms", "many", "--repeats", "1"]) == 2
+        assert exit_of(["run", "--config", "c", "--out", "d", "--log-level", "trace"]) == 2
+    }
+}
+
+priv fn build_args(lattice: str, density: str, out: str) -> Vec<str> {
+    ["build", "--lattice", lattice.clone(), "--replicas", "3,3,3", "--density", density.clone(), "--mass", "1", "--out", out.clone()].to_vec()
+}
+
+test "build_writes_every_lattice_and_refuses_what_it_cannot_build" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let out = std.path.join(t.path(), "s.json")
+        assert cli(build_args("sc", "0.8", out.clone())).0 == 0
+        assert cli(build_args("bcc", "0.8", out.clone())).0 == 0
+        assert cli(build_args("sc", "dense", out.clone())).0 == 2
+        let none = cli(build_args("sc", "0", out.clone()))
+        assert none.0 == 1 && none.1.starts_with("{\"code\":\"invalid_shape\"")
+        let unwritable = cli(build_args("sc", "0.8", std.path.join(t.path(), "no/s.json")))
+        assert unwritable.0 == 1 && unwritable.1.starts_with("{\"code\":\"io_error\"")
+        let far = build_args("sc", "0.8", out.clone())
+        far.push("--remove-id")
+        far.push("4294967296")
+        assert cli(far).0 == 2
+        let absent = build_args("sc", "0.8", out.clone())
+        absent.push("--remove-id")
+        absent.push("999")
+        assert cli(absent).0 == 1
+    }
+}
+
+test "resume_and_inspect_refuse_what_is_not_there" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text())?
+        let other = cli(["resume", "--checkpoint", std.path.join(t.path(), "state.bin"), "--config", config.clone(), "--out", "o"])
+        assert other.0 == 1 && other.1.starts_with("{\"code\":\"incompatible_checkpoint\"")
+        let missing = cli(["resume", "--checkpoint", std.path.join(t.path(), "checkpoint.bin"), "--config", config.clone(), "--out", "o"])
+        assert missing.0 == 1 && missing.1.starts_with("{\"code\":\"io_error\"")
+        let nowhere = cli(["inspect", "--run", std.path.join(t.path(), "none")])
+        assert nowhere.0 == 1 && nowhere.1.starts_with("{\"code\":\"io_error\"")
+        let big = put(t.path(), "big.json", md_text().replace("\"steps\":100", "\"steps\":1000000000000"))?
+        let refused = cli(["estimate", "--config", big])
+        assert refused.0 == 1 && refused.1.starts_with("{\"code\":\"budget_exceeded\"")
+        let many = cli(["benchmark", "--suite", "neighbor-scaling", "--atoms", "100000000", "--repeats", "1"])
+        assert many.0 == 1 && many.1.starts_with("{\"code\":\"budget_exceeded\"")
+    }
+}
+
+test "analyze_refuses_an_unknown_observable_and_a_run_without_frames" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let text = config_text("relax", "{\"kind\":\"relax\",\"force_tol\":1.0,\"energy_tol\":1e-9,\"max_steps\":5}",
+                               "{\"kind\":\"direct\"}")
+        let config = put(t.path(), "relax.json", text)?
+        let out = std.path.join(t.path(), "out")
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
+        let results = std.path.join(t.path(), "a")
+        assert exit_of(["analyze", "--run", out.clone(), "--config", config.clone(), "--observables", "vdos", "--out", results.clone()]) == 2
+        let frames = cli(["analyze", "--run", out.clone(), "--config", config.clone(), "--observables", "msd", "--out", results.clone()])
+        assert frames.0 == 1 && frames.1.starts_with("{\"code\":\"invalid_shape\",\"at\":\"positions\"")
+    }
+}
+
+test "verify_refuses_a_worker_digest_that_is_not_one" {
+    provide { std.sys.Host } {
+        let hex = core.protocol.sha256_hex(std.bytes.of_str("x"))
+        let short: str = "sha256:ab"
+        for bad in [short, "sha999:$hex", "sha256:${"z".repeat(64)}", "sha256:${"/".repeat(64)}"] {
+            assert exit_of(["verify", "--suite", "lj-nist", "--fixtures", "f", "--worker-digest", bad.clone()]) == 2
+        }
+    }
+}
+
+test "verify_judges_damaged_references_as_failed_or_not_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let empty = cli(["verify", "--suite", "lj-nist", "--fixtures", t.path()])
+        assert empty.0 == 1 && empty.1.starts_with("{\"code\":\"io_error\"")
+        let nist = copy_nist(t.path())?
+        std.sys.Fs.make_dir_all(std.path.join(t.path(), "lammps"))?
+        assert pair_status(t.path(), "{}")? == "fail"
+        assert pair_status(t.path(), pair_fixture(1.0, 1.0, 1.0).replace("[10.0,10.0,10.0]", "[0.0,10.0,10.0]"))? == "fail"
+        assert pair_status(t.path(), pair_fixture(1.0, 1.0, 1.0).replace("\"forces\":[", "\"forces\":[[0.0],"))? == "fail"
+        std.sys.write_text(std.path.join(nist, "configs/config1.json"), "{}")?
+        std.sys.Fs.remove(std.path.join(nist, "configs/config2.json"))?
+        let table = std.sys.Fs.read_text(std.path.join(nist, "cuboid.json"))?
+        std.sys.write_text(std.path.join(nist, "cuboid.json"), table.replace("E+", "x"))?
+        let done = cli(["verify", "--suite", "lj-nist", "--fixtures", t.path()]).1
+        assert done.contains("nist/config1/truncate/rc3.0 fail\n")
+        assert done.contains("nist/config2/truncate/rc3.0 not_run\n")
+        assert done.contains("nist/config3/truncate/rc3.0 fail\n")
+        std.sys.write_text(std.path.join(nist, "cuboid.json"), "{}")?
+        let bad = cli(["verify", "--suite", "lj-nist", "--fixtures", t.path()])
+        assert bad.0 == 1 && bad.1.contains("\"at\":\"cuboid\"")
+    }
+}

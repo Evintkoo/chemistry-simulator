@@ -3,6 +3,9 @@ import type { ComparePanelProps, ComparisonResponse, Edition } from "@bstudio/co
 import { Button, Checkbox, ComparePanel, CompareTemplate, MetricValue, Spinner } from "@bstudio/ui";
 import type { ApiError } from "@bstudio/web-client";
 import type { EditionModule } from "../../app/editionRegistry.ts";
+import { unitText } from "../../app/units.ts";
+import { actionWords, whenWords } from "../../features/projects/model/runWords.ts";
+import "./run.css";
 import { RouteEmpty, RouteError } from "../../app/errors.tsx";
 import { useApi } from "../../app/providers.tsx";
 import { useComparison } from "../../features/comparison/api/queries.ts";
@@ -26,6 +29,7 @@ export function CompareView(p: CompareViewProps) {
   const [allow, setAllow] = useState(false);
   const issues = p.error?.issues.map((i) => ({ code: i.code, message: i.message })) ?? [];
   const selected = p.candidates?.filter((c) => c.selected).map((c) => c.id) ?? [];
+  const named = (id: string) => p.candidates?.find((c) => c.id === id)?.label ?? `Run ${id}`;
   return (
     <CompareTemplate heading="Compare runs">
       {p.candidates === null ? <Spinner label="Loading" /> : null}
@@ -35,18 +39,20 @@ export function CompareView(p: CompareViewProps) {
         onCompare={() => { if (canCompare(selected)) p.onCompare(allow); }}>
         {p.result ? (
           <>
-            {p.result.series.map((s) => (
-              <section key={s.attemptId} aria-label={`Run ${s.attemptId}`}>
-                <h2>Run {s.attemptId}</h2>
-                {Object.entries(s.summary).map(([label, { value, units }]) => (
-                  <MetricValue key={label} label={summaryLabel(label)} value={value} unit={units}
-                    status={p.candidates?.find((c) => c.id === s.attemptId)?.validity ?? "unavailable"} />
-                ))}
-              </section>
-            ))}
+            <div className="compare-runs">
+              {p.result.series.map((s) => (
+                <section key={s.attemptId} aria-label={`Run ${s.attemptId}`} className="ui-card ui-stack">
+                  <h2>{named(s.attemptId)}</h2>
+                  {Object.entries(s.summary).map(([label, { value, units }]) => (
+                    <MetricValue key={label} label={summaryLabel(label)} value={value} unit={unitText(units)}
+                      status={p.candidates?.find((c) => c.id === s.attemptId)?.validity ?? "unavailable"} />
+                  ))}
+                </section>
+              ))}
+            </div>
             <h2>Differences</h2>
             {p.result.differences.length === 0 ? <p>None.</p> : (
-              <ul>{p.result.differences.map((d) => <li key={d.path}>{d.path}: {d.values.map((v, i) => `run ${p.result!.series[i]!.attemptId}: ${JSON.stringify(v)}`).join(", ")}</li>)}</ul>
+              <ul>{p.result.differences.map((d) => <li key={d.path}>{d.path}: {d.values.map((v, i) => `${named(p.result!.series[i]!.attemptId)}: ${JSON.stringify(v)}`).join(", ")}</li>)}</ul>
             )}
             {p.extra}
           </>
@@ -76,7 +82,7 @@ export function CompareRoute({ edition, runs, module, onRuns }: Props) {
     if (unlisted && !jobs.reading) jobs.older?.();
   }, [unlisted, jobs.reading, jobs.jobs?.items.length]);
   const candidates = jobs.jobs?.items.map(({ attempt: a }) => ({
-    id: a.id, label: `${a.projectName}: ${a.action}, ${a.createdAt}`, validity: validityOf(a), selected: runs.includes(a.id),
+    id: a.id, label: `${a.projectName}: ${actionWords(a.action).toLowerCase()}, ${whenWords(a.createdAt)}`, validity: validityOf(a), selected: runs.includes(a.id),
   })) ?? null;
   return (
     <CompareView candidates={candidates} result={comparison.result}

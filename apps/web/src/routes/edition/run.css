@@ -3,3 +3,10 @@
 .run-details > h2 { margin: 0; font-size: var(--type-3); color: var(--ink-muted); }
 .run-details summary { cursor: pointer; }
 .run-details summary h2 { display: inline; font-size: var(--type-3); color: var(--ink-muted); }
+
+/* Compared runs side by side; one column where there is no room for two. */
+.compare-runs {
+  display: grid;
+  gap: var(--space-4, 16px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}

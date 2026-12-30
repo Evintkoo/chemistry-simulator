@@ -32,8 +32,13 @@ async function runAttempt(job: Claim, deps: Deps): Promise<boolean> {
     return true;
   } catch (e) {
     await logFailure(deps.log, e, job.attemptId);
-    let usable = !(e instanceof SlotNotEmpty);
-    if (usable) usable = await reapSlot(deps.slot).then(() => true, () => false);
+    let usable = !(e instanceof SlotNotEmpty); // `supervise` has logged that one
+    if (usable) {
+      usable = await reapSlot(deps.slot).then(() => true, async (again) => {
+        await logFailure(deps.log, again, job.attemptId);
+        return false;
+      });
+    }
     try {
       await abandon(job.attemptId, deps); // stores none of its files
     } catch (again) {
@@ -105,6 +110,7 @@ export async function main(env: Record<string, string>, checkpoint: Checkpoint):
   for (;;) {
     for (const slot of dirty) {
       if (await reapSlot(slot, 100).then(() => true, () => false)) {
+        log({ event: "step", step: "slot_emptied" });
         dirty.delete(slot);
         busy.delete(slot);
       }

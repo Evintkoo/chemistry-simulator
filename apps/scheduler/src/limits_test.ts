@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { isGone, limitArgv, pidsRunningAs, reapSlot, runsAs, secureScratch, slotId, spawnOptions } from "./limits.ts";
+import { CLEAN_SCANS, cleanScans, isGone, limitArgv, pidsRunningAs, reapSlot, runsAs, scanSlot, secureScratch, slotId, spawnOptions } from "./limits.ts";
 import { PROBE } from "../../../tests/backend/helpers/world.ts";
 
 Deno.test("limitArgv is exactly the prlimit call", () => {
@@ -52,11 +52,32 @@ Deno.test("pidsRunningAs reads every numbered process and nothing else", async (
       await Deno.mkdir(`${proc}/${name}`);
       await Deno.writeTextFile(`${proc}/${name}/status`, status("R (running)", `${uid}\t${uid}\t${uid}\t${uid}`));
     }
+    assert.equal((await scanSlot(65532, proc)).vanished, false);
     await Deno.mkdir(`${proc}/15`); // ended between the listing and the read
-    assert.deepEqual((await pidsRunningAs(65532, proc)).sort(), [12, 14]);
+    assert.deepEqual([...await pidsRunningAs(65532, proc)].sort(), [12, 14]);
+    assert.equal((await scanSlot(65532, proc)).vanished, true);
   } finally {
     await Deno.remove(proc, { recursive: true });
   }
+});
+
+Deno.test("only three scans in a row that found and lost nothing make a slot empty", () => {
+  const clean = { pids: [], vanished: false };
+  const killed = { pids: [12], vanished: false };
+  const vanished = { pids: [], vanished: true };
+  const zombie = "Name:\tw\nState:\tZ (zombie)\nUid:\t65532\t65532\t65532\t65532\nThreads:\t1\n";
+  const onlyZombie = { pids: runsAs(zombie, 65532) ? [7] : [], vanished: false };
+  const run = (scans: { pids: number[]; vanished: boolean }[]) => scans.reduce(cleanScans, 0);
+  const table: [string, { pids: number[]; vanished: boolean }[], number][] = [
+    ["clean x3", [clean, clean, clean], 3],
+    ["two are not enough", [clean, clean], 2],
+    ["something was killed", [clean, clean, killed], 0],
+    ["something vanished", [clean, clean, vanished], 0],
+    ["count starts again", [clean, vanished, clean, clean], 2],
+    ["zombies do not count", [onlyZombie, onlyZombie, onlyZombie], 3],
+  ];
+  for (const [name, scans, expected] of table) assert.equal(run(scans), expected, name);
+  assert.equal(CLEAN_SCANS, 3);
 });
 
 // The tests below need Linux, root and the engine image.
@@ -105,6 +126,17 @@ Deno.test("linux: reapSlot leaves no process of the slot, also one that fights b
   await reapSlot(0);
   assert.deepEqual(await pidsRunningAs(slotId(0)), []);
   assert.ok(performance.now() - started < 4000);
+});
+
+Deno.test("linux: reapSlot ends a chain that forks and exits without pause", async () => {
+  // Each shell starts the next one and leaves; four such chains at once.
+  const link = 'c="$1"; sh -c "$c" x "$c" &';
+  await inSlot(0, ["/bin/sh", "-c", `for i in 1 2 3 4; do sh -c "$1" x "$1" >/dev/null 2>&1 & done`, "x", link]);
+  await reapSlot(0);
+  for (let i = 0; i < 20; i++) {
+    assert.deepEqual(await pidsRunningAs(slotId(0)), []);
+    await new Promise((done) => setTimeout(done, 10));
+  }
 });
 
 Deno.test("linux: the CPU, memory and file size limits kill", async () => {

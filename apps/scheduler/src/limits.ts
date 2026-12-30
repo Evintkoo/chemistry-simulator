@@ -59,32 +59,81 @@ export function isGone(e: unknown): boolean {
   return e instanceof Deno.errors.NotFound || (e as Error).message.includes("(os error 3)");
 }
 
-/** Every process under `procDir` that runs as `uid`. */
-export async function pidsRunningAs(uid: number, procDir = "/proc"): Promise<number[]> {
+export type Scan = { readonly pids: readonly number[]; readonly vanished: boolean };
+
+/** One pass over `procDir`: who runs as `uid`, and whether a listed process was gone before it could be read. */
+export async function scanSlot(uid: number, procDir = "/proc"): Promise<Scan> {
   const pids: number[] = [];
+  let vanished = false;
   for await (const entry of Deno.readDir(procDir)) {
     if (!/^[0-9]+$/.test(entry.name)) continue;
     try {
       if (runsAs(await Deno.readTextFile(`${procDir}/${entry.name}/status`), uid)) pids.push(Number(entry.name));
     } catch (e) {
-      // The process ended while we looked. Anything else means we cannot know, and must not say "empty".
+      // Anything else means we cannot know, and must not say "empty".
       if (!isGone(e)) throw e;
+      vanished = true;
     }
   }
-  return pids;
+  return { pids, vanished };
+}
+
+export const pidsRunningAs = async (uid: number, procDir = "/proc"): Promise<readonly number[]> =>
+  (await scanSlot(uid, procDir)).pids;
+
+export const CLEAN_SCANS = 3;
+
+/**
+ * How many clean scans in a row there are after this one; the slot is empty at CLEAN_SCANS. A scan that found a
+ * process (which is then killed) or lost one while reading it proves nothing: what vanished may have left a child
+ * that was not listed.
+ */
+export function cleanScans(before: number, scan: Scan): number {
+  return scan.pids.length > 0 || scan.vanished ? 0 : before + 1;
 }
 
 /**
- * Kills every process of the slot from outside it (the scheduler has CAP_KILL; a shell run as the slot uid could be
- * killed or out-forked by the worker). Throws when the slot is still not empty after `limitMs`.
+ * `kill(-1)` from inside the slot uid. The kernel holds the task list while it delivers it, so no fork slips past,
+ * even a chain that forks and exits faster than `/proc` can be listed. The worker can kill this shell first, so it
+ * proves nothing: the scans do.
+ */
+async function killAsSlot(slot: number): Promise<void> {
+  try {
+    await new Deno.Command("/bin/sh", {
+      args: ["-c", "kill -KILL -1"],
+      clearEnv: true,
+      env: {},
+      uid: slotId(slot),
+      gid: slotId(slot),
+      stdin: "null",
+      stdout: "null",
+      stderr: "null",
+    }).output();
+  } catch {
+    // the scans decide
+  }
+}
+
+/**
+ * Empties the slot and proves it: CLEAN_SCANS scans in a row, a pause between them, that found nothing and lost
+ * nothing. Throws when that cannot be had within `limitMs`; the slot then stays closed.
+ *
+ * Why this is enough against a process that forks during a scan: the uid runs under RLIMIT_NPROC 64 (`limitArgv`),
+ * so it cannot outrun the kills with numbers; `killAsSlot` takes all of them at once; and a survivor would have to
+ * be missed by three listings in a row.
  */
 export async function reapSlot(slot: number, limitMs = 2000): Promise<void> {
   const until = performance.now() + limitMs;
+  await killAsSlot(slot);
+  let clean = 0;
   for (;;) {
-    const pids = await pidsRunningAs(slotId(slot));
-    if (pids.length === 0) return;
-    if (performance.now() >= until) throw new Error(`slot ${slot} still has ${pids.length} processes`);
-    for (const pid of pids) {
+    const scan = await scanSlot(slotId(slot));
+    clean = cleanScans(clean, scan);
+    if (clean === CLEAN_SCANS) return;
+    if (clean === 0 && performance.now() >= until) {
+      throw new Error(`slot ${slot} is not proven empty: ${scan.pids.length} processes`);
+    }
+    for (const pid of scan.pids) {
       try {
         Deno.kill(pid, "SIGKILL");
       } catch (e) {

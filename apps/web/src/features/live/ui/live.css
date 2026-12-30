@@ -28,3 +28,8 @@
 @media (prefers-reduced-motion: reduce) { [data-arrived] > .ui-box:first-child { animation: none; } }
 @media (max-width: 767px) { .live-readouts { gap: var(--space-1) var(--space-3); } .live-readouts .ui-stat-value { font-size: var(--type-3); } }
 .live-panels { display: contents; }
+
+/* On a phone the badge and the readouts share the top edge: the readouts start under the badge. */
+@media (max-width: 600px) {
+  .live-readouts { margin-top: var(--space-7); }
+}

@@ -1,3 +1,252 @@
 namespace app.bqchem.cli
 
-pub fn main() -> u8 { 2 }
+pub fn main() -> u8 {
+    provide { std.sys.Host } { app.bqchem.run_cli(std.os.args()) }
+}
+
+namespace app.bqchem
+
+priv const MAX_CONFIG_BYTES: u64 = 67108864
+priv const USAGE: str = "usage: bqchem validate|estimate --config F | energy --config F --out D | field --config F --scf D --out D | inspect --run D | basis --name N --elements Z,.. | worker --in D --out D"
+
+/// What a run produced.
+pub struct Done { outcome: core.protocol.Outcome, manifest_sha256: str, iterations: u64 }
+
+/// Runs one validated config and writes its artifacts. A field config reads the SCF run in `scf_dir`.
+pub fn execute(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig, scf_dir: str, scf_sha256: str, mut ctx: qc.job.Ctx)
+    -> app.bqchem.Done
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    match c.action {
+        app.bqchem.config.Action.Scf => {
+            let r = qc.scf.run(c.molecule, c.basis, c.options, c.budget_mib, mut ctx)?
+            ctx.phase("commit")?
+            let sha = app.bqchem.artifacts.write_scf(run, c, r, ctx.diagnostics)?
+            let outcome = if r.converged { core.protocol.Outcome.Succeeded } else { core.protocol.Outcome.Nonconverged }
+            app.bqchem.Done { outcome, manifest_sha256: sha, iterations: r.iterations }
+        }
+        app.bqchem.config.Action.Field { .. } => {
+            let sha = app.bqchem.artifacts.write_field(run, c, scf_dir, scf_sha256, mut ctx)?
+            app.bqchem.Done { outcome: core.protocol.Outcome.Succeeded, manifest_sha256: sha, iterations: 0 }
+        }
+    }
+}
+
+pub fn action_name(a: app.bqchem.config.Action) -> str {
+    match a {
+        app.bqchem.config.Action.Scf => "scf",
+        app.bqchem.config.Action.Field { .. } => "field",
+    }
+}
+
+pub fn outcome_name(o: core.protocol.Outcome) -> str {
+    let quoted = std.json.encode(o)
+    quoted[1..quoted.len() - 1].clone()
+}
+
+/// The `--key value` pairs after the verb; `.None` unless they are exactly `required`, plus
+/// an optional `--log-level debug|info`.
+priv fn options(args: [str], required: [str]) -> Option<Map<str, str>> {
+    let found = Map.new<str, str>()
+    let i: u64 = 1
+    while i < args.len() {
+        if i + 1 >= args.len() || !args[i].starts_with("--") || found.contains(args[i]) { return .None }
+        found.insert(args[i].clone(), args[i + 1].clone())
+        i = i + 2
+    }
+    for key in required {
+        if !found.contains(key) { return .None }
+    }
+    let extra: u64 = 0
+    if found.lookup("--log-level") is .Some(level) {
+        if level != "debug" && level != "info" { return .None }
+        extra = 1
+    }
+    if found.len() != required.len() + extra { return .None }
+    .Some(found)
+}
+
+priv fn option(o: Map<str, str>, key: str) -> str { o.lookup(key) ?? "" }
+
+priv fn elements(list: str) -> Option<Vec<u64>> {
+    let out: Vec<u64> = []
+    for part in list.split(",") {
+        let z = try { std.num.parse_u64(part)? } catch { _ => { return .None } }
+        out.push(z)
+    }
+    .Some(out)
+}
+
+priv fn print(text: str) needs { std.sys.Stdio } fails { core.errors.SimError } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(text)
+    out.push_byte('\n')
+    try { std.sys.Stdio.write_out(std.bytes.Bytes.into_vec(move out))? } catch { e => { fail core.errors.from_io(e) } }
+}
+
+priv fn load(path: str) -> (app.bqchem.config.RunConfig, str)
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = core.runconfig.read_verified(path, .None, MAX_CONFIG_BYTES)?
+    let digest = core.protocol.sha256_hex(bytes)
+    (app.bqchem.config.decode(bytes)?, digest)
+}
+
+/// Everything that can refuse a run before the integrals: molecule, basis and memory. Returns (n_ao, n_occ).
+priv fn check(c: app.bqchem.config.RunConfig) -> (u64, u64) fails { core.errors.SimError } {
+    let electrons = qc.domain.validate(c.molecule)?
+    let zs: Vec<u64> = []
+    for a in c.molecule.atoms { zs.push(a.z) }
+    qc.basis.verify(c.basis, zs)?
+    (qc.basis.build(c.molecule, c.basis)?.len(), electrons.n_occ)
+}
+
+priv fn validate(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError } {
+    let (c, _) = load(path)?
+    let (n_ao, _) = check(c)?
+    let _ = qc.memory.preflight(n_ao, c.options.provider, c.budget_mib)?
+    print("{\"valid\":true}")?
+}
+
+@derive(std.Json)
+priv struct Bytes { dense: u64, packed: u64, direct: u64 }
+
+@derive(std.Json)
+priv struct Estimate { n_ao: u64, n_occ: u64, bytes: Bytes, admitted: bool }
+
+priv fn estimate(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError } {
+    let (c, _) = load(path)?
+    let (n_ao, n_occ) = check(c)?
+    let admitted = try {
+        let _ = qc.memory.preflight(n_ao, c.options.provider, c.budget_mib)?
+        true
+    } catch {
+        core.errors.SimError.BudgetExceeded { .. } => false,
+        _ => ?,
+    }
+    let bytes = Bytes {
+        dense: qc.memory.estimate(n_ao, qc.eri.Provider.Dense)?,
+        packed: qc.memory.estimate(n_ao, qc.eri.Provider.Packed)?,
+        direct: qc.memory.estimate(n_ao, qc.eri.Provider.Direct)?,
+    }
+    print(std.json.encode(Estimate { n_ao, n_occ, bytes, admitted }))?
+}
+
+@derive(std.Json)
+priv struct ShellOut { z: u64, l: u64, exponents: Vec<f64>, coefficients: Vec<f64> }
+
+@derive(std.Json)
+priv struct BasisOut { name: str, version: str, source: str, sha256: str, shells: Vec<ShellOut> }
+
+/// The config `basis` object for the listed elements.
+pub fn basis_json(name: str, zs: [u64]) -> str fails { core.errors.SimError } {
+    let pinned = qc.basis.pinned(name)?
+    for z in zs {
+        if z < 1 || z > 10 { fail core.errors.SimError.UnsupportedModel { at: "element" } }
+    }
+    let shells: Vec<ShellOut> = []
+    for s in pinned.shells {
+        let wanted = std.slice.any(zs) { z => z == s.z }
+        if wanted {
+            shells.push(ShellOut { z: s.z, l: s.l, exponents: s.exponents.clone(), coefficients: s.coefficients.clone() })
+        }
+    }
+    std.json.encode(BasisOut {
+        name: pinned.name.clone(),
+        version: pinned.version.clone(),
+        source: pinned.source.clone(),
+        sha256: pinned.sha256.clone(),
+        shells,
+    })
+}
+
+priv fn inspect(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError } {
+    let bytes = core.runconfig.read_verified(std.path.join(dir, "manifest.json"), .None, MAX_CONFIG_BYTES)?
+    let m = core.manifest.read_verified(dir, core.protocol.sha256_hex(bytes))?
+    for a in m.artifacts { let _ = core.manifest.read_artifact(dir, a)? }
+    try { std.sys.Stdio.write_out(bytes)? } catch { e => { fail core.errors.from_io(e) } }
+}
+
+/// `energy` and `field`.
+priv fn compute(o: Map<str, str>, field: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+    ctx.debug = option(o, "--log-level") == "debug"
+    let started = std.perf.now_ns()
+    try {
+        let (c, digest) = load(option(o, "--config"))?
+        if (action_name(c.action) == "field") != field { fail core.errors.SimError.UnsupportedModel { at: "action" } }
+        let inputs: Vec<core.protocol.InputRef> = []
+        let scf_dir = option(o, "--scf")
+        let scf_sha256 = ""
+        if field {
+            let bytes = core.runconfig.read_verified(std.path.join(scf_dir, "manifest.json"), .None, MAX_CONFIG_BYTES)?
+            scf_sha256 = core.protocol.sha256_hex(bytes)
+            inputs.push(core.protocol.InputRef { name: "scf", path: "inputs/scf/manifest.json", sha256: scf_sha256.clone() })
+        }
+        let run = app.bqchem.artifacts.Run {
+            out_dir: option(o, "--out"),
+            config_sha256: digest.clone(),
+            inputs,
+            engine: app.bqchem.artifacts.engine(),
+        }
+        app.bqchem.log.run_start(action_name(c.action), c.molecule.atoms.len(), digest)
+        let done = execute(run, c, scf_dir, scf_sha256, mut ctx)?
+        let outcome = outcome_name(done.outcome)
+        app.bqchem.log.run_end(outcome, done.iterations, (std.perf.now_ns() - started) / 1000000)
+        print("{\"outcome\":\"$outcome\",\"manifest_sha256\":\"${done.manifest_sha256}\"}")?
+        0u8
+    } catch {
+        qc.job.Cancelled { .. } => 1u8,
+        e => {
+            app.bqchem.log.error(e, ctx.step)
+            1u8
+        }
+    }
+}
+
+priv fn report(e: core.errors.SimError) -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+    app.bqchem.log.error(e, "validate")
+    1
+}
+
+priv fn usage() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(USAGE)
+    2
+}
+
+/// Exit 0 on success (a run that did not converge is one), 1 on an engine error, 2 on bad arguments.
+pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    if args.is_empty() { return usage() }
+    match args[0] {
+        "validate" => {
+            let .Some(o) = options(args, ["--config"]) else { return usage() }
+            try { validate(option(o, "--config"))?; 0u8 } catch { e => report(e) }
+        }
+        "estimate" => {
+            let .Some(o) = options(args, ["--config"]) else { return usage() }
+            try { estimate(option(o, "--config"))?; 0u8 } catch { e => report(e) }
+        }
+        "energy" => {
+            let .Some(o) = options(args, ["--config", "--out"]) else { return usage() }
+            compute(o, false)
+        }
+        "field" => {
+            let .Some(o) = options(args, ["--config", "--scf", "--out"]) else { return usage() }
+            compute(o, true)
+        }
+        "inspect" => {
+            let .Some(o) = options(args, ["--run"]) else { return usage() }
+            try { inspect(option(o, "--run"))?; 0u8 } catch { e => report(e) }
+        }
+        "basis" => {
+            let .Some(o) = options(args, ["--name", "--elements"]) else { return usage() }
+            let .Some(zs) = elements(option(o, "--elements")) else { return usage() }
+            try { print(basis_json(option(o, "--name"), zs)?)?; 0u8 } catch { e => report(e) }
+        }
+        "worker" => {
+            let .Some(o) = options(args, ["--in", "--out"]) else { return usage() }
+            app.bqchem.worker(option(o, "--in"), option(o, "--out"))
+        }
+        _ => usage(),
+    }
+}

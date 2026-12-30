@@ -1,0 +1,197 @@
+namespace app.bqchem.config
+
+pub enum Action { Scf, Field { quantity: str, orbital_index: u64, grid: qc.grid.Grid } }
+
+pub struct RunConfig {
+    seed: u64,
+    molecule: qc.domain.Molecule,
+    basis: qc.basis.Snapshot,
+    options: qc.scf.Options,
+    budget_mib: u64,
+    action: app.bqchem.config.Action,
+}
+
+priv const MAX_ITERATIONS: u64 = 1000
+priv const DIIS_MAX_COEFFICIENT: f64 = 1.0e4
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireAtom { id: u64, z: u64, xyz_bohr: Vec<f64> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireStructure {
+    schema: str,
+    atoms: Vec<WireAtom>,
+    charge: i64,
+    multiplicity: u64,
+    provenance: Option<std.json.Value> = .None,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireShell { z: u64, l: u64, exponents: Vec<f64>, coefficients: Vec<f64> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireBasis { name: str, version: str, source: str, sha256: str, shells: Vec<WireShell> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireScf {
+    guess: str,
+    energy_tol_hartree: f64,
+    density_rms_tol: f64,
+    residual_tol: f64,
+    max_iterations: u64,
+    damping: f64,
+    diis: bool,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireIntegrals { provider: str, screening_threshold: f64 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireAlgebra { backend: str, overlap_eigenvalue_threshold: f64 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireExecution { backend: str, threads: u64, memory_budget_mib: u64 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WireGrid { origin: Vec<f64>, axes: Vec<Vec<f64>>, shape: Vec<u64> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Wire {
+    schema_version: str,
+    edition: str,
+    action: str,
+    units: str,
+    seed: u64,
+    structure: WireStructure,
+    basis: WireBasis,
+    method: str,
+    scf: WireScf,
+    integrals: WireIntegrals,
+    algebra: WireAlgebra,
+    execution: WireExecution,
+    quantity: Option<str> = .None,
+    orbital_index: Option<u64> = .None,
+    grid: Option<WireGrid> = .None,
+}
+
+priv fn shape_error(at: str) -> core.errors.SimError { core.errors.SimError.InvalidShape { at: at.clone() } }
+
+priv fn require_value(got: str, want: str, at: str) fails { core.errors.SimError } {
+    if got != want { fail core.errors.SimError.UnsupportedModel { at: at.clone() } }
+}
+
+priv fn require_positive(x: f64, at: str) fails { core.errors.SimError } {
+    if !(x.is_finite() && x > 0.0) { fail shape_error(at) }
+}
+
+priv fn point(v: [f64], at: str) -> core.vec3.Vec3 fails { core.errors.SimError } {
+    if v.len() != 3 { fail shape_error(at) }
+    core.vec3.Vec3 { x: v[0], y: v[1], z: v[2] }
+}
+
+priv fn molecule(s: WireStructure) -> qc.domain.Molecule fails { core.errors.SimError } {
+    require_value(s.schema, "structure.quantum/1", "structure.schema")?
+    let atoms: Vec<qc.domain.Atom> = []
+    for a in s.atoms {
+        atoms.push(qc.domain.Atom { id: a.id, z: a.z, pos: point(a.xyz_bohr, "xyz_bohr")? })
+    }
+    qc.domain.Molecule { atoms, charge: s.charge, multiplicity: s.multiplicity }
+}
+
+priv fn snapshot(b: WireBasis) -> qc.basis.Snapshot {
+    let shells: Vec<qc.basis.Shell> = []
+    for s in b.shells {
+        shells.push(qc.basis.Shell { z: s.z, l: s.l, exponents: s.exponents.clone(), coefficients: s.coefficients.clone() })
+    }
+    qc.basis.Snapshot { name: b.name.clone(), version: b.version.clone(), source: b.source.clone(), sha256: b.sha256.clone(), shells }
+}
+
+priv fn options(w: Wire) -> qc.scf.Options fails { core.errors.SimError } {
+    require_value(w.method, "rhf", "method")?
+    require_value(w.scf.guess, "core", "scf.guess")?
+    require_value(w.algebra.backend, "pure", "algebra.backend")?
+    require_value(w.execution.backend, "scalar", "execution.backend")?
+    if w.execution.threads != 1 { fail core.errors.SimError.UnsupportedModel { at: "execution.threads" } }
+    let provider = match w.integrals.provider {
+        "dense" => qc.eri.Provider.Dense,
+        "packed" => qc.eri.Provider.Packed,
+        "direct" => qc.eri.Provider.Direct,
+        _ => { fail core.errors.SimError.UnsupportedModel { at: "integrals.provider" } }
+    }
+    require_positive(w.scf.energy_tol_hartree, "scf.energy_tol_hartree")?
+    require_positive(w.scf.density_rms_tol, "scf.density_rms_tol")?
+    require_positive(w.scf.residual_tol, "scf.residual_tol")?
+    require_positive(w.algebra.overlap_eigenvalue_threshold, "algebra.overlap_eigenvalue_threshold")?
+    if !(w.integrals.screening_threshold >= 0.0) { fail shape_error("integrals.screening_threshold") }
+    if w.scf.max_iterations < 1 || w.scf.max_iterations > MAX_ITERATIONS { fail shape_error("scf.max_iterations") }
+    let o = qc.scf.Options {
+        energy_tol: w.scf.energy_tol_hartree,
+        density_rms_tol: w.scf.density_rms_tol,
+        residual_tol: w.scf.residual_tol,
+        max_iterations: w.scf.max_iterations,
+        damping: w.scf.damping,
+        diis: w.scf.diis,
+        diis_max_coefficient: DIIS_MAX_COEFFICIENT,
+        overlap_threshold: w.algebra.overlap_eigenvalue_threshold,
+        provider,
+        screening_threshold: w.integrals.screening_threshold,
+    }
+    qc.scf.check_options(o)?
+    o
+}
+
+priv fn grid(g: WireGrid) -> qc.grid.Grid fails { core.errors.SimError } {
+    if g.axes.len() != 3 || g.shape.len() != 3 { fail shape_error("grid") }
+    let out = qc.grid.Grid {
+        origin: point(g.origin, "grid.origin")?,
+        axes: [point(g.axes[0], "grid.axes")?, point(g.axes[1], "grid.axes")?, point(g.axes[2], "grid.axes")?],
+        shape: [g.shape[0], g.shape[1], g.shape[2]],
+    }
+    qc.grid.validate(out)?
+    out
+}
+
+priv fn action(w: Wire) -> app.bqchem.config.Action fails { core.errors.SimError } {
+    if w.action == "scf" {
+        if w.quantity.is_some() || w.orbital_index.is_some() || w.grid.is_some() { fail shape_error("field_keys") }
+        return app.bqchem.config.Action.Scf
+    }
+    require_value(w.action, "field", "action")?
+    let .Some(quantity) = w.quantity else { fail shape_error("quantity") }
+    if quantity != "density" && quantity != "orbital" { fail core.errors.SimError.UnsupportedModel { at: "quantity" } }
+    let .Some(orbital_index) = w.orbital_index else { fail shape_error("orbital_index") }
+    let .Some(g) = w.grid else { fail shape_error("grid") }
+    app.bqchem.config.Action.Field { quantity: quantity.clone(), orbital_index, grid: grid(g.clone())? }
+}
+
+/// The run config of program C1. Anything that does not decode is `InvalidShape`; a value the engine
+/// does not support is `UnsupportedModel`.
+pub fn decode(bytes: [u8]) -> app.bqchem.config.RunConfig fails { core.errors.SimError } {
+    let w: Wire = try {
+        std.json.decode<Wire>(std.text.from_utf8_slice(bytes)?)?
+    } catch {
+        std.Malformed { .. } => fail shape_error("config"),
+        std.json.Bad { .. } => fail shape_error("config"),
+    }
+    require_value(w.schema_version, "1.0", "schema_version")?
+    require_value(w.edition, "quantum", "edition")?
+    if core.units.parse(w.units)? != core.units.UnitSystem.Atomic { fail core.errors.SimError.InvalidUnits { at: "units" } }
+    app.bqchem.config.RunConfig {
+        seed: w.seed,
+        molecule: molecule(w.structure)?,
+        basis: snapshot(w.basis),
+        options: options(w)?,
+        budget_mib: w.execution.memory_budget_mib,
+        action: action(w)?,
+    }
+}

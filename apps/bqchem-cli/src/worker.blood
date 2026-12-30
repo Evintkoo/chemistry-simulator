@@ -1,0 +1,141 @@
+namespace app.bqchem
+
+priv const MAX_RUN_CONFIG_BYTES: u64 = 67108864
+priv const CANCEL_POLL_NS: u64 = 100000000
+
+/// True when `ref` names a file below the input directory.
+pub fn inside_in(path: str) -> bool {
+    if path.is_empty() || path.starts_with("/") { return false }
+    for part in path.split("/") {
+        if part == ".." { return false }
+    }
+    true
+}
+
+priv struct Job { run: app.bqchem.artifacts.Run, config: app.bqchem.config.RunConfig, scf_dir: str, scf_sha256: str }
+
+/// Verifies the config and every input before any computation.
+priv fn prepare(in_dir: str, out_dir: str, config_ref: str, config_sha256: str, inputs: [core.protocol.InputRef],
+    budget_mib: u64) -> Job needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    if !inside_in(config_ref) { fail core.errors.SimError.InputIntegrity { at: "config_ref" } }
+    let bytes = core.runconfig.read_verified(std.path.join(in_dir, config_ref), .Some(config_sha256.clone()), MAX_RUN_CONFIG_BYTES)?
+    let c = app.bqchem.config.decode(bytes)?
+    if budget_mib < c.budget_mib { c.budget_mib = budget_mib }
+    let listed: Vec<core.protocol.InputRef> = []
+    let scf_dir = ""
+    let scf_sha256 = ""
+    for input in inputs {
+        if !inside_in(input.path) || !input.path.ends_with("/manifest.json") {
+            fail core.errors.SimError.InputIntegrity { at: "inputs" }
+        }
+        let dir = std.path.join(in_dir, input.path[0..input.path.len() - "/manifest.json".len()].clone())
+        let _ = core.manifest.read_verified(dir, input.sha256)?
+        if input.name == "scf" {
+            scf_dir = dir.clone()
+            scf_sha256 = input.sha256.clone()
+        }
+        listed.push(input.clone())
+    }
+    if action_name(c.action) == "field" && scf_dir.is_empty() {
+        fail core.errors.SimError.InputIntegrity { at: "scf" }
+    }
+    let run = app.bqchem.artifacts.Run {
+        out_dir: out_dir.clone(),
+        config_sha256: config_sha256.clone(),
+        inputs: listed,
+        engine: app.bqchem.artifacts.engine(),
+    }
+    Job { run, config: c, scf_dir, scf_sha256 }
+}
+
+/// Writes the terminal line; 1 when it could not be written.
+priv fn finish(mut ctx: qc.job.Ctx, outcome: core.protocol.Outcome, error: Option<core.protocol.WorkerError>,
+    manifest_sha256: Option<str>) -> u8 needs { std.sys.Stdio }
+{
+    if ctx.emit is .Some(e) {
+        try {
+            e.terminal(outcome, error, manifest_sha256)?
+            return 0
+        } catch {
+            _ => { return 1 }
+        }
+    }
+    1
+}
+
+priv fn failed(mut ctx: qc.job.Ctx, e: core.errors.SimError) -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+    app.bqchem.log.error(e, ctx.step)
+    finish(mut ctx, core.protocol.Outcome.Failed, .Some(e.worker_error()), .None)
+}
+
+priv fn cancelled(job: Job, mut ctx: qc.job.Ctx) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    try {
+        let sha = app.bqchem.artifacts.write_cancelled(job.run, job.config.seed, ctx.diagnostics)?
+        app.bqchem.log.run_end("cancelled", 0, 0)
+        finish(mut ctx, core.protocol.Outcome.Cancelled, .None, .Some(sha))
+    } catch {
+        e => failed(mut ctx, e),
+    }
+}
+
+/// One run request. The exit code is 0 whenever a terminal line was written.
+priv fn attempt(in_dir: str, out_dir: str, job_id: str, attempt_id: str, config_ref: str, config_sha256: str,
+    inputs: [core.protocol.InputRef], budget_mib: u64) -> u8
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+{
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.new(in_dir, CANCEL_POLL_NS), .Some(core.protocol.Emitter.new(job_id, attempt_id)))
+    let started = std.perf.now_ns()
+    // The first line goes out before any work: with nobody to read it, nothing is written.
+    let job = try {
+        ctx.phase("validate")?
+        prepare(in_dir, out_dir, config_ref, config_sha256, inputs, budget_mib)?
+    } catch {
+        e => { return failed(mut ctx, e) }
+    }
+    app.bqchem.log.run_start(action_name(job.config.action), job.config.molecule.atoms.len(), config_sha256)
+    try {
+        let done = execute(job.run, job.config, job.scf_dir, job.scf_sha256, mut ctx)?
+        app.bqchem.log.run_end(outcome_name(done.outcome), done.iterations, (std.perf.now_ns() - started) / 1000000)
+        finish(mut ctx, done.outcome, .None, .Some(done.manifest_sha256.clone()))
+    } catch {
+        qc.job.Cancelled { .. } => cancelled(job, mut ctx),
+        e => failed(mut ctx, e),
+    }
+}
+
+/// Worker protocol v1: requests on stdin, events and one terminal line per run on stdout.
+pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let requests = try {
+        core.protocol.read_requests()?
+    } catch {
+        _ => {
+            app.bqchem.log.error(core.errors.SimError.InvalidShape { at: "request" }, "validate")
+            return 1
+        }
+    }
+    let ran = false
+    let status: u8 = 0
+    for request in requests {
+        match request {
+            core.protocol.Request.Capabilities { request_id, .. } => {
+                try {
+                    core.protocol.emit_capabilities(request_id, app.bqchem.artifacts.ENGINE_VERSION, ["scf", "field"])?
+                } catch {
+                    _ => { status = 1 }
+                }
+            }
+            core.protocol.Request.Run { job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib, .. } => {
+                let code = if ran {
+                    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new(job_id, attempt_id)))
+                    failed(mut ctx, core.errors.SimError.UnsupportedModel { at: "second_run" })
+                } else {
+                    attempt(in_dir, out_dir, job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib)
+                }
+                ran = true
+                if code != 0 { status = code }
+            }
+        }
+    }
+    status
+}

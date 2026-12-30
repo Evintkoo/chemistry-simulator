@@ -1,0 +1,243 @@
+namespace app.bqchem.artifacts
+
+pub struct Run { out_dir: str, config_sha256: str, inputs: Vec<core.protocol.InputRef>, engine: core.protocol.EngineId }
+
+pub const ENGINE_VERSION: str = "0.1.0"
+priv const BLOOD_VERSION: str = "0.0.27"
+priv const OVERLAP_TOLERANCE: f64 = 1.0e-12
+
+pub fn engine() -> core.protocol.EngineId {
+    core.protocol.EngineId {
+        name: "bqchem",
+        version: ENGINE_VERSION,
+        git: app.bqchem.build.GIT,
+        blood_version: BLOOD_VERSION,
+        target: app.bqchem.build.TARGET,
+    }
+}
+
+priv fn tampered(at: str) -> core.errors.SimError { core.errors.SimError.InputIntegrity { at: at.clone() } }
+
+priv fn scalar(mut out: Vec<core.manifest.Scalar>, name: str, value: f64, units: str) {
+    out.push(core.manifest.Scalar { name: name.clone(), value, units: units.clone() })
+}
+
+priv fn prepare(out_dir: str) needs { std.sys.Fs } fails { core.errors.SimError } {
+    try { std.sys.Fs.make_dir_all(out_dir)? } catch { e => { fail core.errors.from_io(e) } }
+}
+
+priv fn array(run: app.bqchem.artifacts.Run, name: str, units: str, shape: [u64], data: [f64])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = try { core.arrayio.encode_f64(name, units, shape, data)? } catch { e => { fail core.errors.from_bsar(e) } }
+    core.manifest.put_array(run.out_dir, "$name.bsar", name, move bytes)?
+}
+
+priv fn diagnostics_file(run: app.bqchem.artifacts.Run, diagnostics: [str])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let text = std.bytes.Bytes.new()
+    for line in diagnostics {
+        text.push_str(line)
+        text.push_byte('\n')
+    }
+    core.manifest.put_file(run.out_dir, "diagnostics.jsonl", "diagnostics", std.bytes.Bytes.into_vec(move text))?
+}
+
+priv fn limitations() -> Vec<str> {
+    ["gas phase", "fixed nuclei", "nonrelativistic", "restricted Hartree-Fock without correlation", "finite basis"]
+}
+
+priv fn publish(run: app.bqchem.artifacts.Run, seed: u64, outcome: core.protocol.Outcome,
+    move artifacts: Vec<core.protocol.Artifact>, summary: str) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let manifest = core.protocol.Manifest {
+        schema: "manifest/1",
+        engine: core.protocol.EngineId {
+            name: run.engine.name.clone(),
+            version: run.engine.version.clone(),
+            git: run.engine.git.clone(),
+            blood_version: run.engine.blood_version.clone(),
+            target: run.engine.target.clone(),
+        },
+        config_sha256: run.config_sha256.clone(),
+        inputs: run.inputs.clone(),
+        seed: .Some(seed),
+        backend: "scalar",
+        threads: 1,
+        outcome,
+        validity: core.manifest.validity(outcome),
+        artifacts,
+        summary_json: summary.clone(),
+        limitations: limitations(),
+    }
+    try { core.protocol.write_manifest(run.out_dir, manifest)? } catch { e => { fail core.errors.from_io(e) } }
+}
+
+/// Artifacts and manifest of an SCF run. A run that did not converge carries no energies or orbitals.
+pub fn write_scf(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig, r: qc.scf.Result, diagnostics: [str]) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    prepare(run.out_dir)?
+    let n = r.overlap.rows()
+    let rows: Vec<f64> = []
+    for t in r.trace {
+        for v in [t.iter.to_f64(), t.e_total, t.delta_e, t.delta_p, t.residual, t.diis_size.to_f64()] { rows.push(v) }
+    }
+    let files: Vec<core.protocol.Artifact> = []
+    files.push(array(run, "scf_trace", "mixed", [r.trace.len(), 6], rows)?)
+    files.push(array(run, "overlap", "1", [n, n], r.overlap.data)?)
+    if r.converged {
+        files.push(array(run, "coefficients", "1", [n, r.coefficients.cols()], r.coefficients.data)?)
+        files.push(array(run, "orbital_energies", "hartree", [r.orbital_energies.len()], r.orbital_energies)?)
+        files.push(array(run, "density", "1", [n, n], r.density.data)?)
+    }
+    files.push(diagnostics_file(run, diagnostics)?)
+
+    let scalars: Vec<core.manifest.Scalar> = []
+    if r.converged {
+        scalar(mut scalars, "e_total", r.e_total, "hartree")
+        scalar(mut scalars, "e_electronic", r.e_elec, "hartree")
+    }
+    scalar(mut scalars, "e_nuclear", r.e_nuc, "hartree")
+    scalar(mut scalars, "n_electrons", (2 * r.n_occ).to_f64(), "1")
+    scalar(mut scalars, "n_occupied", r.n_occ.to_f64(), "1")
+    scalar(mut scalars, "n_ao", n.to_f64(), "1")
+    scalar(mut scalars, "rank", r.rank.to_f64(), "1")
+    scalar(mut scalars, "iterations", r.iterations.to_f64(), "1")
+    scalar(mut scalars, "trace_error", r.checks.trace_error, "1")
+    scalar(mut scalars, "idempotency_error", r.checks.idempotency_error, "1")
+    scalar(mut scalars, "commutator_residual", r.checks.commutator_residual, "1")
+    scalar(mut scalars, "orthogonality_error", r.checks.orthogonality_error, "1")
+    for i in 0..c.molecule.atoms.len() {
+        let a = c.molecule.atoms[i].clone()
+        scalar(mut scalars, "nucleus.$i.charge", a.z.to_f64(), "1")
+        scalar(mut scalars, "nucleus.$i.x", a.pos.x, "bohr")
+        scalar(mut scalars, "nucleus.$i.y", a.pos.y, "bohr")
+        scalar(mut scalars, "nucleus.$i.z", a.pos.z, "bohr")
+    }
+    let summary = core.manifest.summary_json(scalars, [], ["iter", "e_total", "delta_e", "delta_p", "residual", "diis_size"])?
+    let outcome = if r.converged { core.protocol.Outcome.Succeeded } else { core.protocol.Outcome.Nonconverged }
+    publish(run, c.seed, outcome, move files, summary)?
+}
+
+/// Diagnostics and a `partial` manifest without any result, for a cancelled run.
+pub fn write_cancelled(run: app.bqchem.artifacts.Run, seed: u64, diagnostics: [str]) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    prepare(run.out_dir)?
+    let files: Vec<core.protocol.Artifact> = []
+    files.push(diagnostics_file(run, diagnostics)?)
+    publish(run, seed, core.protocol.Outcome.Cancelled, move files, core.manifest.summary_json([], [], [])?)?
+}
+
+/// The array `name` of a verified manifest, with its expected shape.
+priv fn input_array(dir: str, m: core.protocol.Manifest, name: str, shape: [u64]) -> Vec<f64>
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    for a in m.artifacts {
+        if a.name != name { continue }
+        let bytes = core.manifest.read_artifact(dir, a)?
+        let (header, data) = try { core.arrayio.decode_f64(bytes)? } catch { _ => { fail tampered(name) } }
+        if header.shape.len() != shape.len() { fail tampered(name) }
+        for i in 0..shape.len() {
+            if header.shape[i] != shape[i] { fail tampered(name) }
+        }
+        return data
+    }
+    fail tampered(name)
+}
+
+priv fn summary_value(summary: std.json.Value, name: str) -> f64 fails { core.errors.SimError } {
+    let .Some(entry) = summary.get_view(name) else { fail tampered("nuclei") }
+    let .Some(value) = entry.get_view("value") else { fail tampered("nuclei") }
+    let .Some(x) = value.as_f64() else { fail tampered("nuclei") }
+    x
+}
+
+/// The scf run must have the same nuclei as this config, bit for bit.
+priv fn same_nuclei(summary_json: str, atoms: [qc.domain.Atom]) fails { core.errors.SimError } {
+    let summary = try { std.json.Value.parse(summary_json)? } catch { _ => { fail tampered("nuclei") } }
+    let n = atoms.len()
+    if summary.get_view("nucleus.$n.charge") is .Some(_) { fail tampered("nuclei") }
+    for i in 0..n {
+        let want = [atoms[i].z.to_f64(), atoms[i].pos.x, atoms[i].pos.y, atoms[i].pos.z]
+        let got = [
+            summary_value(summary, "nucleus.$i.charge")?,
+            summary_value(summary, "nucleus.$i.x")?,
+            summary_value(summary, "nucleus.$i.y")?,
+            summary_value(summary, "nucleus.$i.z")?,
+        ]
+        for k in 0..4u64 {
+            if got[k].to_bits() != want[k].to_bits() { fail tampered("nuclei") }
+        }
+    }
+}
+
+/// A density or orbital grid from an accepted SCF run of the same molecule and basis.
+pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig, scf_dir: str,
+    scf_manifest_sha256: str, mut ctx: qc.job.Ctx) -> str
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let (quantity, orbital_index, grid) = match c.action {
+        app.bqchem.config.Action.Field { quantity, orbital_index, grid } => (quantity.clone(), orbital_index, grid.clone()),
+        app.bqchem.config.Action.Scf => { fail core.errors.SimError.UnsupportedModel { at: "action" } }
+    }
+    ctx.phase("validate")?
+    let _ = qc.domain.validate(c.molecule)?
+    let zs: Vec<u64> = []
+    for a in c.molecule.atoms { zs.push(a.z) }
+    qc.basis.verify(c.basis, zs)?
+    let aos = qc.basis.build(c.molecule, c.basis)?
+    let n = aos.len()
+    let need = qc.memory.estimate_field(n, c.options.provider, grid.shape)?
+    let budget = core.matrix.checked_mul(c.budget_mib, 1048576)?
+    if !qc.memory.fits(need, budget) { fail core.errors.SimError.BudgetExceeded { need, limit: budget } }
+
+    let m = core.manifest.read_verified(scf_dir, scf_manifest_sha256)?
+    if m.validity != "accepted" { fail tampered("validity") }
+    // Every listed artifact is read, so that any altered file refuses the run.
+    for a in m.artifacts { let _ = core.manifest.read_artifact(scf_dir, a)? }
+    same_nuclei(m.summary_json, c.molecule.atoms)?
+    let overlap = qc.oneint.overlap(aos, qc.oneint.pair_table(aos))?
+    let stored = input_array(scf_dir, m, "overlap", [n, n])?
+    for i in 0..stored.len() {
+        if !((stored[i] - overlap.data[i]).abs() <= OVERLAP_TOLERANCE) { fail tampered("overlap") }
+    }
+
+    ctx.phase("compute_field")?
+    let orbital = quantity == "orbital"
+    let values = if orbital {
+        // Canonical orthogonalization may have dropped functions: the file names the column count.
+        let cols: u64 = 0
+        for a in m.artifacts {
+            if a.name == "coefficients" && a.shape.len() == 2 { cols = a.shape[1] }
+        }
+        let data = input_array(scf_dir, m, "coefficients", [n, cols])?
+        let coefficients = core.matrix.Matrix.from_vec(n, cols, move data)?
+        qc.grid.orbital(aos, coefficients, orbital_index, grid, mut ctx)?
+    } else {
+        let data = input_array(scf_dir, m, "density", [n, n])?
+        let density = core.matrix.Matrix.from_vec(n, n, move data)?
+        qc.grid.density(aos, density, grid, mut ctx)?
+    }
+
+    ctx.phase("commit")?
+    prepare(run.out_dir)?
+    let low = values[0]
+    let high = values[0]
+    for v in values {
+        if v < low { low = v }
+        if v > high { high = v }
+    }
+    let units = if orbital { "bohr^-3/2" } else { "bohr^-3" }
+    let scalars: Vec<core.manifest.Scalar> = []
+    scalar(mut scalars, "grid_integral", qc.grid.integral(values, grid), if orbital { "bohr^3/2" } else { "1" })
+    scalar(mut scalars, "min", low, units)
+    scalar(mut scalars, "max", high, units)
+    let files: Vec<core.protocol.Artifact> = []
+    files.push(array(run, "field", units, grid.shape, values)?)
+    files.push(diagnostics_file(run, ctx.diagnostics)?)
+    publish(run, c.seed, core.protocol.Outcome.Succeeded, move files, core.manifest.summary_json(scalars, [], [])?)?
+}

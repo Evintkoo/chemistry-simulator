@@ -1,0 +1,11 @@
+[
+  {"stage": "unit", "name": "materials-steps", "argv": ["uv", "run", "pytest", "tests/e2e/materials"], "heavy": false, "stack": false},
+  {"stage": "e2e", "name": "materials-build", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "smoke.spec", "structure.spec", "designer.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-run", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "trajectory.spec", "simulate.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-analysis", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "results.spec", "compare.spec", "replay.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-sweep", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "sweep.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-studies", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "vacancy.spec", "reference.spec", "parity.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-journey", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "journey.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-a11y", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=chromium", "a11y.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "materials-browsers", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/materials/materials.config.ts", "--project=firefox", "--project=webkit", "journey.spec", "trajectory.spec"], "heavy": true, "stack": true}
+]

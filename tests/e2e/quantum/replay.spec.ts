@@ -38,8 +38,8 @@ async function worker(request: string, config: Buffer, out: string): Promise<voi
 }
 
 test("T-Q-S07 T-Q-S08 replay", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Start H2 starter" }).click();
+  await page.goto("/quantum/reference");
+  await page.getByRole("button", { name: "Start tutorial" }).click();
   await page.getByRole("button", { name: "Run live" }).click();
   await expect(page).toHaveURL(/\/quantum\/runs\/[0-9a-f-]{36}/);
   const attemptId = new URL(page.url()).pathname.split("/").at(-1)!;

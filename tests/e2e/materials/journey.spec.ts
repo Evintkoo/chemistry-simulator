@@ -17,7 +17,9 @@ test("T-M-S14 the user docs hold the tutorial steps and the model limits", () =>
 
 /** Presses Tab until the element is focused. */
 async function tabTo(page: Page, role: "button" | "link" | "slider", name: string | RegExp): Promise<void> {
-  const target = page.getByRole(role, { name, exact: typeof name === "string" }).first();
+  const found = page.getByRole(role, { name, exact: typeof name === "string" });
+  // The stage has a slider of its own above the measuring one in Details.
+  const target = role === "slider" ? found.last() : found.first();
   await expect(target).toBeVisible();
   // WebKit reaches links with Alt+Tab.
   const tab = page.context().browser()!.browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
@@ -34,24 +36,30 @@ async function activate(page: Page, role: "button" | "link", name: string | RegE
 async function openTab(page: Page, name: string): Promise<void> {
   const tab = page.getByRole("tab", { name, exact: true });
   await page.getByRole("tab", { selected: true }).focus();
-  for (let i = 0; i < 8 && (await tab.getAttribute("aria-selected")) !== "true"; i++) await page.keyboard.press("ArrowRight");
+  const selected = page.getByRole("tab", { selected: true });
+  for (let i = 0; i < 8 && (await tab.getAttribute("aria-selected")) !== "true"; i++) {
+    // The view is kept in the URL, so the selection follows the key a moment later.
+    const before = await selected.textContent();
+    await page.keyboard.press("ArrowRight");
+    await expect(selected).not.toHaveText(before!);
+  }
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
 test("T-M-S14 the tutorial by keyboard alone", async ({ page }) => {
   const started = Date.now();
-  await page.goto(`${baseUrl}/`);
-  await activate(page, "button", "Start 256-atom Lennard-Jones");
+  await page.goto(`${baseUrl}/materials/reference`);
+  await activate(page, "button", "Start tutorial");
   await page.waitForURL(/\/experiments\/new/);
 
   await activate(page, "link", "Start");
-  await activate(page, "button", /^Open/);
+  await activate(page, "button", /^Crystal melting into a liquid, /);
   await activate(page, "link", "Structure");
   await expect(page.getByTestId("atom-count")).toHaveAttribute("data-value", "256");
 
   await page.goBack();
   await activate(page, "link", "New experiment");
-  await activate(page, "button", "Run");
+  await activate(page, "button", "Run live");
   await page.waitForURL(/\/materials\/runs\//);
   await waitForState(page, "succeeded", 600_000);
 

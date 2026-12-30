@@ -80,9 +80,10 @@ test("T-M-D02 a double click submits one job", async ({ page }) => {
   expect((await raw.jobs(pid)).jobs).toBe(before + 1);
 });
 
-test("T-M-S03 the starter card creates the 256-atom project and opens the designer", async ({ page }) => {
-  await page.goto(`${baseUrl}/`);
-  await page.getByRole("button", { name: "Start 256-atom Lennard-Jones" }).click();
+test("T-M-S03 the tutorial creates the 256-atom project and opens the designer", async ({ page }) => {
+  // The start page has the gallery; the tutorial project with the E2 settings starts from the reference page.
+  await page.goto(`${baseUrl}/materials/reference`);
+  await page.getByRole("button", { name: "Start tutorial" }).click();
   await page.waitForURL(/\/materials\/projects\/[^/]+\/experiments\/new/);
   const pid = new URL(page.url()).pathname.split("/")[3]!;
   const project = await unwrap(api().getProject(pid));

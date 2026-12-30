@@ -10,7 +10,7 @@ test("a seeded structure is read back from the database with 256 ids", async () 
 });
 
 test("shown refuses a value without a unit", async ({ page }) => {
-  await page.setContent('<main><p>Accepted</p><p data-value="1.5" id="bare">1.5</p><p data-value="1.5" id="good">1.5 epsilon</p></main>');
+  await page.setContent('<main><div><p>Accepted</p><p data-value="1.5" id="bare">1.5</p><p data-value="1.5" id="good">1.5 ε</p></div></main>');
   await expect(shown(page.locator("#bare"))).rejects.toThrow(/no unit/);
   expect(await shown(page.locator("#good"))).toBe(1.5);
 });

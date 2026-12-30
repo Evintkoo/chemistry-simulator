@@ -343,3 +343,11 @@ def test_workflow_only_calls_ci():
                 continue
             assert archive["url"] in command and archive["sha256"] in command, command
             assert command.index("sha256sum -c") < command.index("tar -x")
+
+
+def test_a_command_that_cannot_start_fails_with_127(root, capfd):
+    put(root, "packages/x/ci.steps.json", json.dumps(
+        [{"stage": "guard", "name": "absent", "argv": ["no-such-program-bstudio"], "heavy": False,
+          "stack": False}]))
+    assert run(root, "guard") == 127
+    assert "no-such-program-bstudio" in capfd.readouterr().err

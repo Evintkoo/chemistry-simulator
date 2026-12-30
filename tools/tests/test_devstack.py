@@ -5,6 +5,7 @@ import json
 import os
 import random
 import re
+import shutil
 import socket
 import stat
 from pathlib import Path
@@ -148,3 +149,34 @@ def test_reset_clears_a_volume_from_another_worktree(live):
     assert live.run("reset") == 0
     assert live.run("up") == 0
     assert live.query("select 1") == [(1,)]
+
+
+@pytest.fixture
+def no_docker(monkeypatch, tmp_path):
+    """The real docker program, told to use a socket where nothing listens."""
+    monkeypatch.setenv("DOCKER_HOST", f"unix://{tmp_path}/nothing.sock")
+    monkeypatch.delenv("DOCKER_CONTEXT", raising=False)
+
+
+def test_up_without_docker_says_so_and_writes_nothing(tmp_path, no_docker, capsys):
+    name = ["--name", unique_name(), "--pg-port", "55999"]
+    assert devstack.main(["--plan", "04", *name, "up"], root=tmp_path) == 1
+    assert "Docker does not answer" in capsys.readouterr().err
+    assert not (tmp_path / ".dev").exists()
+
+
+def test_without_docker_the_env_is_shown_and_removal_fails(tmp_path, no_docker, capfd):
+    name = unique_name()
+    args = ["--plan", "04", "--name", name, "--pg-port", "55999"]
+    assert devstack.main([*args, "env"], root=tmp_path) == 0
+    for command in ("up", "down", "reset"):
+        assert devstack.main([*args, command], root=tmp_path) != 0, command
+    assert (tmp_path / ".dev" / name / "env").is_file()  # a failed reset keeps the password
+    shutil.rmtree(tmp_path / ".dev")
+    assert devstack.main([*args, "down"], root=tmp_path) != 0
+    assert not (tmp_path / ".dev").exists()
+
+
+def test_without_a_docker_program_nothing_is_said_about_the_volume(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert devstack.Stack(tmp_path, "04", None, None).volume_exists() is None

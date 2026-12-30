@@ -215,3 +215,44 @@ def test_emulated_amd64_processor_is_supported():
         check=True, capture_output=True, encoding="utf-8", timeout=600).stdout
     assert build.missing_cpu_flags(text) == []
     assert "flags" in text
+
+
+def small_app(repo: Path, body: str) -> None:
+    """A real workspace whose blood-probe is one line, so that the compiler runs in seconds."""
+    (repo / "workspace.blood").write_text(
+        'Workspace {\n    members: ["apps/blood-probe"]\n    toolchain: "0.0.27"\n}\n',
+        encoding="utf-8")
+    app = repo / "apps" / "blood-probe"
+    (app / "package.blood").write_text(
+        'Package {\n    name: "blood-probe"\n    entry: "probe.cli.main"\n    caps: []\n}\n',
+        encoding="utf-8")
+    (app / "src" / "main.blood").write_text(f"namespace probe.cli\n\n{body}\n", encoding="utf-8")
+
+
+@pytest.mark.heavy
+def test_a_native_build_prints_the_digest_of_the_binary(repo, capsys):
+    small_app(repo, "fn main() -> u8 { 0u8 }")
+    assert build.main(["blood-probe"], root=repo) == 0
+    binary = repo / build.binary_path(build.host_target(), "blood-probe")
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    assert f"blood-probe sha256:{digest}" in capsys.readouterr().out
+
+
+@pytest.mark.heavy
+def test_a_failed_compile_stops_the_build(repo, capsys):
+    small_app(repo, "fn main() -> u8 { nonsense }")
+    assert build.main(["blood-probe"], root=repo) != 0
+    assert "exited" in capsys.readouterr().err
+
+
+def test_a_machine_nothing_is_built_for_is_refused(repo, capsys):
+    with pytest.raises(SystemExit) as stop:
+        build.main([], root=repo, machine="riscv64")
+    assert stop.value.code == 2
+    assert "pass --target" in capsys.readouterr().err
+
+
+def test_the_script_runs():
+    done = subprocess.run([sys.executable, build.__file__, "--help"], capture_output=True,
+                          encoding="utf-8")
+    assert done.returncode == 0 and "--info-only" in done.stdout

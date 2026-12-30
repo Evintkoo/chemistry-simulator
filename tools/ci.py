@@ -187,8 +187,6 @@ class Planner:
         return steps
 
     def probe(self) -> list[Step]:
-        if not selected(self.plan, {"01"}):
-            return []
         target = build.host_target()
         return [
             self._when("probe", "build", "tools/build.py",

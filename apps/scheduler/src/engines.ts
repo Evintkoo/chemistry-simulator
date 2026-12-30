@@ -33,8 +33,9 @@ async function askCapabilities(path: string, workDir: string, timeoutMs: number)
   });
   for (const [sub, owner, mode] of [["", 0, 0o750], ["/in", 0, 0o550], ["/out", id, 0o700]] as const) {
     await Deno.mkdir(`${dir}${sub}`);
-    await Deno.chown(`${dir}${sub}`, owner, id);
+    // chmod first: without CAP_FOWNER, root cannot change the mode of what it gave away.
     await Deno.chmod(`${dir}${sub}`, mode);
+    await Deno.chown(`${dir}${sub}`, owner, id);
   }
   const argv = limitArgv(CAPABILITY_LIMITS, [path, "worker", "--in", `${dir}/in`, "--out", `${dir}/out`]);
   const child = new Deno.Command(argv[0], { ...spawnOptions(0, dir), args: argv.slice(1) }).spawn();

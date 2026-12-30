@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = ("packages", "apps", "tools")
 SKIP_DIRS = {"node_modules", "dist", "__pycache__", "generated", "testdata", "target"}
 UNDERSCORE_TESTS = ("apps/api/", "apps/scheduler/", "apps/blood-probe/", "packages/server-kit/")
-EXEMPT_NAMES = {"index.ts", "brands.ts", "main.ts", "main.tsx", "doc.blood", "build_info.blood"}
+EXEMPT_NAMES = {"index.ts", "brands.ts", "main.ts", "main.tsx", "doc.blood", "build_info.blood",
+                "package.blood", "workspace.blood"}
 EXEMPT_ENDINGS = (".stories.tsx", ".worker.ts", ".config.ts", ".d.ts")
 
 

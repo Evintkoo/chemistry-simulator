@@ -11,6 +11,7 @@ EXEMPT = [
     "apps/web/src/app/main.ts",
     "apps/web/src/app/main.tsx",
     "packages/blood-core/src/doc.blood",
+    "packages/blood-core/package.blood",
     "apps/bmat-cli/src/build_info.blood",
     "packages/ui/src/atoms/Button.stories.tsx",
     "packages/ui-science/src/field.worker.ts",

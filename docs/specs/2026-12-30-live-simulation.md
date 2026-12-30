@@ -33,9 +33,16 @@ Header: `{seq, kind, action, step, total, values, arrays:[{name, shape}], ...}`
 ## L3. Scheduler and API
 - Scheduler: `<attempt>/live` belongs to the slot user, mode 0700, and is not part of `out`. While the worker runs it copies a new valid frame (regular file, not a link, size and header checked) to `/data/live/<attemptId>.bin` by rename, and writes `<in>/live.json` from `/data/live/<attemptId>.control.json`, applying the 10 s and 10 min rules. After the run and at start-up it removes live files. `purge`, `sweep` and backup ignore `/data/live`.
 - `POST .../jobs` takes an optional `live: true` (outside the recipe and its hash): the control file is created before the job is visible, with the default speed.
-- `GET /api/v1/attempts/:id/live`: `application/octet-stream`, a stream of messages: u32 length and one frame, newest first and only when `seq` changed; a length of 0 is a heartbeat every 2 s. It waits while the run is queued, ends when the run is final. At most 4 streams at once, one frame buffered per stream. An open stream counts as watching.
-- `PUT /api/v1/attempts/:id/live-control` `{paused, stepsPerSecond}` (0 to 1,000,000) -> 204; 409 when the run is final. Usual Host and Origin guard.
-- Types in `packages/contracts/src/api.ts`: `LiveControl`, `LiveHeader` (union by `kind`), `SubmitJobRequest.live?`.
+- `GET /api/v1/attempts/:id/live`: `application/octet-stream`, a stream of messages: u32 length and one frame, newest first and only when `seq` changed; a length of 0 is a heartbeat every 2 s. It waits while the run is queued. At most 4 streams at once, one frame buffered per stream. An open stream counts as watching.
+  A message is one of four things, told apart by the length and the first byte:
+  - length 0: heartbeat;
+  - length `0xFFFFFFFF`, nothing after it: **end** — the run is final and its last frame has been sent. The stream then closes. A stream that closes or breaks without it is a lost connection: reconnect (the server aborts it on shutdown; while it cannot read the run's state it keeps the stream and tries again);
+  - a payload starting with `{`: the control state `{live, paused, stepsPerSecond}` as in force now, sent first and again whenever it changes;
+  - any other payload: one frame (`BSLV`).
+- `PUT /api/v1/attempts/:id/live-control` `{paused, stepsPerSecond}` (0, or 0.01 to 1,000,000) -> 204; 409 when the run is final. Usual Host and Origin guard.
+- `GET /api/v1/attempts/:id/live-control` -> `{live, paused, stepsPerSecond}`: what holds now, not what was asked last — after the 10 s or 10 min rule resumed a run it says full speed, not paused. `live` is false for a run without a live picture (not submitted live, engine without `live`, or final); the other two are then `false` and 0.
+- The wall limit does not count while the run is paused, or while it is paced and the step in its frames advanced within the last 10 s. A live run ends after 12 hours whatever its state.
+- Types in `packages/contracts/src/api.ts`: `LiveControl`, `LiveControlState`, `LIVE_END`, `LiveHeader` (union by `kind`), `SubmitJobRequest.live?`.
 - Default speeds: md 600 steps/s, mc 30 sweeps/s, relax 20 steps/s, scf 1.5 iterations/s.
 
 ## L4. Browser

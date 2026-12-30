@@ -47,6 +47,7 @@ const FIXTURES: Readonly<Record<string, string>> = {
   "preferences": "PreferencesResponse",
   "diagnostics": "DiagnosticsBundle",
   "health": "HealthResponse",
+  "live-control": "LiveControlState",
 };
 
 function component(name: string) {
@@ -71,8 +72,8 @@ test("openapi paths equal ROUTES", () => {
 });
 
 test("ROUTES has the rows of the plan's table", () => {
-  expect(ROUTES).toHaveLength(37);
-  expect(new Set(ROUTES.map((r) => `${r.method} ${r.path}`)).size).toBe(37);
+  expect(ROUTES).toHaveLength(38);
+  expect(new Set(ROUTES.map((r) => `${r.method} ${r.path}`)).size).toBe(38);
 });
 
 test("every request schema rejects an extra property", () => {
@@ -98,7 +99,7 @@ test("valid and invalid request fixtures", () => {
 
 test("every api fixture matches its openapi component", () => {
   const names = Object.keys(FIXTURES);
-  expect(names).toHaveLength(24);
+  expect(names).toHaveLength(25);
   expect(readdirSync(join(root, "fixtures/api")).sort()).toEqual(names.map((n) => `${n}.json`).sort());
   for (const [file, name] of Object.entries(FIXTURES)) {
     const validate = component(name);

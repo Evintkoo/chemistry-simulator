@@ -45,6 +45,9 @@ export interface SubmitJobRequest { recipeId: string; live?: boolean }
 // Live preview (docs/specs/2026-12-30-live-simulation.md, L2 and L3). Nothing here is a stored result.
 /** PUT /attempts/:aid/live-control; `stepsPerSecond` 0 is full speed, at most LIVE_MAX_STEPS_PER_SECOND. */
 export interface LiveControl { paused: boolean; stepsPerSecond: number }
+/** GET /attempts/:aid/live-control, and the JSON message of the live stream: what holds now. `live` false: the run
+ *  has no live picture, and `paused` and `stepsPerSecond` are false and 0. */
+export interface LiveControlState extends LiveControl { live: boolean }
 interface LiveHeaderBase { seq: number; step: number; total: number | null; values: Record<string, number>;
   arrays: { name: string; shape: number[] }[] }
 /** `positions` [N,3] wrapped in the cell and `scalar` [N]. `values` are per run, not per atom. */
@@ -92,6 +95,10 @@ export const MAX_ARTIFACT_CHUNK_BYTES = 8388608;
 export const LIVE_MAGIC = "BSLV";
 export const LIVE_MAX_FRAME_BYTES = 2097152;
 export const LIVE_MAX_STEPS_PER_SECOND = 1000000;
+/** A rate is 0 (full speed) or at least this. */
+export const LIVE_MIN_STEPS_PER_SECOND = 0.01;
+/** The length that marks the end of a live stream; nothing follows it. A stream closed without it was lost. */
+export const LIVE_END = 0xffffffff;
 /** Speed of a run submitted with `live: true`, in steps (md), sweeps (mc), minimiser steps or iterations per second. */
 export const LIVE_DEFAULT_SPEED = { md: 600, mc: 30, relax: 20, scf: 1.5 } as const;
 /** Every route, without API_PREFIX. */
@@ -118,6 +125,7 @@ export const ROUTES: readonly { method: "GET"|"POST"|"PUT"|"PATCH"|"DELETE"; pat
   { method: "POST", path: "/attempts/:aid/resume", status: 202 },
   { method: "GET", path: "/attempts/:aid/events", status: 200 },
   { method: "GET", path: "/attempts/:aid/live", status: 200 },
+  { method: "GET", path: "/attempts/:aid/live-control", status: 200 },
   { method: "PUT", path: "/attempts/:aid/live-control", status: 204 },
   { method: "GET", path: "/attempts/:aid/artifacts", status: 200 },
   { method: "GET", path: "/artifacts/:id/data", status: 200 },

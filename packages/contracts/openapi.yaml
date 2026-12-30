@@ -680,7 +680,7 @@ paths:
     get:
       responses:
         '200':
-          description: a stream of messages, each a u32 length and one live frame; length 0 is a heartbeat
+          description: a stream of messages, each a u32 length and a payload - a live frame, or the control state as JSON when it changes; length 0 is a heartbeat, 0xFFFFFFFF the end
           headers:
             x-app-version:
               $ref: '#/components/headers/AppVersion'
@@ -705,6 +705,32 @@ paths:
         schema:
           type: string
   /api/v1/attempts/{aid}/live-control:
+    get:
+      responses:
+        '200':
+          description: success
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LiveControlState'
+        default:
+          description: error
+          headers:
+            x-app-version:
+              $ref: '#/components/headers/AppVersion'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: aid
+        in: path
+        required: true
+        schema:
+          type: string
     put:
       responses:
         '204':
@@ -1945,6 +1971,20 @@ components:
           type: string
         live:
           type: boolean
+    LiveControlState:
+      type: object
+      additionalProperties: false
+      required:
+      - live
+      - paused
+      - stepsPerSecond
+      properties:
+        live:
+          type: boolean
+        paused:
+          type: boolean
+        stepsPerSecond:
+          type: number
     LiveControl:
       type: object
       additionalProperties: false

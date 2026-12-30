@@ -2395,20 +2395,97 @@ function validate26(data, { instancePath = "", parentData, parentDataProperty, r
             if (data.stepsPerSecond !== void 0) {
               let data1 = data.stepsPerSecond;
               const _errs4 = errors;
-              if (errors === _errs4) {
+              if (!(typeof data1 == "number" && isFinite(data1))) {
+                validate26.errors = [{ instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/type", keyword: "type", params: { type: "number" }, message: "must be number" }];
+                return false;
+              }
+              const _errs6 = errors;
+              let valid1 = false;
+              let passing0 = null;
+              const _errs7 = errors;
+              if (!(typeof data1 == "number" && isFinite(data1))) {
+                const err0 = { instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/oneOf/0/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                if (vErrors === null) {
+                  vErrors = [err0];
+                } else {
+                  vErrors.push(err0);
+                }
+                errors++;
+              }
+              if (0 !== data1) {
+                const err1 = { instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/oneOf/0/const", keyword: "const", params: { allowedValue: 0 }, message: "must be equal to constant" };
+                if (vErrors === null) {
+                  vErrors = [err1];
+                } else {
+                  vErrors.push(err1);
+                }
+                errors++;
+              }
+              var _valid0 = _errs7 === errors;
+              if (_valid0) {
+                valid1 = true;
+                passing0 = 0;
+              }
+              const _errs9 = errors;
+              if (errors === _errs9) {
                 if (typeof data1 == "number" && isFinite(data1)) {
                   if (data1 > 1e6 || isNaN(data1)) {
-                    validate26.errors = [{ instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e6 }, message: "must be <= 1000000" }];
-                    return false;
+                    const err2 = { instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/oneOf/1/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e6 }, message: "must be <= 1000000" };
+                    if (vErrors === null) {
+                      vErrors = [err2];
+                    } else {
+                      vErrors.push(err2);
+                    }
+                    errors++;
                   } else {
-                    if (data1 < 0 || isNaN(data1)) {
-                      validate26.errors = [{ instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" }];
-                      return false;
+                    if (data1 < 0.01 || isNaN(data1)) {
+                      const err3 = { instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/oneOf/1/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0.01 }, message: "must be >= 0.01" };
+                      if (vErrors === null) {
+                        vErrors = [err3];
+                      } else {
+                        vErrors.push(err3);
+                      }
+                      errors++;
                     }
                   }
                 } else {
-                  validate26.errors = [{ instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/type", keyword: "type", params: { type: "number" }, message: "must be number" }];
-                  return false;
+                  const err4 = { instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/oneOf/1/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                  if (vErrors === null) {
+                    vErrors = [err4];
+                  } else {
+                    vErrors.push(err4);
+                  }
+                  errors++;
+                }
+              }
+              var _valid0 = _errs9 === errors;
+              if (_valid0 && valid1) {
+                valid1 = false;
+                passing0 = [passing0, 1];
+              } else {
+                if (_valid0) {
+                  valid1 = true;
+                  passing0 = 1;
+                }
+              }
+              if (!valid1) {
+                const err5 = { instancePath: instancePath + "/stepsPerSecond", schemaPath: "#/properties/stepsPerSecond/oneOf", keyword: "oneOf", params: { passingSchemas: passing0 }, message: "must match exactly one schema in oneOf" };
+                if (vErrors === null) {
+                  vErrors = [err5];
+                } else {
+                  vErrors.push(err5);
+                }
+                errors++;
+                validate26.errors = vErrors;
+                return false;
+              } else {
+                errors = _errs6;
+                if (vErrors !== null) {
+                  if (_errs6) {
+                    vErrors.length = _errs6;
+                  } else {
+                    vErrors = null;
+                  }
                 }
               }
               var valid0 = _errs4 === errors;

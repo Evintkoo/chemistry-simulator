@@ -14,8 +14,17 @@
     },
     "stepsPerSecond": {
       "type": "number",
-      "minimum": 0,
-      "maximum": 1000000
+      "oneOf": [
+        {
+          "type": "number",
+          "const": 0
+        },
+        {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000
+        }
+      ]
     }
   }
 }

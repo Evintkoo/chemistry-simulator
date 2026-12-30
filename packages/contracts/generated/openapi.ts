@@ -1022,7 +1022,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description a stream of messages, each a u32 length and one live frame; length 0 is a heartbeat */
+                /** @description a stream of messages, each a u32 length and a payload - a live frame, or the control state as JSON when it changes; length 0 is a heartbeat, 0xFFFFFFFF the end */
                 200: {
                     headers: {
                         "x-app-version": components["headers"]["AppVersion"];
@@ -1059,7 +1059,39 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    aid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description success */
+                200: {
+                    headers: {
+                        "x-app-version": components["headers"]["AppVersion"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LiveControlState"];
+                    };
+                };
+                /** @description error */
+                default: {
+                    headers: {
+                        "x-app-version": components["headers"]["AppVersion"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         put: {
             parameters: {
                 query?: never;
@@ -2063,6 +2095,11 @@ export interface components {
         SubmitJobRequest: {
             recipeId: string;
             live?: boolean;
+        };
+        LiveControlState: {
+            live: boolean;
+            paused: boolean;
+            stepsPerSecond: number;
         };
         LiveControl: {
             paused: boolean;

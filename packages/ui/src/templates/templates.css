@@ -70,3 +70,6 @@ aside.ui-side { width: var(--inspector-width); border-left: 1px solid var(--bord
 .ui-stage-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 @media (min-width: 1100px) { .ui-stage-layout[data-panel] { grid-template-columns: minmax(0, 1fr) 320px; } }
 @media (max-width: 767px) { .ui-stage-view { height: 60vh; } }
+/* Controls placed straight on a page keep their own width, close to their label. */
+.ui-page > label, .ui-page > .ui-input, .ui-page > .ui-btn, .ui-page > .ui-badge, .ui-page > .ui-check { align-self: flex-start; }
+.ui-page > label + .ui-input { min-width: 14rem; margin-top: calc(var(--space-2) - var(--space-5)); }

@@ -36,3 +36,20 @@
   border: 1px solid var(--border-strong); border-radius: var(--radius-2); background: var(--raised); box-shadow: var(--shadow-2); }
 .ui-menu-items > .ui-btn { width: 100%; justify-content: flex-start; border-color: transparent; }
 @media (pointer: coarse) { .ui-menu summary { min-height: 44px; } }
+/* Experiment forms: each section is a box, its fields in as many columns as fit. */
+form.ui-panel > section, form.ui-panel > details { box-sizing: border-box; width: 100%; padding: var(--space-4); border: 1px solid var(--border);
+  border-radius: var(--radius-3); background: var(--raised); }
+form.ui-panel > section { align-items: stretch; gap: var(--space-4); }
+form.ui-panel > section > .ui-stack, form.ui-panel > details > .ui-stack { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  align-items: start; gap: var(--space-4); }
+form.ui-panel > details > summary { font-weight: 650; }
+form.ui-panel > details[open] > summary { margin-bottom: var(--space-4); }
+/* Lists of runs to choose from and of study points. */
+.ui-panel > ul[aria-label="Runs"], .ui-panel > ul[aria-label="Points"] { gap: 0; border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--raised); }
+.ui-panel > ul[aria-label="Runs"] > li, .ui-panel > ul[aria-label="Points"] > li { min-height: 40px; padding: var(--space-1) var(--space-4); }
+.ui-panel > ul[aria-label="Runs"] > li + li, .ui-panel > ul[aria-label="Points"] > li + li { border-top: 1px solid var(--border); }
+/* Reference checks: the digest is shortened on screen, whole in the page and on hover. */
+.ui-table td { font-size: var(--type-1); }
+.ui-reference td:last-child { min-width: 16rem; color: var(--ink-muted); }
+.ui-reference td:last-child .ui-code { display: inline-block; max-width: 14ch; overflow: hidden; vertical-align: bottom; text-overflow: ellipsis; white-space: nowrap; }
+.ui-reference td:nth-child(2) { overflow-wrap: anywhere; }

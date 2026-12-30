@@ -24,7 +24,7 @@ export function ReferencePanel(p: ReferencePanelProps) {
         {p.replay !== null && <Link href={p.replay.href}>{p.replay.label}</Link>}
       </div>
       <div className="ui-table-wrap" tabIndex={0}>
-        <table className="ui-table">
+        <table className="ui-table ui-reference">
           <caption className="sr-only">Reference checks</caption>
           <thead>
             <tr>
@@ -46,7 +46,10 @@ export function ReferencePanel(p: ReferencePanelProps) {
                 <td className="num">{e.current && e.measured !== null ? e.measured : "—"}</td>
                 <td className="num">{e.tolerance}</td>
                 <td>
-                  {e.citation} <Code>{e.inputSha256}</Code>
+                  {e.citation}{" "}
+                  <span title={e.inputSha256}>
+                    <Code>{e.inputSha256}</Code>
+                  </span>
                 </td>
               </tr>
             ))}

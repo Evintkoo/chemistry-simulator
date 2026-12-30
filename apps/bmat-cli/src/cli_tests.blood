@@ -1,3 +1,269 @@
-namespace app.bmat.cli
+namespace app.bmat
 
-test "no commands yet exits 2" { assert main() == 2 }
+priv fn config_text(action: str, sampler: str, neighbors: str) -> str {
+    let structure = mat.structure.to_doc(mat.structure.build(mat.structure.Lattice.Fcc, [3u64, 3u64, 3u64], 0.8, 1.0) catch {
+        _ => mat.structure.Structure {
+            cell: mat.cell.Cell { lx: 1.0, ly: 1.0, lz: 1.0 }, mass: 1.0, ids: [], pos: [], images: [],
+            provenance: mat.structure.Provenance { kind: "import", params: "{}", parent_sha256: .None },
+        },
+    })
+    "{\"schema_version\":\"1.0\",\"edition\":\"materials\",\"action\":\"$action\",\"units\":\"lj_reduced\",\"seed\":5,\"structure\":${std.json.encode(structure)},\"model\":{\"kind\":\"lj_12_6\",\"sigma\":1.0,\"epsilon\":1.0,\"cutoff\":2.0,\"cutoff_mode\":\"force_shift\"},\"neighbors\":$neighbors,\"initial_temperature\":1.2,\"remove_com\":true,\"sampler\":$sampler,\"sampling\":{\"warmup_steps\":0,\"thermo_stride\":1,\"trajectory_stride\":10},\"execution\":{\"backend\":\"scalar\",\"threads\":1,\"memory_budget_mib\":2048}}"
+}
+
+priv fn md_text() -> str {
+    config_text("md", "{\"kind\":\"nve\",\"dt\":0.002,\"steps\":100}", "{\"kind\":\"verlet\",\"skin\":0.3}")
+}
+
+priv fn mc_text() -> str {
+    config_text("mc", "{\"kind\":\"mc_nvt\",\"temperature\":1.2,\"moves\":100,\"initial_step\":0.1,\"tune_moves\":false}",
+                "{\"kind\":\"direct\"}")
+}
+
+// The exit code and stdout of one command.
+priv fn cli(args: [str]) -> (u8, str) needs { std.sys.Fs, std.sys.Clock } {
+    provide { std.sys.Stdio.Capture } {
+        let code = run_cli(args.to_vec())
+        let out = std.sys.Stdio.Capture.stdout_text() ?? ""
+        (code, out)
+    }
+}
+
+priv fn exit_of(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Clock } { cli(args).0 }
+
+priv fn put(dir: str, name: str, text: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = std.path.join(dir, name)
+    std.sys.write_text(path, text)?
+    path
+}
+
+priv fn fake_digest() -> str { "sha256:${core.protocol.sha256_hex(std.bytes.of_str("bmat"))}" }
+
+priv fn copy_nist(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let from = "fixtures/reference/materials/nist"
+    let to = std.path.join(root, "nist")
+    std.sys.Fs.make_dir_all(std.path.join(to, "configs"))?
+    for name in ["cuboid.json", "configs/config1.json", "configs/config2.json", "configs/config3.json", "configs/config4.json"] {
+        std.sys.write_text(std.path.join(to, name), std.sys.Fs.read_text(std.path.join(from, name))?)?
+    }
+    to
+}
+
+// The truncated LJ pair at 1.2 sigma, worked out by hand.
+priv fn pair_fixture(energy_scale: f64, force_scale: f64, virial_scale: f64) -> str {
+    let s6 = 1.0 / std.f64.pow(1.2, 6.0)
+    let u = 4.0 * (s6 * s6 - s6)
+    let f = 24.0 * (2.0 * s6 * s6 - s6) / 1.2
+    let fx = f * force_scale
+    "{\"engine\":{\"version\":\"by-hand\"},\"convention\":{\"cutoff_mode\":\"truncate\",\"cutoff\":2.5,\"sigma\":1.0,\"epsilon\":1.0},\"cell\":[10.0,10.0,10.0],\"positions\":[[1.0,1.0,1.0],[2.2,1.0,1.0]],\"energy_total\":${std.json.encode(u * energy_scale)},\"forces\":[[${std.json.encode(-fx)},0.0,0.0],[${std.json.encode(fx)},0.0,0.0]],\"virial\":${std.json.encode(f * 1.2 * virial_scale)}}"
+}
+
+priv fn pair_status(root: str, text: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let _ = put(std.path.join(root, "lammps"), "pair1.2_truncate_rc2.5.json", text)?
+    let out = cli(["verify", "--suite", "lj-nist", "--fixtures", root.clone()]).1
+    for line in out.split("\n") {
+        if line.starts_with("lammps/pair1.2/truncate/rc2.5 ") { return line.split(" ")[1].clone() }
+    }
+    "absent"
+}
+
+test "validate_and_estimate" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let good = put(t.path(), "md.json", md_text())?
+        assert cli(["validate", "--config", good.clone()]).1 == "ok\n"
+        let estimate = cli(["estimate", "--config", good.clone()])
+        assert estimate.0 == 0 && estimate.1.starts_with("{\"atoms\":108,\"frames\":11,")
+        let bad = put(t.path(), "bad.json", md_text().replace("\"threads\":1", "\"threads\":4"))?
+        let refused = cli(["validate", "--config", bad.clone()])
+        assert refused.0 == 1
+        assert refused.1 == "{\"code\":\"unsupported_model\",\"at\":\"threads\"}\n"
+    }
+}
+
+test "usage_errors" {
+    provide { std.sys.Host } {
+        assert exit_of([]) == 2
+        assert exit_of(["frobnicate"]) == 2
+        assert exit_of(["run", "--config", "c.json"]) == 2
+        assert exit_of(["build", "--lattice", "hcp", "--replicas", "2,2,2", "--density", "0.8", "--mass", "1", "--out", "s"]) == 2
+        assert exit_of(["run", "--config", "c", "--out", "d", "--stop-after", "soon"]) == 2
+        assert exit_of(["verify", "--suite", "other", "--fixtures", "f"]) == 2
+        assert exit_of(["verify", "--suite", "lj-nist", "--fixtures", "f", "--json"]) == 2
+        assert exit_of(["verify", "--suite", "lj-nist", "--fixtures", "f", "--json", "--worker-digest", "dev"]) == 2
+        assert exit_of(["worker", "--in", "x"]) == 2
+    }
+}
+
+test "unreadable_config" {
+    provide { std.sys.Host } {
+        let done = cli(["validate", "--config", "/nonexistent/c.json"])
+        assert done.0 == 1
+        assert done.1.starts_with("{\"code\":\"io_error\"")
+    }
+}
+
+test "run_inspect_and_resume" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text())?
+        let first = std.path.join(t.path(), "first")
+        let stopped = cli(["run", "--config", config.clone(), "--out", first.clone(), "--stop-after", "40"])
+        assert stopped.0 == 0 && stopped.1.starts_with("{\"outcome\":\"cancelled\"")
+        let second = std.path.join(t.path(), "second")
+        let resumed = cli(["resume", "--checkpoint", std.path.join(first, "checkpoint.bin"), "--config", config.clone(), "--out", second.clone()])
+        assert resumed.0 == 0 && resumed.1.starts_with("{\"outcome\":\"succeeded\"")
+        let shown = cli(["inspect", "--run", second.clone()])
+        assert shown.0 == 0 && shown.1.contains("\"validity\":\"accepted\"")
+    }
+}
+
+test "inspect_rejects_tampered" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text())?
+        let out = std.path.join(t.path(), "out")
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
+        std.sys.write_text(std.path.join(out, "thermo.bsar"), "x")?
+        let shown = cli(["inspect", "--run", out.clone()])
+        assert shown.0 == 1 && shown.1.starts_with("{\"code\":\"input_integrity\"")
+    }
+}
+
+test "build_removes_id" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let out = std.path.join(t.path(), "s.json")
+        assert exit_of(["build", "--lattice", "fcc", "--replicas", "4,4,4", "--density", "0.8", "--mass", "1",
+                        "--remove-id", "7", "--out", out.clone()]) == 0
+        let doc: mat.structure.StructureDoc = std.json.decode<mat.structure.StructureDoc>(std.sys.Fs.read_text(out)?)?
+        assert doc.atoms.ids.len() == 255
+        assert !doc.atoms.ids.contains(7u32)
+        assert doc.atoms.ids.contains(8u32)
+    }
+}
+
+test "analyze_defaults" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text())?
+        let out = std.path.join(t.path(), "out")
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
+        let results = std.path.join(t.path(), "analysis")
+        assert exit_of(["analyze", "--run", out.clone(), "--config", config.clone(), "--observables", "rdf,msd", "--out", results.clone()]) == 0
+        let rdf = core.arrayio.decode_f64(std.sys.Fs.read(std.path.join(results, "rdf/rdf.bsar"))?)?
+        assert rdf.0.shape[0] == 200
+        let edge = std.f64.cbrt(4.0 / 0.8) * 3.0
+        let last = rdf.1[199 * rdf.0.shape[1]]
+        assert core.testkit.close(last, (edge / 2.0) * (1.0 - 1.0 / 400.0), 0.0, 1e-12)
+        let msd = core.arrayio.decode_f64(std.sys.Fs.read(std.path.join(results, "msd/msd.bsar"))?)?
+        // 10 frames, so lags 0..=5.
+        assert msd.0.shape[0] == 6
+    }
+}
+
+test "analyze_rejects_other_config" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text())?
+        let other = put(t.path(), "mc.json", mc_text())?
+        let out = std.path.join(t.path(), "out")
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
+        let done = cli(["analyze", "--run", out.clone(), "--config", other.clone(), "--observables", "rdf", "--out", std.path.join(t.path(), "a")])
+        assert done.0 == 1 && done.1.starts_with("{\"code\":\"config_digest_mismatch\"")
+    }
+}
+
+test "version_prints_three_fields" {
+    provide { std.sys.Host } {
+        let done = cli(["version"])
+        assert done.0 == 0
+        assert done.1.starts_with("{\"version\":\"0.1.0\",\"git\":\"")
+        assert done.1.contains("\",\"target\":\"")
+    }
+}
+
+test "benchmark_prints_one_line_per_mode" {
+    provide { std.sys.Host } {
+        let done = cli(["benchmark", "--suite", "neighbor-scaling", "--atoms", "256", "--repeats", "2"])
+        assert done.0 == 0
+        let lines = done.1.split("\n")
+        assert lines[0].contains("\"mode\":\"verlet\"")
+        assert lines[1].contains("\"mode\":\"direct\"")
+        assert exit_of(["benchmark", "--suite", "other", "--atoms", "256", "--repeats", "2"]) == 2
+    }
+}
+
+test "worker_command_answers_capabilities" {
+    provide { std.sys.Host } {
+        provide { std.sys.Stdio.Capture } {
+            std.sys.Stdio.Capture.feed_text("{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r1\",\"action\":\"capabilities\"}\n")
+            assert run_cli(["worker", "--in", "in", "--out", "out"].to_vec()) == 0
+            let text = std.sys.Stdio.Capture.stdout_text()?
+            assert text.contains("\"features\":[\"md\",\"mc\",\"relax\",\"analyze\",\"resume\"]")
+        }
+    }
+}
+
+test "verify_json_lines" {
+    provide { std.sys.Host } {
+        let digest = fake_digest()
+        let done = cli(["verify", "--suite", "lj-nist", "--fixtures", "fixtures/reference/materials", "--json",
+                        "--worker-digest", digest.clone()])
+        let rows = 0u64
+        for line in done.1.split("\n") {
+            if line.is_empty() { continue }
+            rows = rows + 1
+            for key in ["gate", "status", "tests", "observed", "target", "commit", "workerDigests", "arch", "case",
+                        "measured", "tolerance", "input_sha256", "reference_version"] {
+                assert line.contains("\"$key\":")
+            }
+            assert line.contains("\"workerDigests\":{\"bmat\":\"$digest\"}")
+        }
+        // 37 LAMMPS cases and 12 NIST rows.
+        assert rows == 49
+    }
+}
+
+test "verify_rows_unique" {
+    provide { std.sys.Host } {
+        let done = cli(["verify", "--suite", "lj-nist", "--fixtures", "fixtures/reference/materials", "--json",
+                        "--worker-digest", fake_digest()])
+        let seen: Vec<str> = []
+        for line in done.1.split("\n") {
+            if line.is_empty() { continue }
+            let digest = line.split("\"input_sha256\":\"")[1][0..64].clone()
+            assert !seen.contains(digest)
+            seen.push(digest.clone())
+        }
+        assert seen.len() == 49
+        let file = std.sys.Fs.read(std.path.join("fixtures/reference/materials/nist", "configs/config4.json"))?
+        file.push(10)
+        for b in std.bytes.of_str("nist/config4/force_shift/rc3.0") { file.push(b) }
+        assert seen.contains(core.protocol.sha256_hex(file))
+    }
+}
+
+test "verify_fails" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let _ = copy_nist(t.path())?
+        std.sys.Fs.make_dir_all(std.path.join(t.path(), "lammps"))?
+        assert pair_status(t.path(), pair_fixture(1.0, 1.0, 1.0))? == "pass"
+        assert pair_status(t.path(), pair_fixture(1.001, 1.0, 1.0))? == "fail"
+        assert pair_status(t.path(), pair_fixture(1.0, 1.001, 1.0))? == "fail"
+        assert pair_status(t.path(), pair_fixture(1.0, 1.0, 1.001))? == "fail"
+        std.sys.Fs.remove(std.path.join(t.path(), "lammps/pair1.2_truncate_rc2.5.json"))?
+        let done = cli(["verify", "--suite", "lj-nist", "--fixtures", t.path()])
+        assert done.0 == 1
+        assert done.1.contains("lammps/pair1.2/truncate/rc2.5 not_run\n")
+        assert done.1.contains("nist/config1/truncate/rc3.0 pass\n")
+        assert done.1.contains("nist/config4/force_shift/rc3.0 pass\n")
+    }
+}

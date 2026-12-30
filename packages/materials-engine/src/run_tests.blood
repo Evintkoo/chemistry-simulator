@@ -57,6 +57,7 @@ priv fn request(c: mat.config.MatConfig, root: str, out: str) -> Request {
         config_bytes: bytes,
         inputs: [],
         inputs_dir: std.path.join(root, "inputs"),
+        single_input_dir: .None,
         out_dir: std.path.join(root, out),
         engine: engine(),
         stop_after: .None,

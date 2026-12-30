@@ -1,0 +1,53 @@
+namespace app.bmat.cli
+
+priv fn ctx() -> mat.outputs.LogContext {
+    mat.outputs.LogContext { version: "0.1.0", trace_id: "trace", epoch_ms: 1000, start_ns: std.perf.now_ns(), debug: true }
+}
+
+priv fn has_fields(line: str, fields: [str]) -> bool {
+    for f in fields {
+        if !line.contains("\"$f\":") { return false }
+    }
+    true
+}
+
+priv fn leaks(line: str) -> bool {
+    line.contains("positions") || line.contains("velocities") || line.contains("/")
+}
+
+test "every_stderr_event_has_its_fields_and_no_coordinates_or_paths" {
+    let common = ["ts", "level", "event", "service", "version", "trace_id"]
+    let failure = core.errors.SimError.Io { at: "/Users/someone/positions" }
+    let lines = [
+        mat.outputs.run_start_line(ctx(), "md", 256, 10, 1, "0123456789abcdef"),
+        mat.outputs.run_end_line(ctx(), core.protocol.Outcome.Succeeded, 1, 2, 3),
+        mat.outputs.error_line(ctx(), failure, "commit", 4),
+        mat.outputs.drift_line(ctx(), 5, 0.01),
+        mat.outputs.phase_line(ctx(), "sample", 6),
+    ]
+    for line in lines {
+        assert has_fields(line, common)
+        assert !leaks(line)
+    }
+    assert has_fields(lines[0], ["action", "atoms", "steps_or_moves", "seed", "config_sha256"])
+    assert has_fields(lines[1], ["outcome", "wall_ms", "frames", "rebuilds"])
+    assert has_fields(lines[2], ["code", "fingerprint", "phase", "step"])
+    assert has_fields(lines[3], ["step", "rel_dev"])
+    assert has_fields(lines[4], ["name", "step"])
+}
+
+test "every_diagnostic_event_has_its_fields" {
+    assert has_fields(mat.outputs.mc_tuned_record(10, 0.1, 0.4, 0), ["event", "move", "step_size", "acceptance"])
+    assert has_fields(mat.outputs.rebuilds_record(3, 10.0), ["event", "count", "mean_interval"])
+    assert has_fields(mat.outputs.relax_iter_record(10, -1.0, 0.5), ["event", "step", "energy", "max_force"])
+}
+
+test "log_context_takes_version_and_wall_time" {
+    provide { std.sys.Host } {
+        let c = log_context("t1", false)
+        assert c.version == "0.1.0"
+        assert c.trace_id == "t1"
+        assert c.epoch_ms > 1_700_000_000_000
+        assert engine_id().name == "bmat"
+    }
+}

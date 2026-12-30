@@ -36,7 +36,7 @@ priv fn value_of(q: Option<Quantity>, at: str) -> f64 fails { core.errors.SimErr
 priv fn open_input(req: Request, name: str, sha256: str) -> InputRun
     needs { std.sys.Fs } fails { core.errors.SimError }
 {
-    let dir = std.path.join(req.inputs_dir, name)
+    let dir = input_dir(req, name)
     let manifest = core.manifest.read_verified(dir, sha256)?
     let summary: InputSummary = try { std.json.decode<InputSummary>(manifest.summary_json)? } catch {
         _ => fail shape("summary")

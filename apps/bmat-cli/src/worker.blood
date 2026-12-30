@@ -1,0 +1,142 @@
+namespace app.bmat
+
+priv const POLL_NS: u64 = 100_000_000
+priv const MAX_WORKER_CONFIG_BYTES: u64 = 67_108_864
+
+/// The path of `ref` under `in_dir`; absolute paths and `..` are refused.
+pub fn resolve_ref(in_dir: str, ref: str) -> Option<str> {
+    if ref.is_empty() || ref.starts_with("/") { return .None }
+    for part in ref.split("/") {
+        if part == ".." { return .None }
+    }
+    .Some(std.path.join(in_dir, ref))
+}
+
+/// The smaller of the request's budget and the config's.
+pub fn budget_mib(request: u64, config: u64) -> u64 { std.num.min(request, config) }
+
+priv fn features() -> Vec<str> { ["md", "mc", "relax", "analyze", "resume"].to_vec() }
+
+priv struct Attempt {
+    attempt_id: str,
+    config_ref: str,
+    config_sha256: str,
+    inputs: Vec<core.protocol.InputRef>,
+    budget: u64,
+}
+
+// The engine finds input `x` at `<in>/inputs/x/`, so any other ref is refused.
+priv fn request_of(in_dir: str, out_dir: str, a: Attempt) -> mat.run.Request
+    needs { std.sys.Fs, std.sys.Clock } fails { core.errors.SimError }
+{
+    let .Some(config_path) = resolve_ref(in_dir, a.config_ref) else {
+        fail core.errors.SimError.InputIntegrity { at: "config_ref" }
+    }
+    for input in a.inputs {
+        let known = input.name == "previous" || input.name == "run" || input.name == "pristine" || input.name == "vacancy"
+        if !known || input.path != "inputs/${input.name}/manifest.json" {
+            fail core.errors.SimError.InputIntegrity { at: "inputs" }
+        }
+    }
+    let bytes = core.runconfig.read_verified(config_path, .Some(a.config_sha256.clone()), MAX_WORKER_CONFIG_BYTES)?
+    // A config that does not decode is reported by the run itself.
+    let budget = match try mat.config.decode(bytes) {
+        .Ok(c) => budget_mib(a.budget, c.execution.memory_budget_mib),
+        .Err(_) => a.budget,
+    }
+    mat.run.Request {
+        config_bytes: bytes,
+        config_sha256: a.config_sha256.clone(),
+        inputs: a.inputs.clone(),
+        inputs_dir: std.path.join(in_dir, "inputs"),
+        single_input_dir: .None,
+        out_dir: out_dir.clone(),
+        engine: app.bmat.cli.engine_id(),
+        stop_after: .None,
+        memory_budget_mib: .Some(budget),
+        log: app.bmat.cli.log_context(a.attempt_id, false),
+    }
+}
+
+priv fn attempt(in_dir: str, out_dir: str, a: Attempt, mut events: Option<core.protocol.Emitter>) -> mat.run.Result
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let req = request_of(in_dir, out_dir, a)?
+    let cancel = core.cancel.Poll.new(in_dir, POLL_NS)
+    mat.run.run(req, mut cancel, mut events)?
+}
+
+priv fn finish(mut events: Option<core.protocol.Emitter>, outcome: core.protocol.Outcome,
+               error: Option<core.protocol.WorkerError>, manifest_sha256: Option<str>) -> ()
+    needs { std.sys.Stdio } fails { core.protocol.ProtocolError, std.sys.IoError }
+{
+    // The emitter is lost only when stdout already failed.
+    let .Some(e) = std.mem.take(mut events) else { fail core.protocol.ProtocolError.AlreadyTerminated }
+    e.terminal(outcome, error, manifest_sha256)?
+}
+
+priv fn serve(in_dir: str, out_dir: str) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { core.protocol.ProtocolError, std.sys.IoError }
+{
+    let ran = false
+    for request in core.protocol.read_requests()? {
+        match request {
+            core.protocol.Request.Capabilities { request_id, .. } =>
+                core.protocol.emit_capabilities(request_id, app.bmat.cli.VERSION, features())?,
+            core.protocol.Request.Run { job_id, attempt_id, config_ref, config_sha256, inputs,
+                                        memory_budget_mib, .. } => {
+                let events: Option<core.protocol.Emitter> = .Some(core.protocol.Emitter.new(job_id, attempt_id))
+                if ran {
+                    let refusal = core.errors.SimError.UnsupportedModel { at: "run" }
+                    finish(mut events, core.protocol.Outcome.Failed, .Some(refusal.worker_error()), .None)?
+                } else {
+                    ran = true
+                    let a = Attempt {
+                        attempt_id: attempt_id.clone(),
+                        config_ref: config_ref.clone(),
+                        config_sha256: config_sha256.clone(),
+                        inputs: inputs.clone(),
+                        budget: memory_budget_mib,
+                    }
+                    let failure: Option<core.errors.SimError> = .None
+                    try {
+                        let done = attempt(in_dir, out_dir, a, mut events)?
+                        finish(mut events, done.outcome, .None, .Some(done.manifest_sha256.clone()))?
+                    } catch {
+                        core.protocol.ProtocolError.BadRequest => fail core.protocol.ProtocolError.BadRequest,
+                        core.protocol.ProtocolError.LineTooLong { bytes } =>
+                            fail core.protocol.ProtocolError.LineTooLong { bytes },
+                        core.protocol.ProtocolError.NonFiniteValue => fail core.protocol.ProtocolError.NonFiniteValue,
+                        core.protocol.ProtocolError.AlreadyTerminated =>
+                            fail core.protocol.ProtocolError.AlreadyTerminated,
+                        std.sys.IoError { path, kind } => fail std.sys.IoError { path: path.clone(), kind },
+                        e => { failure = .Some(e.clone()) },
+                    }
+                    if failure is .Some(e) {
+                        finish(mut events, core.protocol.Outcome.Failed, .Some(e.worker_error()), .None)?
+                    }
+                }
+            },
+        }
+    }
+}
+
+priv fn complain(code: u8) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("bmat worker: protocol failure")
+    code
+}
+
+/// Answers every request on stdin. 0 once each run has its terminal line, 1 when stdout
+/// fails, 2 for a bad request.
+pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    try {
+        serve(in_dir, out_dir)?
+        0u8
+    } catch {
+        core.protocol.ProtocolError.BadRequest => complain(2),
+        core.protocol.ProtocolError.LineTooLong { .. } => complain(2),
+        core.protocol.ProtocolError.NonFiniteValue => complain(1),
+        core.protocol.ProtocolError.AlreadyTerminated => complain(1),
+        std.sys.IoError { .. } => complain(1),
+    }
+}

@@ -1,0 +1,27 @@
+namespace app.bmat.cli
+
+/// The engine version written into manifests, checkpoints and log lines.
+pub const VERSION: str = "0.1.0"
+pub const BLOOD_VERSION: str = "0.0.27"
+
+/// The log context of one run. The lines themselves are built by `mat.outputs`.
+pub fn log_context(trace_id: str, debug: bool) -> mat.outputs.LogContext needs { std.sys.Clock } {
+    let wall_ns = std.sys.Clock.wall().ns
+    mat.outputs.LogContext {
+        version: VERSION.clone(),
+        trace_id: trace_id.clone(),
+        epoch_ms: std.num.max(wall_ns, 0).to_u64() / 1_000_000,
+        start_ns: std.perf.now_ns(),
+        debug,
+    }
+}
+
+pub fn engine_id() -> core.protocol.EngineId {
+    core.protocol.EngineId {
+        name: "bmat",
+        version: VERSION.clone(),
+        git: app.bmat.build.GIT.clone(),
+        blood_version: BLOOD_VERSION.clone(),
+        target: app.bmat.build.TARGET.clone(),
+    }
+}

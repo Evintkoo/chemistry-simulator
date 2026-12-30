@@ -11,12 +11,15 @@ priv const BASE_LIMITATION: str = "generic reduced LJ model"
 priv const TRUNCATE_LIMITATION: str = "pressure omits the cutoff impulse term (2*pi/3) rho^2 rc^3 u(rc) g(rc)"
 
 /// One run. The config bytes must hash to `config_sha256`; every input named `x` lies at
-/// `<inputs_dir>/x/`. `memory_budget_mib` can only lower the config's budget.
+/// `<inputs_dir>/x/`, unless `single_input_dir` names the one input's directory (the command
+/// line, where runs live wherever the user put them). `memory_budget_mib` can only lower the
+/// config's budget.
 pub struct Request {
     pub config_bytes: Vec<u8>,
     pub config_sha256: str,
     pub inputs: Vec<core.protocol.InputRef>,
     pub inputs_dir: str,
+    pub single_input_dir: Option<str>,
     pub out_dir: str,
     pub engine: core.protocol.EngineId,
     pub stop_after: Option<u64>,
@@ -46,6 +49,11 @@ priv struct Samples {
     steps: Vec<u32>,
     positions: Vec<f64>,
     images: Vec<i32>,
+}
+
+priv fn input_dir(req: Request, name: str) -> str {
+    if req.single_input_dir is .Some(dir) { return dir.clone() }
+    std.path.join(req.inputs_dir, name)
 }
 
 priv fn Samples.new() -> Samples {
@@ -201,7 +209,7 @@ priv fn read_i32(dir: str, m: core.protocol.Manifest, name: str) -> Vec<i32>
 priv fn load_previous(req: Request, sha256: str, action: u8, n: u64, width: u64, mut samples: Samples)
     -> mat.checkpoint.Checkpoint needs { std.sys.Fs } fails { core.errors.SimError }
 {
-    let dir = std.path.join(req.inputs_dir, "previous")
+    let dir = input_dir(req, "previous")
     let m = core.manifest.read_verified(dir, sha256)?
     if m.outcome != core.protocol.Outcome.Cancelled { fail bad_checkpoint("outcome") }
     let .Some(at) = find_name(m.artifacts, "checkpoint") else { fail bad_checkpoint("checkpoint") }

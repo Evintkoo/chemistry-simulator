@@ -1,0 +1,13 @@
+namespace app.bmat
+
+test "resolve_ref_stays_inside_in" {
+    assert resolve_ref("/in", "config.json") == .Some("/in/config.json")
+    assert resolve_ref("/in", "../x") == .None
+    assert resolve_ref("/in", "/etc/x") == .None
+    assert resolve_ref("/in", "a/../../x") == .None
+}
+
+test "budget_mib_is_the_smaller" {
+    assert budget_mib(1024, 2048) == 1024
+    assert budget_mib(4096, 2048) == 2048
+}

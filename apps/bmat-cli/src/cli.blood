@@ -1,3 +1,600 @@
 namespace app.bmat.cli
 
-pub fn main() -> u8 { 2 }
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    app.bmat.run_cli(std.os.args())
+}
+
+namespace app.bmat
+
+priv const MAX_CONFIG_BYTES: u64 = 67_108_864
+priv const RDF_BINS: u64 = 200
+
+// How a command ends when it cannot succeed.
+priv enum Exit { Usage, Engine }
+
+priv struct Failure {
+    exit: Exit,
+    code: str,
+    at: str,
+}
+
+priv fn usage() -> Failure { Failure { exit: Exit.Usage, code: "usage", at: "arguments" } }
+
+priv fn engine_failure(e: core.errors.SimError) -> Failure {
+    let w = e.worker_error()
+    Failure { exit: Exit.Engine, code: mat.outputs.code_name(w.code), at: w.message.clone() }
+}
+
+priv fn io_failure() -> Failure { Failure { exit: Exit.Engine, code: "io_error", at: "io" } }
+
+priv fn say(line: str) -> () needs { std.sys.Stdio } fails { Failure } {
+    let text = line.clone()
+    text.push("\n")
+    try { std.sys.Stdio.write_out(std.bytes.of_str(text))? } catch { _ => fail io_failure() }
+}
+
+priv fn member(xs: [str], x: str) -> bool {
+    for candidate in xs {
+        if candidate == x { return true }
+    }
+    false
+}
+
+// `--name value` pairs and bare flags; anything else is a usage error.
+priv fn options(args: [str], valued: [str], flags: [str]) -> Map<str, str> fails { Failure } {
+    let out: Map<str, str> = Map.new()
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        if !arg.starts_with("--") || out.contains(arg) { fail usage() }
+        if member(flags, arg) {
+            out.insert(arg, "")
+            i = i + 1
+        } else {
+            if !member(valued, arg) || i + 1 >= args.len() { fail usage() }
+            out.insert(arg, args[i + 1].clone())
+            i = i + 2
+        }
+    }
+    out
+}
+
+priv fn required(opts: Map<str, str>, name: str) -> str fails { Failure } {
+    let .Some(value) = opts.lookup(name.clone()) else { fail usage() }
+    value
+}
+
+priv fn integer(text: str) -> u64 fails { Failure } {
+    try { std.num.parse_u64(text)? } catch { _ => fail usage() }
+}
+
+priv fn number(text: str) -> f64 fails { Failure } {
+    try { std.num.parse_f64(text)? } catch { _ => fail usage() }
+}
+
+priv fn read_bytes(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Failure } {
+    try { core.runconfig.read_verified(path, .None, MAX_CONFIG_BYTES)? } catch { e => fail engine_failure(e) }
+}
+
+priv fn decode(bytes: [u8]) -> mat.config.MatConfig fails { Failure } {
+    try { mat.config.decode(bytes)? } catch { e => fail engine_failure(e) }
+}
+
+priv fn request(move bytes: Vec<u8>, out_dir: str, debug: bool) -> mat.run.Request needs { std.sys.Clock } {
+    let digest = core.protocol.sha256_hex(bytes)
+    mat.run.Request {
+        config_sha256: digest.clone(),
+        config_bytes: bytes,
+        inputs: [],
+        inputs_dir: "",
+        single_input_dir: .None,
+        out_dir: out_dir.clone(),
+        engine: app.bmat.cli.engine_id(),
+        stop_after: .None,
+        memory_budget_mib: .None,
+        log: app.bmat.cli.log_context(digest[0..16].clone(), debug),
+    }
+}
+
+priv fn execute(req: mat.run.Request) -> () needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let never = core.cancel.Poll.never()
+    let none: Option<core.protocol.Emitter> = .None
+    let done = try {
+        mat.run.run(req, mut never, mut none)?
+    } catch {
+        core.protocol.ProtocolError.BadRequest => fail io_failure(),
+        core.protocol.ProtocolError.LineTooLong { .. } => fail io_failure(),
+        core.protocol.ProtocolError.NonFiniteValue => fail io_failure(),
+        core.protocol.ProtocolError.AlreadyTerminated => fail io_failure(),
+        e => fail engine_failure(e),
+    }
+    let outcome = mat.outputs.outcome_name(done.outcome)
+    say("{\"outcome\":\"$outcome\",\"manifest_sha256\":\"${done.manifest_sha256}\"}")?
+}
+
+priv fn validate_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let opts = options(args, ["--config"], [])?
+    let _ = decode(read_bytes(required(opts, "--config")?)?)?
+    say("ok")?
+}
+
+priv fn estimate_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let opts = options(args, ["--config"], [])?
+    let c = decode(read_bytes(required(opts, "--config")?)?)?
+    let e = try { mat.estimate.estimate(c, 0)? } catch { err => fail engine_failure(err) }
+    say("{\"atoms\":${e.atoms},\"frames\":${e.frames},\"memory_bytes\":${e.memory_bytes},\"disk_bytes\":${e.disk_bytes},\"pair_evals\":${e.pair_evals}}")?
+}
+
+priv fn lattice_of(name: str) -> mat.structure.Lattice fails { Failure } {
+    match name {
+        "sc" => mat.structure.Lattice.Sc,
+        "bcc" => mat.structure.Lattice.Bcc,
+        "fcc" => mat.structure.Lattice.Fcc,
+        _ => fail usage(),
+    }
+}
+
+priv fn build_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let opts = options(args, ["--lattice", "--replicas", "--density", "--mass", "--remove-id", "--out"], [])?
+    let lattice = lattice_of(required(opts, "--lattice")?)?
+    let replicas: Vec<u64> = []
+    for part in required(opts, "--replicas")?.split(",") { replicas.push(integer(part)?) }
+    let density = number(required(opts, "--density")?)?
+    let mass = number(required(opts, "--mass")?)?
+    let out = required(opts, "--out")?
+    let s = try { mat.structure.build(lattice, replicas, density, mass)? } catch { e => fail engine_failure(e) }
+    if opts.lookup("--remove-id") is .Some(text) {
+        let id = integer(text)?
+        if id > std.u32.MAX.to_u64() { fail usage() }
+        let parent = core.protocol.sha256_hex(std.bytes.of_str(std.json.encode(mat.structure.to_doc(s))))
+        s = try { mat.structure.remove_atom(s, id.to_u32(), parent)? } catch { e => fail engine_failure(e) }
+    }
+    let text = std.json.encode(mat.structure.to_doc(s))
+    try { std.sys.write_text(out, text)? } catch { _ => fail io_failure() }
+    say("ok")?
+}
+
+priv fn run_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
+    let opts = options(args, ["--config", "--out", "--stop-after", "--log-level"], [])?
+    let config = required(opts, "--config")?
+    let out = required(opts, "--out")?
+    let debug = match opts.lookup("--log-level") {
+        .None => false,
+        .Some(level) => {
+            if level != "debug" && level != "info" { fail usage() }
+            level == "debug"
+        },
+    }
+    let stop: Option<u64> = .None
+    if opts.lookup("--stop-after") is .Some(text) { stop = .Some(integer(text)?) }
+    let req = request(read_bytes(config)?, out, debug)
+    req.stop_after = stop
+    execute(req)?
+}
+
+priv fn parent_dir(path: str) -> str {
+    try { std.path.parent(path)? } catch { _ => "." }
+}
+
+// The manifest of a finished run and the digest of its bytes.
+priv fn open_run(dir: str) -> (core.protocol.Manifest, str) needs { std.sys.Fs } fails { Failure } {
+    let bytes = read_bytes(std.path.join(dir, "manifest.json"))?
+    let digest = core.protocol.sha256_hex(bytes)
+    let manifest = try { core.manifest.read_verified(dir, digest)? } catch { e => fail engine_failure(e) }
+    (move manifest, digest)
+}
+
+priv fn input_ref(name: str, digest: str) -> core.protocol.InputRef {
+    core.protocol.InputRef { name: name.clone(), path: "inputs/$name/manifest.json", sha256: digest.clone() }
+}
+
+priv fn resume_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
+    let opts = options(args, ["--checkpoint", "--config", "--out"], [])?
+    let previous = parent_dir(required(opts, "--checkpoint")?)
+    let config = required(opts, "--config")?
+    let out = required(opts, "--out")?
+    let found = open_run(previous)?
+    let req = request(read_bytes(config)?, out, false)
+    req.inputs = [input_ref("previous", found.1)]
+    req.single_input_dir = .Some(previous)
+    execute(req)?
+}
+
+priv fn inspect_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let opts = options(args, ["--run"], [])?
+    let dir = required(opts, "--run")?
+    let found = open_run(dir)?
+    for artifact in found.0.artifacts {
+        try { let _ = core.manifest.read_artifact(dir, artifact)?; } catch { e => fail engine_failure(e) }
+    }
+    let outcome = mat.outputs.outcome_name(found.0.outcome)
+    say("{\"outcome\":\"$outcome\",\"validity\":\"${found.0.validity}\",\"manifest_sha256\":\"${found.1}\",\"artifacts\":${found.0.artifacts.len()},\"summary\":${found.0.summary_json}}")?
+}
+
+// Frames of the run's positions array.
+priv fn frame_count(dir: str, manifest: core.protocol.Manifest) -> u64 needs { std.sys.Fs } fails { Failure } {
+    for artifact in manifest.artifacts {
+        if artifact.name == "positions" && artifact.shape.len() == 3 { return artifact.shape[0] }
+    }
+    fail engine_failure(core.errors.SimError.InvalidShape { at: "positions" })
+}
+
+priv fn analyze_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
+    let opts = options(args, ["--run", "--config", "--observables", "--out"], [])?
+    let dir = required(opts, "--run")?
+    let config = required(opts, "--config")?
+    let out = required(opts, "--out")?
+    let observables = required(opts, "--observables")?.split(",")
+    for name in observables {
+        if name != "rdf" && name != "msd" { fail usage() }
+    }
+    let found = open_run(dir)?
+    let bytes = read_bytes(config)?
+    if core.protocol.sha256_hex(bytes) != found.0.config_sha256 {
+        fail engine_failure(core.errors.SimError.ConfigDigestMismatch)
+    }
+    for name in observables {
+        let c = decode(bytes)?
+        let definition: mat.config.Definition = if name == "rdf" {
+            let cell = try { c.cell()? } catch { e => fail engine_failure(e) }
+            mat.config.Definition.Rdf { bins: RDF_BINS, r_max: cell.min_length() / 2.0 }
+        } else {
+            mat.config.Definition.Msd { max_lag_frames: frame_count(dir, found.0)? / 2 }
+        }
+        c.action = "analyze"
+        c.sampler = .None
+        c.definition = .Some(definition)
+        c.inputs = .Some([mat.config.InputDigest { name: "run", sha256: found.1.clone() }].to_vec())
+        let req = request(std.bytes.of_str(std.json.encode(c)), std.path.join(out, name), false)
+        req.inputs = [input_ref("run", found.1)]
+        req.single_input_dir = .Some(dir.clone())
+        execute(req)?
+    }
+}
+
+priv fn benchmark_command(args: [str]) -> () needs { std.sys.Stdio } fails { Failure } {
+    let opts = options(args, ["--suite", "--atoms", "--repeats"], [])?
+    if required(opts, "--suite")? != "neighbor-scaling" { fail usage() }
+    let atoms = integer(required(opts, "--atoms")?)?
+    let repeats = integer(required(opts, "--repeats")?)?
+    let lines = try { mat.bench.report(atoms, repeats)? } catch { e => fail engine_failure(e) }
+    try { std.sys.Stdio.write_out(std.bytes.of_str(lines))? } catch { _ => fail io_failure() }
+}
+
+priv fn version_command(args: [str]) -> () needs { std.sys.Stdio } fails { Failure } {
+    if args.len() != 0 { fail usage() }
+    let e = app.bmat.cli.engine_id()
+    say("{\"version\":${std.json.encode(e.version)},\"git\":${std.json.encode(e.git)},\"target\":${std.json.encode(e.target)}}")?
+}
+
+// --- verify: the engine against the committed LAMMPS and NIST outputs ---
+
+priv const ATOL: f64 = 1e-10
+priv const RTOL: f64 = 1e-8
+
+@derive(std.Json)
+priv struct LammpsEngine { version: str }
+
+@derive(std.Json)
+priv struct LammpsConvention { cutoff_mode: mat.lj.Cutoff, cutoff: f64, sigma: f64, epsilon: f64 }
+
+@derive(std.Json)
+priv struct LammpsFixture {
+    engine: LammpsEngine,
+    convention: LammpsConvention,
+    cell: Vec<f64>,
+    positions: Vec<Vec<f64>>,
+    energy_total: f64,
+    forces: Vec<Vec<f64>>,
+    virial: f64,
+}
+
+@derive(std.Json)
+priv struct NistRow {
+    configuration: str,
+    cutoff_mode: mat.lj.Cutoff,
+    cutoff: f64,
+    u_pair: str,
+    w_pair: str,
+}
+
+@derive(std.Json)
+priv struct NistTable { rows: Vec<NistRow> }
+
+@derive(std.Json)
+priv struct NistConfig { cell: Vec<f64>, positions: Vec<Vec<f64>>, sigma: f64, epsilon: f64 }
+
+// One evidence row (program C6 keys and the case keys).
+@derive(std.Json)
+priv struct Row {
+    gate: str,
+    status: str,
+    tests: Vec<str>,
+    observed: Option<f64>,
+    target: Option<f64>,
+    commit: str,
+    @std.Json(rename: "workerDigests") worker_digests: Map<str, str>,
+    arch: str,
+    @std.Json(rename: "case") case_name: str,
+    measured: Option<f64>,
+    tolerance: Option<f64>,
+    input_sha256: str,
+    reference_version: str,
+}
+
+// `measured` is the worst error divided by the error allowed, so 1 is the limit.
+priv struct Checked {
+    case_name: str,
+    status: str,
+    measured: Option<f64>,
+    input_sha256: str,
+    reference_version: str,
+}
+
+priv fn flatten(rows: Vec<Vec<f64>>) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for row in rows {
+        for x in row { out.push(x) }
+    }
+    out
+}
+
+priv fn evaluate(cell: [f64], pos: [f64], sigma: f64, epsilon: f64, rc: f64, mode: mat.lj.Cutoff)
+    -> mat.forces.ForceResult fails { core.errors.SimError }
+{
+    let lj = mat.lj.Lj.new(sigma, epsilon, rc, mode)?
+    let out = mat.forces.ForceResult.new(pos.len() / 3)
+    mat.forces.direct(mat.cell.Cell.new(cell)?, lj, pos, mut out)?
+    out
+}
+
+priv fn rc_name(rc: f64) -> str {
+    let text = std.json.encode(rc)
+    if !text.contains(".") { text.push(".0") }
+    text
+}
+
+priv fn mode_name(mode: mat.lj.Cutoff) -> str {
+    let quoted = std.json.encode(mode)
+    quoted[1..quoted.len() - 1].clone()
+}
+
+priv fn case_digest(file: [u8], case_name: str) -> str {
+    let all = file.to_vec()
+    all.push(10)
+    for b in std.bytes.of_str(case_name) { all.push(b) }
+    core.protocol.sha256_hex(all)
+}
+
+priv fn file_or_none(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    try {
+        .Some(std.sys.Fs.read(path)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+}
+
+priv fn not_run(case_name: str) -> Checked {
+    Checked {
+        case_name: case_name.clone(),
+        status: "not_run",
+        measured: .None,
+        input_sha256: case_digest([], case_name),
+        reference_version: "",
+    }
+}
+
+priv fn judged(case_name: str, worst: f64, input_sha256: str, reference_version: str) -> Checked {
+    Checked {
+        case_name: case_name.clone(),
+        status: if worst <= 1.0 { "pass" } else { "fail" },
+        measured: if std.f64.is_finite(worst) { .Some(worst) } else { .None },
+        input_sha256: input_sha256.clone(),
+        reference_version: reference_version.clone(),
+    }
+}
+
+priv fn lammps_error(f: LammpsFixture) -> f64 {
+    let c = f.convention
+    let got = try {
+        evaluate(f.cell, flatten(f.positions), c.sigma, c.epsilon, c.cutoff, c.cutoff_mode)?
+    } catch {
+        _ => return std.f64.INFINITY,
+    }
+    let want = flatten(f.forces)
+    if want.len() != got.f.len() { return std.f64.INFINITY }
+    let worst = std.f64.abs(got.potential - f.energy_total) / (ATOL + RTOL * std.f64.abs(f.energy_total))
+    worst = std.f64.max(worst, std.f64.abs(got.virial - f.virial) / (ATOL + RTOL * std.f64.abs(f.virial)))
+    let allowed = ATOL + RTOL * core.testkit.max_abs(want)
+    for i in 0..want.len() { worst = std.f64.max(worst, std.f64.abs(got.f[i] - want[i]) / allowed) }
+    worst
+}
+
+priv fn lammps_case(dir: str, file: str, case_name: str) -> Checked needs { std.sys.Fs } {
+    let .Some(bytes) = file_or_none(std.path.join(dir, file)) else { return not_run(case_name) }
+    let digest = case_digest(bytes, case_name)
+    let f: LammpsFixture = try {
+        std.json.decode<LammpsFixture>(std.text.from_utf8_slice(bytes)?)?
+    } catch {
+        _ => return judged(case_name, std.f64.INFINITY, digest, ""),
+    }
+    judged(case_name, lammps_error(f), digest, f.engine.version)
+}
+
+// The cases `reference/lammps/gen_fixtures.py` writes; a missing file is `not_run`.
+priv fn lammps_cases(fixtures: str) -> Vec<Checked> needs { std.sys.Fs } {
+    let dir = std.path.join(fixtures, "lammps")
+    let names: Vec<(str, str, str)> = []
+    let modes = ["truncate", "energy_shift", "force_shift"]
+    for index in 1..=4u64 {
+        for rc in ["3.0", "2.5"] {
+            for mode in modes { names.push(("nist$index", mode.clone(), rc.clone())) }
+        }
+    }
+    for mode in modes { names.push(("fcc256", mode.clone(), "2.5")) }
+    for pair in ["pair0.95", "pair1.2", "pair2.4"] {
+        for mode in modes { names.push((pair.clone(), mode.clone(), "2.5")) }
+    }
+    names.push(("nve256", "force_shift", "2.5"))
+    let out: Vec<Checked> = []
+    for n in names {
+        out.push(lammps_case(dir, "${n.0}_${n.1}_rc${n.2}.json", "lammps/${n.0}/${n.1}/rc${n.2}"))
+    }
+    out
+}
+
+/// Half a unit of the last digit of a number printed like `-4.3515E+03`.
+priv fn half_last_digit(printed: str) -> f64 fails { std.Malformed, std.Overflow } {
+    let e = printed.split("E")
+    if e.len() != 2 { fail std.Malformed { at: 0 } }
+    let dot = e[0].split(".")
+    if dot.len() != 2 { fail std.Malformed { at: 0 } }
+    let exponent = std.num.parse_i64(e[1])?
+    0.5 * std.f64.pow(10.0, (exponent - dot[1].len().to_i64()).to_f64())
+}
+
+priv fn nist_error(row: NistRow, config: NistConfig) -> f64 {
+    try {
+        let got = evaluate(config.cell, flatten(config.positions), config.sigma, config.epsilon, row.cutoff,
+                           row.cutoff_mode)?
+        let u = std.f64.abs(got.potential - std.num.parse_f64(row.u_pair)?) / half_last_digit(row.u_pair)?
+        let w = std.f64.abs(got.virial - std.num.parse_f64(row.w_pair)?) / half_last_digit(row.w_pair)?
+        std.f64.max(u, w)
+    } catch {
+        _ => std.f64.INFINITY,
+    }
+}
+
+priv fn nist_cases(fixtures: str) -> Vec<Checked> needs { std.sys.Fs } fails { Failure } {
+    let dir = std.path.join(fixtures, "nist")
+    let .Some(bytes) = file_or_none(std.path.join(dir, "cuboid.json")) else { fail io_failure() }
+    let table: NistTable = try {
+        std.json.decode<NistTable>(std.text.from_utf8_slice(bytes)?)?
+    } catch {
+        _ => fail engine_failure(core.errors.SimError.InvalidShape { at: "cuboid" }),
+    }
+    let out: Vec<Checked> = []
+    for row in table.rows {
+        let case_name = "nist/${row.configuration}/${mode_name(row.cutoff_mode)}/rc${rc_name(row.cutoff)}"
+        let path = std.path.join(dir, "configs/${row.configuration}.json")
+        if file_or_none(path) is .Some(file) {
+            let digest = case_digest(file, case_name)
+            let worst = try {
+                nist_error(row, std.json.decode<NistConfig>(std.text.from_utf8_slice(file)?)?)
+            } catch {
+                _ => std.f64.INFINITY,
+            }
+            out.push(judged(case_name, worst, digest, "SRD 173"))
+        } else {
+            out.push(not_run(case_name))
+        }
+    }
+    out
+}
+
+priv fn row_of(c: Checked, digest: str) -> Row {
+    let e = app.bmat.cli.engine_id()
+    let digests: Map<str, str> = Map.new()
+    digests.insert("bmat", digest.clone())
+    let limit: Option<f64> = if c.measured.is_some() { .Some(1.0) } else { .None }
+    Row {
+        gate: "M-G05",
+        status: c.status.clone(),
+        tests: [c.case_name.clone()].to_vec(),
+        observed: c.measured,
+        target: limit,
+        commit: e.git.clone(),
+        worker_digests: digests,
+        arch: if e.target.contains("arm64") { "arm64" } else { "amd64" },
+        case_name: c.case_name.clone(),
+        measured: c.measured,
+        tolerance: limit,
+        input_sha256: c.input_sha256.clone(),
+        reference_version: c.reference_version.clone(),
+    }
+}
+
+priv fn valid_digest(digest: str) -> bool {
+    if digest.len() != 71 || !digest.starts_with("sha256:") { return false }
+    for i in 7..digest.len() {
+        let b = digest.byte(i)
+        if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) { return false }
+    }
+    true
+}
+
+priv fn verify_command(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let opts = options(args, ["--suite", "--fixtures", "--worker-digest"], ["--json"])?
+    if required(opts, "--suite")? != "lj-nist" { fail usage() }
+    let fixtures = required(opts, "--fixtures")?
+    let json = opts.contains("--json")
+    let digest = ""
+    if opts.lookup("--worker-digest") is .Some(value) {
+        if !valid_digest(value) { fail usage() }
+        digest = value.clone()
+    }
+    if json && digest.is_empty() { fail usage() }
+
+    let results = lammps_cases(fixtures)
+    for c in nist_cases(fixtures)? {
+        results.push(Checked {
+            case_name: c.case_name.clone(),
+            status: c.status.clone(),
+            measured: c.measured,
+            input_sha256: c.input_sha256.clone(),
+            reference_version: c.reference_version.clone(),
+        })
+    }
+    let passed = results.len() > 0
+    for c in results {
+        if c.status != "pass" { passed = false }
+        if json {
+            say(std.json.encode(row_of(c, digest)))?
+        } else {
+            say("${c.case_name} ${c.status}")?
+        }
+    }
+    if passed { 0u8 } else { 1u8 }
+}
+
+priv fn dispatch(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
+    if args.len() == 0 { fail usage() }
+    let rest = args[1..args.len()]
+    match args[0] {
+        "validate" => validate_command(rest)?,
+        "estimate" => estimate_command(rest)?,
+        "build" => build_command(rest)?,
+        "run" => run_command(rest)?,
+        "resume" => resume_command(rest)?,
+        "inspect" => inspect_command(rest)?,
+        "analyze" => analyze_command(rest)?,
+        "verify" => { return verify_command(rest)? },
+        "version" => version_command(rest)?,
+        "benchmark" => benchmark_command(rest)?,
+        "worker" => {
+            let opts = options(rest, ["--in", "--out"], [])?
+            return app.bmat.worker(required(opts, "--in")?, required(opts, "--out")?)
+        },
+        _ => fail usage(),
+    }
+    0u8
+}
+
+/// Runs one command. 0 success, 1 engine error, 2 bad arguments.
+pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    try {
+        dispatch(args)?
+    } catch {
+        e => match e.exit {
+            .Usage => {
+                std.sys.Stdio.eprintln("usage: bmat validate|estimate|build|run|resume|inspect|analyze|verify|version|benchmark|worker [options]")
+                2u8
+            },
+            .Engine => {
+                let line = "{\"code\":${std.json.encode(e.code)},\"at\":${std.json.encode(e.at)}}"
+                try { say(line)? } catch { _ => {} }
+                1u8
+            },
+        },
+    }
+}

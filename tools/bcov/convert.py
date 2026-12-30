@@ -97,7 +97,9 @@ def convert(source: str, start: int = 0) -> tuple[str, list[Converted]]:
             raise ConvertError(f'test "{name}" takes a std.Tape; write it with verify.property')
         tags = [tag for kind, args in attributes if kind == "tag"
                 for tag in re.findall(r'"([^"]*)"', args)]
-        pieces.append(source[done:match.start()])
+        # A `///` above attributes would be left hanging in front of blank lines, which Blood refuses.
+        pieces.append(re.sub(r"(?m)^([ \t]*)///(?=[^\n]*\n(?:[ \t]*///[^\n]*\n)*\Z)", r"\1//",
+                             source[done:match.start()]))
         if LEFT_OUT & set(tags) or not _runs_here(attributes):
             done = _closing_brace(masked, match.end() - 1) + 1
             pieces.append("\n" * source.count("\n", match.start(), done))

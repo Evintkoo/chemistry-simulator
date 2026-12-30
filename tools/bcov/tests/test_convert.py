@@ -100,3 +100,12 @@ def test_solve_without_progress_stops(tmp_path):
     with pytest.raises(convert.ConvertError, match="after 0 rounds"):
         convert.solve(tree)
 
+
+def test_a_doc_comment_above_a_test_becomes_a_plain_comment():
+    source = ('namespace a\n\n/// Kept: it documents `f`.\nfn f() {}\n\n/// About the test.\n'
+              '/// Second line.\n@tag("heavy")\ntest "t" {\n    f()\n}\n')
+    out, [only] = convert.convert(source)
+    assert "/// Kept: it documents `f`." in out
+    assert "// About the test.\n// Second line.\n\npub fn cov_test_0() {" in out
+    assert "/// About" not in out and out.count("\n") == source.count("\n")
+

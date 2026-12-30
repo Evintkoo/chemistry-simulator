@@ -488,3 +488,71 @@ test "an_scf_array_that_is_not_the_expected_one_is_refused" {
         assert refused_array(t.path(), bytes_artifact("text", std.bytes.of_str("x")), "text", [1])
     }
 }
+
+// Each file a run writes, taken in turn by a directory: the write fails and the run says so.
+priv fn blocked(dir: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = std.path.join(dir, "blocked-$name")
+    std.sys.Fs.make_dir_all(std.path.join(out, name))?
+    out
+}
+
+priv fn run_into(out_dir: str) -> app.bqchem.artifacts.Run {
+    app.bqchem.artifacts.Run { out_dir: out_dir.clone(), config_sha256: "ab", inputs: [], engine: engine() }
+}
+
+priv fn written_code(out_dir: str, c: app.bqchem.config.RunConfig, r: qc.scf.Result) -> str needs { std.sys.Fs } {
+    try {
+        let _ = write_scf(run_into(out_dir), c, r, ["line"])?
+        ""
+    } catch {
+        e => app.bqchem.log.code_name(e.code()),
+    }
+}
+
+priv fn cancelled_code(out_dir: str) -> str needs { std.sys.Fs } {
+    try {
+        let _ = write_cancelled(run_into(out_dir), 1, ["line"])?
+        ""
+    } catch {
+        e => app.bqchem.log.code_name(e.code()),
+    }
+}
+
+test "every_file_that_cannot_be_written_is_an_io_error" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bqchem-art")?
+        defer t.close() ?? ()
+        let c = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+        let r = qc.scf.run(c.molecule, c.basis, c.options, c.budget_mib, mut ctx)?
+        for name in ["scf_trace.bsar", "overlap.bsar", "coefficients.bsar", "orbital_energies.bsar", "density.bsar",
+                     "diagnostics.jsonl", "manifest.json"] {
+            assert written_code(blocked(t.path(), name)?, c, r) == "io_error"
+        }
+        for name in ["diagnostics.jsonl", "manifest.json"] {
+            let out = std.path.join(t.path(), "c-$name")
+            std.sys.Fs.make_dir_all(std.path.join(out, name))?
+            assert cancelled_code(out) == "io_error"
+        }
+        // The output folder itself cannot be made where a file already is.
+        std.sys.write_text(std.path.join(t.path(), "file"), "")?
+        assert written_code(std.path.join(t.path(), "file/out"), c, r) == "io_error"
+        assert cancelled_code(std.path.join(t.path(), "file/out")) == "io_error"
+        // A field run writes its grid, its diagnostics and its manifest.
+        assert app.bqchem.energy(t.path(), "scf", h2()?)?.code == 0
+        for name in ["field.bsar", "diagnostics.jsonl", "manifest.json"] {
+            let out = "field-$name"
+            std.sys.Fs.make_dir_all(std.path.join(std.path.join(t.path(), out), name))?
+            let done = field(t.path(), out, density_field(h2()?, "[2,2,2]"), "scf")?
+            assert app.bqchem.has_code(done, "io_error")
+        }
+        // An orbital is read from the coefficients, a density from the density: each must be there.
+        for (name, quantity) in [("coefficients.bsar", "orbital"), ("density.bsar", "density"), ("overlap.bsar", "density")] {
+            let scf = "lost-$quantity-$name"
+            assert app.bqchem.energy(t.path(), scf, h2()?)?.code == 0
+            std.sys.Fs.remove(std.path.join(std.path.join(t.path(), scf), name))?
+            let text = app.bqchem.config.sample_field(h2()?, quantity, 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")
+            assert field(t.path(), "after-$scf", text, scf)?.code == 1
+        }
+    }
+}

@@ -61,7 +61,15 @@ priv fn request_of(in_dir: str, out_dir: str, a: Attempt) -> mat.run.Request
 priv fn attempt(in_dir: str, out_dir: str, a: Attempt, mut events: Option<core.protocol.Emitter>) -> mat.run.Result
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
-    let req = request_of(in_dir, out_dir, a)?
+    let trace_id = a.attempt_id.clone()
+    let req = match try request_of(in_dir, out_dir, a) {
+        .Ok(req) => req,
+        // The run logs its own failures; one before it starts is logged here.
+        .Err(e) => {
+            std.sys.Stdio.eprintln(mat.outputs.error_line(app.bmat.cli.log_context(trace_id, false), e, "validate", 0))
+            fail e.clone()
+        },
+    }
     let cancel = core.cancel.Poll.new(in_dir, POLL_NS)
     mat.run.run(req, mut cancel, mut events)?
 }

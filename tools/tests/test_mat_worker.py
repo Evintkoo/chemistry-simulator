@@ -235,3 +235,16 @@ def test_nonconverged_relax(tmp_path):
     lines, code = spawn_worker(in_dir, out_dir, [run_request(digest)])
     assert code == 0
     assert terminal(lines)["outcome"] == "nonconverged"
+
+
+def test_refused_request_is_logged(tmp_path):
+    in_dir, out_dir, _ = stage(tmp_path, md_config())
+    done = subprocess.run(
+        [str(bmat_path()), "worker", "--in", str(in_dir), "--out", str(out_dir)],
+        input=stdin_of([run_request("0" * 64)]),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    errors = [json.loads(line) for line in done.stderr.splitlines() if '"mat.error"' in line]
+    assert [e["code"] for e in errors] == ["config_digest_mismatch"]

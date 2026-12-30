@@ -46,6 +46,12 @@ priv fn f0(x: f64) -> f64 {
 
 priv fn potential(alpha: f64, x: f64, y: f64, z: f64) -> f64 { f0(alpha * (x * x + y * y + z * z)) }
 
+priv fn slope_x(alpha: f64, x: f64, y: f64, z: f64) -> f64 {
+    let h = 1.0e-3
+    (potential(alpha, x - 2.0 * h, y, z) - 8.0 * potential(alpha, x - h, y, z)
+        + 8.0 * potential(alpha, x + h, y, z) - potential(alpha, x + 2.0 * h, y, z)) / (12.0 * h)
+}
+
 test "r_first_derivatives" {
     let alpha = 0.9
     let x = 0.3
@@ -62,12 +68,12 @@ test "r_first_derivatives" {
     let dxx = (-potential(alpha, x - 2.0 * h, y, z) + 16.0 * potential(alpha, x - h, y, z)
         - 30.0 * potential(alpha, x, y, z) + 16.0 * potential(alpha, x + h, y, z)
         - potential(alpha, x + 2.0 * h, y, z)) / (12.0 * h * h)
-    let dxy = (potential(alpha, x + h, y + h, z) - potential(alpha, x + h, y - h, z)
-        - potential(alpha, x - h, y + h, z) + potential(alpha, x - h, y - h, z)) / (4.0 * h * h)
+    // d/dy of the five-point d/dx.
+    let dxy = (slope_x(alpha, x, y - 2.0 * h, z) - 8.0 * slope_x(alpha, x, y - h, z)
+        + 8.0 * slope_x(alpha, x, y + h, z) - slope_x(alpha, x, y + 2.0 * h, z)) / (12.0 * h)
     assert (r.get(1, 0, 0) - dx).abs() <= 1.0e-8
     assert (r.get(0, 1, 0) - dy).abs() <= 1.0e-8
     assert (r.get(0, 0, 1) - dz).abs() <= 1.0e-8
     assert (r.get(2, 0, 0) - dxx).abs() <= 1.0e-8
-    // The mixed stencil is second order in h.
-    assert (r.get(1, 1, 0) - dxy).abs() <= 1.0e-6
+    assert (r.get(1, 1, 0) - dxy).abs() <= 1.0e-8
 }

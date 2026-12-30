@@ -36,10 +36,19 @@ const summary = (r: ProjectRow): ProjectSummary => ({
   purgeAt: iso(r.purge_at),
 });
 
-/** Every write to a project's children takes this first, so a delete cannot slip in between. */
-export async function lockProject(tx: Tx, id: string, write: boolean): Promise<{ edition: Edition }> {
+/**
+ * Every write to a project's children takes this first, so a delete cannot slip in between. A caller that goes on to
+ * update the project row itself asks for that lock at once: two share holders that both update would deadlock.
+ */
+export async function lockProject(
+  tx: Tx,
+  id: string,
+  write: boolean,
+  update = false,
+): Promise<{ edition: Edition }> {
   const [row] = await tx<{ edition: Edition; archived_at: Date | null }[]>`
-    select edition, archived_at from app.projects where id = ${id} and deleted_at is null for share`;
+    select edition, archived_at from app.projects where id = ${id} and deleted_at is null
+    ${update ? tx`for no key update` : tx`for share`}`;
   if (row === undefined) refuse("not_found", "project not found");
   if (write && row.archived_at !== null) refuse("conflict", "the project is archived");
   return { edition: row.edition };
@@ -173,7 +182,7 @@ export const projects: Mount = (app, { sql }) => {
     const version = ifMatch(c);
     const change = await jsonBody<UpdateProjectRequest>(c, "update-project");
     const updated = await sql.begin(async (tx) => {
-      await lockProject(tx, id, false);
+      await lockProject(tx, id, false, true);
       const [row] = await tx<ProjectRow[]>`
         update app.projects set name = coalesce(${change.name ?? null}, name), row_version = row_version + 1,
                archived_at = case when ${change.archived ?? null}::boolean is null then archived_at

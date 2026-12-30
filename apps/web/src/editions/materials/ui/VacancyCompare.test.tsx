@@ -32,3 +32,13 @@ it("gives displacements the worst validity of the two relaxations, with the reas
   await expect.element(page.getByText("The vacancy relaxation is not converged.")).toBeVisible();
   await expect.element(page.getByRole("table", { name: /^Displacements.*Not converged/ })).toBeVisible();
 });
+
+it("shows both crystals side by side first and folds the traces and tables", async () => {
+  const run = (title: string) => ({ title, attemptId: title, validity: "accepted" as const, limitations: [],
+    trace: null, geometry: { x: { id: "id", label: "id", unit: "", values: [1] }, y: [] }, viewport: <p>{`${title} crystal`}</p> });
+  const view = renderThemed(<VacancyCompare {...props} runs={[run("Pristine"), run("Vacancy")]} />);
+  await expect.element(page.getByText("Pristine crystal")).toBeVisible();
+  await expect.element(page.getByText("Vacancy crystal")).toBeVisible();
+  expect(view.container.querySelector(".vacancy-pair")!.children).toHaveLength(2);
+  expect([...view.container.querySelectorAll("details")].map((d) => d.open)).toEqual([false, false]);
+});

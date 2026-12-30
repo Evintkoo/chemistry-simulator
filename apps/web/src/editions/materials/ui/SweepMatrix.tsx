@@ -1,4 +1,8 @@
-import { Link, Select, ValidityBadge } from "@bstudio/ui";
+import { Link, Panel, Select, ValidityBadge } from "@bstudio/ui";
+import { ScientificChart } from "@bstudio/ui-science";
+import { download } from "../../../app/editionKit.ts";
+import { summaryLabel } from "../../../features/results/model/summary.ts";
+import { limits } from "../content.ts";
 import type { SweepCell } from "../model/sweep.ts";
 import { unitLabel } from "../model/units.ts";
 import { Scalar } from "./Scalar.tsx";
@@ -28,16 +32,35 @@ export function SweepMatrix(p: SweepMatrixProps) {
   const temperatures = unique(p.cells.map((c) => c.temperature));
   const densities = unique(p.cells.map((c) => c.density));
   const unit = unitLabel(p.quantity);
+  const name = summaryLabel(p.quantity);
+  // Along temperature, unless the sweep has only one.
+  const along = temperatures.length > 1 ? "temperature" : "density";
+  const [xs, lines, line] = along === "temperature" ? [temperatures, densities, "Density"] : [densities, temperatures, "Temperature"];
+  const other = along === "temperature" ? "density" : "temperature";
+  const table = {
+    x: { id: along, label: along === "temperature" ? "Temperature" : "Density", unit: along === "temperature" ? "ε/kB" : "atoms per σ³", values: xs },
+    y: lines.map((v) => ({
+      id: `${other}-${v}`, label: `${line} ${v}`, unit,
+      values: xs.map((x) => p.cells.find((c) => c[along] === x && c[other] === v)?.stat.mean ?? null),
+    })),
+  };
   return (
     <div className="ui-stack">
       <label>
-        Quantity{" "}
-        <Select id="sweep-quantity" value={p.quantity} options={p.quantities.map((q) => ({ value: q, label: q }))} onChange={p.onQuantity} />
+        Show{" "}
+        <Select id="sweep-quantity" value={p.quantity} options={p.quantities.map((q) => ({ value: q, label: summaryLabel(q) }))} onChange={p.onQuantity} />
       </label>
+      {xs.length > 1 && (
+        <Panel title={`${name} against ${along}`}>
+          <ScientificChart title={`${name} against ${along}`} table={table} validity={p.cells.some((c) => c.excluded.length > 0) ? "partial" : "accepted"}
+            limitations={limits} onDownloadCsv={(csv) => download(new Blob([csv], { type: "text/csv" }), "sweep.csv")}
+            onDownloadPng={(png) => download(png, "sweep.png")} />
+        </Panel>
+      )}
       <table className="num" aria-label="Sweep matrix">
         <thead>
           <tr>
-            <th scope="col">Temperature \ density</th>
+            <th scope="col">Temperature (ε/kB) by density (atoms per σ³)</th>
             {densities.map((d) => <th key={d} scope="col">{d}</th>)}
           </tr>
         </thead>
@@ -53,7 +76,7 @@ export function SweepMatrix(p: SweepMatrixProps) {
                     <span data-testid="used" data-value={cell.used}>n={cell.used}</span>
                     {cell.stat.mean === null ? <p>Not available: no accepted run</p> : (
                       <>
-                        <Scalar name={`mean-${t}-${d}`} label={`Mean ${p.quantity}`} value={cell.stat.mean} unit={unit} status="accepted" />
+                        <Scalar name={`mean-${t}-${d}`} label={name} value={cell.stat.mean} unit={unit} status="accepted" />
                         <ValidityBadge status="accepted" />
                       </>
                     )}

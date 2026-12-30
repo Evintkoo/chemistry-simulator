@@ -14,3 +14,11 @@ it("shows the model limits and offers an older draft", async () => {
   await page.getByRole("button", { name: "Apply the older settings" }).click();
   expect(applied).toBe(1);
 });
+
+it("folds the studies under the one run", async () => {
+  renderThemed(<MaterialsDesignerView structure={null} form={null} notice={null} staleDraft={false} onApplyDraft={() => {}}
+    panels={<p>Sweep form</p>} inspector={{ title: "Structure and model", limits: [], sections: [] }} />);
+  await expect.element(page.getByText("Sweep form")).not.toBeVisible();
+  await page.getByText("Studies: run many at once, or remove an atom").click();
+  await expect.element(page.getByText("Sweep form")).toBeVisible();
+});

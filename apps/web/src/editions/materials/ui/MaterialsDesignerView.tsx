@@ -31,7 +31,10 @@ export function MaterialsDesignerView(p: MaterialsDesignerViewProps) {
         panel={p.form}
         panelLabel="Settings"
       />
-      {p.panels}
+      <details>
+        <summary>Studies: run many at once, or remove an atom</summary>
+        <div className="ui-stack">{p.panels}</div>
+      </details>
       <DomainInspector {...p.inspector} />
     </ExperimentTemplate>
   );

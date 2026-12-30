@@ -14,6 +14,8 @@ async function designer(page: Page) {
 }
 
 async function grid(page: Page, temperatures: string, densities: string, seeds: string): Promise<void> {
+  const studies = page.locator("details", { has: page.getByText("Studies: run many at once, or remove an atom") }).first();
+  if (await studies.getAttribute("open") === null) await studies.locator("summary").first().click();
   await page.getByLabel("Temperatures (ε/kB)").fill(temperatures);
   await page.getByLabel("Densities (atoms per σ³)").fill(densities);
   await page.getByLabel("Seeds").fill(seeds);

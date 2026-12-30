@@ -7,6 +7,7 @@ import { limits } from "../content.ts";
 import { FORMATION_KEY, type Displacement } from "../model/vacancy.ts";
 import { unitLabel } from "../model/units.ts";
 import { Scalar } from "./Scalar.tsx";
+import "./vacancy.css";
 
 export type RelaxViewModel = {
   readonly title: string;
@@ -22,26 +23,34 @@ export type RelaxViewModel = {
 export type Exports = { onCsv(attemptId: string, figure: string, csv: string): void; onPng(attemptId: string, figure: string, png: Blob): void };
 
 /** Trace and final geometry of one relaxation. */
-export function RelaxResult({ run, onCsv, onPng }: { readonly run: RelaxViewModel } & Exports) {
+export function RelaxResult({ run, onCsv, onPng, folded = false }: {
+  readonly run: RelaxViewModel;
+  /** The picture first, the trace and tables under a fold. */
+  readonly folded?: boolean;
+} & Exports) {
   const csv = (figure: string) => (text: string) => onCsv(run.attemptId, figure, text);
   const limitations = [...run.limitations, ...limits];
+  const trace = run.trace ? (
+    <>
+      <ScientificChart title={`${run.title} trace`} table={run.trace} validity={run.validity} limitations={limitations}
+        onDownloadCsv={csv("relax_trace")} onDownloadPng={(png) => onPng(run.attemptId, "relax_trace", png)} />
+      <ResultsTable caption={`${run.title} trace`} table={run.trace} validity={run.validity} onDownloadCsv={csv("relax_trace")} />
+    </>
+  ) : <EmptyState title="Not available" body="This run stored no relaxation trace." />;
+  const positions = run.geometry
+    ? <ResultsTable caption={`${run.title} final positions`} table={run.geometry} validity={run.validity} onDownloadCsv={csv("positions")} />
+    : <EmptyState title="Not available" body="This run stored no final geometry." />;
   return (
     <section className="ui-stack" aria-label={run.title}>
       <h2>{run.title}</h2>
       <ValidityBadge status={run.validity} />
-      {run.trace ? (
-        <>
-          <ScientificChart title={`${run.title} trace`} table={run.trace} validity={run.validity} limitations={limitations}
-            onDownloadCsv={csv("relax_trace")} onDownloadPng={(png) => onPng(run.attemptId, "relax_trace", png)} />
-          <ResultsTable caption={`${run.title} trace`} table={run.trace} validity={run.validity} onDownloadCsv={csv("relax_trace")} />
-        </>
-      ) : <EmptyState title="Not available" body="This run stored no relaxation trace." />}
-      {run.geometry ? (
-        <>
-          {run.viewport}
-          <ResultsTable caption={`${run.title} final positions`} table={run.geometry} validity={run.validity} onDownloadCsv={csv("positions")} />
-        </>
-      ) : <EmptyState title="Not available" body="This run stored no final geometry." />}
+      {folded && run.geometry ? run.viewport : null}
+      {folded ? (
+        <details>
+          <summary>Trace and positions</summary>
+          <div className="ui-stack">{trace}{positions}</div>
+        </details>
+      ) : <>{trace}{run.geometry ? run.viewport : null}{positions}</>}
     </section>
   );
 }
@@ -78,6 +87,7 @@ export function VacancyCompare(p: VacancyCompareProps) {
     <div className="ui-stack">
       <section className="ui-panel ui-stack" aria-label="Formation energy">
         <h2>Formation energy</h2>
+        <p>What it costs to take one atom out of the crystal: both crystals below have settled to their lowest energy.</p>
         <Button variant="primary" busy={p.busy} disabled={p.blocked !== null} {...(p.blocked === null ? {} : { disabledReason: p.blocked })}
           onPress={p.onCompute}>
           Compute formation energy
@@ -95,7 +105,9 @@ export function VacancyCompare(p: VacancyCompareProps) {
           </>
         ) : null}
       </section>
-      {p.runs.map((run) => <RelaxResult key={run.attemptId} run={run} onCsv={p.onCsv} onPng={p.onPng} />)}
+      <div className="vacancy-pair">
+        {p.runs.map((run) => <RelaxResult key={run.attemptId} run={run} folded onCsv={p.onCsv} onPng={p.onPng} />)}
+      </div>
       {p.displacements.length > 0 ? (
         <div className="ui-stack">
           {moved.reason === null ? null : <p>{moved.reason}</p>}

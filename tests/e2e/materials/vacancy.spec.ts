@@ -14,6 +14,7 @@ async function start(page: Page, change: (page: Page) => Promise<void> = async (
   }
   await page.goto(`${baseUrl}/materials/projects/${pid}/experiments/new`);
   await page.getByLabel("Template").selectOption("relax");
+  await page.getByText("Studies: run many at once, or remove an atom").click();
   await change(page);
   await page.getByLabel("Removed atom id").fill("1");
   await page.getByRole("button", { name: "Start vacancy study" }).click();
@@ -45,6 +46,7 @@ async function analyze(pid: string, pristine: string, vacancy: string) {
 
 test("T-M-D06 T-M-A19 the formation energy is the engine's and matches the formula", async ({ page }) => {
   const s = await start(page);
+  await page.getByText("Runs of this study", { exact: true }).click();
   await expect(page.getByRole("list", { name: "Points" }).getByText("Accepted")).toHaveCount(2);
   const ids = await raw.rows(s.vacancy, "ids.bsar");
   expect(ids.values).toEqual(Array.from({ length: 255 }, (_, i) => i + 2));
@@ -52,7 +54,7 @@ test("T-M-D06 T-M-A19 the formation energy is the engine's and matches the formu
   await compute(page).click();
   const energy = page.getByTestId("vacancy_formation_energy");
   await expect(energy).toBeVisible({ timeout: 300_000 });
-  await expect(energy).toContainText("epsilon");
+  await expect(energy).toContainText("ε");
   const jobs = await unwrap(api().listJobs({ projectId: s.pid }));
   const analysis = jobs.items.find((j) => j.attempt.action === "analyze")!.attempt.id;
   expect((await raw.config(analysis) as unknown as { structure: { atoms: { ids: number[] } } }).structure.atoms.ids).toHaveLength(256);

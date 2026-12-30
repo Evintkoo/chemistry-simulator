@@ -9,10 +9,18 @@ export function MaterialsStudyView({ panel, notice, children }: MaterialsStudyVi
   return (
     <div className="ui-stack">
       {notice}
-      <ScientificStudyPanel {...panel}>{children}</ScientificStudyPanel>
-      <ul className="ui-num-list" aria-label="Model limits">
-        {limits.map((l) => <li key={l}>{l}</li>)}
-      </ul>
+      {children}
+      {/* Open when there is something to do: a point that is left out can be retried here. */}
+      <details open={panel.excluded > 0}>
+        <summary>Runs of this study</summary>
+        <ScientificStudyPanel {...panel}>{null}</ScientificStudyPanel>
+      </details>
+      <details>
+        <summary>About this model</summary>
+        <ul className="ui-num-list" aria-label="Model limits">
+          {limits.map((l) => <li key={l}>{l}</li>)}
+        </ul>
+      </details>
     </div>
   );
 }

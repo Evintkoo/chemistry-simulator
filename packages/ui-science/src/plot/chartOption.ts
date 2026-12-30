@@ -25,6 +25,25 @@ const SYMBOL_LIMIT = 100;
 
 const finite = (v: number | null | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** A row without an x value has no place on the axis, but the line must not run across it. */
+function points(xs: ArrayLike<number | null>, ys: ArrayLike<number | null>): [number, number | null][] {
+  const out: [number, number | null][] = [];
+  let missed = false;
+  for (let row = 0; row < xs.length; row += 1) {
+    const at = finite(xs[row]);
+    if (at === null) {
+      missed = true;
+      continue;
+    }
+    const before = out.at(-1);
+    // Halfway to the next row there is a value to break the line at.
+    if (missed && before) out.push([(before[0] + at) / 2, null]);
+    missed = false;
+    out.push([at, finite(ys[row])]);
+  }
+  return out;
+}
+
 /** One y axis per unit. Series colors follow the column order, so hiding one keeps the others. */
 export function buildChartOption(
   t: SeriesTable,
@@ -57,11 +76,7 @@ export function buildChartOption(
       yAxisIndex: units.indexOf(column.unit),
       connectNulls: false,
       showSymbol: t.x.values.length <= SYMBOL_LIMIT,
-      // A row without an x value has no place on the axis.
-      data: Array.from(t.x.values, (x, row): [number, number | null] | null => {
-        const at = finite(x);
-        return at === null ? null : [at, finite(column.values[row])];
-      }).filter((point) => point !== null),
+      data: points(t.x.values, column.values),
     })),
   };
 }

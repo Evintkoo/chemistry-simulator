@@ -22,6 +22,11 @@ describe("buildChartOption", () => {
     expect(option.tooltip.renderMode).toBe("richText");
   });
 
+  it("breaks the line where a row has no x, as the table shows a gap there", () => {
+    const missed = { x: { ...t.x, values: [0, 1, null, 3, null] }, y: [{ ...t.y[0]!, values: [1, 2, null, 4, null] }] };
+    expect(buildChartOption(missed, opts).series[0]?.data).toEqual([[0, 1], [1, 2], [2, null], [3, 4]]);
+  });
+
   it("puts each unit on its own axis", () => {
     const option = buildChartOption(two, opts);
     expect(option.series.map((s) => s.name)).toEqual(["E", "T"]);

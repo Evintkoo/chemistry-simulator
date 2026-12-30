@@ -107,11 +107,33 @@ Program table. Base images and Blood archives come from `architecture/versions.j
 | A test erases a real user's data | `tests/release/compose.ts` refuses any compose project not starting `bstudio-09ship` | `compose.spec.ts` |
 | A gate is reported without being run | `release_check.py` needs commit, digest and observed value per row and accepts no `not_run` | Task 18, F10 |
 
+## Coverage and hard-to-reach code
+
+| Counted files | Measured by |
+|---|---|
+| `tools/{backup,restore,release_start,release_verify}.py` | their tests, `tests/release/unit/test_<tool>.py`, need `pg_dump` and `psql`, so they run only through `tests/release/ci.steps.json` (stages `unit` and `coverage`, step `release-ops`) inside a test image (`tests/release/coverage.compose.yaml`: `FROM` the ops image plus pinned `coverage` and `pytest`, against devstack 09's Postgres), plus the shipped specs running the same files under `coverage run -p --branch` through that override; the step starts devstack 09, combines the data files and writes `$BSTUDIO_COVERAGE_DIR/release-ops/coverage.json` with `/app/` paths |
+| other `tools/release_*.py` | host `pytest` with `coverage.py`, branches and subprocesses; in the gates stage `release_gates_run.py` is run by its test on the host |
+| `images/healthcheck.ts` | `deno test --coverage` of `healthcheck_test.ts`, which spawns it, as the `coverage` step `healthcheck` of `images/ci.steps.json`, which starts devstack 09 and writes `lcov.info` |
+
+Dockerfiles, compose, JSON and YAML are not source files; everything under `tests/` and `tools/tests/` is test code. Shipped images never contain the coverage tools.
+
+| Hard to reach | How the test gets there |
+|---|---|
+| a commit or sweep during a backup; a killed backup | `on_step` pauses from `backup_paused.py` |
+| full backup volume | tmpfs-backed volume in a test override |
+| `pg_dump` failing; `psql` failing mid-transaction | held lock with `lock_timeout`; `apply_sql` with a failing file |
+| low memory or disk, missing AVX2, emulator | pure decisions over literal `meminfo`, `df` and `cpuinfo` text |
+| tools that drive Docker (`clean_clone`, `sbom`, `gates`, `perf`, `parity`) | image, Dockerfile, compose file and commands are arguments; the test gives tiny real ones and runs the real Docker |
+| orchestration inside the gates stage | the step list is data built by a pure function; the runner is tested with small real commands |
+| person results, sign-off | pure scoring and checking over fixture trees |
+
+Mutation check (critical files): `backup.py`, `restore.py`, `release_verify.py`, `release_start.py`, `release_references.py`, `release_gates.py`, `release_parity.py`, `release_perf.py`, `release_sbom.py`, `release_usability.py`, `release_check.py`. Expected rows in `specs/coverage/09.yaml`: none.
+
 ## Requirements
 
 RFC 2119.
 
-- FR-901 `docker compose up -d` in a fresh full clone MUST build and start a ready app with no other command, file or variable, on `linux/amd64` and `linux/arm64` (program FR-4).
+- FR-901 `docker compose up -d` in a fresh full clone MUST build and start a ready app with no other command, file or variable, on `linux/arm64` and on `linux/amd64` with AVX2 (program FR-4, D31). On a processor without AVX2 the build MUST stop first with a sentence naming AVX2.
 - FR-902 Only `127.0.0.1:${BSTUDIO_PORT:-8080}` MUST be published. `app` with `postgres`, and `engine` with `postgres`, MUST be on two separate internal networks; only `app` MUST also join an ordinary bridge; a worker MUST NOT be able to connect to the app; no container MUST mount the Docker socket (D10).
 - FR-903 Every container MUST have a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, a memory limit, a pids limit and capped logs; only the scheduler runs as root, with exactly the five capabilities of plan 04 P8.
 - FR-904 The running product MUST send no packet to an address outside its own Docker networks. `app` has a route out (it publishes the port), so this is proved by capture; `engine` and `postgres` have no route out.
@@ -175,7 +197,7 @@ Added thresholds: T_VM_MEM 3584 MiB (a "4 GB" Docker reports less); T_BUILD_FREE
 The program contract applies. Specific to this plan:
 
 - A missing person or laptop is not a reason to substitute. Finish every task that does not need it, mark its rows `not_run` with the blocker, report and stop. A `not_run` row blocks the release; emulation never stands in for the amd64 laptop.
-- The release commit C is frozen once the tools of Tasks 12 to 17 are committed; every final run happens at C, the tag is put on C, and evidence is committed after it. Any later code commit makes a new C.
+- The release commit C is frozen once the tools of Tasks 12 to 17 are committed and `ci.py coverage --plan 09` and `check_tests.py --plan 09` pass; every final run happens at C, the tag is put on C, and evidence is committed after it. Any later code commit makes a new C. The part A merge needs the same two commands and the branch review.
 - A missed threshold is fixed and the whole gate rerun. A change to engine code or an engine image reruns Task 13; any other code change reruns the automated parts of 14 to 16; person results stay only if the screens they used did not change.
 - By design, with reasons: no automatic deletion of backups (the user's data; `ops delete` is manual); runs in progress during an upgrade become `interrupted` (C4, one click to retry); Windows and Linux notes say "not tested on real hardware" unless a usability participant or the amd64 laptop ran that OS.
 - Done means H1 to H10 hold with evidence in `release/evidence/09/`, `release_check.py check --require-signoff` exits 0, and the tag exists. Merge and push stay with Evint.
@@ -192,13 +214,14 @@ The program contract applies. Specific to this plan:
 | Licence for the source, or "none, private" | written by Evint in `release/people.md` | part A (Task 10 writes `LICENSE`) |
 | Engine tools | `tools/{mat_gates,qc_gates}.py` accept `--bin` and `--out`; the pilots run without Docker | part B |
 | Plans 07 and 08 merged | clean tree, `ci.py all` green, their gate files exist | part B |
+| Plan 10 part B merged | `release/evidence/10/` holds its merged coverage and mutation reports | part B |
 | Their specs can target a running app | `tests/e2e/materials/materials.config.ts` and `tests/e2e/quantum/quantum.config.ts` run with `BSTUDIO_BASE_URL` and `BSTUDIO_COMPOSE_PROJECT` set, leaving out `@dev-stack` tests; each edition's `ci.steps.json` lists its browser steps | part B |
 | x86-64 laptop, three participants, scientific reviewer | named in `release/people.md` by Evint | Tasks 13, 17 |
 | Windows laptop with Docker | optional; without it Windows is documented as untested | Task 17 |
 
 ## Global Constraints
 
-Program constraints apply. Also:
+Program constraints apply, with its "Coverage and test quality" and "Review of every task" sections for each task. Also:
 - Shipped files use no host path, no bind mount and no shell script; every `FROM` and `image:` is pinned by digest or is a locally built `localhost/bstudio-*:<version>`.
 - Developer tools are `tools/{backup,restore,release_*}.py` with argv lists, never `shell=True`.
 - Tests of the shipped stack run `compose.yaml` as project `bstudio-09ship` with `BSTUDIO_PORT=8089` and use plan 06's helpers with `BSTUDIO_BASE_URL=http://localhost:8089` and `BSTUDIO_COMPOSE_PROJECT=bstudio-09ship`; database-only tests use `tools/devstack.py --plan 09`. Image builds, captures, browser and timing runs go through `python3 tools/heavy.py --` (`--exclusive` for timings). `devstack.py` keeps project `bstudio-09`, so the two never share a volume.
@@ -229,10 +252,11 @@ Program constraints apply. Also:
 
 ```text
 compose.yaml  README.md  LICENSE  .dockerignore
-images/{app,engine,ops}.Dockerfile  images/{healthcheck.ts,workers.json,ubuntu-snapshot.txt,gates_run.py,blood_qemu.py}
+images/{app,engine,ops}.Dockerfile  images/{healthcheck.ts,healthcheck_test.ts,ci.steps.json,workers.json,ubuntu-snapshot.txt}
 tools/{backup,restore,release_fetch_blood,release_references,release_start,release_preflight,
        release_verify,release_clone,release_sbom,release_clean_clone,release_docs,release_perf,release_gates,release_parity,
-       release_usability,release_check}.py      tools/tests/test_<each>.py
+       release_gates_run,release_usability,release_check}.py      tools/tests/test_<each>.py
+       (tests of backup, restore, release_start and release_verify: tests/release/unit/test_<each>.py)
 tests/release/{compose.ts,ci.steps.json,playwright.config.ts,*.spec.ts,
        fixtures/dead-control.html,parity/*.json,hostile/make.py}
 docs/user/{quickstart,windows,macos,linux,backup-upgrade,troubleshooting,models-and-units,
@@ -256,7 +280,7 @@ No `database/migrations/02xx` file is needed; the upgrade test creates its dummy
 | A1e | 11 | `tools/release_perf.py` | A0 |
 | A2 | 5; 6; 9 | 5: `upgrade.spec.ts`; 6: `{isolation,outbound}.spec.ts`; 9: `tools/release_clean_clone.py` | A1a (10 for the command list of 9) |
 | B1 | 12, 14, 15, 16, 17 (heavy runs serialise on the lock) | 12: `tools/release_parity.py`, `tests/release/parity/`; 14: `{a11y,perf,labels}.spec.ts`, `manual-checks.md`; 15: `crawl.spec.ts`, `fixtures/`; 16: `release/evidence/09/recovery/`; 17: `tools/release_usability.py`, `usability-protocol.md`, `usability.spec.ts` | plans 07, 08; part A |
-| B2 | 13 | `images/{engine.Dockerfile,gates_run.py}`, `tools/release_gates.py`, `amd64-handoff.md` | 12 |
+| B2 | 13 | `images/engine.Dockerfile`, `tools/release_{gates,gates_run}.py`, `amd64-handoff.md` | 12 |
 | B3 | 18, then 19 | `tools/release_check.py`, `specs/requirements/09.yaml`, `release/evidence/09/`, `release-notes.md` | all |
 
 `playwright.config.ts` and `ci.steps.json` are created once in Task 2 and later spec tasks do not edit them: the steps file runs the whole directory and names no spec, and the config sets `grepInvert: /@dev-stack|@release/`, or `/@dev-stack/` when `BSTUDIO_RELEASE_SESSIONS=1`. Longest chain: 1, 2, 4, 3, 9, then 12, 13, 18, 19.
@@ -266,8 +290,8 @@ No `database/migrations/02xx` file is needed; the upgrade test creates its dummy
 ### Task 1: Version, preflight and toolchain download
 
 **Files:** Create `release/VERSION`, `tools/release_fetch_blood.py`, `tools/release_preflight.py`; tests mirrored.
-**Interfaces:** `python3 tools/release_fetch_blood.py --arch arm64|amd64 --dest DIR`: URL and SHA-256 from `versions.json` `blood.archives.{linux-arm64,linux-x64-baseline}`; verifies before unpacking.
-- [ ] Tests with a local HTTP server: `test_bad_checksum_unpacks_nothing` (F7), `test_amd64_uses_baseline_archive`; preflight: `test_missing_licence_line_is_fail`, `test_missing_materials_config_is_fail_for_part_b`.
+**Interfaces:** `python3 tools/release_fetch_blood.py --arch arm64|amd64 --dest DIR`: URL and SHA-256 from `versions.json` `blood.archives.{linux-arm64,linux-x86_64}` (D25); verifies before unpacking.
+- [ ] Tests: `test_bad_checksum_unpacks_nothing` (local HTTP server, F7), `test_amd64_uses_x86_64_archive`; `test_preflight_decisions`, one parametrised row per preflight row (docker, Compose version, disk, load, both arches, engine tool flags, each plan merged, plan 10 evidence, licence line, people named, edition configs): each failing input gives FAIL and exit 1, the all-good input exit 0. The decision is a pure function over the collected facts.
 - [ ] Run `uv run pytest tools/tests/test_release_fetch_blood.py tools/tests/test_release_preflight.py`; FAIL. Implement. PASS.
 - [ ] Commit `build(release): add preflight and checked toolchain fetch`.
 
@@ -275,10 +299,10 @@ No `database/migrations/02xx` file is needed; the upgrade test creates its dummy
 
 ### Task 2: Images and compose.yaml
 
-**Files:** Create `compose.yaml` (`init`, `postgres`, `app`, `engine`; Tasks 4 and 3 add `ops` and `preflight`), `images/{app,engine,ops}.Dockerfile`, `.dockerignore`, `images/{healthcheck.ts,workers.json,ubuntu-snapshot.txt,blood_qemu.py}`, `release/tools.json`, `tools/release_references.py`, `tools/release_clone.py`, `release/citations.json`, `tools/release_start.py` (`init-secret` only), `tests/release/{compose.ts,playwright.config.ts,ci.steps.json,compose.spec.ts,references.spec.ts}`.
+**Files:** Create `compose.yaml` (`init`, `postgres`, `app`, `engine`; Tasks 4 and 3 add `ops` and `preflight`), `images/{app,engine,ops}.Dockerfile`, `.dockerignore`, `images/{healthcheck.ts,healthcheck_test.ts,ci.steps.json,workers.json,ubuntu-snapshot.txt}`, `release/tools.json`, `tools/release_references.py`, `tools/release_clone.py`, `release/citations.json`, `tools/release_start.py` (`init-secret` only), `tests/release/coverage.compose.yaml`, `images/ci.steps.json`, `images/healthcheck_test.ts`, `tests/release/{compose.ts,playwright.config.ts,ci.steps.json,compose.spec.ts,references.spec.ts}`.
 
 **Interfaces:**
-- `engine.Dockerfile` stages: `build` (Ubuntu by digest, snapshot apt, clang, git, python3, `qemu-user-static`; build argument `BSTUDIO_CPU_CHECK`, empty by default, declared in compose as `build.args: BSTUDIO_CPU_CHECK: ${BSTUDIO_CPU_CHECK:-}`; when it is `Nehalem`, `blood_qemu.py` first proves that an AVX2 control program dies with SIGILL, then runs the Blood compiler through `qemu-x86_64-static -cpu Nehalem`; fetch Blood; `COPY . .` of the clone including `.git`; `BLOOD_CPU=generic python3 tools/build.py bmat bqchem`; `release_references.py`) and `runtime` (compose `target: runtime`; Deno by digest with `prlimit` and coreutils; `apps/scheduler`, `packages`, installed dependencies; `/opt/workers/{bmat,bqchem}`, `references.json`, an empty `/work` (root, 0711) that initialises the `work` volume). `.dockerignore` excludes only untracked paths (`.dev`, `node_modules`, `dist`, `.claude/worktrees`), so the build tree is not `-dirty`.
+- `engine.Dockerfile` stages: `build` (Ubuntu by digest, snapshot apt, clang, git, python3; `release_start.py --build-check` once Task 3 adds it; fetch Blood; `COPY . .` of the clone including `.git`; `BLOOD_CPU=generic python3 tools/build.py bmat bqchem`; `release_references.py`) and `runtime` (compose `target: runtime`; Deno by digest with `prlimit` and coreutils; `apps/scheduler`, `packages`, installed dependencies; `/opt/workers/{bmat,bqchem}`, `references.json`, an empty `/work` (root, 0711) that initialises the `work` volume). `.dockerignore` excludes only untracked paths (`.dev`, `node_modules`, `dist`, `.claude/worktrees`), so the build tree is not `-dirty`.
 - `app.Dockerfile`: a first stage `check` from the pinned Python image runs `release_start.py --build-check` and the Node stage copies its marker, so it cannot be skipped; Node by digest builds `apps/web/dist` (`pnpm install --frozen-lockfile`, `APP_VERSION`, from the whole tree); runtime is Deno with `apps/api`, `packages`, `database/migrations`, `dist` and `COPY --from=workers /opt/workers/references.json` (`additional_contexts: {workers: "service:engine"}`).
 - `ops.Dockerfile`: `postgres:18` by digest plus python3 and `psycopg` from `uv.lock`, `tools/`, `database/migrations`. It creates `/data` (1000:1000, 2770), `/backups` (1000:1000) and `/secrets` (999:1000, 0750), so new named volumes take that ownership.
 - `release_references.py --bmat P --bqchem P --root DIR --out FILE`, two steps. **Check**: `bmat verify --suite lj-nist --fixtures fixtures/reference/materials` and `bqchem energy` on each `fixtures/analytic/quantum/*sto3g.json` against the PySCF fixture of identical atoms, charge and basis (T_PYSCF); any failing or unmatched case exits 1, so the image does not build. **Rows**: the same runs, written as one `ReferenceRow` array for both editions with `engineDigest` = `sha256:` of the binary run; materials rows from `verify --json --worker-digest` (`datasetVersion` = `reference_version`, `inputSha256` = `input_sha256`, `not_applicable` lines dropped), quantum rows with gate `Q-G07`; citations from `release/citations.json`, keyed by `reference_version` for materials and by `pyscf-<version>` for quantum. A missing citation, a null tolerance or zero rows of either edition exits 1. Nothing comes from plans 07 or 08. Plan 04 rejects duplicates, so `(gate, datasetVersion, inputSha256, engineDigest)` is unique per case: `datasetVersion` is `reference_version` for materials (rows differ by `input_sha256`, which covers the case `<lammps|nist>/<configuration>/<cutoff_mode>/rc<cutoff>`) and `pyscf-<version>/<name>` for quantum; a repeated key exits 1.
@@ -294,12 +318,12 @@ No `database/migrations/02xx` file is needed; the upgrade test creates its dummy
 | `ops` (profile `ops`) | 1000:1000 | as preflight | appdb | postgres healthy | none |
 
 All: `read_only: true`, tmpfs `/tmp` (postgres also `/var/run/postgresql`; engine `/tmp` mode 0700 root; engine `/work` is the disk-backed named volume `work`, mode 0711 root, so run inputs and outputs use no memory), `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `mem_limit` = `memswap_limit` (R5), `pids_limit: 256`, `logging: json-file, max-size 10m, max-file 3`; long-running services `restart: unless-stopped`; engine `init: true`, `cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]`; app `ports: ["127.0.0.1:${BSTUDIO_PORT:-8080}:8080"]`. Environment is plan 04's hand-off list, except that `DATABASE_URL` comes only from `/secrets/db.env` (R8).
-- `release_start.py init-secret`: if `password` is absent, 32 random bytes as URL-safe text; writes `password` and `db.env` (`DATABASE_URL=postgres://bstudio:<p>@postgres:5432/bstudio`) by temp name and rename, mode 0640; never prints either; a second run changes nothing.
+- `release_start.py init-secret`: each file is ensured on its own. If `password` is absent, 32 random bytes as URL-safe text; if `db.env` is absent or does not match `password`, it is rebuilt from it (`DATABASE_URL=postgres://bstudio:<p>@postgres:5432/bstudio`). Temp name and rename, mode 0640; nothing prints the password.
 - `healthcheck.ts app`: raw `Deno.connect` to `127.0.0.1:8080`, `GET /health/ready` with `Host: localhost:${BSTUDIO_PORT}` (published port, not the listen port); exit 0 only on 200. `healthcheck.ts engine`: `engines.json` parses and advisory lock `(42001, 1)` is held.
 - `compose.ts`: `shipped(args, o?: {overrides?: string[]})` runs `docker compose -p bstudio-09ship -f compose.yaml [...]`; it throws unless the project starts `bstudio-09ship`. `playwright.config.ts` is `stackConfig({plan: 9, testDir: "."})` and sets the two `BSTUDIO_` variables before it, so plan 06's helpers start no stack; global setup is `shipped up`.
 - `release_clone.py --dest DIR [--worktree PATH]`: `git clone --no-hardlinks` of the worktree's `HEAD`, then copies its modified and untracked files over (so an uncommitted tree builds as `-dirty`). `compose.ts` and `release_gates.py` always build from such a clone. The engine build fails with "a full git clone is required" when `.git` is not a directory.
 - `release/tools.json`: digest pins of the developer images (syft, grype, gitleaks, tcpdump, `docker:dind`), looked up in the registry, never typed from memory.
-- [ ] Tests: `test_release_start.py` (`second_init_keeps_password`, `file_modes`), `test_release_references.py` (below, Part 2), `test_release_clone.py` (`worktree_clone_has_git_directory`, `uncommitted_change_is_dirty`); `compose.spec.ts`: images and compose pins match `versions.json`; version default matches `release/VERSION`; limits of the services that run together, ops included, sum below T_VM_MEM; `/work` is a volume, not tmpfs; every FR-903 key from `docker compose config --format json`; refuses a user project; up, `seedExamples`, every example `succeeded`; healthcheck `Host` uses port 8089; headers (CSP equals plan 05 Task 18 string, assets `immutable`, `index.html` `no-cache`); port taken; worker manifests declare no network capability; log caps. `references.spec.ts`: `capabilities.references` is not empty for both editions, every row is `pass` and its `engineDigest` equals that edition's `workerDigest` (a foreign digest is plan 06's E10; `stack.py references` is refused with `BSTUDIO_BASE_URL`, so shipped images are tested with their built-in file).
+- [ ] Tests: `test_release_start.py` (`second_init_keeps_password`, `file_modes`, `test_missing_db_env_is_rebuilt_from_password`, password in neither stdout nor stderr), `test_release_references.py` (Part 2), `test_release_clone.py` (`worktree_clone_has_git_directory`, `uncommitted_change_is_dirty`); `images/healthcheck_test.ts` (step in `images/ci.steps.json`, `stack: true`, devstack 09's Postgres) against real servers: ready 200 exits 0, 503 and refused connection exit non-zero; `engine` with invalid `engines.json` or the lock not held exits non-zero, with both exits 0; `compose.spec.ts`: images and compose pins match `versions.json`; version default matches `release/VERSION`; limits of the services that run together, ops included, sum below T_VM_MEM; `/work` is a volume, not tmpfs; every FR-903 key from `docker compose config --format json`; refuses a user project; up, `seedExamples`, every example `succeeded`; healthcheck `Host` uses port 8089; headers (CSP equals plan 05 Task 18 string, assets `immutable`, `index.html` `no-cache`); port taken; worker manifests declare no network capability; log caps. `references.spec.ts`: `capabilities.references` is not empty for both editions, every row is `pass` and its `engineDigest` equals that edition's `workerDigest`.
 - [ ] Run `python3 tools/heavy.py -- pnpm exec playwright test -c tests/release/playwright.config.ts compose references`; FAIL. Implement. PASS.
 - [ ] Commit `build(release): add source-built images and compose stack`.
 
@@ -308,8 +332,8 @@ All: `read_only: true`, tmpfs `/tmp` (postgres also `/var/run/postgresql`; engin
 ### Task 3: First start and clear failures
 
 **Files:** Extend `tools/release_start.py` and its test; add `preflight` to `compose.yaml`, the `--build-check` step to the app and engine builds; extend `tests/release/start.spec.ts`. Runs after Task 4.
-**Interfaces:** `release_start.py` (preflight entry): in order, `MemTotal` >= T_VM_MEM; free space of `/data` >= 2 GiB; database reachable; applied versions in `app.schema_migrations` not above the image's highest (`schema_newer`, printing the `ops restore` command); if the ledger exists and files are pending, run `backup(kind="pre_upgrade")` and verify it. Any failure: event, sentence, exit 1. `--build-check`: free disk >= T_BUILD_FREE and memory >= T_VM_MEM, run in both image builds before anything expensive. A missing ledger means a new install: no backup.
-- [ ] Tests: `test_decide_table` (pure decision over memory, disk, applied, shipped), `test_low_memory` (F4), `test_schema_newer_names_restore`, `test_new_install_makes_no_backup`, `test_build_check_message`, `test_postgres_not_ready_is_database_reason`.
+**Interfaces:** `release_start.py` (preflight entry): in order, `MemTotal` >= T_VM_MEM; free space of `/data` >= 2 GiB; database reachable; applied versions in `app.schema_migrations` not above the image's highest (`schema_newer`, printing the `ops restore` command); if the ledger exists and files are pending, run `backup(kind="pre_upgrade")` and verify it. Any failure: event, sentence, exit 1. `--build-check`: first, on amd64, plan 01's `cpu_supported` over the text of `/proc/cpuinfo`, which stops with "This computer's processor lacks AVX2, which the compiler needs"; then free disk >= T_BUILD_FREE and memory >= T_VM_MEM. It runs in both image builds before anything expensive. A missing ledger means a new install: no backup.
+- [ ] Tests: `test_decide_table` (pure decision over cpuinfo, memory, disk, applied and shipped versions; a cpuinfo without `avx2` is refused with the sentence, one with it passes), `test_low_memory` (F4), `test_schema_newer_names_restore`, `test_new_install_makes_no_backup`, `test_postgres_not_ready_is_database_reason`, `test_failed_pre_upgrade_backup_migrates_nothing` (a held table lock and `PGOPTIONS=-c lock_timeout=1s` make the real `pg_dump` fail; `backup_failed` and `preflight_failed` fields asserted exactly).
 - [ ] Run; FAIL. Implement. PASS. Commit `feat(release): add first-start checks and failure messages`.
 
 Docker missing or stopped cannot be detected by our code: `troubleshooting.md` quotes what the shell prints in each case and what to install or start.
@@ -322,10 +346,28 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 
 **Interfaces:**
 - `docker compose run --rm ops backup|list|verify <name>|restore <name>|delete <name>`.
-- `backup(db_url, data_dir, out_dir, kind) -> Path`: take `pg_advisory_lock_shared(42001, 3)` for the whole run; open a repeatable-read transaction, export its snapshot, `pg_dump -Fc --snapshot`; in the same snapshot list `artifacts.sha256`, non-null `structure_revisions.original_sha256` and `exports.sha256` where `state = 'succeeded'`; copy `objects/<2 hex>/<sha256>` while hashing; write `manifest.json` `{format: 1, kind, created, app_version, schema_version, dump_sha256, files:[{sha256,bytes}], corrupt:[sha256]}` last, then rename the directory from `.partial`. Refuse first if free space < database size + file bytes + 1 GiB.
-- `restore(name)`: (1) refuse if `pg_stat_activity` shows another session on the database; (2) verify dump and every file hash; (3) if schema `app` exists, `backup(kind="pre_restore")`; (4) add missing files (temp name, fsync, rename; never delete); (5) `pg_restore -f` to SQL, then `psql --single-transaction -v ON_ERROR_STOP=1 -c "drop schema if exists app cascade" -f restore.sql`; (6) emit `restore_verified`. Names match `^[0-9TZ]+-(manual|pre_upgrade|pre_restore)$`.
-- `release_verify.py snapshot --out F | compare A B`: per table `count` and SHA-256 of rows in primary-key order, plus SHA-256 of every referenced file read with `hashlib`. It imports nothing from `backup.py`.
-- [ ] Tests (shipped stack): `test_round_trip_equal` (journey, snapshot, backup, delete the project and add another, restore, compare), `test_flipped_byte_refused_and_unchanged` (F5), `test_compare_detects_one_value` (F12), `test_restore_refused_while_app_up`, `test_failed_sql_leaves_database` (truncated dump with a matching hash), `test_backup_during_sweep`, `test_flagged_corrupt_still_backs_up`, `test_partial_directory_never_listed` (kill `ops` mid-copy), `test_copy_out_and_back` (both `docker compose cp` commands as documented; import uses `docker compose create ops` first), `test_restore_2gib_under_t_restore`.
+- `backup(db_url, data_dir, out_dir, kind, on_step=lambda name: None) -> Path`; `on_step` is called with `listed`, `dumped` and `copying`, the CLI passes nothing, and `tests/release/backup_paused.py` (mounted by a test override) passes one that waits for a file. It works as follows: take `pg_advisory_lock_shared(42001, 3)` for the whole run; open a repeatable-read transaction, export its snapshot, `pg_dump -Fc --snapshot`; in the same snapshot list `artifacts.sha256`, non-null `structure_revisions.original_sha256` and `exports.sha256` where `state = 'succeeded'`; copy `objects/<2 hex>/<sha256>` while hashing; write `manifest.json` `{format: 1, kind, created, app_version, schema_version, dump_sha256, files:[{sha256,bytes}], corrupt:[sha256]}` last, then rename the directory from `.partial`. Refuse first if free space < database size + file bytes + 1 GiB.
+- `restore(name)`: (1) refuse if `pg_stat_activity` shows another session on the database; (2) verify dump and every file hash; (3) if schema `app` exists, `backup(kind="pre_restore")`; (4) add missing files (temp name, fsync, rename; never delete); (5) `pg_restore -f` to SQL, then `apply_sql(db_url, file)`, which is `psql --single-transaction -v ON_ERROR_STOP=1 -c "drop schema if exists app cascade" -f restore.sql`; (6) emit `restore_verified`. Names match `^[0-9TZ]+-(manual|pre_upgrade|pre_restore)$`.
+- `release_verify.py snapshot --out F | compare A B` (a missing table or row, a changed file or an empty snapshot each exit 1): per table `count` and SHA-256 of rows in primary-key order, plus SHA-256 of every referenced file read with `hashlib`. It imports nothing from `backup.py`.
+- [ ] Tests, shipped stack:
+
+| Test | Input | Expected |
+|---|---|---|
+| `test_round_trip_equal` | journey, snapshot, backup, copy out, `down -v`, fresh `up`, stop app and engine, copy back, restore | `compare` equal; this is also restore with no `app` schema |
+| `test_backup_during_commits` | runs finish while backup is paused at `listed` | rows of the restored dump reference exactly the manifest's files (fails without `--snapshot`) |
+| `test_backup_during_sweep` | paused at `copying`, sweep triggered with unreferenced files present | its exclusive try-lock fails and the files remain |
+| `test_pre_restore_returns_data` | delete a project, add another, restore, then restore the `pre_restore` backup | the added project is back |
+| `test_full_backup_volume_aborts_restore` | `backups` overridden by a small tmpfs-backed volume, filled | exit 1, database unchanged (same override for F6) |
+| `test_unflagged_mismatch_fails`, `test_missing_object_fails` | one object flipped, one deleted | non-zero, `backup_failed`, no listed backup |
+| `test_flagged_corrupt_still_backs_up` | flagged artifact | succeeds, listed under `corrupt` |
+| `test_restore_refuses` (table) | bad dump hash, missing file, unknown name, `.partial` directory, unknown manifest format, flipped byte (F5) | exit 1, no SQL run |
+| `test_failed_sql_leaves_database` | `apply_sql` with a file whose last statement errors | old schema and rows remain |
+| `test_restore_refused_while_app_up` | app running | refused, unchanged |
+| `test_ops_list_verify_delete` | two backups, one flipped; `delete ../x` | `verify` names the file; only the named backup is removed; `../x` refused |
+| `test_partial_directory_never_listed`, `test_copy_out_and_back`, `test_restore_2gib_under_t_restore` | kill `ops` mid-copy; the two documented `docker compose cp` commands (`create ops` first); 2 GiB | not listed; files identical; <= T_RESTORE |
+| `test_compare_refuses` (table) | one value (F12), missing table, missing row, changed file byte, two empty snapshots | exit 1 each |
+
+  `backup_done` and `restore_verified` are asserted field by field.
 - [ ] Run; FAIL. Implement. PASS. Commit `feat(release): add backup, restore and independent verification`.
 
 **Acceptance:** FR-907, F5, F12; A26, S23.
@@ -350,14 +392,14 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 | As uid 65532 in engine, TCP connect to `app:8080` and to each of app's addresses (`docker inspect`) and to each network's gateway | every attempt fails | F13: app also on `enginedb` connects |
 | As uid 65532, connect to `postgres:5432` without and with a wrong password; read `/secrets/db.env` and `password` | authentication refused; permission denied | the scheduler's own uid reads the file and connects |
 | Two fresh installs | different passwords | |
-| Write a file at `/` in every service | fails | F2: succeeds with `read_only: false` |
+| `exec -u 0`: write a file at `/`, in every service | fails | F2, for every service: succeeds with `read_only: false` |
 | `/proc/1/status` uid and `CapEff` | app 1000 and empty; engine exactly the five | without `cap_drop` the mask differs |
 | A live worker's uid and environment | 65532 or 65533, empty | the scheduler's own environment is not empty |
 | Allocate past `mem_limit` in engine | cgroup `oom_kill` rises | same allocation below the limit succeeds |
 | Connect to the LAN address of the laptop on the port | refused; `inspect` shows `HostIp` 127.0.0.1 only | a container published on `0.0.0.0` answers the same probe |
 | Docker socket in any mount | absent | |
 
-`outbound.spec.ts`: a tcpdump sidecar with `--network container:<app|engine|postgres>` records from before `up` readiness through both journeys and an export; count packets and DNS queries whose destination is neither loopback nor one of the project's subnets (from `docker network inspect`). Expect 0. F3 expects more than 0.
+`outbound.spec.ts`: a tcpdump sidecar with `--network container:<app|engine|postgres>` records from before `up` readiness through both journeys and an export; count packets and DNS queries whose destination is neither loopback nor one of the project's subnets (from `docker network inspect`). Expect 0, and each of the three sidecars MUST have captured more than 0 packets inside the subnets, so a capture that saw nothing fails. F3 expects more than 0 outbound.
 - [ ] Write; run with F1 to F3 first and see each control trip the assertion; then run clean: PASS. A real leak is a defect: report it, do not filter it.
 - [ ] **[HUMAN]** From a second machine on the same network open `http://<laptop-ip>:8080`: must fail; record in `release/manual/second-machine.json`.
 - [ ] Commit `test(release): prove isolation and no outbound traffic`.
@@ -367,8 +409,8 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 7: Host, Origin and hostile inputs
 
 **Files:** Create `tests/release/{attack,hostile}.spec.ts`, `hostile/make.py`.
-- [ ] `attack.spec.ts`, raw cases over `node:net`: plan 04's `guard_test.ts` host and origin table with port 8089; every mutating operation read from `packages/contracts/openapi.yaml` with `Origin: https://evil.example` and with `Host: evil.example` gives 403, `release_verify.py snapshot` unchanged, `request_refused` logged; a new operation without a request case fails the test; static, health and SSE paths refuse a foreign `Host`; no response has `Access-Control-*`.
-- [ ] In the same spec: a page served from another origin submits a `text/plain` form, a multipart upload and a `fetch` to the app; assert nothing changed.
+- [ ] `attack.spec.ts`, raw cases over `node:net`: plan 04's `guard_test.ts` host and origin table with port 8089; the mutating operations read from `packages/contracts/openapi.yaml`, whose count MUST equal 18 (counted by hand from program C6) and each of which MUST answer other than 404 with a good `Origin`, then with `Origin: https://evil.example` and with `Host: evil.example` gives 403, `release_verify.py snapshot` unchanged, `request_refused` logged; a new operation without a request case fails the test; static, health and SSE paths refuse a foreign `Host`; no response has `Access-Control-*`.
+- [ ] In the same spec: a page served from another origin submits a `text/plain` form, a multipart upload and a `fetch` to the app; assert three `request_refused` events and nothing changed.
 - [ ] `hostile.spec.ts`, files generated at run time by `hostile/make.py`: 64 MiB + 1 byte; invalid UTF-8; 10 MB line; count line 1000000000; `nan` coordinates; zip bomb, gzip and tar uploaded as XYZ; filename `../../etc/passwd`; multipart with 1,000 parts; JSON of depth 33 and of 8 MiB + 1; 64 concurrent maximum uploads. Each: 400, 413 or 422, nothing stored, no container restart, `ready` 200. A project named `../../x<script>` exports a ZIP whose entries stay inside the target when extracted, and the UI shows it as text.
 - [ ] Run; FAIL only on defects (fixed per Scope). PASS. Commit `test(release): attack the shipped stack`.
 
@@ -377,8 +419,8 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 8: SBOM, licenses, secrets, vulnerabilities
 
 **Files:** Create `tools/release_sbom.py`, test, `release/tools.json`, `release/licenses/{policy.yaml,reference-data.yaml}`.
-**Interfaces:** `release_sbom.py scan --arch A --out DIR` -> `sbom.json` (CycloneDX per image), `licenses.txt`, `secrets.json`, `vulns.json`; exit 1 per FR-908. Secret scan covers git history, working tree and each exported image filesystem. Allowed dependency licenses are listed in `policy.yaml` (MIT, Apache-2.0, BSD-2, BSD-3, ISC, MPL-2.0, PostgreSQL, Zlib, Unicode, OFL); base-image OS packages have a per-digest exception with reason, confirmed by Evint. `reference-data.yaml`: one row per directory under `fixtures/` and `packages/domain-core/data/`: `{path, source_url, license, redistributed, rights_note}`; an unlisted directory or empty license fails. Tool flags are read from each pinned tool's `--help`.
-- [ ] Tests: `test_secret_in_tree_fails` (F8, key generated at run time), `test_unknown_license_fails`, `test_unlisted_fixture_dir_fails`, `test_exception_needs_reason`.
+**Interfaces:** `release_sbom.py scan --arch A --out DIR` -> `sbom.json` (CycloneDX per image), `licenses.txt`, `secrets.json`, `vulns.json`; exit 1 per FR-908, decided by a pure `judge(reports, policy) -> list[Problem]`. The images to scan are arguments. Secret scan covers git history, working tree and each exported image filesystem. Allowed dependency licenses are listed in `policy.yaml` (MIT, Apache-2.0, BSD-2, BSD-3, ISC, MPL-2.0, PostgreSQL, Zlib, Unicode, OFL); base-image OS packages have a per-digest exception with reason, confirmed by Evint. `reference-data.yaml`: one row per directory under `fixtures/` and `packages/domain-core/data/`: `{path, source_url, license, redistributed, rights_note}`; an unlisted directory or empty license fails. Tool flags are read from each pinned tool's `--help`.
+- [ ] Tests: `test_judge_table`: critical and high without exception fail, with a reasoned exception pass; GPL fails; empty licence, empty SBOM, unknown licence, unlisted fixture directory and exception without reason fail; the clean input passes. With the real scanners on tiny images and repos: a key generated at run time in the tree (F8), only in git history, and only in an image layer each fail.
 - [ ] Run; FAIL. Implement. PASS. Scan both architectures; fix findings. Commit `build(release): add image content gate`.
 
 **Acceptance:** FR-908, F8; A16.
@@ -386,8 +428,8 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 9: Clean clone and reproducibility record
 
 **Files:** Create `tools/release_clean_clone.py`, test.
-**Interfaces:** `release_clean_clone.py --ref <commit> --arch A --out FILE [--twice]`: makes a git bundle of the ref; starts a pinned `docker:dind` (privileged, empty daemon, no cache) with `--memory 4g --memory-swap 4g --cpus 4`, which bounds the build and the stack inside it and copies the bundle in; inside, asserts `python3`, `node`, `deno`, `pnpm` and `blood` are absent, then runs exactly `git clone bundle bstudio`, `cd bstudio`, `docker compose up -d --wait`, and fetches `/health/ready` with `wget` and `Host: localhost:8080`. Records build time, image sizes, peak disk and each worker sha256. It then runs both editions' starters to `succeeded` inside the same limits, with no OOM kill: `seedExamples` runs in a pinned Node container (in `release/tools.json`) started inside dind with `--network host`, because the app listens only on dind's own loopback. The container is a test instrument, not a user step. With `--arch amd64` it passes `BSTUDIO_CPU_CHECK=Nehalem`: the engine build stage runs the Blood compiler through `images/blood_qemu.py` (`qemu-x86_64-static -cpu Nehalem`), after an AVX2 control program has died with SIGILL. `--twice` also rebuilds with `--no-cache` and records `reproducible: true|false` with both digests; it never fails on that.
-- [ ] Tests: `test_extra_step_is_not_possible` (the command list is asserted literally), `test_different_digests_are_recorded_not_failed`, `test_clean_clone_reaches_ready`, `test_dind_is_limited_to_4g_4cpus`, `test_cpu_check_control_must_die`.
+**Interfaces:** `release_clean_clone.py --ref <commit> --arch A --out FILE [--twice]`: makes a git bundle of the ref; starts a pinned `docker:dind` (privileged, empty daemon, no cache) with `--memory 4g --memory-swap 4g --cpus 4`, which bounds the build and the stack inside it and copies the bundle in; inside, asserts `python3`, `node`, `deno`, `pnpm` and `blood` are absent, then runs exactly `git clone bundle bstudio`, `cd bstudio`, `docker compose up -d --wait`, and fetches `/health/ready` with `wget` and `Host: localhost:8080`. Records build time, image sizes, peak disk and each worker sha256. It then runs both editions' starters to `succeeded` inside the same limits, with no OOM kill: `seedExamples` runs in a pinned Node container (in `release/tools.json`) started inside dind with `--network host`, because the app listens only on dind's own loopback. The container is a test instrument, not a user step. `--twice` also rebuilds with `--no-cache` and records `reproducible: true|false` with both digests; it never fails on that.
+- [ ] Tests: `test_extra_step_is_not_possible` (the command list is asserted literally), `test_different_digests_are_recorded_not_failed`, `test_clean_clone_reaches_ready`, `test_dind_is_limited_to_4g_4cpus`, `test_each_bad_observation_exits_1` (table over the pure `verdict`: `ready` not 200, OOM kill, a starter not `succeeded`, a forbidden tool present).
 - [ ] Run; FAIL. Implement. PASS on arm64 and on amd64 (`DOCKER_DEFAULT_PLATFORM`, emulated), with `--twice`; save `release/evidence/09/clean-clone/`.
 - [ ] Commit `test(release): prove clean clone start and record reproducibility`.
 
@@ -396,7 +438,7 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 10: User documentation
 
 **Files:** Create `README.md` (the quickstart commands, requirements, stop and data warning, links), `LICENSE` per Evint's answer ("none, private": a file saying all rights reserved), the `docs/user/*.md` of "File Structure", `tools/release_docs.py`, test.
-**Interfaces:** `release_docs.py` fails on: a listed file missing; an `ErrorCode`, worker error code, preflight reason or C1 limit absent from `errors.md`, `troubleshooting.md` or `limitations.md`; a `docker compose` command in the docs whose service or subcommand does not exist; a dead relative link; `TBD`, `TODO`, `lorem`. Content: every method with formula, units and the citation actually used; results stay in Docker volumes on this laptop, how deletion and the 30-day restore work, and that backups keep deleted data until the user deletes them; no accuracy claim without a gate id. Platform notes: Windows (Docker Desktop with WSL 2, raising WSL memory, run the same commands in PowerShell or WSL); macOS (Docker Desktop memory and disk settings); Linux (Docker Engine plus Compose plugin, the `docker` group; rootless Docker is untested and says so).
+**Interfaces:** `release_docs.py` fails on: a listed file missing; an `ErrorCode`, worker error code, preflight reason or C1 limit absent from `errors.md`, `troubleshooting.md` or `limitations.md`; a `docker compose` command in the docs whose service or subcommand does not exist; a dead relative link; `TBD`, `TODO`, `lorem`. Content: the README and quickstart state the processor requirement (arm64, or x86-64 with AVX2: Intel from about 2013, AMD from about 2015, some later Pentium and Celeron models lack it); every method with formula, units and the citation actually used; results stay in Docker volumes on this laptop, how deletion and the 30-day restore work, and that backups keep deleted data until the user deletes them; no accuracy claim without a gate id. Platform notes: Windows (Docker Desktop with WSL 2, raising WSL memory, run the same commands in PowerShell or WSL); macOS (Docker Desktop memory and disk settings); Linux (Docker Engine plus Compose plugin, the `docker` group; rootless Docker is untested and says so).
 - [ ] Tests: one broken temporary copy per rule. Run; FAIL. Write docs and checker. PASS.
 - [ ] Commit `docs: add quickstart, platform notes and user reference`.
 
@@ -406,7 +448,7 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 
 **Files:** Create `tools/release_perf.py`, test.
 **Interfaces:** `release_perf.py {start|idle|compute|api|cancel} --out DIR` against the shipped stack, raw CSV plus summary with CPU, cores, RAM, Docker memory, load and arch; `evaluate(samples, limit, stat, min_n) -> Row`. `start`: 10 `up` with images present (T_START). `idle`: after 60 s quiet, summed RSS from `docker stats`. `compute`: M001 (256 atoms, 10,000 steps), H2 and H2O, 5-point scan, 64^3 field; at least 10 repeats after one warm-up, RSS from cgroup `memory.peak`; a sample begun with load above 2 is repeated and counted. `api`: seed 1,000 finished attempts by SQL, one run live, 200 requests per metadata route, p95 from server `duration_ms`. `cancel`: 20 real runs, ack and stop times.
-- [ ] Tests: percentile against a hand-computed list, `test_fails_over_threshold`, `test_too_few_samples_is_fail`, `test_min_laptop_doubles_wall_limits_only`.
+- [ ] Tests: percentile is nearest rank, `sorted[ceil(p*n)-1]`, checked against a hand-computed list; `test_fails_over_threshold` (of 20 samples one slow one passes p95 and two fail; a `max` statistic fails on one), `test_too_few_samples_is_fail`, `test_min_laptop_doubles_wall_limits_only`.
 - [ ] Run; FAIL. Implement. PASS. Commit `test(perf): add shipped-stack performance harness`.
 
 **Acceptance:** NFR-901 (mechanism).
@@ -414,25 +456,25 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 12: Cross-architecture parity tool
 
 **Files:** Create `tools/release_parity.py`, test, `tests/release/parity/*.json`.
-**Interfaces:** `release_parity.py record --bin-dir D --out DIR` runs the cases and writes outputs plus `{arch, blood_version, git, binary_sha256}`; `compare A B --out FILE` -> rows `{case,quantity,max_abs,max_rel,limit,ok}`; exit 1 if `arch` is equal (F9), `binary_sha256` is equal or `git` differs, so nothing is ever compared with itself. Cases: two-atom LJ at r = 0.95, 1.2, 2.4 in three cutoff modes; FCC 256 step-0 energy and virial; 100 NVE steps; 1,000 MC moves (acceptance count equal, energy T_PAR_SHORT); H2, He, H2O SCF total energy; H2 64^3 density (T_FIELD).
-- [ ] Tests: `test_value_past_limit_fails` (real result folder with one value shifted by 10 x the limit), `test_missing_case_fails`, `test_same_arch_refused`.
+**Interfaces:** `release_parity.py record --bin-dir D --out DIR` runs the cases and writes outputs plus `{arch, blood_version, git, binary_sha256}`; `compare A B --out FILE` -> rows `{case,quantity,max_abs,max_rel,limit,ok}`; exit 1 if `arch` is equal (F9), `binary_sha256` is equal or `git` differs, so nothing is ever compared with itself. The limit of each row comes from a pure `limit_for(case, quantity)`. Cases: two-atom LJ at r = 0.95, 1.2, 2.4 in three cutoff modes; FCC 256 step-0 energy and virial; 100 NVE steps; 1,000 MC moves (acceptance count equal, energy T_PAR_SHORT); H2, He, H2O SCF total energy; H2 64^3 density (T_FIELD).
+- [ ] Tests: `test_limit_table` (literal limit per case and quantity), `test_value_past_limit_fails` (one value shifted by 10 x the limit), `test_mc_acceptance_off_by_one_fails`, `test_missing_case_fails`, `test_same_arch_refused`, `test_same_digest_refused`, `test_git_differs_refused`.
 - [ ] Run; FAIL. Implement. PASS. Commit `test(release): add cross-architecture parity`.
 
 **Acceptance:** F9.
 
 ### Task 13: Scientific gates on the shipped binaries, arm64 and real amd64
 
-**Files:** Add a `gates` stage to `images/engine.Dockerfile` (compose keeps `target: runtime`); create `images/gates_run.py`, `tools/release_gates.py`, test, `docs/release/amd64-handoff.md`.
+**Files:** Add a `gates` stage to `images/engine.Dockerfile` (compose keeps `target: runtime`); create `tools/release_gates.py`, `tools/release_gates_run.py`, tests, `docs/release/amd64-handoff.md`.
 **Interfaces:**
 - Stage `gates`: `FROM build` (so the same binary bytes), which already holds the whole clone, plus `uv sync --locked` with `UV_PROJECT_ENVIRONMENT=/opt/venv` (a `.venv` in the tree would make it `-dirty`). What the gate scripts of plans 02 and 03 read, and the stage MUST hold: `fixtures/reference/materials/`, `fixtures/reference/quantum/` (with `e-q02-cases.json` and `e-q02.json`), `fixtures/analytic/`, `packages/contracts/constants.json`, `packages/domain-core/data/{basis-catalog.json,bse/}`, `tools/{heavy,mat_gates,qc_gates,qc_experiments}.py`, `tools/experiments/{mat,qc}/`.
 - The stage sets `ENV BSTUDIO_HEAVY=1`: `mat_em01.py` to `mat_em04.py` call `bmat` through `tools/heavy.py`, and with this set it passes through without taking a lock or waiting on the container's load. `release_gates.py` already holds the machine lock on the host; on the amd64 laptop nothing else is meant to run.
-- `gates_run.py` saves `blood --json test`, runs `mat_em01.py` to `mat_em04.py` with `--bin /opt/workers/bmat` (the default `mat_em04.py --bin` run is the E-M04 gate), then `mat_gates.py` and `qc_gates.py` with `--bin /opt/workers/...` and `--test-report`, `release_parity.py record`, and timed M001, H2, H2O, scan and field runs; writes `/out`.
+- `release_gates_run.py` (the stage's entry point) saves `blood --json test`, runs `mat_em01.py` to `mat_em04.py` with `--bin /opt/workers/bmat` (the default `mat_em04.py --bin` run is the E-M04 gate), then `mat_gates.py` and `qc_gates.py` with `--bin /opt/workers/...` and `--test-report`, `release_parity.py record`, and timed M001, H2, H2O, scan and field runs; writes `/out`.
 - No gate needs a LAMMPS or PySCF container or a network: the run uses `--network none`. E-Q02 reads the committed curve; a changed or missing reference is `fail`. `mat_em04.py --lammps-timing` is a developer-host step, saved as information, and is not a gate.
 - `release_gates.py --arch A --out DIR` builds and runs the stage under `heavy.py` and fails on any row not `pass` (M-G12 `not_applicable` D16, Q-G11 to Q-G13 D15), a `-dirty` commit, a commit other than C, or a digest differing from the engine image's binary. Required: M-G01 to M-G11, E-M01 to E-M04, Q-G01 to Q-G10, Q-G14, E-Q01, E-Q02, E-Q04, E-Q05, Q-A17, Q-A19.
-- [ ] Tests: `test_dirty_commit_refused`, `test_other_commit_refused`, `test_missing_gate_is_not_run`, `test_digest_must_match_image`, `test_stage_holds_every_gate_input` (each path above exists in the built stage and `git status` there is clean), `test_heavy_passes_through_in_stage`.
+- [ ] Tests: `test_dirty_commit_refused`, `test_other_commit_refused`, `test_missing_gate_is_not_run`, `test_fail_row_exits_1`, `test_required_gate_not_applicable_fails`, `test_digest_must_match_image`, `test_emulated_cpuinfo_refuses` (literal cpuinfo texts, emulated and real), `test_stage_holds_every_gate_input` (each path above exists in the built stage and `git status` there is clean), `test_heavy_passes_through_in_stage`.
 - [ ] Run; FAIL. Implement. PASS. Commit `test(release): rerun scientific gates on shipped binaries`. A gate tool that cannot take these paths is fixed in its owner's file (Scope).
 - [ ] At C run `--arch arm64`; save `release/evidence/09/science/arm64/`.
-- [ ] **[HUMAN]** On a real x86-64 laptop with only Docker and git, from a bundle of C: `docker compose up -d`; `docker build -f images/engine.Dockerfile --target gates -t bstudio-gates .`; `docker run --network none --name gates bstudio-gates`; `docker cp gates:/out ./amd64-results`. Send the folder back. `gates_run.py` refuses to report if `/proc/cpuinfo` shows an emulator.
+- [ ] **[HUMAN]** On a real x86-64 laptop with only Docker and git, from a bundle of C: `docker compose up -d`; `docker build -f images/engine.Dockerfile --target gates -t bstudio-gates .`; `docker run --network none --name gates bstudio-gates`; `docker cp gates:/out ./amd64-results`. Send the folder back. `release_gates_run.py` refuses to report if `is_emulated(cpuinfo_text)`.
 - [ ] Record whether the digests equal the emulated amd64 build (information only), compare arm64 against amd64, save `science/amd64/`, `science/parity.json`.
 
 **Acceptance:** H5; A11, S15, NFR-2.
@@ -441,7 +483,7 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 
 **Files:** Create `tests/release/{a11y,perf,labels}.spec.ts`, `docs/release/manual-checks.md`.
 - [ ] `labels.spec.ts`, title `T-FR-2 only accepted values look accepted`: on the shipped stack a nonconverged `scf`, a cancelled `md` and an accepted run; every number on run, compare and study pages of the first two carries its validity label, comparison and export refuse or label them. See it fail once with the label removed in a scratch build.
-- [ ] `perf.spec.ts`, 20 cold runs in Chrome on the M4: start to "New project" enabled (p95 <= 3 s); click to pending paint (<= 100 ms) and route to heading (<= 500 ms); server event `at` to screen (<= 1 s); 10,000-atom orbit for 10 s, median >= 30 fps, then 0 renders in 2 s idle; WebGL disabled shows the fallback. Bundle limit is plan 05's `check_bundle.py`, rerun. Write first with a sample test that fails on a CSV holding one slow run.
+- [ ] `perf.spec.ts`, 20 cold runs in Chrome on the M4: start to "New project" enabled (p95 <= 3 s); click to pending paint (<= 100 ms) and route to heading (<= 500 ms); server event `at` to screen (<= 1 s); 10,000-atom orbit for 10 s, median >= 30 fps, then 0 renders in 2 s idle; WebGL disabled shows the fallback. Bundle limit is plan 05's `check_bundle.py`, rerun. Write first with a sample test: a CSV of 20 runs with two slow ones fails p95, with one slow one passes.
 - [ ] Run `release_perf.py` (all five) under `heavy.py --exclusive`.
 - [ ] `a11y.spec.ts`: every route, both editions, in chromium, firefox, webkit at 360, 768, 1024, 1440 and 200% zoom, light and dark: axe with no serious or critical violation, keyboard journey create, import, run, read, export; CSP violation listener; reload, back, deep link and 30 s engine stop show stale then recover without a second run.
 - [ ] Against the shipped stack (project `bstudio-09ship`, both `BSTUDIO_` variables): plan 06's `engines` and `web` suites; then every `e2e` step of `tests/e2e/materials/ci.steps.json` (`materials-*`, eight) and of `tests/e2e/quantum/ci.steps.json` (`quantum-*`, ten), each as `python3 tools/heavy.py -- pnpm exec playwright test -c tests/e2e/<edition>/<edition>.config.ts <that step's arguments>`. `@shipped` tests are included; `@dev-stack` ones leave themselves out and stay on the dev stacks. Then `python3 tools/ci.py all` at C (A21, A22).
@@ -471,7 +513,7 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 
 **Files:** Create `tools/release_usability.py`, test, `docs/release/usability-protocol.md`, `tests/release/usability.spec.ts`.
 **Interfaces:** session file `release/usability/sessions/P1.json` to `P3.json`: `{"participant","date","commit","os","started":bool,"tasks":[{"id","edition","completed":bool,"minutes","help_given":bool}],"named_units":bool,"named_model":bool,"exported":bool,"blockers":[str]}`. `score --sessions DIR --commit C`: exactly 3 distinct participants; pass needs all 3 `started` without help and at least 2 who finish a starter without help, name units and model, and export. Protocol: consented; participant gets the repository and nothing else; the observer does not help, a request is recorded; stop at 45 minutes; no personal data beyond `P1..P3`. `usability.spec.ts`, title `T-M-S14 T-Q-S14 scored sessions pass`, tagged `@release` (left out of normal runs; `release_check.py check --require-signoff` runs it with `BSTUDIO_RELEASE_SESSIONS=1`): scores the real session files for C and fails when they are absent or do not pass. It is the only proof of S14; the scorer's unit tests prove the scorer and are listed under no requirement.
-- [ ] Tests: 2 sessions fail; 2 of 3 starting fails; 1 of 3 finishing fails; 2 passes; mixed commits fail. Run; FAIL. Implement. PASS. Commit `test(ux): add usability protocol and scoring`.
+- [ ] Tests, each flipping one field of an otherwise passing set: 2 sessions, a duplicate participant, one not `started`, `help_given` on a needed finisher, only 1 finishing, `named_units`, `named_model`, `exported` false, mixed commits: each fails; the passing set passes. Run; FAIL. Implement. PASS. Commit `test(ux): add usability protocol and scoring`.
 - [ ] **[HUMAN]** Three sessions. Fix each blocker with a test (Scope) and repeat the affected session.
 - [ ] **[HUMAN]** Scientific reviewer (not the author) checks models, conventions, units, both science folders and one replay following `export-replay.md` (values within T_PAR_STATIC, A14) -> `release/signoff/science.json`.
 
@@ -480,9 +522,9 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 18: Evidence collection and trace
 
 **Files:** Create `tools/release_check.py`, test, `specs/requirements/09.yaml`.
-**Interfaces:** `release_check.py collect --candidate C | check [--require-signoff]` over `release/evidence/09/{science,browser,a11y,performance,isolation,security,recovery,migrations,clean-clone,usability,sbom*}`. Row: program C6 keys plus `run_id`, `artifacts`, `reason`. Every row carries C; digests must be those of the per-arch images; `dev` digests, `-dirty` commits, skipped tests in any report and P0 or P1 entries in `known-issues.md` fail. M-A17 to M-A20 and Q-A17 to Q-A20 come from each edition's own gate run at C against the shipped stack, both `BSTUDIO_` variables set: `python3 tools/heavy.py --timeout-s 7200 -- python3 tests/e2e/materials/gates.py --out release/evidence/09/browser/materials-gates.json`, and `QUANTUM_GATES=release/evidence/09/browser/quantum-gates.json python3 tools/heavy.py --timeout-s 7200 -- pnpm exec playwright test -c tests/e2e/quantum/quantum.config.ts --project=chromium`. Only the `M-A` and `Q-A` rows are taken (S14 rows from these files are ignored), their commit and digests are checked like any other row, and the rows of plans 07 and 08's runs are never copied. Required: A01 to A16 and A21, A22, A24 to A26; A23 `not_applicable` `LOCAL`; the science list of Task 13 on both arches; `uv run python tools/trace.py --release` exits 0.
+**Interfaces:** `release_check.py collect --candidate C | check [--require-signoff]` over `release/evidence/09/{science,browser,a11y,performance,isolation,security,recovery,migrations,clean-clone,usability,sbom*}`. Row: program C6 keys plus `run_id`, `artifacts`, `reason`. Every row carries C; digests must be those of the per-arch images; `dev` digests, `-dirty` commits, skipped tests in any report and P0 or P1 entries in `known-issues.md` fail. M-A17 to M-A20 and Q-A17 to Q-A20 come from each edition's own gate run at C against the shipped stack, both `BSTUDIO_` variables set: `python3 tools/heavy.py --timeout-s 7200 -- python3 tests/e2e/materials/gates.py --out release/evidence/09/browser/materials-gates.json`, and `QUANTUM_GATES=release/evidence/09/browser/quantum-gates.json python3 tools/heavy.py --timeout-s 7200 -- pnpm exec playwright test -c tests/e2e/quantum/quantum.config.ts --project=chromium`. Only the `M-A` and `Q-A` rows are taken (S14 rows from these files are ignored), their commit and digests are checked like any other row, and the rows of plans 07 and 08's runs are never copied. Also required: `python3 tools/ci.py coverage` (every plan) and `python3 tools/check_tests.py` for every plan, both run at C and exit 0 (FR-6, FR-7); and plan 10 part B's reports in `release/evidence/10/` (H8), accepted only if no file under `apps`, `packages`, `tools`, `reference`, `images`, `tests` or `database` outside plan 09's paths, tests included, changed between their commit and C, else plan 10's check is rerun. Required: A01 to A16 and A21, A22, A24 to A26; A23 `not_applicable` `LOCAL`; the science list of Task 13 on both arches; `uv run python tools/trace.py --release` exits 0.
 `09.yaml`: `FR-1`, `FR-2`, `FR-4`, `NFR-1`, `NFR-2` and M/Q `S11` to `S16`, `S18`, `S23`, each naming test titles (never file names) from the Part 2 table; S18 is `test_marker_never_in_logs` (a marker project name, filename and coordinate appear 0 times in `docker compose logs` and in the diagnostics export after both journeys, in `hostile.spec.ts`). `M-S14` and `Q-S14` stay `planned` until the sessions pass.
-- [ ] Tests: F10 both forms, `dev` digest, emulated CPU in the amd64 rows, skipped test, missing file, unallowed `not_applicable`, a complete small fixture tree passes.
+- [ ] Tests, one broken fixture tree per case, each exit 1 naming it: `not_run`, `fail`, another commit (F10), `dev` digest, `-dirty`, per-arch digest mismatch, P0 or P1 known issue, required gate absent from a present file, empty file, row without `observed`, missing file, unallowed `not_applicable`, skipped test, emulated CPU in amd64 rows, trace failure, failed coverage or check_tests, stale plan 10 report; with `--require-signoff`: missing signature, `reject`, the same name twice, another candidate. The complete tree passes.
 - [ ] Run; FAIL. Implement. PASS. `collect`, `check`: exit 0. Have a `verifier` agent check paths and counts and an `adversarial-reviewer` refute five sampled rows.
 - [ ] Commit `chore(release): collect and check release evidence`.
 
@@ -491,6 +533,8 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 ### Task 19: Sign-off and tagged source release
 
 **Files:** Create `docs/release/release-notes.md`; evidence summary `release/evidence/09/signoff-packet.md`.
+- [ ] `python3 tools/heavy.py -- python3 tools/mutate.py --critical <the critical files> --out release/evidence/09/mutate.json` exits 0: every surviving change is killed by a new test or recorded as equivalent with its reason.
+- [ ] `python3 tools/ci.py coverage --plan 09` (exit 0) and `python3 tools/check_tests.py --plan 09` (exit 0); then one reviewer reads the whole branch before Evint is asked to merge. A change here makes a new C.
 - [ ] Write the packet (C, digests per arch, gate table, reproducibility record, open P2/P3, limits, untested platforms) and the notes.
 - [ ] **[HUMAN]** Evint signs `release/signoff/evint.json` `{"name","date","candidate","decision":"approve|reject","notes"}`. `check --require-signoff` needs `science` and `evint` approvals for C with different names: exit 0.
 - [ ] `release_clean_clone.py --ref C` once more: ready.
@@ -500,13 +544,13 @@ Docker missing or stopped cannot be detected by our code: `troubleshooting.md` q
 
 # Part 2: test specification
 
-Tools: `tools/tests/test_<tool>.py`, no Docker unless named. Shipped stack: `tests/release/*.spec.ts` with plan 06's `helpers/*` and `py/bsim_read.py`, run by `ci.steps.json` (stage `e2e`, `heavy: true`) and by the tasks above. Test names and assertions are in the tasks; files not fully listed there:
+Tools: `tools/tests/test_<tool>.py`, no Docker unless named; `backup`, `restore`, `release_start` and `release_verify` in `tests/release/unit/`, run inside the test image. Shipped stack: `tests/release/*.spec.ts` with plan 06's `helpers/*` and `py/bsim_read.py`, run by `ci.steps.json` (stage `e2e`, `heavy: true`) and by the tasks above. Test names and assertions are in the tasks; files not fully listed there:
 
 | File | Tests | Key assertions |
 |---|---|---|
-| `test_release_references.py` | `failing_case_stops_the_build`, `no_matching_fixture_exits_1`, `missing_citation_exits_1`, `duplicate_key_exits_1`, `both_editions_have_rows` | a fixture copy with one altered value exits 1; row keys as in `api.ts` `ReferenceRow`; real host binaries |
+| `test_release_references.py` | `failing_case_stops_the_build` (one case per edition), `no_matching_fixture_exits_1`, `missing_citation_exits_1`, `null_tolerance_exits_1`, `zero_rows_exits_1`, `duplicate_key_exits_1`, `both_editions_have_rows` | each altered fixture copy exits 1; row keys as in `api.ts` `ReferenceRow`; real host binaries |
 | `test_backup.py` | `manifest_written_last`, `name_pattern_rejects_traversal`, `low_space_refused` | no directory without `.partial` lacks `manifest.json`; `../x` refused |
-| `test_restore.py` | `verifies_before_connecting_for_write`, `never_deletes_objects` | bad hash: no SQL run |
+| `test_restore.py` | `verifies_before_connecting_for_write`, `never_deletes_objects`, refusals table | bad hash: no SQL run |
 | `test_release_verify.py` | `one_changed_value_differs`, `imports_nothing_from_backup` | parsed import list |
 | `test_release_clean_clone.py` | `commands_are_exactly_the_documented_ones` | the list equals the quickstart code block |
 

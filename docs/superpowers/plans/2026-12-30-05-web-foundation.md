@@ -85,6 +85,29 @@ Program pins apply (React 19.3.1, Vite 8.4.6, TypeScript 5.9.x, TanStack Router 
 | The edition glob matches nothing and nobody notices until plan 07 | A test builds a probe edition and loads the real registry file | `editions.test.ts` |
 | Contract shapes differ from what the pages assume | Types are imported from plan 01, never re-declared; `consumes.ts` fails to compile on a missing name or field | `tsc` in Task 1 |
 
+## Coverage and hard-to-reach code
+
+Counted: every source file under `packages/{design-tokens,ui,ui-science,web-client}/src` and `apps/web/src` except `src/editions`, and `tests/web/check_bundle.py`. Also counted: `apps/web/.storybook`. Test and story files, `*.config.ts` and TypeScript under `tests/web` are not sources (plan 10).
+
+TypeScript is measured with `@vitest/coverage-v8` over the `unit`, `browser`, `storybook-light` and `storybook-dark` projects together. `coverage.include` in `tests/web/vitest.config.ts` lists `packages/*/src/**`, `apps/web/src/**` and `apps/web/.storybook/**`, so a file no test loads counts as 0%. `check_bundle.py` is measured with `coverage.py` and branches. The gate is `python3 tools/ci.py coverage --plan 05`: lines, branches and functions at 100.
+
+| Hard to reach | How the test gets there |
+|---|---|
+| Code inside a Web Worker | each `*.worker.ts` is one `self.onmessage = create…Handler(…)` line; the handler is a plain module tested directly; the worker test also imports the worker module in the page, which runs that line under measurement |
+| `main.tsx` | `main.test.tsx` adds `#root` and imports it |
+| `.storybook/main.ts`, `preview.tsx` | `main.test.ts` imports the config; the storybook projects load the preview |
+| `location.reload` | `AppProviders` takes `onRefresh`; `main.tsx` passes `location.reload.bind(location)` |
+| 4,000,000-triangle cap; 256 MiB read cap | `maxTriangles` is a parameter; the byte cap is reached through `planRows`, which allocates nothing |
+| Missing WebGL2; lost and restored context | `hasWebgl2` prop on `Viewport`; `WEBGL_lose_context` |
+| Color scheme, reduced motion, coarse pointer | Chromium media emulation through `cdp()` |
+| Timeouts, backoff, heartbeat | `timers`, `now`, `rand`, `sleep` and `heartbeatMs` are arguments |
+| Development-only console printing | `createClientLog` takes `print`; `logLevel(dev)` is a pure function |
+| Production chunk contents | a fixture build with the real plugin (Task 18) |
+
+Critical files for the mutation check (every surviving change is killed): `parseNumeric`, `formatNumber`, `contrast`, `request`, `problem`, `http`, `intent`, `reconcileEvent`, `connectivity`, `streamStep`, `csv`, `chartOption`, `rows`, `artifactHandler`, `marchingTetrahedra`, `decimate`, `picking`, `draftReducer`, `draftSync`, `connectivityMonitor`, `attemptActions`, `flow`, `editionKit`, `search`, `version`, the four `viewModels`, `check_bundle.py`.
+
+Expected rows in `specs/coverage/05.yaml`: none.
+
 ## Requirements
 
 - **FR-1** Tokens MUST use the MAT 1.5 / QC 1.5 colors, type sizes, spacing and radius, in light and dark, per edition.
@@ -111,6 +134,7 @@ Program pins apply (React 19.3.1, Vite 8.4.6, TypeScript 5.9.x, TanStack Router 
 - **NFR-2** The production build MUST run under `default-src 'self'` with no `unsafe-inline` and no `unsafe-eval`, and MUST request nothing from another origin.
 - **NFR-3** Pages MUST reflow at 360, 768, 1024, 1440 px and 200% zoom without horizontal page scroll; touch targets MUST be >= 44 px on coarse pointers.
 - **NFR-4** An idle viewport MUST render no frames.
+- **NFR-5** Lines, branches and functions of every counted file MUST be 100% covered (program FR-6).
 
 ## Acceptance: hypotheses and proofs
 
@@ -128,6 +152,7 @@ Program pins apply (React 19.3.1, Vite 8.4.6, TypeScript 5.9.x, TanStack Router 
 | H10 | An edition plugs in by adding files only | Probe edition directory, real registry file loaded by Vite | the probe is not in the registry, or a bad module is accepted |
 | H11 | Picture, table and file agree | Compare chart option data, table cells, CSV for a series with a gap and a NaN | any mismatch |
 | H12 | Draft edits are never silently lost or merged | Property over random edit, timer, reply and conflict sequences on `draftSyncStep` | two `put` in flight, a `put` during conflict, or the last edit missing after quiescence |
+| H13 | No line of the web code goes unrun | `ci.py coverage --plan 05`, then once more with one untested function added | any miss on the real tree, or exit 0 with the added function |
 
 Thresholds added here: `T_STALE` 20 s; `T_PUBLIC_JS` 358,400 bytes gzip level 6; `T_FRAMES_IDLE` 0 over 2 s; `T_MESH` area and volume 1%.
 
@@ -160,10 +185,11 @@ Thresholds added here: `T_STALE` 20 s; `T_PUBLIC_JS` 358,400 bytes gzip level 6;
 | F10 | Add `style="color:red"` in an HTML string set as `innerHTML` in the harness | `csp.spec.ts` fails |
 | F11 | Set the autosave delay to 0 ms | `draftSync.test.ts` fails |
 | F12 | Remove the `aria-label` from the `IconButton` story | the storybook axe run fails |
+| F13 | Add an untested exported function to `packages/ui/src/atoms/parseNumeric.ts` | `ci.py coverage --plan 05` exits 1 and names the file and line |
 
 ## Execution contract: one shot, nothing left open
 
-The program contract applies. Additions: no component ships without its story and test; no page shows a control that does nothing; if a type, field or fixture in "Consumes from plan 01" is missing or differs, stop and report the exact difference. Do not hand-write a substitute type or fixture. This plan edits only `packages/{design-tokens,ui,ui-science,web-client}`, `apps/web` except `src/editions`, `tests/web`, `specs/requirements/05.yaml`, `release/evidence/05/` and this file. Proof logs go to `release/evidence/05/` (command, output, git SHA).
+The program contract applies. Additions: no component ships without its story and test; no page shows a control that does nothing; if a type, field or fixture in "Consumes from plan 01" is missing or differs, stop and report the exact difference. Do not hand-write a substitute type or fixture. This plan edits only `packages/{design-tokens,ui,ui-science,web-client}`, `apps/web` except `src/editions`, `tests/web`, `specs/requirements/05.yaml`, `specs/coverage/05.yaml`, `release/evidence/05/` and this file. Proof logs go to `release/evidence/05/` (command, output, git SHA).
 
 ## Preflight gate
 
@@ -171,6 +197,7 @@ The program contract applies. Additions: no component ships without its story an
 |---|---|
 | Plan 01 merged; worktree `.claude/worktrees/plan-05` on `plan/05` | `git log --oneline -1 main`; `pnpm install --frozen-lockfile` |
 | Every name in "Consumes from plan 01" | `packages/contracts/src/{api,props}.ts` and the listed fixtures exist; Task 1 compiles `tests/web/consumes.ts` |
+| Plan 10 part A merged; `@vitest/coverage-v8` 5.1.2 in the root manifest | `python3 tools/ci.py coverage --help`; `pnpm ls -w @vitest/coverage-v8` |
 | Playwright browsers | `pnpm exec playwright install chromium firefox webkit` |
 | Disk >= 5 GB free | `df -h .` |
 | Heavy lock | `python3 tools/heavy.py -- true` exits 0 |
@@ -179,7 +206,7 @@ Print the rows with results; if one fails, stop. Docker is not needed.
 
 ## Global Constraints
 
-The program's apply. Also: components are function components with readonly props; no global store mirroring server state; no `!` non-null assertion; no `dangerouslySetInnerHTML`; no external URL or CDN asset; `ui` imports only `design-tokens`, `domain-core` and `contracts` types (`import type`); `ui-science` adds `ui`; neither imports `web-client` or `apps`; `web-client` imports only `contracts` and `domain-core`. Browser suites, Storybook tests, Playwright and Vite builds run through `python3 tools/heavy.py --`, one at a time. No file under `apps/web/src` outside `src/editions` imports from a named edition directory.
+The program's apply, and every task passes plan 00 "Review of every task" before the next one starts. Tests use no `vi.mock`, `vi.fn` or `vi.spyOn`: callbacks push to arrays and HTTP tests use the real server of Task 1. Also: components are function components with readonly props; no global store mirroring server state; no `!` non-null assertion; no `dangerouslySetInnerHTML`; no external URL or CDN asset; `ui` imports only `design-tokens`, `domain-core` and `contracts` types (`import type`); `ui-science` adds `ui`; neither imports `web-client` or `apps`; `web-client` imports only `contracts` and `domain-core`. Browser suites, Storybook tests, Playwright and Vite builds run through `python3 tools/heavy.py --`, one at a time. No file under `apps/web/src` outside `src/editions` imports from a named edition directory.
 
 ## Review Focus
 
@@ -207,6 +234,13 @@ The program's apply. Also: components are function components with readonly prop
 | W12 | Health checks are shown on `/about`: C6 has no status route |
 | W13 | The shell owns every route. An edition supplies components for them, not route objects |
 | W14 | Storybook config is `apps/web/.storybook`; Vitest and Playwright configs are under `tests/web`, so no root file is edited |
+| W15 | A test that needs a browser is named `*.test.tsx`; every `*.test.ts` runs in Node. Editions follow the same rule |
+| W16 | `progress` is a fraction from 0 to 1 everywhere (`ProgressProps`, run status, monitor, queue) |
+| W17 | Artifact and mesh requests are cancelled only by the caller's `AbortSignal`; one request never cancels another |
+| W18 | The number format preference reaches components through `NumberFormatProvider` in `ui`; plan 01 props do not change |
+| W19 | App-wide connectivity comes from one heartbeat on `GET /health/live` every 5 s with a 5 s timeout |
+| W20 | The HTTP test server is a real local server that records requests and replays replies. Every success body is a file of `packages/contracts/fixtures/api/` (or one with named fields changed) and is checked against its schema before it is sent; a body that fails the check fails the test. It holds no state and no logic. Behaviour of the real API is proven in plan 06 |
+| W21 | An action of several dependent calls is a pure `Flow` (literal replies in, next call out); only `perform` talks to the server. Editions use this, not their own copy |
 
 ## Consumes from plan 01
 
@@ -226,7 +260,8 @@ Import with `import type`; define none again. Where a field name in plan 01 diff
 | `POST /exports`; `GET /exports/:id[/download]` | `ExportRequest`, `ExportResponse` |
 | `GET, PATCH /preferences` (`If-Match`) | `PreferencesResponse`, `UpdatePreferencesRequest` |
 | `POST /diagnostics/export` | `DiagnosticsRequest`, `DiagnosticsBundle` |
-| `GET /health/ready` | `HealthResponse` |
+| `GET /health/ready` | `HealthResponse` (also in the body of a 503) |
+| imports, structures, recipes, job submit, studies (called only by plans 07 and 08) | their `api.ts` request and response types |
 | all | `Problem`, `Edition`, `AttemptState`, `Validity`; header `x-app-version` |
 
 ### `packages/contracts/src/props.ts`
@@ -292,28 +327,32 @@ function buildRegistry(found: Record<string, { default?: EditionModule }>): Read
 
 `buildRegistry` takes the directory name from the path and throws, naming the path, when there is no default export, the directory is not `materials` or `quantum`, or `default.edition` differs from the directory. A directory without `index.ts` is ignored. The edition's `index.ts` is in the initial bundle, so it statically imports only types, `react` and its own plain text; every page and view goes through `React.lazy(() => import(...))`.
 
-What an edition may use: `@bstudio/{ui,ui-science,web-client,contracts,domain-core}`; `app/providers.tsx` (`useApi`, `useArtifactClient`, `useMeshClient`, `useCapabilities`, `useConnectivity`); `app/editionKit.ts`; `features/drafts/application/useServerDraft.ts` (`useServerDraft(useApi(), projectId)`); `features/structure/model/draftReducer.ts`. Its `ui/*.stories.tsx` and `*.test.ts(x)` are picked up by the Storybook, Vitest and guard globs with no config change.
+What an edition may use: `@bstudio/{ui,ui-science,web-client,contracts,domain-core}`; `useNavigate` and `Link` of `@tanstack/react-router`; `app/providers.tsx` (`useApi`, `useArtifactClient`, `useMeshClient`, `useCapabilities`, `useConnectivity`); `app/editionKit.ts`; `app/flow.ts` and `app/useFlow.ts`; `features/drafts/application/useServerDraft.ts` (`useServerDraft(useApi(), projectId)`); `features/structure/model/draftReducer.ts`. Its `ui/*.stories.tsx` and `*.test.ts(x)` are picked up by the Storybook, Vitest and guard globs with no config change.
 
 ## File Structure
 
-Every `x.ts(x)` below has one sibling `x.test.ts(x)` (program mirror rule); component files also have `x.stories.tsx`. `index.ts`, `main.tsx` and stories are exempt.
+Every `x.ts(x)` below has one sibling `x.test.ts(x)` (program mirror rule); component files also have `x.stories.tsx`. `index.ts`, `main.tsx`, `*.worker.ts` and stories are exempt.
 
 ```text
 packages/design-tokens/  tokens.json theme.css  src/{themeCss,contrast,scientificColors}.ts
-packages/ui/src/         atoms/  molecules/  organisms/  templates/
+packages/ui/src/         atoms/  molecules/  organisms/  templates/   (atoms/ also formatNumber.ts, numberFormat.tsx)
 packages/ui-science/src/ units/{quantity,csv}.ts  table/ResultsTable.tsx  plot/{chartOption.ts,dataUrl.ts,ScientificChart.tsx}
-                         fields/{rows,artifactClient,marchingTetrahedra,meshClient}.ts  fields/{artifact,mesh}.worker.ts
+                         fields/{rows,artifactClient,artifactHandler,marchingTetrahedra,meshClient,meshHandler}.ts
+                         fields/{artifact,mesh}.worker.ts
                          viewer/{decimate,project2d,picking}.ts  viewer/{Scene3D,Projection2D,Viewport}.tsx
                          geometry/{GeometryTable,StructureEditor}.tsx
-packages/web-client/src/ api/{problem,request,http,endpoints}.ts  queries/keys.ts
+packages/web-client/src/ api/{problem,request,http,endpoints,intent}.ts  queries/keys.ts
                          event-stream/{reconcileEvent,connectivity,streamStep,eventStream}.ts  clientLog.ts
 apps/web/.storybook/     main.ts preview.tsx
-apps/web/src/            main.tsx  app/{router,search,providers,errors,version,editionKit,editionRegistry,editions}
+apps/web/src/            main.tsx  build/chunkModules.ts
+                         app/{router,search,providers,errors,version,editionKit,editionRegistry,editions}
+                         app/{connectivityMonitor,attemptActions,rootAttributes,flow,useFlow}.ts
                          app/UpdateBanner.tsx  features/structure/model/draftReducer.ts
                          features/drafts/{model/draftSync.ts,application/useServerDraft.ts}
                          features/{projects,jobs,results,comparison,export,settings}/{model,api}/
                          routes/{public,projects,edition,jobs,settings}/
 tests/web/               vitest.config.ts playwright.config.ts tsconfig.json consumes.ts fixtures.ts harness/
+                         testServer.ts testServer.test.ts
                          web-guards.test.ts csp.spec.ts a11y.spec.ts app.spec.ts check_bundle.py test_check_bundle.py
                          accessibility-checklist.md
 ```
@@ -324,10 +363,10 @@ Tasks in one group touch different files and may go to different agents at once.
 
 | Group | Tasks | Files each task owns | Waits for |
 |---|---|---|---|
-| G1 tokens and test setup | 1 | `packages/design-tokens/**`, the barrels `packages/{ui,ui-science}/src/index.ts` (written once: they re-export `./atoms`, `./molecules`, `./organisms`, `./templates`, and `./units`, `./table`, `./plot`, `./viewer`, `./geometry`, `./fields`) with an empty `index.ts` in each folder, which the group that owns the folder then fills, `tests/web/{vitest.config.ts,playwright.config.ts,tsconfig.json,consumes.ts,fixtures.ts}` | plan 01 |
+| G1 tokens and test setup | 1 | `packages/design-tokens/**`, the barrels `packages/{ui,ui-science}/src/index.ts` (written once: they re-export `./atoms`, `./molecules`, `./organisms`, `./templates`, and `./units`, `./table`, `./plot`, `./viewer`, `./geometry`, `./fields`) with an empty `index.ts` in each folder, which the group that owns the folder then fills, `tests/web/{vitest.config.ts,playwright.config.ts,tsconfig.json,consumes.ts,fixtures.ts,testServer*}` | plan 01, plan 10 part A |
 | G2a atoms | 2 | `apps/web/.storybook/**`, `packages/ui/src/atoms/**` | G1 |
 | G2b client | 4 | `packages/web-client/src/{api,queries}/**`, `clientLog.ts`, `index.ts` | G1 |
-| G2c reader and meshing | 7, then 8 (or two agents) | 7: `ui-science/src/fields/{rows,artifactClient,artifact.worker}*`; 8: `fields/{marchingTetrahedra,meshClient,mesh.worker}*` and `fields/index.ts` (exports of both tasks) | G1 |
+| G2c reader and meshing | 7, then 8 (or two agents) | 7: `ui-science/src/fields/{rows,artifactClient,artifactHandler,artifact.worker}*`; 8: `fields/{marchingTetrahedra,meshClient,meshHandler,mesh.worker}*` and `fields/index.ts` (exports of both tasks) | G1 |
 | G3a molecules | 3 | `packages/ui/src/molecules/**` | 2 |
 | G3b events | 5 | `web-client/src/event-stream/**`, `index.ts` | 4 |
 | G3c charts | 6 | `ui-science/src/{units,table,plot}/**` | 2 |
@@ -336,11 +375,11 @@ Tasks in one group touch different files and may go to different agents at once.
 | G4a organisms | 11 | `packages/ui/src/organisms/**` | 3 |
 | G4b templates | 12 | `packages/ui/src/templates/**` | 3 |
 | G4c editor | 13 | `ui-science/src/geometry/{StructureEditor*,index.ts}` | 3, 9 |
-| G5 shell and plug-in | 14 | `apps/web/src/app/{search,providers,errors,version,editionKit,editionRegistry,editions,UpdateBanner}*`, `routes/public/**` | 5, 7, 8, 10, 12 |
+| G5 shell and plug-in | 14 | `apps/web/src/app/{search,providers,errors,version,editionKit,editionRegistry,editions,UpdateBanner,connectivityMonitor,attemptActions,rootAttributes,flow,useFlow}*`, `routes/public/**` | 5, 7, 8, 10, 12 |
 | G6a projects and jobs | 15 | `features/{projects,jobs}/**`, `routes/{projects,jobs}/**` | 11, 14 |
 | G6b run, compare, settings | 16 | `features/{results,comparison,export,settings}/**`, `routes/{edition,settings}/**` | 6, 9, 11, 14 |
-| G7 wiring | 17 | `apps/web/{index.html,vite.config.ts,src/main.tsx,src/app/router*}`, `tests/web/{app.spec.ts,playwright.config.ts}` | 15, 16 |
-| G8 gates | 18, then 19 | 18: `tests/web/{harness/**,csp.spec.ts,check_bundle.py,test_check_bundle.py}`; 19: `tests/web/{a11y.spec.ts,web-guards.test.ts,accessibility-checklist.md}`, `specs/requirements/05.yaml`, `release/evidence/05/` | 13, 17 |
+| G7 wiring | 17 | `apps/web/{index.html,vite.config.ts,src/main*,src/app/router*,src/build/**}`, `tests/web/{app.spec.ts,playwright.config.ts}` | 15, 16 |
+| G8 gates | 18, then 19 | 18: `tests/web/{harness/**,csp.spec.ts,check_bundle.py,test_check_bundle.py}`; 19: `tests/web/{a11y.spec.ts,web-guards.test.ts,accessibility-checklist.md}`, `specs/requirements/05.yaml`, `release/evidence/05/` (Task 19 also adds missing tests in any path of this plan, as nothing else runs then) | 13, 17 |
 
 Longest chain: 1 -> 2 -> 3 -> 12 -> 14 -> 15 -> 17 -> 18 -> 19 (nine tasks).
 
@@ -351,7 +390,7 @@ These need the live stack (`tools/devstack.py --plan 06`, engine container, real
 | ID | Test name (file) | Assertions |
 |---|---|---|
 | W06-01 | `client submits once per intent` (`web-client.test.ts`) | create a project; submit one job twice with the same idempotency key: same `attempt.id` and job count +1; `GET` of an unknown project gives `code: "not_found"`; every reply carries `x-app-version` |
-| W06-02 | `reader equals python decode of a stored artifact` (`artifact-reader.spec.ts`) | every frame of a real `positions.bsar` read through `createArtifactClient` equals a Python `struct` decode of the stored file; `X-Bsim-Dtype` and `X-Bsim-Offset` match; a superseded request is aborted and its result dropped; after one byte of the file is flipped the client returns `integrity` and no chart renders (program F1) |
+| W06-02 | `reader equals python decode of a stored artifact` (`artifact-reader.spec.ts`) | every frame of a real `positions.bsar` read through `createArtifactClient` equals a Python `struct` decode of the stored file; `X-Bsim-Dtype` and `X-Bsim-Offset` match; a request whose caller aborts is rejected and its result dropped; after one byte of the file is flipped the client returns `integrity` and no chart renders (program F1) |
 | W06-03 | `stale and resume after the server stops` (`reconnect.spec.ts`, serial, restores the stack in `finally`) | during a running job stop the `app` service for 30 s: "Stale" within 20 s with last confirmed time and submit disabled; after start: live, contiguous event list without repeats, same job count. Repeat with `pause`/`unpause` (hung, not closed). Open the stream with `after=0` on a finished run: each `seq` rendered once. Refresh, Back and deep link restore the view; closing the tab and reopening shows the job still running or finished |
 | W06-04 | `autosave against the server` (`draft-sync.test.ts`) | edit, 1,900 ms: `GET` shows `rowVersion` 0; 2,600 ms: stored structure equals `{a:1}`; two syncs on one project: the second ends `conflict` and `GET` still shows the first; `keepMine` stores the second; after reload an unsaved draft is offered |
 | W06-05 | `resume a cancelled md run` (`jobs.spec.ts`) | cancel a running long `md` run, Resume: a new attempt and the run page navigates to it; cancel a still-queued run, Resume: 422 `unsupported` shown and the same job count; a quantum run has no Resume |
@@ -370,9 +409,13 @@ Commands run from the repo root. `unit P` = `pnpm exec vitest run -c tests/web/v
 
 ### Task 1: Test setup, contract check and design tokens
 
-**Files:** Create `tests/web/{vitest.config.ts,playwright.config.ts,tsconfig.json,consumes.ts,fixtures.ts}`, `packages/design-tokens/{tokens.json,theme.css,src/*}`. Test: `themeCss.test.ts`, `contrast.test.ts`, `scientificColors.test.ts`.
+**Files:** Create `tests/web/{vitest.config.ts,playwright.config.ts,tsconfig.json,consumes.ts,fixtures.ts}`, `packages/design-tokens/{tokens.json,theme.css,src/*}`. Also `tests/web/testServer.ts`. Test: `themeCss.test.ts`, `theme.test.tsx`, `contrast.test.ts`, `scientificColors.test.ts`, `testServer.test.ts`.
 
-**Interfaces:** Produces `tokens` (typed JSON), `renderThemeCss(t: Tokens): string`, `contrastRatio(fg: string, bg: string): number`, `orbitalColors(theme): {positive: string; negative: string}`, `speciesColor(index: number): string`, `densityColor(theme): string`. `fixtures.ts` exports one typed constant per fixture file in "Consumes from plan 01" (`import x from ".../fixtures/api/x.json"` with `satisfies`). Vitest projects `unit` (node), `browser` (Chromium), `storybook-light`, `storybook-dark`, all including `packages/**` and `apps/web/src/**`.
+**Interfaces:** Produces `tokens` (typed JSON), `renderThemeCss(t: Tokens): string`, `contrastRatio(fg: string, bg: string): number`, `orbitalColors(theme): {positive: string; negative: string}`, `speciesColor(index: number): string`, `densityColor(theme): string`. `fixtures.ts` exports one typed constant per fixture file in "Consumes from plan 01" (`import x from ".../fixtures/api/x.json"` with `satisfies`). Vitest projects `unit` (node), `browser` (Chromium, clipboard permission), `storybook-light`, `storybook-dark`, all including `packages/**` and `apps/web/src/**`; `unit` takes `*.test.ts`, also under `tests/web`, and `browser` takes `*.test.tsx` (W15). The config sets `define.__APP_VERSION__` to `"test"` and coverage (`provider: "v8"`, `include` as in "Coverage and hard-to-reach code", tests and stories left out).
+
+`startTestServer(routes): Promise<{url: string; requests: {method, path, query, headers, body}[]; openStreams(): number; close(): Promise<void>}>` is a real `node:http` server on a free port with CORS headers. A route is a list of replies used in order, the last one repeating: `{status, headers?, json?, bytes?, sse?: StreamEvent[], hang?: true}`. Browser tests reach it through Vitest browser commands defined in the config (`startServer`, `serverRequests`, `serverStreams`, `stopServer`).
+
+CSS variables are `--canvas`, `--raised`, `--ink`, `--accent` and one per row of the table below.
 
 `tokens.json` values (spec values are marked; the rest are decided here and checked by H1):
 
@@ -392,45 +435,54 @@ Font stack `-apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif` (
 - [ ] Write failing tests:
 ```ts
 expect(tokens.type).toEqual([12,14,16,20,28,36]); expect(tokens.space).toEqual([4,8,12,16,24,32,48]); expect(tokens.radius).toEqual([4,8,12]);
-expect(tokens.accent).toEqual({materials:{light:"#A23A4B",dark:"#E7909D"}, quantum:{light:"#285A9E",dark:"#86B4F4"}});
-expect(readFileSync(themeCssPath,"utf8")).toBe(renderThemeCss(tokens));
-expect(contrastRatio("#000000","#FFFFFF")).toBeCloseTo(21, 5);
+expect(tokens.accent).toEqual({materials:{light:"#A23A4B",dark:"#E7909D"}, quantum:{light:"#285A9E",dark:"#86B4F4"}}); expect(readFileSync(themeCssPath,"utf8")).toBe(renderThemeCss(tokens));
+expect(contrastRatio("#000000","#FFFFFF")).toBeCloseTo(21, 5); expect(textPairs(tokens).map(p => p.name).sort()).toEqual(TEXT_PAIR_NAMES);       // literal list of 36 names, "ink on canvas (light)"
+expect(controlPairs(tokens).map(p => p.name).sort()).toEqual(CONTROL_PAIR_NAMES); // literal list of 20 names
 for (const p of textPairs(tokens)) expect(contrastRatio(p.fg,p.bg), p.name).toBeGreaterThanOrEqual(4.5);
 for (const p of controlPairs(tokens)) expect(contrastRatio(p.fg,p.bg), p.name).toBeGreaterThanOrEqual(3);
+expect(orbitalColors("light")).toEqual({positive:"#D55E00",negative:"#0072B2"}); expect(orbitalColors("dark")).toEqual({positive:"#F08A3C",negative:"#56B4E9"});
 ```
-`textPairs` covers ink, inkMuted, semantic and accent on canvas and raised, plus onAccent on each accent; `controlPairs` covers borderStrong, focus and both orbital colors on canvas and raised.
-- [ ] Run `unit packages/design-tokens`, expect FAIL. Implement. Run it and `pnpm exec depcruise packages apps`, expect PASS. Run F1 once, record the failure, restore from the commit.
+`theme.test.tsx` loads `theme.css` and reads computed accent, canvas, ink for (`data-theme`, `data-edition`): light materials `#A23A4B #F7F8FA #171C24`; dark materials `#E7909D #171C24 #F7F8FA`; light quantum `#285A9E #F7F8FA #171C24`; dark quantum `#86B4F4 #171C24 #F7F8FA`; no theme, quantum, system dark: the dark quantum row.
+
+`textPairs` covers ink, inkMuted, the four semantic colors and both accents on canvas and raised, plus onAccent on each accent, in both themes; `controlPairs` covers borderStrong, both focus colors and both orbital colors on canvas and raised. `testServer.test.ts`: two scripted replies come in order and the second repeats; the request record holds the exact method, path, query and body; `openStreams()` goes 1 to 0 when the client closes.
+- [ ] Run `unit packages/design-tokens`, expect FAIL. Implement. Run it, `browser packages/design-tokens` and `pnpm exec depcruise packages apps`, expect PASS. Run F1 once, record the failure, restore from the commit.
+- [ ] Run unit and browser together with `--coverage`: the report MUST list `themeCss.ts` as covered by each project alone. If browser coverage is empty, stop and report.
 - [ ] Commit: `feat(web): add web test setup and design tokens with contrast checks`
 
 **Acceptance:** H1, F1.
 
 ### Task 2: Storybook and atoms (DS-A01, DS-A02)
 
-**Files:** Create `apps/web/.storybook/{main.ts,preview.tsx}`, `packages/ui/src/atoms/*`, `atoms/parseNumeric.ts`. Test: one per atom, `parseNumeric.test.ts`.
+**Files:** Create `apps/web/.storybook/{main.ts,preview.tsx}`, `packages/ui/src/atoms/*`, `atoms/{parseNumeric.ts,formatNumber.ts,numberFormat.tsx}`. Test: one per atom, `parseNumeric.test.ts`, `formatNumber.test.ts`, `numberFormat.test.tsx`, `apps/web/.storybook/main.test.ts` (literal `stories` globs).
 
 **Interfaces:** Consumes the atom prop types from `props.ts`. Produces the components `Button, IconButton, Input, NumericInput, Select` (native `<select>`), `Checkbox, Radio, Slider, Badge, Progress, UnitText, Text, Heading(level 1..4), Label, Spinner(label), Divider, Tooltip(content, children), Link(href, children), Skeleton(label), Code, ErrorText(id, children)` and:
 ```ts
 type NumericParse = { kind: "ok"; value: number } | { kind: "empty" } | { kind: "incomplete" } | { kind: "invalid" }
   | { kind: "non_finite" } | { kind: "out_of_range"; value: number };
 function parseNumeric(raw: string, limits?: { min?: number; max?: number }): NumericParse;
+type NumberFormat = "auto" | "scientific";
+function formatNumber(value: number, o?: { precision?: number; format?: NumberFormat }): string; // precision = significant digits, default 6
+const NumberFormatProvider: FC<{ value: NumberFormat; children: ReactNode }>;  function useNumberFormat(): NumberFormat; // default "auto"
 ```
 
-`NumericInput` renders `type="text" inputMode="decimal"`, never formats `rawValue`; arrow keys add `step` only when the current parse is `ok`. `parseNumeric` accepts `^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`; `-`, `1e`, `.` are `incomplete`; `NaN`, `Infinity`, `-Infinity` and overflow are `non_finite`; hex, spaces inside and commas are `invalid`. `UnitText` shows `—` with accessible text "not available" for null, and the literal `NaN` or `Infinity` for non-finite. A `progress` of null gives `role="progressbar"` with no `aria-valuenow`.
+`NumericInput` renders `type="text" inputMode="decimal"`, never formats `rawValue`; arrow keys add `step` only when the current parse is `ok`. `parseNumeric` accepts `^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$`; `-`, `1e`, `.` are `incomplete`; `NaN`, `Infinity`, `-Infinity` and overflow are `non_finite`; hex, spaces inside and commas are `invalid`. `formatNumber` gives `String(Number(v.toPrecision(p)))` for `auto` and `v.toExponential(p-1)` for `scientific`, keeps `-0`, and prints `NaN`, `Infinity`, `-Infinity`. `NumericInput` renders its own message under the field: "not a finite number", "not a number" or "out of range" at once, "incomplete number" after blur. `UnitText` formats with `useNumberFormat()` and shows `—` with accessible text "not available" for null. A `progress` of null gives `role="progressbar"` with no `aria-valuenow`.
 
 - [ ] Write failing tests:
 ```ts
 expect(parseNumeric("1e999")).toEqual({kind:"non_finite"}); expect(parseNumeric("NaN")).toEqual({kind:"non_finite"});
-expect(parseNumeric("0x10").kind).toBe("invalid"); expect(parseNumeric("1e").kind).toBe("incomplete");
-expect(parseNumeric("-0.0")).toEqual({kind:"ok",value:-0});
+expect(parseNumeric("0x10").kind).toBe("invalid"); expect(parseNumeric("1e").kind).toBe("incomplete"); expect(parseNumeric("-0.0")).toEqual({kind:"ok",value:-0});
+// table, raw with {min:1,max:4} -> result: "5" out_of_range 5; "0" out_of_range 0; "1" ok 1; "4" ok 4; "" empty; "1,5" invalid
+// formatNumber table: 0.1+0.2 -> "0.3"; 1234567 -> "1234570"; 1e-9 -> "1e-9"; -0 -> "-0"; NaN -> "NaN"; -Infinity -> "-Infinity";;   scientific precision 3: 1234567 -> "1.23e+6"; 0.000123456 -> "1.23e-4"
+// UnitText: (null,"eV") "—"; (NaN,"eV") "NaN eV"; (Infinity,"eV") "Infinity eV"; (2.5,"1") "2.5"; 1234567 under a scientific provider "1.23457e+6 eV"
+// NumericInput: "1e999" shows "not a finite number"; rawValue "1.5", step 0.5: ArrowUp -> onChange("2"), ArrowDown -> "1"; rawValue "1e": no call
 fc.assert(fc.property(fc.string(), s => { const r = render(<NumericInput id="n" rawValue={s} onChange={()=>{}}/>);
   const ok = r.container.querySelector("input")!.value === s.replace(/[\r\n]/g,""); r.unmount(); return ok; }));
-// Button: busy -> aria-busy="true", click and Enter do not call onPress; disabledReason is linked by aria-describedby
-// Progress value=null -> role=progressbar without aria-valuenow
+// Button: busy -> aria-busy="true", click and Enter do not call onPress; disabledReason is linked by aria-describedby; Progress value=null -> role=progressbar without aria-valuenow
 ```
 (Text inputs strip line breaks by HTML rule, so the property removes only those.)
 - [ ] Run `browser packages/ui/src/atoms`, expect FAIL.
 - [ ] Implement atoms and stories titled `DS-A01/<Component>` (Button, IconButton, inputs, Link) and `DS-A02/<Component>` (the rest). `main.ts` `stories` covers `packages/{ui,ui-science}/src/**`, `apps/web/src/editions/*/ui/**` (empty until plans 07 and 08) and `apps/web/src/routes/**`. `preview.tsx` sets `parameters.a11y.test = "error"`, theme and edition toolbars, `initialGlobals.theme` from `STORYBOOK_THEME`, and viewports 360 and 1440. Play functions use `storybook/test`; each interactive atom covers keyboard activation, focus visibility and disabled.
-- [ ] Run unit, browser and storybook, expect PASS. Run F12 once.
+- [ ] Run unit, browser and storybook, expect PASS. Run F12 once. Run the storybook projects alone with `--coverage`: the atom files MUST appear; if not, stop and report.
 - [ ] Commit: `feat(ui): add accessible atoms with raw-preserving numeric input and storybook checks`
 
 **Acceptance:** H2, FR-3, FR-13, F12.
@@ -441,7 +493,21 @@ fc.assert(fc.property(fc.string(), s => { const r = render(<NumericInput id="n" 
 
 **Interfaces:** Consumes Task 2 atoms and the molecule prop types. Produces one component per type: `FormField, QuantityField, ParameterRow, MetricValue, ValidityBadge, RunStatus, FileDropzone, ResourceEstimateCard, NetworkStatus, SaveState, EmptyState, ErrorNotice, ConfirmAction` (native `<dialog>`), `Pagination, SearchFilter, ChartLegend, ViewportToolbar, SelectionMeasurement`.
 
-- [ ] Write failing tests with these assertions: `partial` and `nonconverged` render the visible words "Partial" and "Not converged" and `MetricValue` with either never renders without them; `status="unavailable"` shows `—` even when `value` is a number; `RunStatus` with `progress: null` renders indeterminate progress and no percent sign; `FileDropzone` rejects a file of `maxBytes + 1` with `too_large`, accepts exactly `maxBytes`, and opens by Enter; `NetworkStatus` stale shows "Stale" and the time; `ConfirmAction` returns focus to its trigger after Escape; `QuantityField` errors are announced (`role="alert"`) and linked.
+- [ ] Write failing tests. `it.each` over the five states, `ValidityBadge` and `MetricValue` (value 2, unit `eV`): the badge words are "Accepted", "Partial", "Invalid", "Not converged", "Not available"; `MetricValue` shows `2 eV` with no badge when accepted, `2 eV` plus the word for partial, invalid and nonconverged, and `—` plus "Not available" (never `2`) when unavailable.
+
+| Component | Input -> expected |
+|---|---|
+| `RunStatus` | `progress: null` indeterminate, no `%`; `0.25` shows "25%" |
+| `FileDropzone` (`accept: [".xyz"]`) | `maxBytes + 1` -> `onReject("too_large")`; exactly `maxBytes` -> `onFile`; `a.txt` -> `wrong_type`; two files -> `multiple`; disabled -> no callback; Enter opens the picker |
+| `NetworkStatus` | stale with a time shows "Stale" and that time; live, polling, offline show "Live", "Polling", "Offline" |
+| `SaveState` | "Saved", "Unsaved changes", "Saving", "Changed elsewhere" with Reload calling `onReload` once, "Not saved" |
+| `ResourceEstimateCard` | loading "Estimating"; null "No estimate"; value 9, limit 8 shows "Over limit"; value 8, limit 8 does not; each warning verbatim |
+| `ErrorNotice` | shows title, `code`, `traceId`, each issue message; Retry calls `onRetry` once; `traceId: null` shows no trace line |
+| `QuantityField` | errors have `role="alert"` and are linked; unit change calls `onUnitChange("bohr")` |
+| `ConfirmAction` | focus returns to the trigger after Escape, `onConfirm` not called; confirm calls it once; disabled shows the reason |
+| `Pagination`, `SearchFilter` | a button is disabled when its `has*` is false, else calls once; typing gives `onQuery("lj")`; a choice gives `onFilter("state","failed")` |
+| `ChartLegend`, `ViewportToolbar` | click gives `onToggle("e")` / `onAction("reset")`; visible and pressed set `aria-pressed`; disabled action calls nothing |
+| `SelectionMeasurement`, `EmptyState`, `ParameterRow` | no selection "No selection"; distance 1.4 bohr shows "1.4 bohr"; title, body, action; label and children |
 - [ ] Run `browser packages/ui/src/molecules`, expect FAIL.
 - [ ] Implement; stories `DS-M01/` (FormField, QuantityField, ParameterRow), `DS-M02/` (MetricValue, ValidityBadge, RunStatus), `DS-M03/` (the rest) with loading, invalid, read-only, conflict and offline variants at 360 and 1440.
 - [ ] Run browser and storybook, expect PASS. Commit: `feat(ui): add molecules with explicit validity and network states`
@@ -450,18 +516,23 @@ fc.assert(fc.property(fc.string(), s => { const r = render(<NumericInput id="n" 
 
 ### Task 4: Typed API client and query keys
 
-**Files:** Create `packages/web-client/src/{api/*,queries/keys.ts,clientLog.ts,index.ts}`. Test: siblings.
+**Files:** Create `packages/web-client/src/{api/*,queries/keys.ts,clientLog.ts,index.ts}`. Test: siblings, using `tests/web/testServer.ts`.
 
 **Interfaces:** Consumes `api.ts` types; `Result`, `DomainError`, `ErrorCode` from `@bstudio/domain-core`. Produces:
 ```ts
 type ApiError = { code: ErrorCode | "network"; status: number | null; traceId: string | null; message: string; recoverable: boolean; issues: readonly Issue[] };
 function buildRequest(r: { method: string; path: string; body?: unknown; idempotencyKey?: string; ifMatch?: number }): { url: string; init: RequestInit };
 function parseResponse<T>(status: number, contentType: string | null, body: string): Result<T, ApiError>;
-function createApi(o: { baseUrl: string; fetchImpl: typeof fetch; log: ClientLog; onServerVersion(v: string): void }): Api; // one method per route row used here, plus readonly log
+function createApi(o: { baseUrl: string; fetchImpl: typeof fetch; log: ClientLog; onServerVersion(v: string): void; sleep?(ms: number): Promise<void> }): Api;
 const keys: { all(): readonly unknown[]; item(edition: Edition | "all", kind: string, id: string, revision: number | string): readonly unknown[] };
 function intentKey(store: Map<string,string>, intent: string): string; // same intent -> same UUID until settled
-function createClientLog(o: { level: "debug"|"info"; now(): number }): ClientLog;
+function settleIntent(store: Map<string,string>, intent: string): void;
+function sendOnce<T>(store: Map<string,string>, intent: string, send: (key: string) => Promise<Result<T, ApiError>>): Promise<Result<T, ApiError>>; // settles on ok or recoverable:false
+function createClientLog(o: { level: "debug"|"info"; now(): number; print?(e: object): void }): ClientLog;
+function logLevel(dev: boolean): "debug" | "info";
 ```
+`Api` has `readonly log` and one method for every `ROUTES` row: `capabilities, listProjects, createProject, getProject, updateProject, deleteProject, restoreProject, getDraft, putDraft, importStructure, createStructure, getStructure, validateRecipe, createRecipe, submitJob, listJobs, getAttempt, cancelAttempt, retryAttempt, resumeAttempt, listArtifacts, createComparison, getComparison, createStudy, getStudy, createExport, getExport, getPreferences, updatePreferences, exportDiagnostics, healthLive, healthReady` (and any further row plan 01 declares), plus the URL builders `eventsUrl(aid, after)`, `artifactDataUrl(id, offset, count)`, `exportDownloadUrl(id)`. The two health methods return the `HealthResponse` for 200 and for 503.
+Argument order is the same for every method: the path parameters in the order they stand in the route, then the query object if the row has a query, then the request body if it has one, then an optional `{ idempotencyKey?, ifMatch?, signal? }`; a header that plan 01's row requires is a required field there. Examples: `getDraft(pid, o?)`, `putDraft(pid, body, {ifMatch})`, `listJobs(query, o?)`, `submitJob(body, {idempotencyKey})`, `retryAttempt(aid, {idempotencyKey})`. The type test `api.types.test.ts` derives each parameter list from `ROUTES`.
 `GET` retries at most twice on network or 503 with jittered backoff; mutations never retry automatically; requests take an `AbortSignal`; the base URL is same-origin and relative.
 
 - [ ] Write failing tests:
@@ -469,12 +540,16 @@ function createClientLog(o: { level: "debug"|"info"; now(): number }): ClientLog
 const p = {type:"about:blank",title:"t",status:422,code:"scientific_validation",detail:"d",traceId:"tr1",recoverable:true,issues:[{path:"/a",code:"c",message:"m"}]};
 expect(parseResponse(422,"application/problem+json",JSON.stringify(p))).toEqual({ok:false,error:{code:"scientific_validation",status:422,traceId:"tr1",message:"d",recoverable:true,issues:p.issues}});
 expect(parseResponse(502,"text/html","<html>secret</html>")).toMatchObject({ok:false,error:{code:"unavailable",message:"unexpected response"}});
-expect(parseResponse(200,"text/html","<html></html>")).toMatchObject({ok:false,error:{code:"unavailable"}});
-expect(parseResponse(204,null,"")).toEqual({ok:true,value:undefined});
+expect(parseResponse(200,"text/html","<html></html>")).toMatchObject({ok:false,error:{code:"unavailable"}}); expect(parseResponse(204,null,"")).toEqual({ok:true,value:undefined});
+expect(parseResponse(202,"application/json",'{"jobId":"j"}')).toEqual({ok:true,value:{jobId:"j"}});
+expect(buildRequest({method:"PUT",path:"/x",ifMatch:0}).init.headers).toMatchObject({"If-Match":"0"});
 expect(buildRequest({method:"POST",path:"/x",idempotencyKey:"k"}).init.headers).toMatchObject({"Idempotency-Key":"k"});
-expect(buildRequest({method:"PATCH",path:"/x",ifMatch:3}).init.headers).toMatchObject({"If-Match":"3"});
-expect(keys.item("materials","project","p",3)).toEqual(["app","materials","project","p",3]);
+expect(buildRequest({method:"PATCH",path:"/x",ifMatch:3}).init.headers).toMatchObject({"If-Match":"3"}); expect(keys.item("materials","project","p",3)).toEqual(["app","materials","project","p",3]);
 // dead port http://127.0.0.1:1 -> {code:"network", status:null}, one client_api_error with exactly {ts,level,event,code,status,traceId,route}
+// endpoints: one table row per Api method and URL builder with literal method, path, query, body and headers, checked against the
+//   test server's record; the (method, path) pairs covered equal ROUTES; healthReady on a 503 body {status:"unavailable",...} is ok; intent: two calls of "submit:r1" give one UUID; "submit:r2" differs; after settleIntent a new one
+//   sendOnce on replies 503 recoverable then 202 records one identical Idempotency-Key, and a third call a new key; 422 recoverable:false settles
+// logLevel(true)="debug", logLevel(false)="info"; print receives each stored entry when given
 ```
 - [ ] Run `unit packages/web-client`, expect FAIL.
 - [ ] Implement. `If-Match` is written in the ETag form plan 01's `openapi.yaml` declares; the test follows it. Run `pnpm exec tsc -b`: a missing or renamed contract type stops the task. Run, expect PASS.
@@ -484,7 +559,7 @@ expect(keys.item("materials","project","p",3)).toEqual(["app","materials","proje
 
 ### Task 5: Event reconciliation, stream, connectivity
 
-**Files:** Create `packages/web-client/src/event-stream/{reconcileEvent,connectivity,streamStep,eventStream}.ts`; modify `index.ts`. Test: siblings.
+**Files:** Create `packages/web-client/src/event-stream/{reconcileEvent,connectivity,streamStep,eventStream}.ts`; modify `index.ts`. Test: siblings; `eventStream.test.tsx`.
 
 **Interfaces:**
 ```ts
@@ -506,26 +581,55 @@ function streamStep(s: StreamState, i: StreamInput): { state: StreamState; effec
 function watchAttempt(o: { initial: AttemptSnapshot; api: Api; open(url: string): EventSource;
   timers: { set(fn: () => void, ms: number): number; clear(id: number): void }; now(): number; onState(v: StreamView): void }): { close(): void };
 ```
-`next` updates `seq`; `phase` sets `phase` and `state`; `metrics` sets `progress = {step,total}`; `terminal` sets `state`, `validity`, `errorCode = code`; a `resync` event gives reason `server`.
+`next` updates `seq`; `phase` sets `phase` and `state`; `metrics` sets `progress = {step,total}`; `terminal` sets `state`, `validity`, `errorCode = code`; `warning` changes only `seq`. Checks run in this order: other attempt, `resync` event (`server`), `seq <= applied` (`duplicate`), terminal snapshot, gap. `eventStream.ts` listens to the named events `phase`, `metrics`, `warning`, `terminal` and `resync`.
 
-Algorithm the tests do not fix: the snapshot lacks series and warnings, so the watcher replays from `after=0` into a cursor `{...initial, seq: 0, state: "queued", phase: null, progress: null, validity: null}` and shows whichever of cursor and last fetched snapshot has the higher `seq`. On `resync` reopen the stream once with `after=<applied seq>`; while a reopen is pending, drop further resync results. On reason `server` GET the snapshot, adopt it as the cursor, keep the older series with a gap marker, reopen after `snapshot.seq`. Silent for 15,000 ms: GET snapshot with a 5,000 ms timeout; failure means `stale`; a fetched `seq` above the cursor reopens the stream. Three consecutive stream errors, or no `EventSource`: poll every 2,000 ms, doubling to 15,000 ms with jitter on failure, and retry the stream every 60 s. Stop everything on a terminal state or `close()`. `watchAttempt` only executes effects, feeds inputs back and logs `client_stream_state` and `client_resync` through `api.log`.
+Algorithm the tests do not fix: the snapshot lacks series and warnings, so the watcher replays from `after=0` into a cursor `{...initial, seq: 0, state: "queued", phase: null, progress: null, validity: null}` and shows whichever of cursor and last fetched snapshot has the higher `seq`. On `resync` reopen the stream once with `after=<applied seq>`; while a reopen is pending, drop further resync results. On reason `server` GET the snapshot, adopt it as the cursor, keep the older series with a gap marker, reopen after `snapshot.seq`. Silent for 15,000 ms: GET snapshot with a 5,000 ms timeout; failure means `stale`; a fetched `seq` above the cursor reopens the stream. Three consecutive stream errors, or no `EventSource`: poll every 2,000 ms; after the n-th failed poll wait `min(15000, base * (0.75 + rand/2))` with `base = 2000 * 2^n`, and retry the stream every 60 s. A timer with the id of a pending one replaces it. Stop everything on a terminal state or `close()`. `watchAttempt` only executes effects, feeds inputs back and logs `client_stream_state` and `client_resync` through `api.log`.
 
 - [ ] Write failing tests:
 ```ts
-expect(reconcileEvent(snap(10), phase(11)).kind).toBe("next"); expect(reconcileEvent(snap(10), phase(10)).kind).toBe("duplicate");
+// applies each event type: s = running fixture with seq 10; each result is {kind:"next", snapshot: toEqual literal};   phase sampling/running -> {...s,seq:11,phase:"sampling",state:"running"};  warning -> {...s,seq:11}
+//   metrics step 25 total 100 -> {...s,seq:11,progress:{step:25,total:100}};   terminal nonconverged/partial/"x" -> {...s,seq:11,state:"nonconverged",validity:"partial",errorCode:"x"}
+expect(reconcileEvent(snap(10), phase(10)).kind).toBe("duplicate"); expect(reconcileEvent(terminal(10), phase(10)).kind).toBe("duplicate");
 expect(reconcileEvent(snap(10), phase(13))).toEqual({kind:"resync",reason:"gap"});
 expect(reconcileEvent(snap(10), {...phase(11), attemptId:"other"})).toEqual({kind:"resync",reason:"attempt_mismatch"});
+expect(reconcileEvent(snap(10), {...base(11), type:"resync"})).toEqual({kind:"resync",reason:"server"});
 expect(reconcileEvent(terminal(10), phase(11))).toEqual({kind:"resync",reason:"after_terminal"});
 fc.assert(fc.property(eventSeq(), mutations(), (evs, m) => equals(drive(m(evs), evs), inOrder(evs))), {numRuns:1000, seed:5});
-expect(canSubmit({status:"stale",lastConfirmedAt:1})).toBe(false);
-// streamStep: start at 0, one event at 0 -> timer silence 15000; timer silence at 15000 -> get 5000;
-//   snapshotFailed at 20000 -> connectivity {status:"stale", lastConfirmedAt:0}
-// three streamError -> closeStream, timer poll 2000; repeated snapshotFailed with rand 0.5 -> 4000, 8000, 15000, 15000
-// a second gap while reopening emits no second "open"; a terminal event -> closeStream, clearTimers, and later inputs emit nothing
-// eventStream (browser): real EventSource and Api on http://127.0.0.1:1 with timers that fire on demand -> "polling", then "stale"; close() clears every timer
 ```
+`inOrder` is the test's own fold, sharing no code with `reconcileEvent`.
+
+`reduceConnectivity`, every status by every event (`confirmed` at 9, previous time 1; result status,time). `canSubmit` is `true` for live and polling, `false` for stale and offline.
+
+| from | confirmed | failed | offline | online | polling |
+|---|---|---|---|---|---|
+| live | live,9 | stale,1 | offline,1 | live,1 | polling,1 |
+| polling | live,9 | stale,1 | offline,1 | polling,1 | polling,1 |
+| stale | live,9 | stale,1 | offline,1 | stale,1 | stale,1 |
+| offline | live,9 | offline,1 | offline,1 | stale,1 | offline,1 |
+
+`streamStep`, one test per path, asserting the exact effects and `streamView` (`sil` = timer silence 15000):
+
+| Inputs | Effects, then view |
+|---|---|
+| start at 0 (`hasEventSource`), event seq 1 | `[open 0, sil]`, `[sil]` |
+| timer silence at 15000; `snapshotFailed` at 20000 | `[get 5000]`, `[sil]`; stale, `lastConfirmedAt: 0` |
+| silence, then snapshot seq above / equal to the cursor | `[closeStream, open <applied>, sil]` / `[sil]` |
+| initial seq 10, replayed event seq 1 | view snapshot stays the seq 10 one; a fetched seq 12 replaces it |
+| metrics 1, 2; `resync`; snapshot seq 8; metrics 9 | `[closeStream, get 5000]`, `[open 8, sil]`; series `[m1, m2, {seq:8,gap:true}, m9]` |
+| gap, then a second gap while reopening | `[closeStream, open <applied>]`, then `[]` |
+| two `streamError`, one event, two `streamError` | only `[sil]` for the event; no poll |
+| three `streamError` | `[]`, `[]`, `[closeStream, clearTimers, poll 2000, retry 60000]`; polling |
+| then poll, snapshot / four `snapshotFailed` with `rand` 0.5 | `[get 5000]`, `[poll 2000]` / 4000, 8000, 15000, 15000 |
+| first failed poll with `rand` 0 | `[poll 3000]` |
+| retry timer, then an event | `[open <applied>]`, `[clearTimers, sil]`; live |
+| start without `EventSource` | `[poll 2000]`, no retry timer |
+| `offline`, `online` | `[closeStream, clearTimers]`, offline; `[open <applied>, sil]`, stale |
+| terminal event; `close`; any later input | `[closeStream, clearTimers]`; then `[]` |
+
+`eventStream.test.tsx`: (a) the test server serves the SSE route with a phase, a metrics and a terminal event: the view reaches `succeeded`, `serverStreams()` returns to 0, the log holds `client_stream_state` with keys `ts,level,event,attemptId,status`; a second script with a gap logs `client_resync` with keys `ts,level,event,attemptId,code`. (b) real `EventSource` and `Api` on `http://127.0.0.1:1` with timers that fire on demand: "polling", then "stale"; `close()` clears every timer.
+
 `drive` answers each resync by replaying the true events after the applied seq. Also: deep-frozen inputs stay unchanged and two calls return equal output; that test is named `T-M-S24 T-Q-S24 pure reconcile`; a `metrics` event with `total: null` never yields a percentage.
-- [ ] Run `unit packages/web-client/src/event-stream` (`eventStream.test.ts` in the browser project), expect FAIL. Implement; run, expect PASS. Live replay is W06-03.
+- [ ] Run `unit packages/web-client/src/event-stream` and `browser packages/web-client/src/event-stream`, expect FAIL. Implement; run, expect PASS. Live replay is W06-03.
 - [ ] Mutation check F2 (commit first, mutate a scratchpad copy). Commit: `feat(web-client): reconcile run events with resync, watchdog and polling fallback`
 
 **Acceptance:** H3, H4, F2; part of A22 and A24.
@@ -537,9 +641,9 @@ expect(canSubmit({status:"stale",lastConfirmedAt:1})).toBe(false);
 **Interfaces:** Consumes `Column`, `SeriesTable`, `ScientificChartProps`, `ResultsTableProps`. Produces:
 ```ts
 type QuantityFormat = { text: string; accessible: string };
-function formatQuantity(value: number | null, unit: string, precision?: number): QuantityFormat;
-function toCsv(t: SeriesTable): string;                                  // RFC 4180, header "label (unit)", String(v), null -> empty
-function buildChartOption(t: SeriesTable, o: { theme: "light"|"dark"; edition: Edition; hidden: ReadonlySet<string> }): EChartsOption;
+function formatQuantity(value: number | null, unit: string, precision?: number, format?: NumberFormat): QuantityFormat;
+function toCsv(t: SeriesTable): string;        // RFC 4180, header "label (unit)" ("label" if unit is ""), String(v), null -> empty
+function buildChartOption(t: SeriesTable, o: { theme: "light"|"dark"; edition: Edition; hidden: ReadonlySet<string>; reducedMotion?: boolean }): EChartsOption;
 function dataUrlToBlob(url: string): Blob;                               // plot/dataUrl.ts; decodes base64 in code, CSP blocks fetch of data:
 ```
 - [ ] Write failing tests:
@@ -548,14 +652,19 @@ const t = {x:{id:"s",label:"step",unit:"1",values:[0,1,2,3]}, y:[{id:"e",label:"
 expect(toCsv(t)).toBe('step (1),E (epsilon)\r\n0,-1\r\n1,\r\n2,NaN\r\n3,0.30000000000000004\r\n');
 const s = buildChartOption(t, opts).series[0]; expect(s.connectNulls).toBe(false); expect(s.data).toEqual([[0,-1],[1,null],[2,null],[3,0.30000000000000004]]);
 expect(buildChartOption(t, opts).tooltip.renderMode).toBe("richText");
-// table cells for rows 1..3: "—", "NaN", "0.30000000000000004" (full precision in a title, display precision in text)
-// validity "partial": chart and table both show the words "Partial"; a label starting "=" is prefixed with ' in CSV
+// table cells for rows 1..3: text "—", "NaN", "0.3"; title of row 3 "0.30000000000000004"; under a scientific provider "3.00000e-1"
+// a label starting "=" is prefixed with ' in CSV; a label a,"b" with unit u gives the header "a,""b"" (u)"
+// formatQuantity: (null,"eV") {text:"—",accessible:"not available"}; (-0,"eV") "-0 eV"; (NaN,"eV") "NaN eV"; (Infinity,"eV") "Infinity eV";;   (2.5,"1") "2.5"; (1234567,"eV",3,"scientific") "1.23e+6 eV"
+// two y columns E (epsilon) [1,2] and T (K) [3,4] on x [0,1]: series names "E","T", data [[0,1],[1,2]] and [[0,3],[1,4]];
+//   xAxis name "step (1)"; yAxis names ["epsilon","K"], T on index 1; hidden {"E"} leaves series ["T"]; reducedMotion -> animation false
+// it.each over the five validity states: accepted shows no word in chart title or table caption; the others show the Task 3 badge words
+// browser: CSV buttons of chart and table call onDownloadCsv once with the exact string above; every limitation is visible;
+//   a legend click removes that series; 100,000 rows: aria-rowcount "100001" and fewer than 100 rows in the DOM
 ```
 - [ ] Write the PNG tests (`dataUrl.test.ts`, `ScientificChart.test.tsx`):
 ```ts
-expect([...new Uint8Array(await dataUrlToBlob("data:image/png;base64,iVBORw0KGgo=").arrayBuffer())]).toEqual([137,80,78,71,13,10,26,10]);
-expect(() => dataUrlToBlob("https://x/a.png")).toThrow();
-// browser: clicking "Download PNG" calls onDownloadPng once with type "image/png" and the 8 signature bytes; window.fetch records no call
+expect([...new Uint8Array(await dataUrlToBlob("data:image/png;base64,iVBORw0KGgo=").arrayBuffer())]).toEqual([137,80,78,71,13,10,26,10]); expect(() => dataUrlToBlob("https://x/a.png")).toThrow();
+// browser: clicking "Download PNG" calls onDownloadPng once with type "image/png" and the 8 signature bytes
 // without onDownloadPng there is no PNG button; validity "partial" puts "Partial" in the chart option title, so the image carries the label
 ```
 - [ ] Run `unit packages/ui-science/src/units packages/ui-science/src/plot` and `browser packages/ui-science/src/plot`, expect FAIL. Implement (PNG = `dataUrlToBlob(chart.getDataURL({type:"png",pixelRatio:2,backgroundColor}))`, background from the canvas token) with `echarts/core` tree-shaken imports (line, grid, tooltip, legend, canvas renderer), `ResizeObserver`, `dispose` on unmount, animation off under reduced motion; table with TanStack Table + Virtual, real `<table>` semantics and `aria-rowcount`.
@@ -566,7 +675,7 @@ expect(() => dataUrlToBlob("https://x/a.png")).toThrow();
 
 ### Task 7: `.bsar` artifact reader in a Web Worker
 
-**Files:** Create `fields/{rows,artifactClient}.ts`, `fields/artifact.worker.ts`. Test: `rows.test.ts`, `artifactClient.test.ts`, `artifact.worker.test.ts`.
+**Files:** Create `fields/{rows,artifactClient,artifactHandler}.ts`, `fields/artifact.worker.ts`. Test: `rows.test.ts`, `artifactHandler.test.ts`, `artifactClient.test.tsx`, `artifact.worker.test.tsx`.
 
 **Interfaces:** Consumes `ArtifactInfo` (`dtype`, `shape`, `bytes`, `sha256`). Produces:
 ```ts
@@ -579,39 +688,62 @@ function readRows(src: RowSource, a: ArtifactInfo, offset: number, count: number
 function interpretRowResponse(a: ArtifactInfo, offset: number, r: { status: number; headers: Headers; body: Uint8Array }): Result<Uint8Array, ReadErrorCode>;
 function httpRowSource(baseUrl: string, a: ArtifactInfo, fetchImpl: typeof fetch): RowSource; // fetch, then interpretRowResponse
 function createArtifactClient(worker: Worker, onReject: (code: ReadErrorCode) => void): { rows(a, offset, count, signal): ReturnType<typeof readRows>; dispose(): void };
+function createArtifactHandler(post: (m: unknown, transfer?: Transferable[]) => void, fetchImpl: typeof fetch): (e: MessageEvent) => void;
 ```
-Payloads are little-endian. Total bytes per call are capped at 256 MiB. A response whose length is not `count * rowBytes` gives `length`; API 500 `integrity` (matched on `code`, never on status alone) maps to `integrity`; a wrong `X-Bsim-Dtype` or `X-Bsim-Offset` gives `header`; every failure calls `onReject`, which `app/providers.tsx` logs as `client_artifact_rejected` (`ui-science` never imports `web-client`). Buffers are transferred, not copied.
+Payloads are little-endian. Total bytes per call are capped at 256 MiB (`range`); a negative offset or a range past `shape[0]` is `range`; `dtype` or `shape` null is `shape`. `readRows` copies every window into one aligned buffer at its own position. An aborted call rejects with the signal's reason and calls no `onReject`; calls are independent of each other (W17). A response whose length is not `count * rowBytes` gives `length`; API 500 `integrity` (matched on `code`, never on status alone) maps to `integrity`; a wrong `X-Bsim-Dtype` or `X-Bsim-Offset` gives `header`; every failure calls `onReject`, which `app/providers.tsx` logs as `client_artifact_rejected` (`ui-science` never imports `web-client`). Buffers are transferred, not copied.
 
-- [ ] Write failing tests with a row source over real bytes on disk (36 doubles `i` written with `DataView.setFloat64(8*i, i, true)` to a temp file, `shape:[4,3,3]`): `rowBytes` is 72; frame 2 equals `18..26` and requests exactly one row; all four frames equal their slices; a shape of `[2_000_000,3]` f64 plans 6 windows that cover each row once; offset 4 gives `range`; a source 8 bytes short gives `length` (F4); a shape whose product exceeds `2^53` gives `shape`; `interpretRowResponse` with real `Headers` gives `header` for `X-Bsim-Dtype: f32` on an f64 artifact, and F3's `integrity` versus `http`.
+- [ ] Write failing tests with a row source over real bytes on disk (36 doubles `i` written with `DataView.setFloat64(8*i, i, true)` to a temp file, `shape:[4,3,3]`): `rowBytes` is 72; frame 2 equals `18..26` and requests exactly one row; all four frames equal their slices; a shape of `[2_000_000,3]` f64 plans 6 windows that cover each row once; offset 4 gives `range`; a source 8 bytes short gives `length` (F4); a shape whose product exceeds `2^53` gives `shape`; `interpretRowResponse` with real `Headers` gives `header` for `X-Bsim-Dtype: f32` on an f64 artifact and for `X-Bsim-Offset: 1` when 0 was asked, and F3's `integrity` versus `http`. More cases:
+
+| Input | Expected |
+|---|---|
+| f32 bytes of `[1.5,-2]`; u32 of `[0, 0xFFFFFFFF]`; i32 of `[-1, 7]` | `Float32Array`, `Uint32Array`, `Int32Array` with exactly those values |
+| a source returning a subarray at byte offset 1 | the same f64 values |
+| file of shape `[400000,3]` with value `i` | elements 1048574, 1048575 (window boundary) and 1199999 equal their index |
+| shape `[11184810,3]` / `[11184811,3]` f64 in `planRows` | ok / `range` |
+| rank 0, rank 5, `dtype: null`, `shape: null`; offset -1; offset 3 count 2 | `shape` ×4; `range` ×2 |
 - [ ] Run `unit packages/ui-science/src/fields/rows.test.ts`, expect FAIL. Implement; run, expect PASS.
-- [ ] `artifactClient.test.ts` and `artifact.worker.test.ts` (browser, real worker): a base URL on a dead port gives `http`; a second request before the first settles aborts the first, whose result is dropped; after `dispose()` a pending promise rejects and no message arrives. Run, expect FAIL; implement; expect PASS. The read of a stored artifact is W06-02.
+- [ ] `artifactHandler.test.ts` (Node, test server, `post` collects): frames 1 and 2 arrive with exact values, the request query is `offset=1&count=2`, the buffer is in the transfer list; a 500 problem `integrity` posts `integrity`; an abort message stops the fetch and posts no result.
+- [ ] `artifactClient.test.tsx` and `artifact.worker.test.tsx` (real worker, test server): `rows()` returns the exact values; two artifacts read at once both resolve; a 500 `integrity` calls `onReject("integrity")` exactly once; an aborted call rejects and calls nothing; a dead port gives `http`; after `dispose()` a pending promise rejects. Importing `artifact.worker.ts` in the page sets `self.onmessage`. Run, expect FAIL; implement; expect PASS. The read of a stored artifact is W06-02.
 - [ ] Commit: `feat(ui-science): read bsar artifacts by row window in a web worker`
 
 **Acceptance:** H6, F3, F4.
 
 ### Task 8: Isosurface meshing
 
-**Files:** Create `fields/{marchingTetrahedra,meshClient}.ts`, `fields/mesh.worker.ts`. Test: siblings.
+**Files:** Create `fields/{marchingTetrahedra,meshClient,meshHandler}.ts`, `fields/mesh.worker.ts`. Test: `marchingTetrahedra.test.ts`, `meshHandler.test.ts`, `meshClient.test.tsx`, `mesh.worker.test.tsx`.
 
 **Interfaces:** Consumes `Mesh` from `props.ts`.
 ```ts
 type Grid = { origin: [number,number,number]; axes: [[number,number,number],[number,number,number],[number,number,number]]; shape: [number,number,number] }; // axes = step vectors, bohr
-function isosurface(field: Float64Array, grid: Grid, iso: number): Result<Mesh, "shape"|"non_finite"|"too_large">; // field[(i*ny+j)*nz+k]
-function signedLobes(field: Float64Array, grid: Grid, iso: number): Result<{ positive: Mesh; negative: Mesh }, "shape"|"non_finite"|"too_large">; // iso > 0; negative = isosurface(-field)
-function createMeshClient(worker: Worker): { mesh(req, signal): Promise<...>; dispose(): void };                    // latest request wins
+function isosurface(field: Float64Array, grid: Grid, iso: number, maxTriangles?: number): Result<Mesh, "shape"|"non_finite"|"too_large">; // field[(i*ny+j)*nz+k]; default 4_000_000
+function signedLobes(field: Float64Array, grid: Grid, iso: number, maxTriangles?: number): Result<{ positive: Mesh; negative: Mesh }, "shape"|"non_finite"|"too_large">; // iso > 0; negative = isosurface(-field)
+type MeshRequest = { kind: "isosurface"|"signed"; field: Float64Array; grid: Grid; iso: number };
+function createMeshClient(worker: Worker): { mesh(req: MeshRequest, signal: AbortSignal): Promise<ReturnType<typeof isosurface> | ReturnType<typeof signedLobes>>; dispose(): void }; // W17
+function createMeshHandler(post: (m: unknown, transfer?: Transferable[]) => void): (e: MessageEvent) => void;
 ```
-Algorithm: split each cell into the 6 tetrahedra sharing the diagonal from corner (0,0,0) to (1,1,1), the same split in every cell so faces match. A corner is inside when `v >= iso`. One or three inside corners give 1 triangle, two give 2. Each vertex lies on a grid edge at `t=(iso-v0)/(v1-v0)` and is welded by the key `min*N+max` of the two point indices. Orient triangles so the normal points from inside to outside, using the physical (affine) positions so left-handed axes also work. Normals are area-weighted vertex normals. Cap 4,000,000 triangles (`too_large`).
+Algorithm: split each cell into the 6 tetrahedra sharing the diagonal from corner (0,0,0) to (1,1,1), the same split in every cell so faces match. A corner is inside when `v >= iso`. One or three inside corners give 1 triangle, two give 2. Each vertex lies on a grid edge at `t=(iso-v0)/(v1-v0)` and is welded by the key `min*N+max` of the two point indices. Orient triangles so the normal points from inside to outside, using the physical (affine) positions so left-handed axes also work. Normals are area-weighted vertex normals. More than `maxTriangles` triangles gives `too_large`.
 
 - [ ] Write failing tests on `f(r)=exp(-|r|^2)` over `[-2,2]^3`, 48^3, `iso=exp(-1)` (analytic radius 1):
 ```ts
 const h = 4/47; const bound = 3*h*h/(8*(1 - Math.sqrt(3)*h));
+expect(vertices(m).length).toBeGreaterThan(1000);
 for (const v of vertices(m)) expect(Math.abs(Math.hypot(...v) - 1)).toBeLessThanOrEqual(bound); // linear interpolation of exp(-r^2) at r=1: |Hessian|/|gradient| = 1, edge <= sqrt(3)h
-expect(Math.abs(area(m)/(4*Math.PI) - 1)).toBeLessThan(0.01);
-expect(Math.abs(signedVolume(m)/(4*Math.PI/3) - 1)).toBeLessThan(0.01);
-expect(edgeUseCounts(m).every(c => c === 2)).toBe(true);
+expect(Math.abs(area(m)/(4*Math.PI) - 1)).toBeLessThan(0.01); expect(Math.abs(signedVolume(m)/(4*Math.PI/3) - 1)).toBeLessThan(0.01); expect(edgeUseCounts(m).every(c => c === 2)).toBe(true);
 ```
-Also: skewed axes give the same volume; an odd field `x*exp(-r^2)` gives two lobes with mirrored vertex sets within 1e-6; `iso` above the maximum gives zero triangles; NaN gives `non_finite`; wrong length gives `shape`. If the measured radial error exceeds the bound, stop and report; do not widen it.
-- [ ] Run `unit packages/ui-science/src/fields/marchingTetrahedra.test.ts`, expect FAIL. Implement; run, expect PASS; `meshClient.test.ts` and `mesh.worker.test.ts` in the browser project.
+On the same sphere every normal has length 1 (1e-6) and `dot(normal, vertex) > 0`. Also:
+
+| Case | Expected |
+|---|---|
+| shape `[17,23,31]`, steps 0.15, 0.09, 0.09, origin `(-0.9,-1.2,-0.9)`, ellipsoid `exp(-(((x-0.3)/0.8)^2+((y+0.2)/0.6)^2+(z-0.5)^2))` | vertex bounds x `[-0.5,1.1]`, y `[-0.8,0.4]`, z `[-0.5,1.5]`, each within that axis step |
+| sphere grid with the x axis negated and its origin moved to +2 | `signedVolume > 0`, normals still outward |
+| skewed axes | the same volume within 1% |
+| odd field `x*exp(-r^2)` | every `positive` vertex has `x > 0`, every `negative` vertex `x < 0`; the sets mirror within 1e-6 |
+| `maxTriangles` = the triangle count / one less | ok / `too_large` |
+| `iso` above the maximum; a NaN; wrong length | 0 triangles; `non_finite`; `shape` |
+
+If the measured radial error exceeds the bound, stop and report; do not widen it.
+- [ ] Run `unit packages/ui-science/src/fields/marchingTetrahedra.test.ts`, expect FAIL. Implement; run, expect PASS.
+- [ ] `meshHandler.test.ts`: both request kinds post what the direct call returns for a 4^3 field (the literal triangle count of one inside corner first), with the three arrays transferred. `meshClient.test.tsx` and `mesh.worker.test.tsx` (real worker): both kinds resolve; a NaN field gives `non_finite`; of two requests, aborting the first rejects it and only the second resolves; two unaborted requests both resolve; `dispose` rejects the pending one; importing the worker module sets `self.onmessage`. Run `browser packages/ui-science/src/fields`, expect FAIL; implement; PASS.
 - [ ] Commit: `feat(ui-science): mesh isosurfaces with marching tetrahedra in a worker`
 
 **Acceptance:** H5.
@@ -625,21 +757,26 @@ Also: skewed axes give the same volume; an odd field `x*exp(-r^2)` gives two lob
 function decimate(total: number, budget: number, keep: ReadonlySet<number>): Uint32Array;  // keep and result are source indices; sorted
 function project(position, plane: "xy"|"xz"|"yz"): [number, number];
 function pickId(instanceId: number, shown: Uint32Array, atoms: readonly Atom[]): number | null;
+const Viewport: FC<ViewportProps & { hasWebgl2?(): boolean }>;            // default probes a canvas
+const Scene3D: FC<ViewportProps & { onGl?(gl: WebGLRenderer): void }>;
 ```
-Decimation: if `total <= budget` all indices; else kept indices plus `floor(i*rest/slots)` over the remaining list. `Scene3D` uses one `InstancedMesh`, a line segment cell outline, `<Canvas frameloop="demand">` with `invalidate()` on prop or camera change, `dpr` capped at 2, geometry and materials disposed on unmount. `Viewport` shows "N of M shown" when decimated, switches to `Projection2D` (SVG) plus the geometry table when WebGL2 is absent or on `webglcontextlost`, offers "Retry 3D", and keeps selection. While 3D is live, `captureRef.current` renders one frame and then calls `canvas.toBlob` in the same task (no `preserveDrawingBuffer`); it is `null` in the fallback and after unmount. Canvas is focusable: arrows orbit, `+`/`-` zoom, `[`/`]` previous or next atom, `Escape` clears. On loss, restore or missing WebGL2 the viewport dispatches a bubbling `CustomEvent("bstudio:webgl", {detail: {code}})`; `app/providers.tsx` logs it as `client_webgl_lost`.
+Decimation: if `total <= budget` all indices; else kept indices plus `floor(i*rest/slots)` over the remaining list. `Scene3D` uses one `InstancedMesh`, a line segment cell outline, `<Canvas frameloop="demand">` with `invalidate()` on prop or camera change, `dpr` capped at 2, geometry and materials disposed on unmount. `Viewport` shows "N of M shown" when decimated, switches to `Projection2D` (SVG) plus the geometry table when WebGL2 is absent or on `webglcontextlost`, offers "Retry 3D", and keeps selection. While 3D is live, `captureRef.current` renders one frame and then calls `canvas.toBlob` in the same task (no `preserveDrawingBuffer`); it is `null` in the fallback and after unmount. Canvas is focusable: arrows orbit, `+`/`-` zoom, `[`/`]` previous or next atom (wrapping), `Escape` clears. `Projection2D` draws one `<circle data-id>` per shown atom at `cx` = first and `cy` = minus the second projected coordinate. A restored context keeps the fallback until "Retry 3D". On loss, restore or missing WebGL2 the viewport dispatches a bubbling `CustomEvent("bstudio:webgl", {detail: {code}})`; `app/providers.tsx` logs it as `client_webgl_lost`.
 
 - [ ] Write failing tests:
 ```ts
 const s = decimate(40000, 10000, new Set([39999])); expect(s.length).toBe(10000); expect(s).toContain(39999); expect(decimate(40000,10000,new Set([39999]))).toEqual(s);
 expect(decimate(3, 10, new Set())).toEqual(Uint32Array.of(0,1,2));
 expect(pickId(0, Uint32Array.of(5), atomsWithIds)).toBe(atomsWithIds[5].id); expect(pickId(9, Uint32Array.of(5), atomsWithIds)).toBeNull();
-// browser: a real click on the canvas centre of a one-atom scene calls onSelect([17])
-// frames counted by onRendered do not change over 2000 ms idle
-// await ref.current() -> type "image/png"; decoded with createImageBitmap the centre pixel differs from the corner pixel
-// ref.current === null after loseContext() and after unmount
-// gl.getExtension("WEBGL_lose_context").loseContext() -> a role="table" and an svg appear, selected row still aria-selected
-// forced loss dispatches one "bstudio:webgl" event with detail {code:"lost"}
-// GeometryTable: an edited cell passes its raw string "1.50e0" through unchanged
+expect(["xy","xz","yz"].map(p => project([1,2,3], p))).toEqual([[1,2],[1,3],[2,3]]);
+// browser: a real click on the canvas centre of a one-atom scene calls onSelect([17]); 10,001 atoms in two opposite corner clusters plus atom id 17 (last index, selected) at the centre: a centre click gives onSelect([17])
+// first onRendered count >= 1 and gl.info.memory.geometries > 0; then no change over 2000 ms idle; a new scene prop raises the count; after unmount gl.info.memory.geometries is 0
+// keys on atoms [3,5,9]: "]" -> [3]; with [3] selected "]" -> [5], "[" -> [9]; Escape -> []; ArrowLeft and "+" each change the captured PNG; 40,000 atoms show "10,000 of 40,000 shown"; each mesh label appears in the legend
+// hasWebgl2 = () => false: table and svg at mount, one "bstudio:webgl" {code:"unavailable"}; await ref.current() -> type "image/png"; decoded with createImageBitmap the centre pixel differs from the corner pixel
+// ref.current === null after loseContext() and after unmount; gl.getExtension("WEBGL_lose_context").loseContext() -> role="table" with one row per atom and an svg with one circle per atom at the
+//   literal cx, cy; selected row still aria-selected; clicking a circle calls onSelect([its id])
+// forced loss dispatches one "bstudio:webgl" event {code:"lost"}; restoreContext() one {code:"restored"}; "Retry 3D" brings the canvas back
+// GeometryTable: filling row id 2's y cell calls onEdit({id:2,field:"y",raw:"1.50e0"}); readOnly has no editable cell;
+//   errors {"2.y":"bad"} shows "bad" in that cell; clicking a row calls onSelect([2]); selectedIds marks aria-selected
 ```
 - [ ] Run `unit packages/ui-science/src/viewer` and `browser packages/ui-science/src/viewer packages/ui-science/src/geometry`, expect FAIL. Implement; stories `DS-O01/Viewport` (1, 10,000, 40,000 atoms, meshes with phase legend and text labels, forced fallback), `DS-O01/GeometryTable`. Run unit, browser and storybook, expect PASS.
 - [ ] Commit: `feat(ui-science): add instanced viewport with stable picking and 2d fallback`
@@ -668,6 +805,9 @@ type SyncEvent = { type: "edit"; section: "structure"|"recipe"; value: object | 
   | { type: "ok"; draft: ProjectDraft } | { type: "conflict"; server: ProjectDraft };
 type SyncEffect = { type: "schedule"; ms: number } | { type: "cancel" } | { type: "put"; body: PutDraftRequest; rowVersion: number } | { type: "get" };
 function draftSyncStep(s: SyncState, e: SyncEvent): { state: SyncState; effects: SyncEffect[] };   // pure
+// SyncEvent also has { type: "rejected" }: the put answered 409, the step emits {type:"get"} and the reply comes back as "conflict"
+type Sections = { structure: object; recipe: object };
+function loadDraft(d: ProjectDraft, latest: { structure: string | null; recipe: string | null }): { apply: Partial<Sections>; offer: Partial<Sections> };
 function hasUnsent(s: SyncState): boolean;                                                         // dirty, saving, failed or conflict
 function createDraftSync(o: { api: Api; projectId: string; target: EventTarget; timers; onState(s: SyncState): void }): { edit(section, value): void; flush(): void; useServer(): void; keepMine(): void; close(): void };
 function useServerDraft(api: Api, projectId: string): { state: SyncState; edit; flush; useServer; keepMine };
@@ -676,16 +816,18 @@ The watcher and the sync log through `api.log`. `createDraftSync` lives in `draf
 
 - [ ] Write failing tests:
 ```ts
-// after 60 edits of an integer draft, 50 undos reach value 10 and a 51st returns the same object; edit after undo clears future;
-// edit with next === present adds nothing; inputs deep-frozen
+// after 60 edits of an integer draft, 50 undos reach value 10 and a 51st returns the same object; edit after undo clears future;; edit with next === present adds nothing; inputs deep-frozen
+// isDirty: false when created, true after an edit, false after undo back to `saved`; "saved" sets base_revision "r2" and clears dirty;;   "load" sets present and saved, empties past and future; redo restores the undone value
 expect(draftSyncStep(saved, {type:"edit",section:"structure",value:{a:1}}).effects).toEqual([{type:"cancel"},{type:"schedule",ms:2000}]);
 expect(puts(run(saved, [edit, timer, edit, timer]))).toHaveLength(1);             // second waits for ok
 expect(puts(run(conflicted, [edit, timer, {type:"online"}]))).toHaveLength(0);
-// property, 1,000 seeded runs: random edits, timers and replies (ok, conflict, error) against a model server value;
-//   never two puts in flight; no put while conflict; after final ok replies the model holds the last edit
-// createDraftSync with the Api on http://127.0.0.1:1: status "failed", one client_draft_state entry,
-//   new Event("beforeunload",{cancelable:true}) on target is defaultPrevented; after close() it is not
-// useServerDraft (browser): unmount calls close()
+// property, 1,000 seeded runs: random edits, timers, keepMine, useServer, errors and outside writes against a model of the server rule
+//   (a put whose rowVersion differs from the model's is rejected); never two puts in flight; no put while conflict; after the run;   resolves any conflict with keepMine and drains replies, the model holds the last edit
+// edit structure, edit recipe, timer, ok v1, edit structure, timer -> the second put has rowVersion 1 and both sections; edit("structure", null) after commit -> the put body has structure null and the recipe unchanged
+// from conflict (server rowVersion 4): keepMine -> [put rowVersion 4, my sections], saving; useServer -> [cancel], saved, server sections, no put
+// flush when dirty -> [cancel, put]; when saved -> []; from failed: online and flush -> [put], edit -> [cancel, schedule]; rejected -> [get]; hasUnsent over saved,unsaved,saving,conflict,failed -> false,true,true,true,true
+// loadDraft: matching baseRevisionId -> apply; stale -> offer only; null section -> in neither; createDraftSync with the Api on http://127.0.0.1:1: status "failed", one client_draft_state entry,
+//   new Event("beforeunload",{cancelable:true}) on target is defaultPrevented; after close() it is not; useServerDraft (browser): unmount calls close()
 ```
 - [ ] Run `unit apps/web/src/features`, expect FAIL (`useServerDraft.test.tsx` in the browser project). Implement; run, expect PASS. Run F11 once. The same against the real API is W06-04.
 - [ ] Commit: `feat(web): autosave drafts with visible conflicts and leave warning`
@@ -698,7 +840,7 @@ expect(puts(run(conflicted, [edit, timer, {type:"online"}]))).toHaveLength(0);
 
 **Interfaces:** Consumes the organism prop types from `props.ts`; produces one component per type. `ShellNav`, `ProjectList`, `RunQueue` take `{items|rows, ...intents}`.
 
-- [ ] Write failing tests: form `onSubmit` disabled only when `issues.length > 0`, `submitting` or `blockedReason`, and the reason is visible; clicking an issue focuses the field whose id matches `path`; `ExecutionMonitor` with `progress: null` never prints `%`, lists events in `seq` order once each; `ComparePanel` with `incompatible` renders reasons and no result table; a `partial` candidate shows its badge; `ExportDialog` offers the link only when `succeeded` and returns focus on close; `SettingsPanel` renders the four slots under headings; `ProjectList` delete opens a dialog that names the project and the restore days and calls `onDelete` only on confirm, and a row with `deletedAt` shows `purgeAt` and Restore only; `ReferencePanel` shows "Failed", "Not run" and, for `current:false`, "Not run for this worker"; `ScientificStudyPanel` lists all points under `all`, offers retry only on non-succeeded ones and shows the excluded count; `DomainInspector` renders every row with its unit and every limit verbatim.
+- [ ] Write failing tests, each callback asserted with its exact arguments: `ModelCapabilityPicker` shows each option's `reason` and `onChange("uhf")`; `DiagnosticsPanel` shows each warning code and message, `errorCode` and each limitation; `ProvenancePanel` shows each entry, a "Copy" button only when `copyable` that puts the value on the clipboard, and per artifact name, bytes, sha256 and `href`; `ShellNav` sets `aria-current` on one item and calls `onEditionChange("quantum")`; `RunQueue` calls `onOpen/onCancel/onRetry/onResume("a1")` and hides each control whose `can*` is false; `ProjectList` calls `onOpen`, `onRename("p1","new")`, `onDuplicate`, `onArchive("p1",true)` and `onRestore`; `ExportDialog` calls `onToggle`, `onStart`, `onClose`; form `onSubmit` disabled only when `issues.length > 0`, `submitting` or `blockedReason`, and the reason is visible; clicking an issue focuses the field whose id matches `path`; `ExecutionMonitor` with `progress: null` never prints `%`, lists events in `seq` order once each; `ComparePanel` with `incompatible` renders reasons and no result table; a `partial` candidate shows its badge; `ExportDialog` offers the link only when `succeeded` and returns focus on close; `SettingsPanel` renders the four slots under headings; `ProjectList` delete opens a dialog that names the project and the restore days and calls `onDelete` only on confirm, and a row with `deletedAt` shows `purgeAt` and Restore only; `ReferencePanel` shows "Failed", "Not run" and, for `current:false`, "Not run for this worker"; `ScientificStudyPanel` lists all points under `all`, offers retry only on non-succeeded ones and shows the excluded count; `DomainInspector` renders every row with its unit and every limit verbatim.
 - [ ] Run `browser packages/ui/src/organisms`, expect FAIL. Implement; stories `DS-O02/`, `DS-O03/`, `DS-O05/` (ComparePanel, ProvenancePanel, ExportDialog); the others under the IDs of decision W8. Resume buttons render only when `canResume`; delete goes through `ConfirmAction`.
 - [ ] Run browser and storybook, expect PASS. Commit: `feat(ui): add experiment, execution, compare, export and study organisms`
 
@@ -718,7 +860,7 @@ expect(puts(run(conflicted, [edit, timer, {type:"online"}]))).toHaveLength(0);
 
 Landmarks: one `header`, `nav`, `main`, `aside`; skip link first; DOM order equals reading order. The resize handle is a `separator` with `aria-valuenow`, moved by arrows. Drawers close on Escape and restore focus. Sticky actions never cover the focused element (`scroll-padding-bottom`).
 
-- [ ] Write failing tests at widths 360, 768, 1024, 1440: `document.documentElement.scrollWidth <= innerWidth`; nav width 224 and aside 320 at 1440; neither visible before opening at 1024; drawer focus returns to its button; controls >= 44 px with `pointer: coarse` emulation; transitions are `0s` under `prefers-reduced-motion`.
+- [ ] Write failing tests at widths 360, 768, 1024, 1440: `document.documentElement.scrollWidth <= innerWidth`; nav width 224 and aside 320 at 1440; neither visible before opening at 1024; drawer focus returns to its button; controls >= 44 px with `pointer: coarse` emulation; transitions are `0s` under `prefers-reduced-motion`; at 360 the menu and inspector open as full-screen dialogs; one each of `header`, `nav`, `main`, `aside`; the first Tab lands on the skip link; Escape closes a drawer; the separator starts at `aria-valuenow` 240, ArrowUp gives 256, ArrowDown 240, it stays within 120 and 480 after 40 presses, and the panel height equals the value.
 - [ ] Run `browser packages/ui/src/templates`, expect FAIL. Implement; stories `DS-T01/<Component>` with fixture slots at all four widths. Run browser and storybook, expect PASS.
 - [ ] Commit: `feat(ui): add responsive page templates`
 
@@ -730,7 +872,7 @@ Landmarks: one `header`, `nav`, `main`, `aside`; skip link first; DOM order equa
 
 **Interfaces:** Consumes `StructureEditorProps`, `Viewport`, `GeometryTable`, `SaveState`. Produces `StructureEditor`.
 
-- [ ] Write failing tests: `Ctrl/Cmd+Z` calls `onUndo` when focus is in the editor but not when focus is in a text input (native undo wins there); `Ctrl/Cmd+S` calls `onSave` and prevents default; `Ctrl+F` is not intercepted; `conflict` shows reload; `canUndo: false` disables Undo.
+- [ ] Write failing tests: `Ctrl/Cmd+Z` calls `onUndo` when focus is in the editor but not when focus is in a text input (native undo wins there); `Ctrl/Cmd+S` calls `onSave` and prevents default; `Ctrl+F` is not intercepted; `conflict` shows reload and it calls `onReload` once; `canUndo: false` disables Undo; `Ctrl/Cmd+Shift+Z` and `Ctrl+Y` call `onRedo`, the button too; `canRedo: false` disables it and the keys call nothing.
 - [ ] Run `browser packages/ui-science/src/geometry`, expect FAIL. Implement; story `DS-O01/StructureEditor`. Run, expect PASS.
 - [ ] Commit: `feat(ui-science): add structure editor organism with keyboard undo and save`
 
@@ -738,7 +880,7 @@ Landmarks: one `header`, `nav`, `main`, `aside`; skip link first; DOM order equa
 
 ### Task 14: Edition plug-in point, app providers, docs, about and not found
 
-**Files:** Create `apps/web/src/app/{search,providers,errors,version,editionKit,editionRegistry,editions}.ts(x)`, `app/UpdateBanner.tsx`, `routes/public/{Docs,About,NotFound}.tsx`. Test: siblings.
+**Files:** Create `apps/web/src/app/{search,providers,errors,version,editionKit,editionRegistry,editions,connectivityMonitor,attemptActions,rootAttributes,flow,useFlow}.ts(x)`, `app/UpdateBanner.tsx`, `routes/public/{Docs,About,NotFound}.tsx`. Test: siblings.
 
 **Interfaces:** The plug-in types and `buildRegistry` of "Edition plug-in point". Also:
 ```ts
@@ -749,7 +891,22 @@ function parseCompareSearch(q): { runs: string[] };                     // at mo
 function parseRunRouteSearch(q: Record<string, unknown>, modules: typeof editionModules): ReturnType<typeof parseRunSearch> & Record<string, string | number | boolean>;
 function parseCompareRouteSearch(q: Record<string, unknown>, modules: typeof editionModules): ReturnType<typeof parseCompareSearch> & Record<string, string | number | boolean>;
 function isOutdated(bundleVersion: string, header: string | null): boolean;
-// providers.tsx: AppProviders; useApi(), useArtifactClient(), useMeshClient(), useCapabilities(), useConnectivity()
+function monitorStep(s: Connectivity, e: { type: "ok"|"fail"|"offline"|"online"|"tick"; at: number }): Connectivity; // W19; a tick 20,000 ms after the last ok gives stale
+function allowedActions(state: AttemptState): { cancel: boolean; retry: boolean };    // cancel: queued|starting|running; retry: terminal
+function canResume(a: AttemptSnapshot): boolean;                                       // materials, md or mc, cancelled
+function rootAttributes(path: string, theme: "light"|"dark"|"system"|null): { edition: Edition | null; theme: "light"|"dark" | null };
+// version.ts / UpdateBanner.tsx: UpdateBanner({ outdated: boolean; onRefresh(): void })
+// providers.tsx: AppProviders({ baseUrl?, heartbeatMs? = 5000, onRefresh, children }), which disposes both workers on unmount; useApi(), useArtifactClient(), useMeshClient(), useCapabilities(), useConnectivity(); flow.ts
+type ApiCall = Exclude<keyof Api, "log"|"eventsUrl"|"artifactDataUrl"|"exportDownloadUrl">;
+type Effect = { call: ApiCall | "rows"; args: readonly unknown[] };
+type Reply = Result<unknown, ApiError>;
+type Flow<T> = (replies: readonly Reply[]) => { effect: Effect } | { done: T } | { error: ApiError };   // pure
+function perform(api: Api, client: ReturnType<typeof createArtifactClient> | null, e: Effect, signal?: AbortSignal): Promise<Reply>;
+//   "rows" calls client.rows; a ReadErrorCode becomes {code: "integrity" or "unavailable", status: null, traceId: null, message: it}; without a client (a Starter has none) "rows" is the ApiError "unavailable", tested
+//   perform puts the signal into the last argument
+function runFlow<T>(run: (e: Effect) => Promise<Reply>, flow: Flow<T>): Promise<Result<T, ApiError>>;
+// useFlow.ts: runs the flow once per flow identity and aborts on unmount
+function useFlow<T>(flow: Flow<T>): { state: "loading" } | { state: "error"; error: ApiError } | { state: "ready"; value: T };
 // editionKit.ts
 type Gate = { enabled: true } | { enabled: false; reason: string };
 function gateAction(caps: CapabilitiesResponse, edition: Edition, action: string, net: Connectivity): Gate;
@@ -757,9 +914,9 @@ function gateIssues(r: Result<unknown, DomainError>): readonly Issue[];         
 function figureName(attemptId: string, figure: string, ext: "csv"|"png"): string; // `${attemptId}-${figure}.${ext}`
 function download(blob: Blob, name: string): void;                                // object URL, revoked after click
 ```
-Page content: docs (what each edition computes: Lennard-Jones MD/MC, closed-shell RHF; R1 limits from C1; methods, units, limitations, keyboard shortcuts, citations; privacy: everything stays on this computer and the app calls no other host); about (version and commit from the build, and live `/health/ready` checks by name, never cached, stale on failure). `errors`: every route has pending, error, not-found and empty components; `ApiError.code` `not_found` renders NotFound, `forbidden` renders its own notice.
+Page content: docs (what each edition computes: Lennard-Jones MD/MC, closed-shell RHF; R1 limits from C1; methods, units, limitations, keyboard shortcuts, citations; privacy: everything stays on this computer and the app calls no other host); about (version and commit from the build, and live `/health/ready` checks by name, never cached, stale on failure). `errors`: every route has `RoutePending`, `RouteError`, `RouteNotFound` and `RouteEmpty`; `ApiError.code` `not_found` renders NotFound, `forbidden` renders its own notice. `AppProviders` reads preferences, sets the root attributes and `NumberFormatProvider` (W18).
 
-Refresh prompt (MAT B11): `createApi` passes `x-app-version` to `onServerVersion`; when `isOutdated`, `UpdateBanner` (`role="status"`, "A new version is available", button "Refresh" calling `location.reload()`) stays until reload, and `client_update_available` is logged once.
+Refresh prompt (MAT B11): `createApi` passes `x-app-version` to `onServerVersion`; when `isOutdated`, `UpdateBanner` (`role="status"`, "A new version is available", button "Refresh" calling `onRefresh`) stays until reload, and `client_update_available` is logged once.
 
 - [ ] Write failing tests:
 ```ts
@@ -770,15 +927,23 @@ const c = moduleWith({ parseCompareExtras: q => typeof q.analysis === "string" ?
 expect(parseCompareRouteSearch({runs: ID_A, analysis: ID_B}, new Map([["materials",c]]))).toEqual({runs:[ID_A], analysis: ID_B}); // base keys win
 expect(isOutdated("a1","b2")).toBe(true); expect(isOutdated("a1","a1")).toBe(false); expect(isOutdated("a1",null)).toBe(false);
 expect(buildRegistry({"../editions/materials/index.ts": {default: materials}}).get("materials")).toBe(materials);
-expect(() => buildRegistry({"../editions/materials/index.ts": {}})).toThrow(/materials/);
-expect(() => buildRegistry({"../editions/materials/index.ts": {default: quantum}})).toThrow(/materials/);
-expect(() => buildRegistry({"../editions/physics/index.ts": {default: materials}})).toThrow(/physics/);
-expect(figureName("a1","rdf","png")).toBe("a1-rdf.png");
+expect(() => buildRegistry({"../editions/materials/index.ts": {}})).toThrow(/materials/); expect(() => buildRegistry({"../editions/materials/index.ts": {default: quantum}})).toThrow(/materials/);
+expect(() => buildRegistry({"../editions/physics/index.ts": {default: materials}})).toThrow(/physics/); expect(figureName("a1","rdf","png")).toBe("a1-rdf.png");
 // gateAction: an action missing from `actions` -> "Not supported by this worker"; a failing reference -> "Reference check failed for this worker";
-//   stale -> "Server not reachable"
-// UpdateBanner: two replies with the same new version log one client_update_available and never call reload by themselves
-// providers: a "bstudio:webgl" event and an artifact rejection each add one client log entry with the exact field set
-// About with health.fixture (one failed check) lists it by name; About on a dead port shows stale
+//   stale -> "Server not reachable"; UpdateBanner: outdated -> role="status" with the text; two new-version replies give zero onRefresh calls and one click one;
+//   two replies log one client_update_available; the same version shows no banner; gateAction on a supported action with live or polling is {enabled:true}; offline is disabled
+// gateIssues(err with issues) returns that same array; gateIssues(ok) is []; download(blob,"a.csv") clicks a link named "a.csv" whose;   object URL no longer fetches afterwards
+// errors: forbidden shows its own notice and not_found the NotFound page; RoutePending, RouteError (code, traceId) and RouteEmpty render
+// parseRunSearch, {view:"data",frame:"3"} -> itself; parseJobsSearch {state:"nope",edition:7,cursor:["a"]} -> {}; a valid triple is kept; parseProjectsSearch {q:5,archived:"yes",deleted:true} -> {q:"",archived:false,deleted:true}
+// parseCompareSearch: 17 distinct UUIDs -> the first 16; duplicates removed; "x" dropped; one string -> an array of one
+// monitorStep: ok@0 -> live,0; tick@19999 live; tick@20000 stale; fail -> stale keeping the time; offline; online -> stale
+// allowedActions: literal row per AttemptState (all ten); canResume: cancelled md and mc true; relax, quantum, interrupted false
+// rootAttributes: ("/materials/jobs","system") {edition:"materials",theme:null}; ("/quantum/reference","dark") {"quantum","dark"};;   ("/",null) {null,null}
+// perform, table over every ApiCall and "rows" against the test server: the recorded method and path per row; 404 -> {ok:false};   not_found; rows with an integrity reply -> code "integrity", a dead port -> "unavailable"
+// runFlow: a two-call flow with replies ok, ok -> done, calls in that order; first reply an error -> one call, that error; a flow
+//   that returns done after a failed reply -> done; useFlow (browser): loading, ready, error, and unmount aborts the signal
+// providers (browser, test server): preferences scientific makes a child UnitText show "1.23457e+6"; unmount rejects a pending rows()
+// providers: a "bstudio:webgl" event and an artifact rejection each add one client log entry with the exact field set; About with health.fixture (one failed check) lists it by name; About on a dead port shows stale
 ```
 - [ ] `editions.test.ts` (FR-14, no existing file edited by the probe): in a `mkdtemp` directory under `apps/web/`, copy `app/editions.ts` and `app/editionRegistry.ts` into `app/`, write `editions/materials/index.ts` (a minimal module) and `editions/shared/x.ts`; load the copied `editions.ts` with Vite `createServer().ssrLoadModule`; expect the registry keys `["materials"]`. Remove the directory in `finally`. No test asserts that the real registry is empty.
 - [ ] Run `unit apps/web/src/app` and `browser apps/web/src/routes/public apps/web/src/app`, expect FAIL. Implement; stories `DS-P01/{Docs,About,NotFound}` with loading, failed check and stale. Run, expect PASS. Run F6 once.
@@ -790,11 +955,12 @@ expect(figureName("a1","rdf","png")).toBe("a1-rdf.png");
 
 **Files:** Create `routes/projects/{Home,Project}.tsx`, `routes/jobs/Jobs.tsx`, `features/{projects,jobs}/{model/viewModels.ts,api/queries.ts}`. Test: siblings.
 
-**Interfaces:** Consumes `Api`, `ProjectList`, `RunQueue`, `editionModules`. Produces `toProjectRows(p: ProjectListResponse): ProjectListProps["items"]`, `toQueueRows(p: JobListResponse): RunQueueProps["rows"]`, `allowedActions(state: AttemptState): { cancel: boolean; retry: boolean }` (cancel for `queued|starting|running`, retry for terminal states), `canResume(a: AttemptSnapshot): boolean` (materials, `md` or `mc`, `cancelled`), `starterCards(modules): { edition: Edition; starter: Starter }[]`, `projectsQuery(api, search)`, `jobsQuery(api, search)`.
+**Interfaces:** Consumes `Api`, `ProjectList`, `RunQueue`, `editionModules`. Produces `toProjectRows(p: ProjectListResponse): ProjectListProps["items"]`, `toQueueRows(p: JobListResponse): RunQueueProps["rows"]`, (`allowedActions` and `canResume` come from Task 14), `starterCards(modules): { edition: Edition; starter: Starter }[]`, `projectsQuery(api, search)`, `jobsQuery(api, search)`.
 
 Start page `/`: the starters of every registered edition (press calls `starter.start(api)` and navigates to `to`; disabled when `!canSubmit`; an error shows `ErrorNotice`), then projects, newest first as the server sends them: create, open, rename, duplicate, archive, delete, restore, with search, "Archived" and "Deleted" filters in the URL, and network status. `409` shows the conflict notice with reload and never overwrites. Project page: header actions, structures, recipes, studies and this project's jobs. Queue: both editions, state and edition filters in the URL, cursor paging, cancel, retry, resume, queue length from capabilities; refetch every 5 s while visible and on focus and reconnect.
 
-- [ ] Write failing tests with the fixtures: rows keep server order; `allowedActions` for all ten states; `canResume` is true for the cancelled `md` fixture and false for quantum, `relax` and `interrupted`; `starterCards` lists a probe module's starter and is empty for an empty registry; `jobsQuery` has `refetchInterval: 5000` and `queryFn` on a dead port rejects with `network`. View tests (browser): `HomeView` with a probe starter and the project fixture shows both; a deleted row shows Restore; offline disables create and starters with the reason; `JobsView` shows Resume only on the cancelled `md` row and a 422 `ApiError` shows its code. `HomeRoute` with the API on a dead port shows the offline notice and no rows.
+Retry and resume go through `sendOnce`.
+- [ ] Write failing tests with the fixtures: rows keep server order; `toQueueRows` of two literal jobs equals the literal rows (`progress` 25 of 100 is `0.25`; `total: null` is `null`); `jobsQuery` with `state`, `edition` and `cursor` records all three in the URL; `starterCards` lists a probe module's starter and is empty for an empty registry; `jobsQuery` has `refetchInterval: 5000` and `queryFn` on a dead port rejects with `network`. View tests (browser): `HomeView` with a probe starter and the project fixture shows both; a deleted row shows Restore; offline disables create and starters with the reason; `JobsView` shows Resume only on the cancelled `md` row and a 422 `ApiError` shows its code. `HomeRoute` with the API on a dead port shows the offline notice and no rows. Route tests on the test server, each asserting the exact recorded request: create, rename (`If-Match`), duplicate, archive, delete after confirm, restore (`ProjectRoute` header too); cancel, retry, resume in the queue, with resume answered 503 then 202 recording one identical key; a 409 on rename shows reload and no second PATCH is sent; a starter press navigates to its `to` and a failing starter shows `ErrorNotice`; after `stopServer` the start button is disabled within one heartbeat (`heartbeatMs: 100`) with the last confirmed time shown.
 - [ ] Run `unit apps/web/src/features` and `browser apps/web/src/routes/projects apps/web/src/routes/jobs`, expect FAIL. Implement; stories `DS-P01/{Home,Project,Jobs}` with empty, conflict, deleted and offline states. Run, expect PASS. Live behaviour is W06-05 and W06-06.
 - [ ] Commit: `feat(web): add start page, project page and job queue`
 
@@ -804,11 +970,25 @@ Start page `/`: the starters of every registered edition (press calls `starter.s
 
 **Files:** Create `routes/edition/{Run,Compare}.tsx`, `routes/settings/Settings.tsx`, `features/{results,comparison,export,settings}/{model,api}/*`. Test: siblings.
 
-**Interfaces:** Consumes `watchAttempt`, `EditionModule`, Task 6, 7 and 9 components. Produces `toMonitorProps(view: StreamView)`, `toMetricRows(snapshot, manifest: ResultManifest | null): MetricValueProps[]` (values from `manifest.summary`, skipping `thermo_columns` and `trace_columns`; status `nonconverged` when the state is nonconverged, else the snapshot validity, else `unavailable`), `seriesToTable(series): SeriesTable` (missing keys and resync markers become `null`).
+**Interfaces:** Consumes `watchAttempt`, `EditionModule`, Task 6, 7 and 9 components. Produces `toMonitorProps(view: StreamView): Omit<ExecutionMonitorProps,"onCancel"|"onRetry"|"onResume">`, `toggleRun(selected: readonly string[], id: string): string[]` (at most 16), `canCompare(selected): boolean` (2 to 16), `exportView(e: ExportResponse | null, href: string): { status: ExportDialogProps["status"]; sha256: string | null; href: string | null }`, `exportPollMs(status): 1000 | false` (while `queued` or `running`), `toMetricRows(snapshot, manifest: ResultManifest | null): MetricValueProps[]` (values from `manifest.summary`, skipping `thermo_columns` and `trace_columns`; status `nonconverged` when the state is nonconverged, else the snapshot validity, else `unavailable`), `seriesToTable(series): SeriesTable` (missing keys and resync markers become `null`; x is `step`; a `y` unit is `""` because events carry none).
 
 Run shell, edition-neutral: status and monitor (Resume when `canResume`, then navigate to the new attempt), live metrics chart and table, summary values, diagnostics, provenance, artifacts, export; extra views come from `module.views(snapshot, live)`. Compare: select 2 to 16 runs of one edition (stored in URL), `POST /comparisons`; a `Problem` lists its `issues`, with an "allow model differences" checkbox that sets `allowModelDifference`; success shows summaries, `differences` and `module.compareContent`. Settings: theme and number format with `If-Match`; storage used and free from capabilities; retention text ("A deleted project can be restored for N days, then it and the exports and comparisons that include its runs are removed", N = `retentionDays`); client log preview and download; diagnostics download for chosen recent runs.
 
-- [ ] Write failing tests with the fixtures: `toMetricRows` of the nonconverged snapshot never yields `accepted`; a series missing key `e` at one step yields `null`; `RunView` on the succeeded `md` fixture shows each summary value with its unit and each artifact digest; on the nonconverged `relax` fixture every value shows "Not converged"; a probe module's view appears as a tab; `CompareView` with the `Problem` fixture lists its issues and no result table; `SettingsView` shows the storage numbers of the capabilities fixture, the retention sentence with its number, the log preview and the diagnostics button; a 409 on preferences shows the conflict notice.
+Export goes through `sendOnce`.
+- [ ] Write failing tests:
+
+| Call | Expected |
+|---|---|
+| `toMetricRows(nonconverged, manifest with summary {e_pot: {value:-5.5, units:"epsilon"}} and thermo_columns, trace_columns)` | exactly `[{label:"e_pot",value:-5.5,unit:"epsilon",status:"nonconverged"}]` |
+| the same summary with validity `partial` / `accepted` / `null` | status `partial` / `accepted` / `unavailable` |
+| `seriesToTable([s(1,step 10,{e:-1,k:2}), {seq:2,gap:true}, s(3,step 30,{e:-3})])` | x `[10,null,30]`; y `e` `[-1,null,-3]`, `k` `[2,null,null]` |
+| `toMonitorProps`, progress `{step:25,total:100}` / `total:null` | `progress` 0.25 (rendered "25%") / `null` |
+| `toMonitorProps` per state, connectivity live | `canCancel`, `canRetry`, `canResume` as Task 14, `denyReason: null` |
+| `toMonitorProps`, connectivity stale | all three `false`, `denyReason` "Server not reachable" |
+| `toggleRun`: add, remove, 17th; `canCompare` of 1, 2, 16, 17 | added, removed, unchanged; false, true, true, false |
+| `exportView` per state queued, running, succeeded, failed, expired, null | that status (`idle` for null); `href` and `sha256` only when succeeded |
+
+View tests on fixtures and the test server: `RunView` on the succeeded `md` fixture shows each summary value with its unit and each artifact digest; on the nonconverged `relax` fixture each of the literal summary rows shows "Not converged"; a probe module's view appears as a tab; unmounting `RunRoute` brings `serverStreams()` to 0; export goes queued, then succeeded with a link, and failed and expired show no link, with 503 then 202 recording one key; `CompareView` with the `Problem` fixture lists its issues and no result table, ticking the box posts `allowModelDifference: true`, and success lists `differences`; `SettingsView` shows the capabilities storage numbers, the retention sentence with its number, the log preview; a theme change and a number format change each PATCH with `If-Match`; a 409 shows the conflict notice; the diagnostics button posts the chosen ids and downloads the reply.
 - [ ] Run `unit apps/web/src/features` and `browser apps/web/src/routes/edition apps/web/src/routes/settings`, expect FAIL. Implement; stories `DS-P01/{Run,Compare,Settings}` with partial, nonconverged, incompatible and stale. Run, expect PASS. Live behaviour is W06-07 to W06-09.
 - [ ] Commit: `feat(web): add run and compare shells and settings`
 
@@ -816,13 +996,13 @@ Run shell, edition-neutral: status and monitor (Resume when `canResume`, then na
 
 ### Task 17: Router, entry point and build
 
-**Files:** Create `apps/web/src/app/router.tsx`, `tests/web/app.spec.ts`; create or replace `apps/web/{index.html,vite.config.ts,src/main.tsx}`; modify `tests/web/playwright.config.ts`; and delete any other page file plan 01 left under `apps/web/src`. Test: `router.test.ts`.
+**Files:** Create `apps/web/src/app/router.tsx`, `tests/web/app.spec.ts`, `apps/web/src/build/chunkModules.ts`; create or replace `apps/web/{index.html,vite.config.ts,src/main.tsx}`; modify `tests/web/playwright.config.ts`; and delete any other page file plan 01 left under `apps/web/src`. Test: `router.test.ts`, `main.test.tsx`, `build/chunkModules.test.ts`.
 
 **Interfaces:** Consumes every `XxxRoute`, `editionModules`, the search parsers. Routes (C6): `/`, `/jobs`, `/settings`, `/docs`, `/about`; and `/$edition/{projects/$pid, projects/$pid/structure, projects/$pid/experiments/new, runs/$aid, compare, studies/$sid, reference}`; plus not-found. Edition pages use `lazyRouteComponent`. An `$edition` that is not `materials` or `quantum` renders NotFound; so do `structure`, `experiments/new`, `studies` and `reference` for an edition with no module. Navigation items come from the shell plus `module.navItems()`.
 
-`vite.config.ts`: `build.manifest: true`, `assetsInlineLimit: 0`, `worker.format: "es"`, no production source maps, `define: { __APP_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "dev") }`, `preview: { port: 8085, headers: { "Content-Security-Policy": CSP } }` with the string of Task 18. `main.tsx` applies theme and edition attributes before first render (no inline script).
+`vite.config.ts`: `build.manifest: true`, `assetsInlineLimit: 0`, `worker.format: "es"`, no production source maps, `define: { __APP_VERSION__: JSON.stringify(process.env.APP_VERSION ?? "dev") }`, `preview: { port: 8085, headers: { "Content-Security-Policy": CSP } }` with the string of Task 18. `main.tsx` applies `rootAttributes(location.pathname, null)` before first render (no inline script) and passes `location.reload.bind(location)` as `onRefresh`. `chunkModules(): Plugin` writes `.vite/chunk-modules.json` as `{ [chunkFileName]: moduleId[] }` from each output chunk's module list; `vite.config.ts` and the harness use it.
 
-- [ ] Write failing tests: `router.test.ts` with a memory history: `/physics/runs/y` and `/quantum/reference` with an empty module map resolve to not found; the run route's `validateSearch` is `parseRunRouteSearch(q, editionModules)`; with a probe module, `/materials/reference` renders its page. `app.spec.ts` on `vite preview` of the real build: `/docs` and `/about` render, a deep link and reload keep the page, Back returns, the skip link is first, an unknown path shows not found, no console error other than failed `/api` and `/health` requests.
+- [ ] Write failing tests: `router.test.ts` with a memory history: `/physics/runs/y` and `/quantum/reference` with an empty module map resolve to not found; the run route's `validateSearch` is `parseRunRouteSearch(q, editionModules)`; with a probe module, `/materials/reference` renders its page. `main.test.tsx` adds `#root`, sets the path `/quantum/reference`, imports `main.tsx` and finds `data-edition="quantum"` and content in `#root`. `chunkModules.test.ts` builds a two-file fixture with real Vite: the file lists both modules under the entry chunk. `app.spec.ts` on `vite preview` of the real build: `/docs` and `/about` render, a deep link and reload keep the page, Back returns, the skip link is first, an unknown path shows not found, no console error other than failed `/api` and `/health` requests.
 - [ ] Run `unit apps/web/src/app/router.test.ts` and `e2e app.spec.ts` (the Playwright config's `webServer` runs `pnpm --filter web build && pnpm --filter web exec vite preview`), expect FAIL. Implement; run, expect PASS.
 - [ ] Commit: `feat(web): wire routes and entry point`
 
@@ -832,32 +1012,34 @@ Run shell, edition-neutral: status and monitor (Resume when `canResume`, then na
 
 **Files:** Create `tests/web/{check_bundle.py,test_check_bundle.py,csp.spec.ts}`, `tests/web/harness/{index.html,main.tsx,vite.config.ts}`; modify `tests/web/playwright.config.ts` (second `webServer`: the harness preview on port 4185).
 
-**Interfaces:** `check_bundle.py --dist DIR --limit BYTES`: walks `.vite/manifest.json` from the entry through static `imports` (not `dynamicImports`), sums gzip level 6 bytes of JavaScript, fails on the limit or on any chunk containing three or ECharts (by source module path), prints a per-chunk report, exit 0 or 1. The harness is a second Vite entry that mounts, chosen by `?view=`, every `XxxView` with the plan 01 fixtures plus a viewport, a chart, a tooltip, a dialog, the mesh worker on an analytic sphere and the artifact worker; its preview sends the same headers.
+**Interfaces:** `check_bundle.py --dist DIR --limit BYTES`: walks `.vite/manifest.json` from the entry through static `imports` (not `dynamicImports`), sums gzip level 6 bytes of JavaScript, fails on the limit or on any chunk whose entry in `.vite/chunk-modules.json` holds a `node_modules` path of `three`, `echarts` or `zrender` (a missing file is exit 1), prints a per-chunk report, exit 0 or 1. The harness is a second Vite entry that mounts, chosen by `?view=`, every `XxxView` with the plan 01 fixtures plus a viewport, a chart, a tooltip, a dialog, the mesh worker on an analytic sphere and the artifact worker; its preview sends the same headers.
 
 The policy, which plan 04 sends from the Deno API and W06-11 checks:
 `default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
 
-- [ ] Write failing tests: the Python test writes a real manifest and real files to a temp dir (under limit exits 0; one byte over exits 1; a `node_modules/three` module in the static closure exits 1). `csp.spec.ts` asserts the response header equals the string above, collects `securitypolicyviolation`, console errors and every request URL while visiting every app route and every harness view; expects no violation and no request outside its own origin.
+- [ ] Write failing tests: the Python test writes a real manifest and real files to a temp dir (at the limit exits 0; one byte over exits 1; no module list exits 1). Marked heavy, it also builds real fixtures with `chunkModules()`: an entry that statically imports `three` exits 1, one that imports `echarts/core` exits 1, one that only `import()`s `three` exits 0. `csp.spec.ts` asserts the response header equals the string above, collects `securitypolicyviolation`, console errors and every request URL while visiting every app route and every harness view; expects no violation and no request outside its own origin.
 - [ ] Run `uv run --project tools pytest tests/web/test_check_bundle.py` and `e2e csp.spec.ts`, expect FAIL. Implement.
 - [ ] Run `python3 tools/heavy.py -- pnpm --filter web build && python3 tests/web/check_bundle.py --dist apps/web/dist --limit 358400` and the spec, expect PASS. Run F7 and F10 once each and record the failures.
 - [ ] Commit: `build(web): enforce content security policy and initial bundle budget`
 
 **Acceptance:** H8, NFR-1, NFR-2, F7, F10; bundle part of A01.
 
-### Task 19: Accessibility, coverage gate and evidence
+### Task 19: Accessibility, story coverage, code coverage and evidence
 
-**Files:** Create `tests/web/{a11y.spec.ts,web-guards.test.ts,accessibility-checklist.md}`, `specs/requirements/05.yaml`, `release/evidence/05/{gates.json,*.log}`.
+**Files:** Create `tests/web/{a11y.spec.ts,web-guards.test.ts,accessibility-checklist.md}`, `specs/requirements/05.yaml`, `release/evidence/05/{gates.json,*.log}`; add any test a miss calls for.
 
-**Interfaces:** Guard test: `storyViolations(root: string): string[]` (in the test file). Every component under `packages/{ui,ui-science}/src` and `apps/web/src/editions/*/ui`, and every `XxxView` under `apps/web/src/routes`, has a story whose title matches `^DS-([AMOTP]|D[MQ])\d\d/<Component>$`, and every shared DS ID in scope has at least one story.
+**Interfaces:** Guard test: `storyViolations(root: string, requiredIds: readonly string[]): string[]` (in the test file); the real run passes DS-A01, A02, M01 to M03, O01 to O05, T01, P01. Every component under `packages/{ui,ui-science}/src` and `apps/web/src/editions/*/ui`, and every `XxxView` under `apps/web/src/routes`, has a story whose title matches `^DS-([AMOTP]|D[MQ])\d\d/<Component>$`, and every shared DS ID in scope has at least one story.
 
-- [ ] Write failing tests. `web-guards.test.ts`: on a temp tree with a real `apps/web/src/editions/materials/ui/LatticeParameters.tsx`, `storyViolations` reports it without a story, accepts title `DS-DM01/LatticeParameters`, and rejects `DM01/LatticeParameters`, accepts `DS-P01/Jobs` and reports a `JobsView` without a story; `apps/web/.storybook/main.ts` `stories` contains the `editions/*/ui` and `routes` globs; on the real tree the result is empty. `a11y.spec.ts` on the harness: for each view, each theme, widths 360/768/1024/1440 and a 200% zoom context (viewport 720x450, `deviceScaleFactor` 2): `AxeBuilder` reports no serious or critical violation, no horizontal overflow, one `h1`; keyboard-only journeys with `page.keyboard` only (create project on the start page, cancel in the queue, download CSV and open export on the run view), and again with WebGL disabled, each observed by the intent the harness records.
+- [ ] Write failing tests. `web-guards.test.ts`: on a temp tree with a real `apps/web/src/editions/materials/ui/LatticeParameters.tsx`, `storyViolations` reports it without a story, accepts title `DS-DM01/LatticeParameters`, and rejects `DM01/LatticeParameters`, accepts `DS-P01/Jobs` and reports a `JobsView` without a story; unstoried components under `packages/ui/src` and `packages/ui-science/src` are each reported, as is a required ID with no story; `apps/web/.storybook/main.ts` `stories` contains the `editions/*/ui` and `routes` globs; on the real tree the result is empty. `a11y.spec.ts` on the harness: for each view, each theme, widths 360/768/1024/1440 and a 200% zoom context (viewport 720x450, `deviceScaleFactor` 2): `AxeBuilder` reports no serious or critical violation, no horizontal overflow, one `h1`; keyboard-only journeys with `page.keyboard` only (create project on the start page, cancel in the queue, download CSV and open export on the run view), and again with WebGL disabled, each observed by the intent the harness records.
 - [ ] Run `unit tests/web/web-guards.test.ts` and `e2e a11y.spec.ts`, expect FAIL on the first gaps.
 - [ ] Fix every finding in the owning package. Write the manual checklist (VoiceOver rotor headings and landmarks, table reading, dialog focus, zoom, reduced motion) with expected results; plan 09 executes it.
 - [ ] Write `specs/requirements/05.yaml`: M-S19, Q-S19 (`T-M-S19 T-Q-S19 every catalog component has a titled story`, `web-guards.test.ts`); M-S10, Q-S10 (`T-M-S10 T-Q-S10 shared components and views are accessible`, `a11y.spec.ts`); M-S24, Q-S24 (`T-M-S24 T-Q-S24 pure reconcile`, Task 5). No other requirement is marked proven here. `python3 tools/trace.py` passes.
 - [ ] Run the full gate: `python3 tools/heavy.py -- python3 tools/ci.py all`, unit, browser, storybook, `e2e` (all four specs), then `e2e a11y.spec.ts --project=firefox --project=webkit`. Expect PASS. Run F8 and F9 once. Save logs and `gates.json` (program C6 evidence rows for A21 and the web parts of A22, A24 and A01, `workerDigests: {}`) to `release/evidence/05/`.
+- [ ] Run `python3 tools/ci.py coverage --plan 05`, expect exit 0; fix every miss with a test or by removing the code. Run F13 once: exit 1 naming the added function. Run `python3 tools/check_tests.py --plan 05`, expect exit 0, and `python3 tools/heavy.py -- python3 tools/mutate.py --critical <the files listed in "Coverage and hard-to-reach code"> --out release/evidence/05/mutate.json`, expect exit 0.
 - [ ] Commit: `test(web): gate accessibility and component coverage`
+- [ ] Final branch review: one reviewer who built no task reads the whole `plan/05` diff (plan 00, "Review of every task", step 6); fix its findings and re-run the gate before asking Evint to merge.
 
-**Acceptance:** M-S19, Q-S19, M-S10, Q-S10, H9, F8, F9; A21 (shared IDs).
+**Acceptance:** M-S19, Q-S19, M-S10, Q-S10, H9, H13, F8, F9, F13; A21 (shared IDs).
 
 # Part 2: test specification
 
@@ -867,12 +1049,12 @@ Tasks state the assertions. This part gives helpers and the cases not listed the
 |---|---|
 | `design-tokens/*.test.ts` | `textPairs(tokens)`, `controlPairs(tokens)`; `speciesColor` cycles deterministically and adjacent indices differ |
 | `ui/atoms/*.test.tsx` | `renderThemed(el, {theme, edition})`; every interactive atom has a non-empty accessible name |
-| `ui/molecules/*.test.tsx`, `organisms`, `templates` | `atWidth(px)`; no component calls `fetch` (spy on `window.fetch` records none) |
+| `ui/molecules/*.test.tsx`, `organisms`, `templates` | `atWidth(px)`; rendering adds no `performance.getEntriesByType("resource")` entry of type `fetch` |
 | `web-client/api/*.test.ts` | `deadUrl = "http://127.0.0.1:1"`; abort rejects without a log entry; GET retries exactly twice on 503 parse results, POST never |
 | `web-client/clientLog.test.ts` | ring keeps 200 entries and <= 64 KiB; `info` level drops `debug`; unknown fields are not stored; an unknown event name is kept with allowed fields only; each of the seven events has its exact key set |
-| `event-stream/*.test.ts` | `snap(seq)` and `terminal(seq)` start from the attempt fixtures; `phase(seq)`, `eventSeq()` and `mutations()` arbitraries, `drive`, `inOrder` |
+| `event-stream/*.test.ts` | `snap(seq)` and `terminal(seq)` start from the attempt fixtures; `base(seq)`, `phase(seq)`, `eventSeq()` and `mutations()` arbitraries, `drive`, `inOrder` |
 | `ui-science/fields/rows.test.ts` | `fileRowSource(path, rowBytes)` (real file reads, records windows) |
 | `ui-science/fields/marchingTetrahedra.test.ts` | `vertices`, `area`, `signedVolume`, `edgeUseCounts` written in the test from the mesh arrays, sharing no code with the mesher |
-| `ui-science/viewer/*.test.ts(x)` | `project` drops the right axis for each plane; unmount leaves `gl.info.memory.geometries` at 0 |
+| `ui-science/viewer/*.test.ts(x)` | `cornerScene(n)` builds the two-cluster picking scene |
 | `apps/web/**/*.test.ts(x)` | `frozen(x)` deep freeze used on every view-model input; `moduleWith(overrides)` builds a plain `EditionModule` value with empty pages, views and starters; `run(state, events)` and `puts(effects)` live in `draftSync.test.ts` |
 | `tests/web/*.spec.ts` | `violations(page)` listener installed before navigation; harness intents read from `window.__intents` |

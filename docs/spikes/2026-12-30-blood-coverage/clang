@@ -1,0 +1,49 @@
+#!/usr/bin/python3 -I
+import os,re,sys,hashlib,subprocess
+H=os.path.dirname(os.path.abspath(__file__)); a=sys.argv[1:]; PRE=os.environ.get("BCOV_PREFIX","demo_")
+FL="521" if sys.platform=="darwin" else "1089"  # O_WRONLY|O_CREAT|O_APPEND
+RT="""
+@.bcov.path = private constant [PLEN x i8] c"PATHX\\00"
+define private void @bcov_hit(ptr %s) noinline {
+e:
+  %old = atomicrmw xchg ptr %s, i8 1 monotonic
+  %seen = icmp ne i8 %old, 0
+  br i1 %seen, label %r, label %a
+a:
+  %fd = call i32 (ptr, i32, ...) @open(ptr @.bcov.path, i32 FLAGS, i32 420)
+  %bad = icmp slt i32 %fd, 0
+  br i1 %bad, label %r, label %c
+c:
+  %t = getelementptr i8, ptr %s, i64 1
+  %l = call i64 @strlen(ptr %t)
+  %w = call i64 @write(i32 %fd, ptr %t, i64 %l)
+  %x = call i32 @close(i32 %fd)
+  br label %r
+r:
+  ret void
+}
+""".replace("FLAGS",FL).replace("PLEN",str(len(os.environ.get("BCOV_OUT",""))+1)).replace("PATHX",os.environ.get("BCOV_OUT",""))
+def inst(p):
+    out=[];sites=[];fn=None
+    for l in open(p,encoding="utf-8"):
+        m=re.match(r'define .*@("?)([^\s"(]+)\1\(',l)
+        if m: fn=m.group(2) if "blood$"+PRE in m.group(2) else None
+        out.append(l)
+        b=re.match(r'(bb_\d+):',l)
+        if fn and b:
+            s=f"{fn}:{b.group(1)}"; n="@.bcov."+hashlib.sha1(s.encode()).hexdigest()
+            data="\\00"+s+"\\0A\\00"; ln=len(s)+3
+            sites.append((n,data,ln,s)); out.append(f"  call void @bcov_hit(ptr {n})\n")
+        if l.startswith("}"): fn=None
+    if not sites: return p
+    txt="".join(out)
+    for d in ("declare i32 @open(ptr, i32, ...)","declare i64 @write(i32, ptr, i64)","declare i32 @close(i32)","declare i64 @strlen(ptr)"):
+        n=re.search(r"@\w+",d).group(0)
+        if not re.search(r"^(declare|define).*"+n+r"\(",txt,re.M): out.append("\n"+d+"\n")
+    out.append(RT)
+    for n,d,ln,_ in sites: out.append(f'{n} = private global [{ln} x i8] c"{d}"\n')
+    q=f"{H}/tmp/{hashlib.sha1(p.encode()).hexdigest()}.ll"; open(q,"w").write("".join(out))
+    with open(os.environ["BCOV_SITES"],"a") as f: f.write("".join(s[3]+"\n" for s in sites))
+    return q
+if "-c" in a and "-###" not in a: a=[inst(x) if x.endswith(".ll") else x for x in a]
+os.execv("/usr/bin/clang",["clang"]+a)

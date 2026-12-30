@@ -23,14 +23,14 @@ Part 1 is the plan (running stack, shared test helpers, engine seams, web seams,
 
 ## Logging and debugging
 
-Program format and redaction. This plan adds no product event. Every run of a suite saves `docker compose logs` to `release/evidence/06/logs/<suite>.ndjson`, on failure too. Task 11 checks those real logs: each program event emitted by `app` or `engine` occurs with its fields, every line of those two services parses as JSON, and no line holds a marker project name or coordinate. Debugging a failed seam: `stack.py logs`, then the attempt's `error_code`, then `stack.py cp` of the stored files and `bsim_read.py`.
+Program format and redaction. This plan adds no product event. Every run of a suite saves `docker compose logs` to `release/evidence/06/logs/<suite>.ndjson`, on failure too. L01 checks the live logs: each program event emitted by `app` or `engine` occurs with its fields, every line of those two services parses as JSON, and no line holds a marker project name or coordinate. Debugging a failed seam: `stack.py logs`, then the attempt's `error_code`, then `stack.py cp` of the stored files and `bsim_read.py`.
 
 ## Scope
 
 In: `tests/integration/**`, `specs/requirements/06.yaml`, `release/evidence/06/`, `architecture/adr/06-*.md`, and fixes in paths of plans 02 to 05 when a seam test fails.
 Out: edition pages (07, 08); `images/`, `compose.yaml`, backup, x86-64 hardware, frame rate and load (09). Paths of plan 01 are never edited here (program rule 4).
 
-**Fixes.** Allowed only with a failing seam test. Order: (1) write a failing test at the lowest level in the owning plan's package that shows the defect; (2) fix; (3) both pass; (4) commit `fix(<area>): <what> (seam <test id>)`; (5) add to `release/evidence/06/fixes.json`: `{"commit","seam","plan","paths":[],"cause","unitTest"}`. `check_fixes.py` fails when a commit of `plan/06` touches a path outside this plan without an entry. A fix that changes a contract, a shared fixture, an estimate formula or a plan 01 path is rule 4: stop and ask Evint. A change of T_AS_HEADROOM needs an ADR (plan 04). A fix that changes an engine's arithmetic reruns that engine's reference gates.
+**Fixes.** Allowed only with a failing seam test. Order: (1) write a failing test at the lowest level in the owning plan's package that shows the defect; (2) fix; (3) both pass; (4) commit `fix(<area>): <what> (seam <test id>)`; (5) add to `release/evidence/06/fixes.json`: `{"commit","seam","plan","paths":[],"cause","unitTest"}`. `check_fixes.py` fails when a commit of `plan/06` touches a path outside this plan without an entry. A fix that changes a contract, a shared fixture, an estimate formula or a plan 01 path is rule 4: stop and ask Evint. A fix is reviewed like a task and keeps the owning plan's coverage at 100% (`ci.py coverage --plan <owner>`). A change of T_AS_HEADROOM needs an ADR (plan 04). A fix that changes an engine's arithmetic reruns that engine's reference gates.
 
 ## Stack and versions
 
@@ -65,6 +65,25 @@ Program table. No new dependency and no new Dockerfile: the services use `tests/
 | A kill test never hits a live process and passes empty | minimum hit counts, planted fault | K01, K02 |
 | Three groups fight over one stack | every stack run holds `heavy.py`'s lock and resets the stack | `stack.py` test |
 | Deno dependencies missing inside the image | `up` fills a named volume `denodir` with `deno install --frozen` | `stack.py up` |
+| A judge that always passes | every judge is shown a planted fault | the unit specs and `py` tests |
+
+## Coverage and hard-to-reach code
+
+Files that count: `stack.py`, `merge_order.py`, `check_fixes.py`, `py/bsim_read.py`, `helpers/*.ts`. Spec files, their Playwright and Vitest configs, YAML and JSON do not. Python: `coverage.py` with branches and subprocesses over `tests/integration/py`, which runs `stack.py` and the other tools as real processes against real Docker and real git repositories. TypeScript: `vitest run -c tests/integration/vitest.config.ts` with `@vitest/coverage-v8` over `unit/*.spec.ts` against a live stack and a real Chromium; the engine and web suites add nothing to the count. Both are `ci.steps.json` steps of stage `coverage` (`stack` and `heavy` true): `integration-py` ends with `coverage json -o $BSTUDIO_COVERAGE_DIR/integration-py/coverage.json`, `integration-ts` uses the lcov reporter with `reportsDirectory` `$BSTUDIO_COVERAGE_DIR/integration-ts`. Files of plans 02 to 05 that this plan fixes are covered by the unit test the fix procedure demands and measured with their own plan. The Vitest files are `*.spec.ts` so that `deno test` does not collect them.
+
+| Hard to reach | How the test gets there |
+|---|---|
+| `up` never becomes ready | `up --workers FILE` naming `/bin/false`, `--ready-timeout-s 30`: exit 1 |
+| Docker unreachable | `DOCKER_HOST=unix:///nonexistent`: exit 1 with a message |
+| amd64 naming on an arm64 laptop, and the reverse | pure `arch_of(machine)`, table of both and an unknown value (exit 2) |
+| `references` rollback | a file that is not an array |
+| Unequal merge trees | pure `verdict(tree_a, tree_b, conflicts, owners)` |
+| `bsim_read.py` under `python3 -I` | `read()` runs `uv run python -I`, so the subprocess is the measured interpreter |
+| Teardown with `BSTUDIO_KEEP`, `BSTUDIO_BASE_URL` | the unit spec calls `stackConfig`, setup and teardown with each environment |
+| Code that runs inside the page | `page.ts` evaluates constant string expressions; every decision is made in Node |
+| A false success that the product never produces | `killVerdict` is pure and takes planted rows |
+
+Mutation check, critical files: `merge_order.py`, `check_fixes.py`, `py/bsim_read.py`, `helpers/judge.ts`. `specs/coverage/06.yaml`: no rows.
 
 ## Requirements
 
@@ -94,7 +113,8 @@ Thresholds are the program's (T_CANCEL, T_NVE, T_PYSCF, T_SCF, T_FIELD, T_MD_WAL
 | H5 | Resume and CLI replay are exact | E05, E08 | any differing byte |
 | H6 | Browser and server agree | W06-01 to W06-13 | any assertion fails |
 | H7 | A reconnecting page loses and repeats nothing | W06-03 in three browsers | a missing or repeated `seq` |
-| H8 | The checks can fail | F1 to F8 | an injected fault stays green |
+| H8 | The checks can fail | F1 to F8 and the planted faults of the unit specs | an injected fault stays green |
+| H9 | The tools and helpers are fully tested | `ci.py coverage --plan 06`, `check_tests.py --plan 06` | a missed line, branch or function, or a refused test |
 
 | Given | When | Then | Req | Test |
 |---|---|---|---|---|
@@ -119,7 +139,7 @@ Thresholds are the program's (T_CANCEL, T_NVE, T_PYSCF, T_SCF, T_FIELD, T_MD_WAL
 
 ## Execution contract: one shot, nothing left open
 
-Program contract applies. Done means H1 to H8 hold with evidence in `release/evidence/06/`, `python3 tools/ci.py all` is green on the merged tree, and `fixes.json` lists every fix. No seam test is weakened to pass. Parts of the hand-off that need an edition module are not open items: they are named in "Hand-offs to plans 07, 08 and 09".
+Program contract applies. Done means H1 to H9 hold with evidence in `release/evidence/06/`, `python3 tools/ci.py all` is green on the merged tree, and `fixes.json` lists every fix. No seam test is weakened to pass. Parts of the hand-off that need an edition module are not open items: they are named in "Hand-offs to plans 07, 08 and 09".
 
 ## Preflight gate
 
@@ -128,6 +148,7 @@ Print one line per row; stop on any failure.
 | Needed | Check |
 |---|---|
 | Plans 02 to 05 merged, branches `plan/02..05` still exist | `git branch --list 'plan/0[2-5]'`; `python3 tools/ci.py all` passes |
+| Coverage and test-check tools (plan 10 part A) | `python3 tools/ci.py coverage --plan 01` and `python3 tools/check_tests.py --plan 01` exit 0 |
 | Docker, 15 GB free, load below 10 | `docker info` within 20 s; `df -g .`; `uptime` |
 | Both workers build for Linux | `python3 tools/heavy.py -- python3 tools/build.py bmat bqchem --target linux-<arch>` |
 | Playwright browsers (a download; Evint approves) | `pnpm exec playwright install chromium firefox webkit` |
@@ -135,7 +156,7 @@ Print one line per row; stop on any failure.
 
 ## Global Constraints
 
-Program constraints apply. Also: one worktree, `.claude/worktrees/plan-06`; no `page.route` or stub for anything under `/api`; no sleep used as a proof (poll a state with a deadline); every suite starts from a reset stack; seeds are printed and can be set with `BSTUDIO_SEED`.
+Program constraints apply, and every task follows plan 00 "Review of every task". Also: one worktree, `.claude/worktrees/plan-06`; no `page.route` or stub for anything under `/api`; no sleep used as a proof (poll a state with a deadline); every suite starts from a reset stack; seeds are printed and can be set with `BSTUDIO_SEED`.
 
 ## Review Focus
 
@@ -164,10 +185,11 @@ Program constraints apply. Also: one worktree, `.claude/worktrees/plan-06`; no `
 tests/integration/
   stack.py  stack.compose.yaml  workers.json  ci.steps.json  {engines,web}/ci.steps.json  merge_order.py  check_fixes.py
   py/{bsim_read.py, test_bsim_read.py, test_stack.py, test_merge_order.py, test_check_fixes.py}
-  helpers/{stack,api,page,examples,playwright}.ts
-  engines/{playwright.config.ts, registry,hand,actions,quantum,control,limits,logs}.spec.ts
+  helpers/{stack,api,page,examples,playwright,judge}.ts
+  vitest.config.ts  unit/{stack,api,page,examples,playwright,judge}.spec.ts
+  engines/{playwright.config.ts, registry,hand,isolation,actions,quantum,control,limits,logs}.spec.ts
   web/{playwright.config.ts, web-client,artifact-reader,reconnect,draft-sync,jobs,projects,run,compare,
-       settings,about,csp,version,a11y}.spec.ts  web/reader-page.ts
+       settings,about,csp,version,a11y}.spec.ts
   faults/{faults.config.ts, kills.spec.ts}
 ```
 
@@ -176,7 +198,7 @@ Plan 05 names two files `*.test.ts`; here they are `web-client.spec.ts` and `dra
 ## Shared interfaces (used by plans 07, 08, 09)
 
 ```text
-python3 tests/integration/stack.py up|down [--reset]|seed|logs|stop|start|pause|unpause|kill <service|worker>|
+python3 tests/integration/stack.py up [--workers FILE] [--ready-timeout-s N]|down [--reset]|seed|logs|stop|start|pause|unpause|kill <service|worker>|
         app-version <v>|cp <sha256> <dest>|corrupt <sha256>|sql "<query>"|env|
         exec [--put NAME=PATH]... [--get NAME=PATH]... -- ARGV...|references <file|none>   --plan NN   # NN 06..09
 ```
@@ -207,6 +229,14 @@ export function watchPage(page: Page): { assertClean(): void };   // CSP violati
 export function expectAccessible(page: Page): Promise<void>;      // axe serious/critical, one h1, no horizontal overflow
 export function openRun(page: Page, edition: Edition, attemptId: string): Promise<void>;
 export function waitForState(page: Page, state: AttemptState, timeoutMs: number): Promise<void>;
+// helpers/judge.ts   pure; imports no product package
+export function ljSum(positions: Float64Array, cell: number[], lj: { sigma; epsilon; cutoff; mode }): { energy: number; maxForce: number };
+export function msd(unwrapped: Float64Array, frames: number, atoms: number, maxLag: number): Float64Array;   // centre of mass removed, all origins
+export function estimateViolations(rows: { case; memoryMib; rssMib; outputBytes; storedBytes }[]): string[];
+export function minimalPassing(run: (bytes: number) => Promise<boolean>, lo: number, hi: number, step: number): Promise<number>;  // throws if run(lo) succeeds or run(hi) fails
+export function killVerdict(attempts, artifacts, objects): string[];       // the K02 violations
+export function killRunValid(trials): string[];                            // the K03 violations
+export function logViolations(lines: string[], required: Record<string, string[]>, markers: string[]): string[];
 // helpers/examples.ts
 export function seedExamples(): Promise<Examples>;
 type Examples = { materials: { projectId; md; mc; relax; rdf; msd; vacancy; cancelledMd }; quantum: { projectId; h2; h2o; densityField; orbitalField; nonconverged } }; // attempt ids
@@ -220,9 +250,9 @@ All agents work in the one worktree and commit only their own files (a product f
 | Group | Tasks | Files owned | Waits for |
 |---|---|---|---|
 | G0a merge check | 1 | `merge_order.py`, its test | preflight |
-| G0b base | 2, then 3 | `stack*`, `workers.json`, `ci.steps.json`, `helpers/**`, `py/bsim_read*`, `py/test_stack.py`, `engines/{playwright.config,registry.spec,hand.spec}.ts`, `engines/ci.steps.json` | preflight |
+| G0b base | 2, then 3 | `stack*`, `workers.json`, `ci.steps.json`, `helpers/**`, `unit/**`, `vitest.config.ts`, `py/bsim_read*`, `py/test_stack.py`, `engines/{playwright.config,registry.spec,hand.spec,isolation.spec}.ts`, `engines/ci.steps.json` | preflight |
 | G1 engine seams | 4, 5, 6 | `engines/{actions,quantum}`; `engines/control`; `engines/limits` | 3 |
-| G2 web seams | 7, 8, 9 | `web/ci.steps.json`, `web/{playwright.config,web-client,artifact-reader,draft-sync,about,csp,version}*`, `reader-page.ts`; `web/{jobs,projects,run,compare,settings,a11y}`; `web/reconnect` | 3 |
+| G2 web seams | 7, 8, 9 | `web/ci.steps.json`, `web/{playwright.config,web-client,artifact-reader,draft-sync,about,csp,version}*`; `web/{jobs,projects,run,compare,settings,a11y}`; `web/reconnect` | 3 |
 | G3 faults | 10 | `faults/**` | 3 |
 | G4 close | 11 | `engines/logs`, `check_fixes*`, `specs/requirements/06.yaml`, `release/evidence/06/` | 1, G1, G2, G3 |
 
@@ -235,23 +265,27 @@ Longest chain: 2 -> 3 -> 8 -> 11.
 ### Task 1: Merge-order check
 **Files:** `merge_order.py`, `py/test_merge_order.py`.
 **Interfaces:** `merge_order.py --base REF --branches A,B,C,D [--root DIR]`: two detached worktrees under `.claude/worktrees/plan-06-order-{a,b}`, merging in the given and the reverse order; runs `check_ownership.py` per branch; exit 0 only with no conflict and equal `HEAD^{tree}`; removes its own two worktrees.
-- [ ] Test on a temp repository: disjoint branches exit 0; F7 exits 1 naming the file. Run, FAIL; implement; PASS.
+- [ ] Tests on temp repositories: disjoint branches exit 0; F7 exits 1 naming the file and both worktrees are gone afterwards; `ownership_violation_exits_1`; `verdict` table: equal trees and no conflict 0; unequal trees, a conflict or an ownership failure 1. Run, FAIL; implement; PASS.
 - [ ] Run on `plan/02..05` with the plan 01 merge commit as base, then `ci.py all` in order a (equal trees make order b the same input). Save tree ids and the log to `release/evidence/06/h7/`. A difference stops the plan.
 - [ ] Commit `test(integration): prove wave 1 merges in either order`
 **Acceptance:** H1, F7; program FR-5.
 
 ### Task 2: Running stack, reader and helpers
-**Files:** `stack.py`, `stack.compose.yaml`, `workers.json`, `ci.steps.json` (stage `unit`: `uv run pytest tests/integration/py`), `helpers/{stack,api,page,playwright}.ts`, `py/{bsim_read,test_bsim_read,test_stack}.py`, `engines/{playwright.config.ts,ci.steps.json}`. `test_stack.py` also checks that each of `engines` and `web` that has a `playwright.config.ts` has a step naming it.
+**Files:** `stack.py`, `stack.compose.yaml`, `workers.json`, `ci.steps.json` (stage `unit`: `uv run pytest tests/integration/py`; stage `coverage`: see Coverage), `helpers/{stack,api,page,playwright,judge}.ts`, `vitest.config.ts`, `unit/{stack,api,page,playwright,judge}.spec.ts`, `engines/isolation.spec.ts`, `py/{bsim_read,test_bsim_read,test_stack}.py`, `engines/{playwright.config.ts,ci.steps.json}`. `test_stack.py` also checks that each of `engines` and `web` that has a `playwright.config.ts` has a step naming it.
 **Interfaces:** "Shared interfaces" above. `workers.json`: `[{"edition":"materials","path":"/opt/workers/bmat"},{"edition":"quantum","path":"/opt/workers/bqchem"}]`, with `dist/bin/linux-<arch>` mounted at `/opt/workers`.
-- [ ] Tests: reader accepts a file written by the test with `struct` and rejects each of five corruptions; `test_stack`: bad plan exits 2, 06 gives port 8086, rendered compose config has `engine` on `enginedb` only, no network holding both `app` and `engine`, and every published port on 127.0.0.1; `env` prints exactly the listed keys. FAIL, implement, PASS.
-- [ ] `stack.py up --plan 06`; `ready` is ok. A host request with `Host: evil.example` gets 403; from `engine` as uid 65532 neither an external name nor `app:8080` connects.
+- [ ] `test_bsim_read`: a file written with `struct` is accepted; `array` rejects bad magic, version, padding, short payload, shape mismatch; `manifest_rejects_flipped_byte`, `_wrong_size`, `_missing_file`, `_empty_artifacts`, each exit 1 naming the file, beside an accepted manifest. FAIL, implement, PASS.
+- [ ] `test_stack`, real processes: unknown command, missing `--plan`, `--plan 05` and `10` exit 2; 06 gives port 8086; rendered compose has `engine` on `enginedb` only, no network holding both `app` and `engine`, every published port on 127.0.0.1; `env` prints exactly the listed keys; `sql "select 1/0"` exits non-zero; `cp` of an unknown digest exits 1; `exec --get` of a name not created writes nothing and keeps the command's code; `references x` with `BSTUDIO_BASE_URL` set exits 2; after `down --reset` the volumes and `.dev/plan-NN` are gone; the `up` rows of the Coverage table. Each of `engines` and `web` with a `playwright.config.ts` has a step naming it. FAIL, implement, PASS.
+- [ ] `unit/judge.spec.ts`, hand values: two atoms at 1.5 sigma, force-shifted 2.5, give the energy and force written as literals; `msd` of one atom moving (1,0,0) per frame among two atoms is 0, 0.25, 1; `estimateViolations` reports rss above estimate, rss missing or <= 1 MiB, stored 0 or above estimate, and nothing for a good row; `minimalPassing` finds 640 for a `run` true from 640, and throws when `run(lo)` is true; `killVerdict` reports a live attempt, a missing object, a wrong hash, an unlisted required artifact, two successes of one job; `killRunValid` reports 14 live hits of any one target and 19 successes; `logViolations` reports a missing event, a missing field, a non-JSON line, a marker.
+- [ ] `unit/page.spec.ts`, real Chromium on a real local server: a clean page passes `watchPage` and `expectAccessible`; each of a console error, a CSP violation, a request to a second port, two `h1`, an `img` without `alt`, a 2000 px wide element makes the helper throw.
+- [ ] `unit/{stack,api,playwright}.spec.ts` on the live stack: every export once with a literal expectation, and its error: `stack("nope")` rejects; `engineExec` returns a non-zero code; `settle` with 1 ms throws; `stored` of an unknown attempt throws; `read` of a corrupt file throws; `openRun` then `waitForState` for a state never reached throws after its timeout.
+- [ ] `engines/isolation.spec.ts` (E11): `foreign_host_403`; as uid 65532 (`setpriv` through `engineExec`, asserting `id -u`), `bash` `/dev/tcp` connects to `postgres:5432` and to neither `app:8080` nor `1.1.1.1:443`.
 - [ ] `python3 tools/ci.py integration --plan 06 --list` and the same without `--list` must not fail for lack of Deno test files; if it does, that is a plan 01 defect (rule 4).
 - [ ] Commit `test(integration): add running stack, independent reader and helpers`
 **Acceptance:** FR-607.
 
 ### Task 3: Registration and example runs
-**Files:** `engines/registry.spec.ts`, `engines/hand.spec.ts`, `helpers/examples.ts`.
-- [ ] E01: `engines.json` and `/capabilities` list both editions; each digest equals Python `hashlib` of the mounted binary; actions are `md,mc,relax,analyze` and `scf,field`; `resume` is a materials feature. `bqchem basis --name N --elements 1,...,10` run with `engineExec`, `rfc8785`-canonicalized by Python, equals each served `basisSets` entry. F3.
+**Files:** `engines/registry.spec.ts`, `engines/hand.spec.ts`, `helpers/examples.ts`, `unit/examples.spec.ts` (every id returned; states `succeeded` except `cancelledMd` `cancelled` and `nonconverged` `nonconverged`; ids distinct).
+- [ ] E01: `engines.json` and `/capabilities` list both editions; each digest equals Python `hashlib` of the mounted binary; actions are `md,mc,relax,analyze` and `scf,field`; `resume` is a materials feature. `bqchem basis --name N --elements 1,...,10` run with `engineExec`, `rfc8785`-canonicalized by Python, equals each served `basisSets` entry, whose names are exactly `sto-3g` and `6-31g`. F3.
 - [ ] E09 and E10 in `hand.spec.ts` (Part 2): the `engineExec` and `setReferences` tests. FAIL first with the helper's command absent, then PASS. Commit `test(integration): prove hand runs and references loading`.
 - [ ] `seedExamples`: structures use `buildLattice` (FCC 4x4x4) and inline H2, H2O; runs are short (each under 30 s) and state `memoryMib` 1024, which also fits the shipped engine; `cancelledMd` is a long run cancelled after its first metrics event. `stack.py seed` calls it and prints the ids.
 - [ ] Commit `test(integration): register real engines and seed example runs`
@@ -273,8 +307,8 @@ Longest chain: 2 -> 3 -> 8 -> 11.
 **Acceptance:** H4, FR-605.
 
 ### Task 7: Client, reader, draft, headers
-**Files:** `web/playwright.config.ts`, `web/ci.steps.json`, `web/{web-client,artifact-reader,draft-sync,about,csp,version}.spec.ts`, `web/reader-page.ts`.
-`createArtifactClient` needs a Worker, so `reader-page.ts` and `artifact.worker.ts` are bundled with esbuild and served by `page.route` at `/__reader` on the app's origin; only those two static files are routed.
+**Files:** `web/playwright.config.ts`, `web/ci.steps.json`, `web/{web-client,artifact-reader,draft-sync,about,csp,version}.spec.ts`.
+`createArtifactClient` needs a Worker, so the spec bundles `artifact.worker.ts` and a three-line entry (esbuild `stdin`, no source file) and serves both by `page.route` at `/__reader` on the app's origin; nothing else is routed.
 - [ ] W06-01, 02, 04, 10, 11, 12 (assertions in plan 05's table). W06-12 is tagged `@dev-stack` and uses `stack.py app-version e2e-new` against the web build `dev`, then restores it. Run `S web`; commit `test(integration): prove web client against the real API`
 **Acceptance:** H6, F1.
 
@@ -290,17 +324,20 @@ Longest chain: 2 -> 3 -> 8 -> 11.
 
 ### Task 10: Seeded kills
 **Files:** `faults/{faults.config.ts,kills.spec.ts}`. Assertions: K01 to K03.
-- [ ] Write; record F2; run `python3 tools/heavy.py --timeout-s 7200 -- pnpm exec playwright test -c tests/integration/faults/faults.config.ts`; save seed, the 100 rows and counts to `release/evidence/06/kills.json`; commit `test(integration): 100 seeded kills never give false success`
+- [ ] Write; K02 and K03 call `killVerdict` and `killRunValid`; record F2 on the live data (delete one object, verdict counts 1); run `python3 tools/heavy.py --timeout-s 7200 -- pnpm exec playwright test -c tests/integration/faults/faults.config.ts`; save seed, the 100 rows and counts to `release/evidence/06/kills.json`; commit `test(integration): 100 seeded kills never give false success`
 **Acceptance:** H3, F2.
 
 ### Task 11: Logs, trace, fixes and evidence
 **Files:** `engines/logs.spec.ts`, `check_fixes.py`, `py/test_check_fixes.py`, `specs/requirements/06.yaml`, `release/evidence/06/`.
 **Interfaces:** `check_fixes.py --base REF --fixes release/evidence/06/fixes.json [--root DIR]`.
-- [ ] `check_fixes` test on a temp repository (F8). FAIL, implement, PASS. Run it on the branch.
+- [ ] `check_fixes` tests on temp repositories: `covered_commit_exits_0`; `entry_for_other_commit_exits_1`; `unlisted_path_exits_1`; F8 (no entry) exits 1; a commit inside plan 06 paths only needs none. FAIL, implement, PASS. Run it on the branch.
 - [ ] L01. Write `06.yaml`. `uv run python tools/trace.py` passes; then assert that every M/Q ID whose program "Proven in" column names only 04, 05 or 06 has a `proven` entry, and record any that does not as a failure.
 - [ ] After the last fix, rerun `S engines`, `S web`, `ci.py all`, and, if any fix touched `apps/scheduler`, `apps/api` or `server-kit`, rerun Task 10.
 - [ ] `gates.json`: program C6 rows for A04, A05, A06, A22, A24 with both worker digests and `arch`. Commit `docs: add integration evidence`
-**Acceptance:** H1 to H8.
+- [ ] `python3 tools/heavy.py -- python3 tools/mutate.py --critical tests/integration/helpers/judge.ts tests/integration/py/bsim_read.py tests/integration/merge_order.py tests/integration/check_fixes.py --out release/evidence/06/mutate.json` exits 0: every surviving change is killed by a new test or recorded as equivalent with its reason.
+- [ ] `python3 tools/ci.py coverage --plan 06` exits 0; `python3 tools/check_tests.py --plan 06` exits 0.
+- [ ] Final branch review (plan 00, "Review of every task", item 6).
+**Acceptance:** H1 to H9.
 
 ## Hand-offs to plans 07, 08 and 09
 
@@ -318,38 +355,40 @@ Test titles start with the ID; those that prove a requirement also carry `T-M-Sx
 
 ## engines/actions.spec.ts
 
+Refusals assert the status and `code`, and an unchanged job count.
+
 **E02 materials actions.** For `md`, `mc`, `relax`, `analyze` with `rdf`, `msd`, `vacancy_formation`: state `succeeded`, validity `accepted`; artifact names are exactly C3's plus `manifest.json`; for each file, `bsim_read manifest` passes and the API's `sha256` and data bytes (all chunks) equal the copied file and its payload. Structure imported once by upload (extended XYZ) and once inline, with equal canonical bytes. Physics, computed in the test from the payloads:
-- `md`: frame count is `floor(steps/stride) - floor(warmup/stride)`; for each frame whose step also has a thermo row, a plain O(N^2) minimum-image force-shifted LJ sum equals column `potential` within 1e-10 relative; `max|total - total0| / max(|total0|, kinetic0)` over rows is at most T_NVE.
-- `mc`: the same energy check; no `time` column; `mc_acceptance` in (0, 1).
-- `relax`: the recomputed largest force at `positions.bsar` is at most `force_tol`.
+- `md`: frame count is `floor(steps/stride) - floor(warmup/stride)`, above 0, and every frame has a thermo row (assert the matched count); `ljSum` of each equals column `potential` within 1e-10 relative; positions differ between first and last frame; the last `kinetic` equals `sum(0.5 m v^2)` of `velocities_final`; `total == potential + kinetic`; `max|total - total0| / max(|total0|, kinetic0)` is at most T_NVE.
+- `mc`: the same frame and energy checks; no `time` column; `mc_acceptance` in (0, 1).
+- `relax`: one atom of the lattice is moved by 0.1 sigma; the initial `maxForce` is above `force_tol`, the final one at `positions.bsar` is at most it, the energy fell and positions changed.
 - `vacancy_formation`: summary equals `E_vac - (N-1)/N * E_bulk` from the two input manifests within 1e-12 relative.
-- `rdf`, `msd`: shapes match the config's `bins` and `max_lag_frames`; `msd[0] == 0`; rdf is 0 below `0.8 sigma`.
+- `rdf`, `msd`: shapes match `bins` and `max_lag_frames`; rdf is 0 below `0.8 sigma` and above 1 somewhere in the first shell; `msd.bsar` equals `msd()` of `positions + images * cell` within 1e-10, starting at 0 and ending above 0.
 
 ## engines/quantum.spec.ts
 
 **E03 scf and field.** Structure, basis name and expected energy come from a committed `fixtures/reference/quantum` case (H2 and H2O): `e_total` within T_PYSCF. With `density.bsar` P and `overlap.bsar` S, `sum_ij P_ij S_ij` equals the electron count within T_SCF. `field` density of H2 on a 64^3 grid with 6 bohr margin integrates (cell volume from the grid as plan 01's schema defines it) to 2 within 1%, and so does twice the squared orbital 0. H2O is not integrated: the oxygen 1s core is too narrow for this spacing (errors up to about 1 electron, depending on where the nucleus falls between points). Instead ten H2O grid values are compared with the density Python computes from P, the basis and the grid, to 1e-8 relative. API bytes equal files as in E02.
-**E04 nonconverged.** `max_iterations: 1` on H2O: `nonconverged`, `partial`, only trace, overlap, diagnostics and manifest; summary has no `e_total` or `e_electronic`; a `field` recipe on it and a comparison including it are refused.
+**E04 nonconverged.** `max_iterations: 1` on H2O: `nonconverged`, `partial`, only trace, overlap, diagnostics and manifest; summary has no `e_total` or `e_electronic`; a `field` recipe on it is 422 `scientific_validation` with issue `input_not_accepted`, and a comparison of it with an accepted run is 422 `scientific_validation`; the same `field` on an accepted H2O run is accepted.
 
 ## engines/control.spec.ts
 
-**E05 cancel and resume.** 256 atoms, 20,000 steps. Cancel after the third metrics event: 202 within 1 s, terminal `cancelled` within 5 s, `checkpoint.bin` present. Resume: `succeeded`, `resumeOf` set; `thermo`, `positions`, `images`, `steps` and `velocities_final` equal byte for byte those of an uninterrupted run of the same recipe. Quantum: cancel a running 64-AO `direct` scf, same time limits, state `cancelled`.
+**E05 cancel and resume.** 256 atoms, 20,000 steps. Cancel after the third metrics event: 202 within 1 s, terminal `cancelled` within 5 s, `checkpoint.bin` present. Resume: `succeeded`, `resumeOf` set; its first metrics `step` is above the cancelled attempt's last one, and its manifest `inputs` lists `previous` with the cancelled manifest's digest; `thermo`, `positions`, `images`, `steps` and `velocities_final` equal byte for byte those of an uninterrupted run of the same recipe. Quantum: cancel a running 64-AO `direct` scf, same time limits, state `cancelled`.
 **E08 CLI replay.** For `md` and `scf`: the stored config, run with `bmat run` / `bqchem energy` through `engineExec`, gives artifacts with the manifest's digests.
 
 ## engines/limits.spec.ts
 
-**E06 estimates.** Cases: `md` 256 atoms 10,000 steps (also wall <= 120 s), `md` 32,768 atoms 100 steps, `mc` 864 atoms, `relax` 256, `scf` 64 AO `dense` and `packed`, `field` 128^3. Each: `rss_peak_mib` of the `attempt_terminal` log line <= the recipe's `memoryMib`, and the sum of artifact `bytes` <= `outputBytes`. A case the estimate refuses must be refused at recipe validation, never fail at run time.
-**E07 address space.** For each E06 config run the binary with `engineExec` under `prlimit --as=X`, bisecting X to 16 MiB: minimal X <= `(memoryMib + 512) MiB`. Then submit the biggest case of each edition with `memory_budget_mib = memoryMib` (the tightest limit the platform can set): `succeeded`.
+**E06 estimates.** Cases, each of which MUST be accepted and succeed: `md` 256 atoms 10,000 steps (also wall <= 120 s), `md` 32,768 atoms 100 steps, `mc` 864 atoms, `relax` 256, `rdf`, `msd`, `vacancy_formation`, `scf` 64 AO `dense`, `packed` and `direct`, `field` 128^3. `estimateViolations` over them is empty: `rss_peak_mib` of the `attempt_terminal` line (above 1 MiB; a case under 1 s is measured by polling `VmHWM` in `engineExec`) <= `memoryMib`, and the sum of artifact `bytes`, above 0, <= `outputBytes`. One `md` with `memory_budget_mib: 1` is refused at recipe creation: 422 `scientific_validation`, issue `budget_exceeded`.
+**E07 address space.** For each E06 case `minimalPassing` runs the binary with `engineExec` under `prlimit --as=X` (lower bound 16 MiB, which it asserts to fail; step 16 MiB): the result is <= `(memoryMib + 512) MiB`. Then submit the biggest case of each edition with `memory_budget_mib = memoryMib` (the tightest limit the platform can set): `succeeded`.
 
 ## web specs
 
-W06-01 to W06-13: assertions are plan 05's table, unchanged except the two file names and the W06-12 method.
+W06-01 to W06-13: assertions are plan 05's table, unchanged except the two file names and the W06-12 method. W06-02 also asserts that the number of frames read equals `shape[0]` and is above 0. W06-07 compares every displayed summary value and digest with `stored()` output.
 
 ## faults/kills.spec.ts
 
 **K01 runs.** 25 trials each for worker (`kill worker`: SIGKILL of the `bmat` or `bqchem` pid), scheduler (`kill engine`), `app` and `postgres`, order and delay (uniform in 0 to 1.2 times that run's measured duration, taken from three unkilled runs) from the seed. Each trial: submit a short `md` or `scf`, kill, `start` the service, `settle`; a submit that got no reply is repeated with the same idempotency key and must give one job.
 **K02 verdict.** After all trials, from `stack.py sql`: no attempt in `queued`, `starting`, `running`, `cancelling` or `finalizing`; for every `succeeded` attempt, each artifact row's object exists and `hashlib` equals `sha256`, and every required artifact of its action is listed; no job has two `succeeded` attempts. Count of violations is 0. F2.
-**K03 not empty.** At least 20 trials end `succeeded` and at least 20 do not; at least 15 worker trials and 15 scheduler trials hit a live attempt. Otherwise the run is invalid and fails.
+**K03 not empty.** At least 20 trials end `succeeded` and at least 20 do not; at least 15 trials of each of the four targets hit a live attempt. Otherwise the run is invalid and fails.
 
 ## engines/logs.spec.ts
 
-**L01.** Over the saved logs of one `engines` run with a project named `MARKER-7f3a` and an atom coordinate `1.2345678901`: `http_request`, `job_submitted`, `attempt_state`, `attempt_terminal`, `scheduler_started`, `engine_registered`, `sse_open`, `sse_close`, `migration_applied` each occur with the program's fields; neither marker occurs anywhere.
+**L01.** The test creates a project named `MARKER-7f3a` with an atom coordinate `1.2345678901`, runs one job, sends a foreign `Host`, fills the queue with `engine` stopped until a submit is refused (then deletes that project and starts `engine`), and reads a corrupted artifact. It then reads live `stack.py logs`, which hold its own `job_id`. `logViolations` is empty: `http_request`, `request_refused`, `job_submitted`, `submit_refused`, `attempt_state`, `attempt_terminal`, `scheduler_started`, `engine_registered`, `artifact_integrity_failed`, `sse_open`, `sse_close`, `migration_applied` each occur with the program's fields; neither marker occurs anywhere.

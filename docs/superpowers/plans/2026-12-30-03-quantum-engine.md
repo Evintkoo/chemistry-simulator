@@ -113,10 +113,35 @@ All of `core.*` comes from plan 01, including the bohr and hartree constants. Al
 | Direct provider too slow at 64 AOs | primitive pair table built once; measured in E-Q05 | `e_q05_records_every_size` |
 | DIIS near-singular B | drop oldest, record | `diis_identical_errors_is_singular` |
 
+## Coverage and hard-to-reach code
+
+Program "Coverage and test quality" applies. Counted: every `.blood` file under `packages/quantum-engine/src` and `apps/bqchem-cli/src` (generated `basis_data.blood` and `build_info.blood` hold constants only), `tools/qc_*.py`, and `reference/pyscf/{boys,cases,run}.py`.
+
+| Files | Measured by |
+|---|---|
+| Blood | `tools/bcov` (plan 10 part A), over `blood test` and over `dist/bin/<target>/bqchem` as started by `worker_tests` and the Python tests |
+| `tools/qc_*.py` | `coverage.py` with branches and subprocesses |
+| `reference/pyscf` | `coverage run --branch` around `pytest` inside the harness container, then `coverage json` with paths relative to `/repo`, written to `$BSTUDIO_COVERAGE_DIR/pyscf/coverage.json` by a `coverage` step of that name in `reference/pyscf/ci.steps.json`; `tools/tests/test_qc_harness.py` (marked `heavy`) starts it, so `ci.py coverage --plan 03` includes it |
+
+| Hard to reach | How the test gets there |
+|---|---|
+| Final-gate and convergence failures | pure `qc.scf.converged` and `final_gates`, each criterion failing alone |
+| Non-finite value inside SCF | pure `qc.scf.finite_check` |
+| DIIS drop warning (no fixture molecule drops at the normal limit) | pure `qc.scf.report_drops` with captured stdout, and `scf_reports_drops`: H2O with `diis_max_coefficient` 0.5 (an `Options` field, 1e4 in every real run, not in the config) ends converged with `diis_drops > 0` and as many `qc.diis_drop` warnings |
+| Jacobi sweep limit, huge `theta` | `symmetric_limited(a, 0)`; pure `rotation` |
+| Cancel checks inside loops | `Ctx.checks` counts the calls; tests assert the exact count per kernel |
+| Budget exactly met | pure `qc.memory.fits` |
+| Emitter failure in `Ctx` | emitter that already sent its terminal line; worker spawned with stdout closed |
+| Read and write errors | artifact path that is a directory; `--out` that is a file |
+| macOS and Linux RSS units | pure `rss_bytes(value, platform)` |
+| Pilot, gate and mutation tool branches | pure verdict functions, plus runs on small case lists and a tiny temporary Blood package |
+
+Critical files for the mutation check (`tools/mutate.py`): `boys, hermite, oneint, eri, eigen, orth, fock, diis, scf, grid, domain, basis, memory, job` (`.blood`), `apps/bqchem-cli/src/{config,artifacts,worker}.blood`, `tools/qc_gates.py`, `tools/qc_experiments.py`. Expected rows in `specs/coverage/03.yaml`: none, apart from mutants proven equivalent.
+
 ## Requirements
 
 - **QFR-01** The engine MUST reject, with the C2 code shown: odd or non-positive electron count, multiplicity other than 1 (`invalid_electronic_state`); nuclei closer than 0.1 bohr (`overlapping_atoms`); non-finite numbers (`non_finite`); empty atom list or duplicate id (`invalid_shape`); `units` other than `atomic` (`invalid_units`); Z above 10, unknown basis, altered shell data, method other than `rhf` (`unsupported_model`); more than 64 AOs (`budget_exceeded`).
-- **QFR-02** Basis data MUST come from the pinned BSE files; their SHA-256 MUST equal `basis.sha256` in the config. `bqchem basis` output, written as RFC 8785 bytes, MUST equal the plan 01 catalog byte for byte (D20).
+- **QFR-02** Basis data MUST come from the pinned BSE files; `basis.name`, `version`, `source` and `sha256` MUST equal the pinned ones, and every element in `basis.shells` MUST carry exactly its pinned shell list (same count, order, `l` and bits). `bqchem basis` output, written as RFC 8785 bytes, MUST equal the plan 01 catalog byte for byte (D20).
 - **QFR-03** AO order MUST be: atoms in structure order; per atom shells stably sorted by l; p as x, y, z.
 - **QFR-04** S, T, V, ERI MUST use chemists' order and satisfy the analytic s formulas to T_S_ANALYTIC (self-overlap 1e-12).
 - **QFR-05** The engine MUST provide `dense`, `packed` and `direct` ERI providers that agree to T_DIRECT unscreened; screening MUST be off when the threshold is 0.
@@ -139,7 +164,7 @@ All of `core.*` comes from plan 01, including the bohr and hartree constants. Al
 | Q-D05 | `manifest_energy_adds_up`, `iteration_records_match_trace`, `nonconverged_summary_has_no_energy` |
 | Q-D06 | `test_e_q02_has_all_points` |
 | Q-D07 | `energies_match_pyscf`, `two_runs_bitwise_equal`, `test_basis_output_equals_catalog` |
-| Q-D08 | `decode_rejects_uhf`, `nonconverged_summary_has_no_energy` |
+| Q-D08 | `decode_rejects`, `nonconverged_summary_has_no_energy` |
 
 ## Acceptance: hypotheses and proofs
 
@@ -165,7 +190,7 @@ Thresholds come from the program table (T_S_ANALYTIC, T_BOYS, T_ERI, T_EIG, T_SC
 |---|---|---|---|---|
 | H2 STO-3G at 1.4 bohr | `bqchem energy` | `accepted`, `e_total = e_electronic + e_nuclear` within 1e-10 (Q-A19) | QFR-06 | `manifest_energy_adds_up` |
 | H2 with charge 1 | run | `invalid_electronic_state`, no artifacts | QFR-01 | `odd_electron_rejected` |
-| one exponent changed in config | run | `unsupported_model` | QFR-02 | `poisoned_basis_rejected` |
+| one exponent changed, or one shell dropped, in config | run | `unsupported_model` | QFR-02 | `poisoned_basis_rejected` |
 | `max_iterations: 1` | worker run | outcome `nonconverged`, validity `partial` | QFR-07 | `worker_nonconverged_partial` |
 | accepted H2 scf | field job | grid matches reference (Q-A17) | QFR-09 | `field_matches_pyscf` |
 | scf of a translated H2 | field job with untranslated config | `input_integrity`, no field | QFR-09 | `field_rejects_foreign_scf` |
@@ -214,7 +239,7 @@ Execution approach: superpowers:subagent-driven-development, groups of "Parallel
 
 ## Global Constraints
 
-Program list applies. Added: internal unit is bohr and hartree everywhere; no engine module except `qc.basis_data` holds a reference number; loops that build matrices run in fixed canonical order; `packages/quantum-engine/package.blood` has `caps: [.Fs, .Stdio, .Clock]`, used only by `qc.job.Ctx`. Every `blood` and `docker` command written in a task runs as `python3 tools/heavy.py --timeout-s 1200 -- env BLOOD_CPU=generic BLOOD_JOBS=4 <command>`; anything that records a time runs under `python3 tools/heavy.py --exclusive`.
+Program list applies. Added: internal unit is bohr and hartree everywhere; no engine module except `qc.basis_data` holds a reference number; loops that build matrices run in fixed canonical order; `packages/quantum-engine/package.blood` has `caps: [.Fs, .Stdio, .Clock]`, used only by `qc.job.Ctx`. Every `blood` and `docker` command written in a task runs as `python3 tools/heavy.py --timeout-s 1200 -- env BLOOD_CPU=generic BLOOD_JOBS=4 <command>`; anything that records a time runs under `python3 tools/heavy.py --exclusive`. Every task is built and reviewed as program "Review of every task" says (records under `release/evidence/03/tasks/`).
 
 ## Review Focus
 
@@ -231,7 +256,7 @@ Program list applies. Added: internal unit is bohr and hartree everywhere; no en
 | Q1 | Elements Z 1..10, each covered by a PySCF fixture | Spec allows only fixture-tested elements |
 | Q2 | Config `basis.shells` is a list `{z, l, exponents, coefficients}` in ascending z, per element stably sorted by l; SP shells are split; coefficients are the raw BSE values (for normalized primitives) | Matches PySCF order; normalization is engine code, visible to tests |
 | Q3 | Config `units` is `"atomic"` | Single unit system; conversion happens before the engine |
-| Q4 | Plan 01's pinned BSE files are embedded as generated Blood string constants; embedded config shells must equal them bit for bit | Detects poisoned data without file access |
+| Q4 | Plan 01's pinned BSE files are embedded as generated Blood string constants; each element in the config shells must equal the pinned list exactly, bit for bit | Detects poisoned data without file access |
 | Q5 | Boys: positive-term series plus downward recursion for x < 35; asymptotic F0 plus upward recursion for x >= 35 | No cancellation below; neglected `erfc(sqrt 35)` term is under 1e-15 relative above |
 | Q6 | Convergence residual is the RMS of `X^T (FPS - SPF) X` | Independent of AO scaling; same vector DIIS uses |
 | Q7 | DIIS history 8; extrapolate from 2 vectors; damping applies only on steps without extrapolation | Mixing both makes the density harder to reason about |
@@ -246,11 +271,11 @@ Program list applies. Added: internal unit is bohr and hartree everywhere; no en
 ## File Structure
 
 ```text
-reference/pyscf/{Dockerfile,pyproject.toml,uv.lock,boys.py,cases.py,run.py,test_harness.py}
+reference/pyscf/{Dockerfile,pyproject.toml,uv.lock,boys.py,cases.py,run.py,test_harness.py,ci.steps.json}
 fixtures/analytic/quantum/*.json            # run configs
 fixtures/reference/quantum/{boys.json,pyscf/*.json,e-q02-cases.json,e-q02.json}
 tools/{qc_gen_basis_blood.py,qc_experiments.py,qc_mutate.py,qc_gates.py}
-tools/tests/{test_qc_basis,test_qc_gen_basis_blood,test_qc_experiments,test_qc_mutate,test_qc_gates}.py
+tools/tests/{test_qc_harness,test_qc_basis,test_qc_gen_basis_blood,test_qc_experiments,test_qc_mutate,test_qc_gates}.py
 tools/experiments/qc/budgets.yaml
 packages/quantum-engine/{package.blood, src/}
   job domain basis basis_data boys hermite oneint eri eigen orth fock diis memory scf grid
@@ -258,6 +283,7 @@ packages/quantum-engine/{package.blood, src/}
   pyscf_ref_tests.blood  invariance_tests.blood
 apps/bqchem-cli/{package.blood, src/}       cli config artifacts worker log (+ tests), build_info.blood (generated)
 specs/requirements/03.yaml
+specs/coverage/03.yaml                       # only mutants proven equivalent
 release/evidence/03/
 ```
 
@@ -270,7 +296,7 @@ Each group of one wave works in its own worktree `.claude/worktrees/plan-03-<gro
 | Group | Tasks, in order | Files owned | Waits for |
 |---|---|---|---|
 | S skeleton | 0 | `memory` (`MAX_LEN` only), `eri` (`Provider` only), with tests | plan 01 |
-| H harness | 1, 2 | `reference/pyscf/**`, `fixtures/reference/quantum/**` | plan 01 |
+| H harness | 1, 2 | `reference/pyscf/**`, `fixtures/reference/quantum/**`, `tools/tests/test_qc_harness.py` | plan 01 |
 | D domain | 3 | `job`, `domain`, `basis`, `basis_data`, `tools/qc_gen_basis_blood.py` and its test | S |
 | E eigen | 8 | `eigen`, `orth` | S |
 | M fock and memory | 9 | `fock`, `diis`, `memory` | S |
@@ -281,7 +307,7 @@ Each group of one wave works in its own worktree `.claude/worktrees/plan-03-<gro
 | R gates | 11 | `pyscf_ref_tests.blood`, `invariance_tests.blood` | C |
 | G grid | 12 | `grid` | C, H |
 | A app | 13, 14, 15 | `apps/bqchem-cli/**`, `fixtures/analytic/quantum/**`, `job` (Task 14), `tools/tests/test_qc_basis.py`, `tools/qc_experiments.py`, `tools/experiments/qc/**`, `fixtures/reference/quantum/e-q02*.json` (Task 15) | G, R |
-| F evidence | 17 | `release/evidence/03/**`, `specs/requirements/03.yaml` | A, T |
+| F evidence | 17 | `release/evidence/03/**`, `specs/{requirements,coverage}/03.yaml` | A, T |
 
 Waves: S and H and T; then D, E, M (and B once Task 1 is done); then I; C; R and G; A; F. A defect that Task 11 finds in an earlier file is fixed in group R; group G edits only `grid`. Longest chain: Tasks 0, 3, 5, 6, 7, 10, 12, 13, 14, 15, 17.
 
@@ -302,10 +328,10 @@ Task numbers are names, not an order: the order is in "Parallel groups". Paths o
 
 ### Task 1: Harness container and Boys reference
 
-**Files:** Create `reference/pyscf/{Dockerfile,pyproject.toml,uv.lock,boys.py,test_harness.py}`, `fixtures/reference/quantum/boys.json`. Developer-only; nothing here ships.
+**Files:** Create `reference/pyscf/{Dockerfile,pyproject.toml,uv.lock,boys.py,test_harness.py}`, `reference/pyscf/ci.steps.json` (stage `coverage`, name `pyscf`, heavy: `docker run` of the harness image with the repository at `/repo` and `$BSTUDIO_COVERAGE_DIR/pyscf` at `/cov`, running `coverage run --branch -m pytest` and then `coverage json -o /cov/coverage.json`), `tools/tests/test_qc_harness.py`, `fixtures/reference/quantum/boys.json`. The harness lock includes `coverage`. Developer-only; nothing here ships.
 **Interfaces:** Consumes plan 01's `packages/domain-core/data/bse/{sto-3g,6-31g}.json` and `data/basis-catalog.json`, mounted read only; this task downloads no basis data. Produces `boys.json` = `{"mpmath_version":str,"input_sha256":hex,"cases":[{"m":u,"x":f,"value":f}]}`.
 
-- [ ] Write `test_harness.py`: `test_digests_match_catalog` (SHA-256 of each BSE source file equals the `sha256` of its catalog entry), `test_basis_has_z_1_to_10`, `test_boys_case_grid` (m 0..8 times x in {0, 1e-14, 1e-8, 1e-3, 0.1, 1, 5, 15, 30, 34.999, 35, 35.001, 40, 80, 200}, 135 cases).
+- [ ] Write `test_harness.py`: `test_digests_match_catalog` (SHA-256 of each BSE source file equals the `sha256` of its catalog entry), `test_basis_has_z_1_to_10`, `test_boys_case_grid` (m 0..8 times x in {0, 1e-14, 1e-8, 1e-3, 0.1, 1, 5, 15, 30, 34.999, 35, 35.001, 40, 80, 200}, 135 cases). `test_qc_harness.py`: `test_container_tests_pass` (runs the harness `pytest` under `coverage` in the container, exit 0, and with `BSTUDIO_COVERAGE_DIR` set the JSON report present; fails, never skips, without Docker).
 - [ ] Run `docker run --platform linux/amd64 ... pytest`; expect FAIL (no `boys.json`).
 - [ ] Implement. `boys.py`: `mp.dps = 50`, value `hyp1f1(m+0.5, m+1.5, -x)/(2*m+1)`.
 - [ ] Run again; expect PASS.
@@ -316,11 +342,13 @@ Task numbers are names, not an order: the order is in "Parallel groups". Paths o
 ### Task 2: PySCF reference fixtures
 
 **Files:** Create `reference/pyscf/{cases.py,run.py}`, `fixtures/reference/quantum/pyscf/*.json`; modify `test_harness.py`. `run.py` also takes `--cases FILE --out FILE` (a JSON list of name, basis, basis_sha256, charge, atoms in bohr) for E-Q02 and writes one curve file `{pyscf_version, input_sha256, points:[{name, basis, converged, e_total}]}`, where `input_sha256` is the SHA-256 of the cases file bytes.
-**Interfaces:** Produces one JSON per case: `{name, pyscf_version, basis, basis_sha256, input_sha256, converged, atoms:[{z,xyz_bohr}], charge, ao_labels, ao_map, s, t, v, eri, eri_indices, e_nuc, e_elec, e_total, dm, mo_energy}`; matrices are flat row-major in engine AO order. `field-h2.json` (the H2 1.4 bohr STO-3G case): `{case, grid:{origin,axes,shape}, rho, orbitals:[[..],[..]]}`.
+**Interfaces:** Produces one JSON per case: `{name, pyscf_version, basis, basis_sha256, input_sha256, converged, atoms:[{z,xyz_bohr}], charge, ao_labels, ao_map, s, t, v, eri, eri_indices, e_nuc, e_elec, e_total, dm, mo_energy}`; matrices are flat row-major in engine AO order. `field-h2.json` (the H2 1.4 bohr STO-3G case) and `field-h2o.json` (the H2O STO-3G case, on a grid with non-orthogonal axes): `{case, grid:{origin,axes,shape}, rho, orbitals:[[..],..]}`, one row per orbital.
+
+Case names: `h2-sto3g, h2-631g, he-sto3g, he-631g, h2o-sto3g, h2o-631g, hf-sto3g, hf-631g, lih-sto3g, beh2-sto3g, bh3-sto3g, nh3-sto3g, ch4-sto3g, ne-sto3g` (14).
 
 Cases (bohr, written in `cases.py`): H2 (1.4) STO-3G and 6-31G; He both; H2O tilted out of every axis plane, STO-3G and 6-31G; HF, LiH, BeH2, BH3, NH3, CH4, Ne in STO-3G, with HF also 6-31G. That is at least 12 cases covering Z 1..10. Geometries are given as rotations of textbook angles and bond lengths; they are inputs, not reference values.
 
-- [ ] Write tests `reference_inputs_are_bohr` (mol.unit is Bohr), `test_all_cases_converged`, `test_ao_map_is_permutation`, `test_outputs_reproducible` (second run gives the same energies to 1e-10), `test_cases_output_records_input_hash` (two-point cases file: `input_sha256` equals its SHA-256 and changes when one coordinate changes).
+- [ ] Write tests `reference_inputs_are_bohr` (mol.unit is Bohr), `test_all_cases_converged` (the 14 names, no more, no less), `test_ao_map_is_permutation`, `test_outputs_reproducible` (second run gives the same energies to 1e-10), `test_cases_output_records_input_hash` (two-point cases file: `input_sha256` equals its SHA-256 and changes when one coordinate changes).
 - [ ] Run; expect FAIL.
 - [ ] Implement `run.py`: `gto.M(unit="Bohr", cart=True, symmetry=False, basis=<dict built from the pinned JSON>, spin=0)`; `scf.RHF(mol)` without density fitting, `conv_tol=1e-12`, `conv_tol_grad=1e-9`, `init_guess="hcore"`, `max_cycle=200`, `direct_scf_tol=0`; integrals `int1e_ovlp_cart`, `int1e_kin_cart`, `int1e_nuc_cart`, `int2e_cart`. `ao_map[i]` is the PySCF index of engine AO i, found by matching (atom, l, exponent list, component) and applied to all arrays. Store the full `eri` when n_ao <= 13, otherwise 500 indices drawn with `random.Random(n_ao)`. Field values use `dft.numint.eval_ao`.
 - [ ] Run; expect PASS. Commit `test(qc): generate PySCF reference fixtures`.
@@ -335,7 +363,7 @@ Cases (bohr, written in `cases.py`): H2 (1.4) STO-3G and 6-31G; He both; H2O til
 namespace qc.job
 pub struct Cancelled {}
 pub struct IterationRecord { iter: u64, e_total: f64, delta_e: f64, delta_p: f64, residual: f64, diis_size: u64 }
-pub struct Ctx { cancel: core.cancel.Poll, emit: Option<core.protocol.Emitter>, diagnostics: Vec<str>, cancelling_sent: bool, last_metrics_ns: u64 }
+pub struct Ctx { cancel: core.cancel.Poll, emit: Option<core.protocol.Emitter>, diagnostics: Vec<str>, cancelling_sent: bool, last_metrics_ns: u64, checks: u64 }   // checks counts calls of check
 pub fn Ctx.new(move cancel: core.cancel.Poll, move emit: Option<core.protocol.Emitter>) -> Ctx
 pub fn Ctx.check(mut c: Ctx) needs JOB fails JOB                  // polls; emits phase "cancelling" once
 pub fn Ctx.phase(mut c: Ctx, name: str) needs JOB fails { core.errors.SimError }
@@ -359,11 +387,11 @@ pub fn build(m: qc.domain.Molecule, s: Snapshot) -> Vec<Ao> fails { core.errors.
 ```
 `Ctx` maps `ProtocolError` and `IoError` to `SimError.Io`. `iteration` appends the `qc.scf_iteration` line and, when the emitter is set and 200 ms have passed (`std.perf.now_ns`), sends the `metrics` event defined in Task 14.
 
-`basis.sha256` is the digest of the pinned source file for the whole basis, not of the shells sent. `verify` requires every element of the molecule to be present and every supplied shell, used or not, to equal the pinned one bit for bit; pinned elements the molecule does not use are allowed, because the platform embeds the whole catalog entry (D20).
+`basis.sha256` is the digest of the pinned source file for the whole basis, not of the shells sent. `verify` requires `name`, `version`, `source` and `sha256` to equal the pinned ones; every element of the molecule to be present; and every element that appears in the supplied shells, used or not, to carry exactly its pinned shell list (same count, order, `l`, exponents and coefficients, bit for bit). Elements the molecule does not use may be absent or present, because the platform embeds the whole catalog entry (D20). Each mismatch is `UnsupportedModel`.
 
 `Ao.coefs` are the final weights: raw coefficient times primitive norm times contraction norm. For s and p, `N = (2a/pi)^(3/4) * (4a)^(L/2)`. Contraction self-overlap is `sum_pq d_p d_q (pi/(a_p+a_q))^(3/2) * f`, with `f = 1` for s and `1/(2(a_p+a_q))` for p; divide every `d` by its square root.
 
-- [ ] Write tests: `nuclear_repulsion_h2` (`== 1.0/1.4` within 1e-15), `electron_count` (H2O: 10, n_occ 5), `odd_electron_rejected`, `triplet_rejected`, `charge_removing_all_electrons_rejected`, `coincident_rejected` (0.099 bohr fails, 0.101 passes), `nan_rejected`, `duplicate_id_rejected`, `z11_rejected`, `whole_catalog_entry_accepted` (H2 with all ten elements: 2 AOs), `missing_element_rejected`, `poisoned_unused_element_rejected`, `ctx_cancel_sends_cancelling_once`, `ao_counts` (H2 STO-3G 2, H2O STO-3G 7, H2O 6-31G 13), `p_order_xyz`, `shells_sorted_by_l`, `pinned_digest_matches` (equals the `sha256` of the catalog entry), `poisoned_basis_rejected` (one exponent times 1.000001 gives `SimError.UnsupportedModel`), `contraction_renormalized` (two equal exponents, coefficients 1 and 1: self-overlap 1 within 1e-12).
+- [ ] Write tests: `nuclear_repulsion_h2` (`== 1.0/1.4` within 1e-15), `electron_count` (H2O: 10, n_occ 5), `odd_electron_rejected`, `triplet_rejected`, `charge_removing_all_electrons_rejected`, `coincident_rejected` (0.099 bohr fails, 0.101 passes), `nan_rejected`, `duplicate_id_rejected`, `z11_rejected` (rows z = 0 and z = 11, both `UnsupportedModel`), `empty_atoms_rejected` (`InvalidShape`), `whole_catalog_entry_accepted` (H2 with all ten elements: 2 AOs), `ctx_cancel_sends_cancelling_once`, `ao_counts` (H2 STO-3G 2, H2O STO-3G 7, H2O 6-31G 13), `p_order_xyz`, `shells_sorted_by_l`, `pinned_digest_matches` (equals the `sha256` of the catalog entry), `poisoned_basis_rejected` (table, each row `UnsupportedModel`, after the unaltered H2O entry is accepted: one exponent times 1.000001; one coefficient times 1.000001; one `l` changed; oxygen's p shell dropped; a shell dropped from an unused element; a shell duplicated; two shells swapped; a used element missing; wrong `name`, `version`, `source`, `sha256`; `pinned("cc-pvdz")`), `contraction_renormalized` (two equal exponents, coefficients 1 and 1: self-overlap 1 within 1e-12).
 - [ ] Run `blood test packages/quantum-engine/src/{job,domain,basis}.blood`; expect FAIL.
 - [ ] Implement. `qc_gen_basis_blood.py` writes plan 01's two BSE source files as `r#"..."#` constants, plus the `name`, `version`, `source` and `sha256` strings of each catalog entry; it never copies shells from the catalog and fails when a source file's SHA-256 differs from the entry (`test_source_digest_mismatch_fails`, on a one-byte-edited temp copy). `pinned` parses the constants with `std.json`, splits `angular_momentum:[0,1]` shells using coefficient row k for l = k, and stably sorts by l per element.
 - [ ] Run; expect PASS. Commit `feat(qc): domain validation and pinned basis import`.
@@ -375,7 +403,7 @@ pub fn build(m: qc.domain.Molecule, s: Snapshot) -> Vec<Ao> fails { core.errors.
 **Files:** Create `boys.blood`, `boys_tests.blood`.
 **Interfaces:** `pub fn qc.boys.fill(x: f64, mut out: [f64]) requires x >= 0.0 && out.len <= 9` sets `out[m] = F_m(x) = integral_0^1 t^(2m) exp(-x t^2) dt`.
 
-For x < 35, with `M = out.len - 1`: `F_M = exp(-x) * sum_{k>=0} (2x)^k / ((2M+1)(2M+3)...(2M+2k+1))`, terms built as `term_0 = 1/(2M+1)`, `term_k = term_{k-1} * 2x/(2M+2k+1)`, stop when `term_k < 1e-17 * sum` (cap 200). Then downward: `F_{m} = (2x F_{m+1} + exp(-x)) / (2m+1)`. For x >= 35: `F_0 = 0.5 * sqrt(pi/x)`, upward `F_{m+1} = ((2m+1) F_m - exp(-x)) / (2x)`. Upward is stable here because `exp(-x)` is negligible against `(2m+1) F_m` for m <= 8; downward and the series add only positive terms. No separate x = 0 branch is needed.
+For x < 35, with `M = out.len - 1`: `F_M = exp(-x) * sum_{k>=0} (2x)^k / ((2M+1)(2M+3)...(2M+2k+1))`, terms built as `term_0 = 1/(2M+1)`, `term_k = term_{k-1} * 2x/(2M+2k+1)`, stop when `term_k < 1e-17 * sum`. There is no iteration cap: for x < 35 the loop ends within 96 terms, and the precondition excludes NaN. Then downward: `F_{m} = (2x F_{m+1} + exp(-x)) / (2m+1)`. For x >= 35: `F_0 = 0.5 * sqrt(pi/x)`, upward `F_{m+1} = ((2m+1) F_m - exp(-x)) / (2x)`. Upward is stable here because `exp(-x)` is negligible against `(2m+1) F_m` for m <= 8; downward and the series add only positive terms. No separate x = 0 branch is needed.
 
 - [ ] Write tests: `boys_at_zero` (`F_m(0) == 1/(2m+1)` within 1e-15), `boys_matches_mpmath` (all fixture cases, `close(got, ref, 0.0, 1e-10)`), `boys_f0_matches_erf` (`sqrt(pi)*erf(sqrt x)/(2 sqrt x)` at x = 0.01, 1, 20), `boys_derivative` (five-point stencil, h = 1e-3, equals `-F_{m+1}` to 1e-9 relative at x = 0.5, 10, 30, 34.99, 35.01), `boys_switch_continuous`.
 - [ ] Run; expect FAIL. Implement as above. Run; expect PASS. Commit `feat(qc): Boys function`.
@@ -457,9 +485,9 @@ Primitive quartet, bra pair (p, P, E^ab) and ket pair (q, Q, E^cd), `alpha = p q
 `(ab|cd) = 2 pi^(5/2) / (p q sqrt(p+q)) * sum_{tuv} E^ab_t E^ab_u E^ab_v sum_{t'u'v'} (-1)^(t'+u'+v') E^cd_t' E^cd_u' E^cd_v' R^0_{t+t',u+u',v+v'}(alpha, P - Q)`, times both `weight`s, summed over primitives.
 
 Storage: dense `n^4` in row-major (ij k l). Packed: element `(ij, kl)` with `ij = pair_index`, `ij >= kl`, stored at `ij(ij+1)/2 + kl`. Direct stores no values. `bound[ij] = sqrt(|(ij|ij)|)`; a unique quartet is skipped when `bound[ij]*bound[kl] < threshold` (never at threshold 0).
-`J[m,n] = sum P[l,s] (mn|ls)`, `K[m,n] = sum P[l,s] (ml|ns)`. Dense and packed loop over all n^4 index tuples. Direct visits unique quartets, lists the 8 permutations, removes duplicates, and for each distinct `(a,b,c,d)` does `J[a,b] += P[c,d] v` and `K[a,c] += P[b,d] v`. Call `ctx.check()` every 256 quartets and every `m` row (`Poll` throttles the file check).
+`J[m,n] = sum P[l,s] (mn|ls)`, `K[m,n] = sum P[l,s] (ml|ns)`. Dense and packed loop over all n^4 index tuples. Direct visits unique quartets, lists the 8 permutations, removes duplicates, and for each distinct `(a,b,c,d)` does `J[a,b] += P[c,d] v` and `K[a,c] += P[b,d] v`. `ctx.check()` cadence: `build` before unique quartet 0, 256, 512, ...; `jk` once per `m` row (dense, packed) or before quartet 0, 256, ... (direct). `Poll` throttles the file check. `unique` is the number of unique quartets considered, `M(M+1)/2`; `skipped` of them were screened.
 
-- [ ] Write tests: `ssss_analytic` (spec 3.5 formula, 20 seeded cases, T_S_ANALYTIC), `eightfold_symmetry` (all permutations of H2O STO-3G, 1e-12), `schwarz_bound` (`|v| <= bound[ij]*bound[kl]*(1+1e-12)+1e-15`), `pair_index_enumerates_without_gaps` (n = 9), `p_eri_matches_s_derivatives` (`(px s|s s)`, `(px py|s s)`, `(px s|py s)`), `jk_identical_across_providers` (seeded symmetric P on H2O, max abs difference 1e-11), `jk_symmetric`, `threshold_zero_skips_nothing`.
+- [ ] Write tests: `ssss_analytic` (spec 3.5 formula, 20 seeded cases, T_S_ANALYTIC), `eightfold_symmetry` (all permutations of H2O STO-3G, 1e-12), `schwarz_bound` (`|v| <= bound[ij]*bound[kl]*(1+1e-12)+1e-15`), `pair_index_enumerates_without_gaps` (n = 9), `p_eri_matches_s_derivatives` (`(px s|s s)`, `(px py|s s)`, `(px s|py s)`), `jk_identical_across_providers` (seeded symmetric P on H2O, max abs difference 1e-11), `jk_symmetric`, `threshold_zero_skips_nothing`, `screened_dimer_skips` (water dimer 12 bohr apart, 6-31G, threshold 1e-10, direct: `unique == 61776`, `0 < skipped < unique`, J and K within 1e-8 of unscreened), `check_counts` (H2O STO-3G, 406 quartets: dense `build` adds 2 to `ctx.checks`, dense `jk` 7, direct `jk` 2; a pre-placed cancel file stops each).
 - [ ] Run; expect FAIL. Implement. Run; expect PASS.
 - [ ] Add `eri_matches_pyscf` to `pyscf_ref_tests.blood` (full or sampled, scaled T_ERI). Run; expect PASS. Commit `feat(qc): electron repulsion integrals with dense, packed and direct providers`.
 
@@ -471,14 +499,16 @@ Storage: dense `n^4` in row-major (ij k l). Packed: element `(ij, kl)` with `ij 
 **Interfaces:**
 ```blood
 pub struct qc.eigen.Eig { values: Vec<f64>, vectors: core.matrix.Matrix, sweeps: u64 }   // ascending, columns
-pub fn qc.eigen.symmetric(a: core.matrix.Matrix) -> qc.eigen.Eig fails { core.errors.SimError }
+pub fn qc.eigen.symmetric(a: core.matrix.Matrix) -> qc.eigen.Eig fails { core.errors.SimError }           // symmetric_limited(a, 100)
+pub fn qc.eigen.symmetric_limited(a: core.matrix.Matrix, max_sweeps: u64) -> qc.eigen.Eig fails { core.errors.SimError }
+pub fn qc.eigen.rotation(app: f64, aqq: f64, apq: f64) -> (f64, f64)                                    // (c, s); apq != 0
 pub struct qc.orth.Orthogonalizer { x: core.matrix.Matrix, rank: u64, smallest: f64 }
 pub fn qc.orth.canonical(s: core.matrix.Matrix, threshold: f64, n_occ: u64) -> qc.orth.Orthogonalizer fails { core.errors.SimError }
 pub fn qc.orth.solve(f: core.matrix.Matrix, x: core.matrix.Matrix) -> qc.eigen.Eig fails { core.errors.SimError }  // C = X C'
 ```
-Cyclic Jacobi over p < q: skip when `a_pq == 0`; `theta = (a_qq - a_pp)/(2 a_pq)`; `t = sign(theta)/(|theta| + sqrt(theta^2+1))` (`t = 1/(2 theta)` when `|theta| > 1e150`, sign(0) = 1); `c = 1/sqrt(t^2+1)`, `s = t c`; apply `J^T A J` and accumulate `V J`. Stop when the off-diagonal Frobenius norm is at most `1e-14 * ||A||_F`; more than 100 sweeps or a non-finite entry fails `NonFinite`. Sort, then fix signs (Q8). Canonical: `s_i < -threshold` fails `SingularOverlap`; keep `s_i > threshold`; `rank < n_occ` fails `SingularOverlap`; column k of X is `u_k / sqrt(s_k)`. Failures are `SimError.NonFinite{at:"jacobi"}` and `SimError.SingularOverlap{at}`. Matrix products use `blas.Blas.dgemm` under `provide { blas.Ref }`. No matrix inversion.
+Cyclic Jacobi over p < q: skip when `a_pq == 0`; `theta = (a_qq - a_pp)/(2 a_pq)`; `t = sign(theta)/(|theta| + sqrt(theta^2+1))` (`t = 1/(2 theta)` when `|theta| > 1e150`, sign(0) = 1); `c = 1/sqrt(t^2+1)`, `s = t c`; apply `J^T A J` and accumulate `V J`. Stop when the off-diagonal Frobenius norm is at most `1e-14 * ||A||_F`; needing more than `max_sweeps` sweeps or meeting a non-finite entry fails `NonFinite`. Sort, then fix signs (Q8). Canonical: `s_i < -threshold` fails `SingularOverlap`; keep `s_i > threshold`; `rank < n_occ` fails `SingularOverlap`; column k of X is `u_k / sqrt(s_k)`. Failures are `SimError.NonFinite{at:"jacobi"}` and `SimError.SingularOverlap{at}`. Matrix products use `blas.Blas.dgemm` under `provide { blas.Ref }`. No matrix inversion.
 
-- [ ] Write tests: `eig_2x2` (`[[2,1],[1,2]]` gives 1 and 3), `eig_tridiagonal` (n = 64, `2 - 2 cos(k pi/65)`, T_EIG), `eig_residual_and_orthogonality` (seeded symmetric n = 64, `||Av - lv||/max(1,||A||)` and `||V^T V - I||` within 1e-10), `eig_degenerate_identity`, `eig_rejects_nan`, `orth_gives_identity` (`X^T S X = I` to 1e-10), `orth_drops_dependent` (2x2 S with off-diagonal `1 - 1e-12`, threshold 1e-8, rank 1), `orth_too_few_fails`, `orth_negative_fails`.
+- [ ] Write tests: `eig_2x2` (`[[2,1],[1,2]]` gives 1 and 3), `eig_tridiagonal` (n = 64, `2 - 2 cos(k pi/65)`, T_EIG), `eig_residual_and_orthogonality` (seeded symmetric n = 64, `||Av - lv||/max(1,||A||)` and `||V^T V - I||` within 1e-10), `eig_degenerate_identity`, `eig_rejects_nan`, `eig_sign_convention` (`[[2,1],[1,2]]`: column 0 is `(1,-1)/sqrt 2`, column 1 `(1,1)/sqrt 2`), `rotation_huge_theta` (`rotation(1,2,1e-200)`: c = 1, s = 1e-200 to 1e-12 relative), `eig_sweep_limit` (`symmetric_limited([[2,1],[1,2]], 0)` is `NonFinite`; limit 100 gives 1 and 3), `orth_gives_identity` (`X^T S X = I` to 1e-10), `orth_drops_dependent` (2x2 S with off-diagonal `1 - 1e-12`, threshold 1e-8, rank 1), `orth_too_few_fails`, `orth_negative_fails`.
 - [ ] Run; expect FAIL. Implement. Run; expect PASS. Commit `feat(qc): Jacobi eigensolver and canonical orthogonalization`.
 
 **Acceptance:** H4, Q-G05, F6.
@@ -499,13 +529,15 @@ pub fn qc.diis.coefficients(b: core.matrix.Matrix) -> Option<Vec<f64>>
 pub fn qc.diis.Diis.push(mut d: qc.diis.Diis, move f: core.matrix.Matrix, move e: core.matrix.Matrix)
 pub fn qc.diis.Diis.extrapolate(mut d: qc.diis.Diis) -> Option<core.matrix.Matrix>
 pub fn qc.memory.estimate(n_ao: u64, provider: qc.eri.Provider) -> u64 fails { core.errors.SimError }
+pub fn qc.memory.estimate_field(n_ao: u64, provider: qc.eri.Provider, shape: [u64; 3]) -> u64 fails { core.errors.SimError }
+pub fn qc.memory.fits(need: u64, budget_bytes: u64) -> bool          // need <= budget_bytes
 pub fn qc.memory.preflight(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> u64 fails { core.errors.SimError }
 ```
-DIIS (Pulay): `B_ij = sum(e_i * e_j)`. Scale B by `1/max_i B_ii` (all zero: return None). Solve `[[B, -1], [-1^T, 0]] [c; lambda] = [0; -1]` by Gaussian elimination with partial pivoting; `F = sum c_i F_i`. A pivot below 1e-14 or any `|c_i| > 1e4` means drop the oldest pair, count it in `drops`, and retry (the SCF loop sees the count rise and calls `ctx.warning("diis_drop")`); with fewer than 2 pairs return None. `push` beyond cap 8 drops the oldest.
+DIIS (Pulay): `B_ij = sum(e_i * e_j)`. Scale B by `1/max_i B_ii` (all zero: return None). Solve `[[B, -1], [-1^T, 0]] [c; lambda] = [0; -1]` by Gaussian elimination with partial pivoting; `F = sum c_i F_i`. A pivot below 1e-14 or any `|c_i| > diis_max_coefficient` (1e4) means drop the oldest pair, count it in `drops`, and retry (the SCF loop sees the count rise and calls `ctx.warning("diis_drop")`); with fewer than 2 pairs return None. `push` beyond cap 8 drops the oldest.
 
-Memory estimate in bytes (Q13, plan 04's formula): `64 MiB + eri + 8*n*n*28`, with `eri` = `8 n^4` dense, `8 M(M+1)/2` packed (`M = n(n+1)/2`), 0 direct. All products use `core.matrix.checked_mul` and `checked_add`. `write_field` adds `8 nx ny nz` with the same checks before it allocates the grid. `n_ao > 64` or estimate above budget fails `SimError.BudgetExceeded{need, limit}`.
+Memory estimate in bytes (Q13, plan 04's formula): `64 MiB + eri + 8*n*n*28`, with `eri` = `8 n^4` dense, `8 M(M+1)/2` packed (`M = n(n+1)/2`), 0 direct. All products use `core.matrix.checked_mul` and `checked_add`. `write_field` checks `estimate_field` (the same plus `8 nx ny nz`) against the budget before it allocates the grid. `n_ao > 64` or estimate above budget fails `SimError.BudgetExceeded{need, limit}`.
 
-- [ ] Write tests: `density_trace_counts_electrons` (with S = I, `Tr P = 2 n_occ`), `fock_exchange_half` (hand 1x1: h=1, j=2, k=2 gives 2), `energy_one_orbital` (`0.5*P*(h+f)`), `diis_identity_b` (I gives 0.5, 0.5), `diis_extrapolates` (e = (2,0), (1,0) gives c = -1, 2), `diis_identical_errors_is_singular`, `diis_caps_history`, `estimate_dense_64` (equals `64*1048576 + 8*64^4 + 8*64*64*28`), `preflight_rejects_dense_64` (budget 128), `preflight_accepts_packed_64` (budget 128), `preflight_rejects_65`, `estimate_overflow_fails` (n = 1 << 40).
+- [ ] Write tests: `density_trace_counts_electrons` (with S = I, `Tr P = 2 n_occ`), `fock_exchange_half` (hand 1x1: h=1, j=2, k=2 gives 2), `energy_one_orbital` (`0.5*P*(h+f)`), `diis_identity_b` (I gives 0.5, 0.5), `diis_extrapolates` (e = (2,0), (1,0) gives c = -1, 2), `diis_identical_errors_is_singular`, `diis_zero_errors_is_none`, `diis_caps_history`, `extrapolate_pairs_f_with_c` (1x1: (F=1, e=2), (F=3, e=1) gives 5), `large_coefficient_drops` (e = 1 then 1.00001: `None`, `drops == 1`), `error_vector_value` (F=[[1,1],[1,0]], P=[[2,0],[0,0]], S=I, X=diag(2,1) gives [[0,-4],[4,0]]; its `rms` is sqrt 8), `estimate_dense_64` (equals `64*1048576 + 8*64^4 + 8*64*64*28`), `preflight_rejects_dense_64` (budget 128), `preflight_accepts_packed_64` (budget 128; `estimate` is 85340288 packed and 68026368 direct), `fits_boundary` ((100,100) true, (101,100) false), `field_estimate` (n = 2, dense, shape 128^3: 83887104), `preflight_rejects_65`, `estimate_overflow_fails` (n = 1 << 40).
 - [ ] Run; expect FAIL. Implement. Run; expect PASS. Commit `feat(qc): Fock build, DIIS and memory preflight`.
 
 **Acceptance:** H9, Q-G14, F5.
@@ -516,22 +548,28 @@ Memory estimate in bytes (Q13, plan 04's formula): `64 MiB + eri + 8*n*n*28`, wi
 **Interfaces:**
 ```blood
 namespace qc.scf
-pub struct Options { energy_tol: f64, density_rms_tol: f64, residual_tol: f64, max_iterations: u64, damping: f64, diis: bool, overlap_threshold: f64, provider: qc.eri.Provider, screening_threshold: f64 }
+pub struct Options { energy_tol: f64, density_rms_tol: f64, residual_tol: f64, max_iterations: u64, damping: f64, diis: bool, diis_max_coefficient: f64, overlap_threshold: f64, provider: qc.eri.Provider, screening_threshold: f64 }
 pub struct Checks { trace_error: f64, idempotency_error: f64, commutator_residual: f64, orthogonality_error: f64 }
 pub struct Result { converged: bool, iterations: u64, trace: Vec<qc.job.IterationRecord>, e_nuc: f64, e_elec: f64, e_total: f64, overlap: core.matrix.Matrix, density: core.matrix.Matrix, coefficients: core.matrix.Matrix, orbital_energies: Vec<f64>, n_occ: u64, rank: u64, checks: Checks, diis_drops: u64 }
 pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: Options, budget_mib: u64, mut ctx: qc.job.Ctx) -> Result needs JOB fails JOB
+pub fn mix(p_raw: core.matrix.Matrix, p: core.matrix.Matrix, d: f64) -> core.matrix.Matrix            // (1-d) p_raw + d p
+pub fn converged(delta_e: f64, delta_p: f64, residual: f64, o: Options) -> bool                    // false when delta_e is NaN
+pub fn final_gates(delta_e: f64, residual: f64, delta_p: f64, trace_error: f64, idempotency_error: f64, o: Options) -> bool
+pub fn finite_check(iter: u64, e_total: f64, delta_p: f64, residual: f64) fails { core.errors.SimError }
+pub fn report_drops(mut ctx: qc.job.Ctx, before: u64, after: u64, history: u64) needs JOB fails { core.errors.SimError }   // one warning and diagnostic per new drop
+pub fn check_options(o: Options) fails { core.errors.SimError }   // damping in [0,1), else InvalidShape
 ```
 Loop (spec 3.7, made exact):
 1. validate, build AOs, preflight, pair table, S, T, V, `H = T+V`, ERI, X. Core guess: diagonalize H, `P = density(C, n_occ)`. No `E_prev`.
 2. Each iteration: build J, K, F from P; `E = electronic + e_nuc`; `e = error_vector(F,P,S,X)`; `residual = rms(e)`. Fail `SimError.NonFinite{at:"scf", step: iter}` on any non-finite value.
-3. `F_trial = F`; with `diis`, push and use the extrapolation if `Some`. Solve, `P_raw = density`; `delta_p = rms(P_raw - P)`; `delta_e = |E - E_prev|`. Iteration 1 has no `E_prev`: `delta_e = std.f64.NAN` in the record and in `scf_trace.bsar`, the key is left out of its `metrics` event and diagnostics line, and it cannot converge. No numeric sentinel is used.
+3. `F_trial = F`; with `diis`, push, use the extrapolation if `Some`, and call `report_drops` with the drop count before and after. `diis_size` is the number of pairs the extrapolation used, 0 without one. Solve, `P_raw = density`; `delta_p = rms(P_raw - P)`; `delta_e = |E - E_prev|`. Iteration 1 has no `E_prev`: `delta_e = std.f64.NAN` in the record and in `scf_trace.bsar`, the key is left out of its `metrics` event and diagnostics line, and it cannot converge. No numeric sentinel is used.
 4. If all three criteria hold: rebuild F_final from `P_raw`, recompute E_final and its residual; diagonalize F_final; `P_check = density`. Pass needs `|E_final - E| < energy_tol`, final residual `< residual_tol`, `rms(P_check - P_raw) < density_rms_tol`, and trace and idempotency errors `<= 1e-8`. Return `P_raw`, `E_final`, and the orbitals of F_final. If any gate fails, continue with `P = P_raw`.
-5. Otherwise `P = (1-d) P_raw + d P` when no extrapolation was used this step, else `P_raw`. `damping` must be in [0, 1).
+5. Otherwise `P = (1-d) P_raw + d P` when no extrapolation was used this step, else `P_raw`. `damping` must be in [0, 1) (`check_options`, first thing in `run`). Steps 2, 4 and 5 use `finite_check`, `converged`, `final_gates` and `mix`.
 6. Limit reached: return `converged: false` with the trace; energies hold the last iterate and are never written to a summary.
 
 Call `ctx.check()` at the top of every iteration. Events and diagnostics of the Logging table go through `ctx`.
 
-- [ ] Write tests: `he_energy_closed_form` (one AO: `E = 2 h11 + (11|11)` within 1e-10), `h2_energy_closed_form` (`c = 1/sqrt(2(1+S12))`, `E = 2 h_gg + (gg|gg) + 1/1.4`, computed in the test from the engine's integrals, 1e-10), `converged_gates_hold` (recompute all QFR-06 gates from the returned matrices for H2O), `max_iterations_one_is_nonconverged`, `diis_and_plain_agree` (H2O, `|dE| < 1e-8`, DIIS iterations not above plain), `damping_reaches_same_energy`, `cancel_returns_cancelled` (TempDir with a `cancel` file and `Poll.new(dir, 0)`), `iteration_records_match_trace`, `two_runs_bitwise_equal` (both compare f64 bits, since NaN differs from itself), `first_delta_e_is_nan_only` (row 1 is NaN, every later row is finite and >= 0).
+- [ ] Write tests: `scf_reports_drops` (coverage table), `he_energy_closed_form` (one AO: `E = 2 h11 + (11|11)` within 1e-10), `h2_energy_closed_form` (`c = 1/sqrt(2(1+S12))`, `E = 2 h_gg + (gg|gg) + 1/1.4`, computed in the test from the engine's integrals, 1e-10), `converged_gates_hold` (recompute all QFR-06 gates from the returned matrices for H2O), `max_iterations_one_is_nonconverged` (`iterations == 1`), `diis_and_plain_agree` (H2O, `|dE| < 1e-8`, DIIS takes strictly fewer iterations and some row has `diis_size >= 2`), `damping_reaches_same_energy`, `mix_weights` (1x1: `mix(2,4,0.25)` is 2.5), `damping_out_of_range` (1.0 and -0.1 are `InvalidShape`; 0.0 passes), `converged_each_criterion` (table: all pass, then `delta_e`, `delta_p`, `residual` over one at a time, and `delta_e` NaN), `final_gates_each` (table: all pass, then each of the five over alone), `finite_check_rejects` (NaN and infinity in each of the three values: `NonFinite{at:"scf", step}`), `report_drops_warns` (captured stdout: before 1, after 3 gives two `diis_drop` warnings and two `qc.diis_drop` lines; equal counts give none), `limit_three` (H2O without DIIS, `max_iterations` 3: `iterations == 3`, `trace.len == 3`, not converged), `check_counts_scf` (H2O dense: `ctx.checks == 9 + 8 * iterations`), `cancel_returns_cancelled` (TempDir with a `cancel` file and `Poll.new(dir, 0)`), `iteration_records_match_trace`, `two_runs_bitwise_equal` (both compare f64 bits, since NaN differs from itself), `first_delta_e_is_nan_only` (row 1 is NaN, every later row is finite and >= 0).
 - [ ] Run; expect FAIL. Implement. Run; expect PASS. Commit `feat(qc): restricted Hartree-Fock driver`.
 
 **Acceptance:** H5, H9, Q-G06, Q-G09, F1.
@@ -541,7 +579,7 @@ Call `ctx.check()` at the top of every iteration. Events and diagnostics of the 
 **Files:** Modify `pyscf_ref_tests.blood`; create `invariance_tests.blood`.
 **Interfaces:** Consumes `qc.scf.run`, `fixtures/reference/pyscf/*.json`.
 
-- [ ] Write `energies_match_pyscf` (every case: `e_nuc` 1e-10; `e_elec`, `e_total` `close(got, ref, 1e-7, 0.0)`; `density` max abs 1e-6; occupied orbital energies 1e-6), `providers_agree` (H2O 6-31G dense, packed, direct: 1e-8 Eh), `translation_invariant` (shift (1.3, -2.1, 0.7)), `rotation_invariant` (Euler angles 0.4, 1.1, 2.3), `permutation_invariant` (atom order H, O, H), all T_INV.
+- [ ] In `pyscf_ref_tests.blood` declare the 14 case names of Task 2 as a literal list that every PySCF test loops over; assert its length is 14 and that each ERI test compared `n^4` or 500 values. Write `energies_match_pyscf` (every case: `e_nuc` 1e-10; `e_elec`, `e_total` `close(got, ref, 1e-7, 0.0)`; `density` max abs 1e-6; occupied orbital energies 1e-6), `providers_agree` (H2O 6-31G dense, packed, direct: 1e-8 Eh), `translation_invariant` (shift (1.3, -2.1, 0.7)), `rotation_invariant` (Euler angles 0.4, 1.1, 2.3), `permutation_invariant` (atom order H, O, H), all T_INV.
 - [ ] Run `blood test packages/quantum-engine/src/pyscf_ref_tests.blood`; expect PASS. Any failure is a defect in Tasks 3 to 10: add the smallest failing unit test there, fix, rerun.
 - [ ] Commit `test(qc): PySCF parity and geometric invariance gates`.
 
@@ -554,22 +592,22 @@ Call `ctx.check()` at the top of every iteration. Events and diagnostics of the 
 ```blood
 namespace qc.grid
 pub struct Grid { origin: core.vec3.Vec3, axes: [core.vec3.Vec3; 3], shape: [u64; 3] }   // axes are per-step vectors in bohr
-pub fn validate(g: Grid) fails { core.errors.SimError }              // each shape 1..=128, nonzero determinant
+pub fn validate(g: Grid) fails { core.errors.SimError }              // each shape 1..=128 and determinant != 0, else InvalidShape
 pub fn density(aos: [qc.basis.Ao], p: core.matrix.Matrix, g: Grid, mut ctx: qc.job.Ctx) -> Vec<f64> needs JOB fails JOB
 pub fn orbital(aos: [qc.basis.Ao], c: core.matrix.Matrix, index: u64, g: Grid, mut ctx: qc.job.Ctx) -> Vec<f64> needs JOB fails JOB
 pub fn integral(values: [f64], g: Grid) -> f64                    // sum * |det(axes)|
 pub fn aligned_error(got: [f64], reference: [f64]) -> f64         // max|s*got - ref| / max|ref|, s = sign(sum got*ref), sign(0) = 1
 ```
-Order is row-major `[nx, ny, nz]`; point `(i,j,k) = origin + i a0 + j a1 + k a2`. `chi(r) = dx^lx dy^ly dz^lz sum_p d_p exp(-a_p r^2)`. `rho = sum P chi chi`, `psi = sum_mu C_mu,i chi_mu`. Density below -1e-10 fails `SimError.NonFinite{at:"density_negative", step}`; no clipping. Call `ctx.check()` every 4096 points. Sign alignment is used only for comparisons; stored orbitals keep the Q8 sign. For orbitals with energies closer than 1e-6 Eh, comparisons use the summed `psi^2` of the set.
+`orbital` with `index >= c.cols()` is `InvalidShape{at:"orbital_index"}`. Order is row-major `[nx, ny, nz]`; point `(i,j,k) = origin + i a0 + j a1 + k a2`. `chi(r) = dx^lx dy^ly dz^lz sum_p d_p exp(-a_p r^2)`. `rho = sum P chi chi`, `psi = sum_mu C_mu,i chi_mu`. Density below -1e-10 fails `SimError.NonFinite{at:"density_negative", step}`; no clipping. Call `ctx.check()` every 4096 points. Sign alignment is used only for comparisons; stored orbitals keep the Q8 sign. For orbitals with energies closer than 1e-6 Eh, comparisons use the summed `psi^2` of the set.
 
-- [ ] Write tests: `single_primitive_values`, `grid_row_major_order`, `shape_129_rejected`, `zero_determinant_rejected`, `negative_density_rejected` (P = -I), `field_matches_pyscf` (H2 fixture grid: density and both orbitals, `aligned_error <= 1e-6`), `density_integral_refines` (H2, box edge 12 bohr, h = 0.4 then 0.2: error falls and the fine value is within 1% of 2).
+- [ ] Write tests: `p_primitive_on_skewed_grid` (one primitive, a = 0.5, weight 1, at the origin; axes (2,0,0), (1,1,0), (0,0,-1), shape 2x2x2; table over s, px, py, pz through `orbital`: value `x^lx y^ly z^lz exp(-r^2/2)` at `r = (2i+j, j, -k)`, so (1,1,1) gives `exp(-5.5)` times 1, 3, 1, -1; `integral` of eight ones is 16), `aligned_error_values` (got [1,2], reference [1,4] gives 0.5; got = -reference gives 0), `orbital_index_out_of_range` (index = rank), `zero_shape_rejected`, `field_h2o_matches_pyscf` (density from the fixture `dm`, all 7 orbitals from `qc.scf.run`), `check_counts_grid` (shape 128x64x1: `density` adds 2 to `ctx.checks`; a pre-placed cancel file stops it), `grid_row_major_order`, `shape_129_rejected`, `zero_determinant_rejected`, `negative_density_rejected` (P = -I), `field_matches_pyscf` (H2 fixture grid: density compared without sign alignment, `max|got - ref| <= 1e-6 max|ref|`; both orbitals by `aligned_error <= 1e-6`), `density_integral_refines` (H2, box edge 12 bohr, h = 0.4 then 0.2: error falls and the fine value is within 1% of 2).
 - [ ] Run; expect FAIL. Implement. Run; expect PASS. Commit `feat(qc): density and orbital grid evaluation`.
 
 **Acceptance:** H10, Q-A17 (engine side).
 
 ### Task 13: Config, artifacts and CLI
 
-**Files:** Create `apps/bqchem-cli/src/{config,artifacts,log}.blood` with tests; replace plan 01's placeholder `src/cli.blood` and `cli_tests.blood`; create `tools/tests/test_qc_basis.py`; `fixtures/analytic/quantum/{h2-sto3g,h2o-sto3g,h2-field}.json`, whose geometries are byte-equal to the PySCF cases of the same name (a test compares them). Plan 01's `tools/build.py` writes `src/build_info.blood` (`namespace app.bqchem.build`, `GIT`, `TARGET`) and builds `dist/bin/<target>/bqchem`. Plan 01's `package.blood` already has deps `blood-core`, `quantum-engine` and `caps: [.Fs, .Env, .Stdio, .Clock]`.
+**Files:** Create `apps/bqchem-cli/src/{config,artifacts,log}.blood` with tests; replace plan 01's placeholder `src/cli.blood` and `cli_tests.blood`; create `tools/tests/test_qc_basis.py`; `fixtures/analytic/quantum/{h2-sto3g,h2o-sto3g,h2-field}.json`, whose geometries are byte-equal to the PySCF cases of the same name, and `h2-field.json` to `h2-sto3g` with the grid of `field-h2.json` (`test_analytic_geometries_match_pyscf_cases` in `test_qc_basis.py`). Plan 01's `tools/build.py` writes `src/build_info.blood` (`namespace app.bqchem.build`, `GIT`, `TARGET`) and builds `dist/bin/<target>/bqchem`. Plan 01's `package.blood` already has deps `blood-core`, `quantum-engine` and `caps: [.Fs, .Env, .Stdio, .Clock]`.
 **Interfaces:**
 ```blood
 namespace app.bqchem.config
@@ -589,11 +627,27 @@ Config fields follow C1 and plan 01's `config.schema.json`: `structure` (`struct
 
 Artifacts: arrays are `encode_f64` (errors through `from_bsar`) then `put_array(out_dir, file, kind, bytes)`; `diagnostics.jsonl` uses `put_file`; then `write_manifest` with `schema "manifest/1"`, `seed .Some(seed)`, `backend "scalar"`, `threads 1`, `validity: core.manifest.validity(outcome)`. Files: `scf_trace.bsar` [iters,6] (`trace_columns` = `iter, e_total, delta_e, delta_p, residual, diis_size`; `delta_e` of row 1 is NaN), `coefficients.bsar` [n_ao, rank], `orbital_energies.bsar` [rank] (hartree), `density.bsar` [n_ao,n_ao], `overlap.bsar`, `diagnostics.jsonl`. Summary through `core.manifest.summary_json(scalars, [], trace_columns)` with scalars `e_total, e_electronic, e_nuclear` (hartree), `n_electrons, n_occupied, n_ao, rank, iterations`, the four `Checks`, `nucleus.<i>.charge/x/y/z` (bohr). Nonconverged: only trace, overlap and diagnostics, no `e_total` or `e_electronic`. `field.bsar` [nx,ny,nz], units `bohr^-3` or `bohr^-3/2`, scalars `grid_integral`, `min`, `max`. `limitations` always lists: gas phase, fixed nuclei, nonrelativistic, restricted Hartree-Fock without correlation, finite basis.
 
+Units strings (manifest scalars and artifact headers), complete:
+
+| Name | `units` |
+|---|---|
+| `e_total`, `e_electronic`, `e_nuclear`; `orbital_energies.bsar` | `hartree` |
+| `n_electrons`, `n_occupied`, `n_ao`, `rank`, `iterations`, `nucleus.<i>.charge` | `1` |
+| `trace_error`, `idempotency_error`, `commutator_residual`, `orthogonality_error` | `1` |
+| `nucleus.<i>.x`, `.y`, `.z` | `bohr` |
+| `coefficients.bsar`, `density.bsar`, `overlap.bsar` | `1` |
+| `scf_trace.bsar` (`iter`, `delta_p`, `residual`, `diis_size` are `1`; `e_total`, `delta_e` are hartree) | `mixed` |
+| `diagnostics.jsonl` | empty |
+| density job: `field.bsar`, `min`, `max`; `grid_integral` | `bohr^-3`; `1` |
+| orbital job: `field.bsar`, `min`, `max`; `grid_integral` | `bohr^-3/2`; `bohr^3/2` |
+
 `write_field` calls `core.manifest.read_verified(scf_dir, sha)` and `read_artifact` for every listed artifact, requires validity `accepted`, compares nuclei bit for bit and recomputed overlap to 1e-12 max abs. Those reads fail `InputIntegrity` on a digest mismatch; every other mismatch here also fails `SimError.InputIntegrity{at}`. A real read error stays `Io`.
+
+`quantity` is `density` or `orbital` (else `UnsupportedModel`); `max_iterations` 0 or 1001, a grid axis of 0 or 129 and singular grid axes are all `invalid_shape` (`decode` calls `qc.grid.validate`); a scf run of another basis (matrix size differs) is `InputIntegrity`. A field or type that does not decode is `InvalidShape`; an unsupported value (`method`, `guess`, `provider`, `backend`, `threads`) is `UnsupportedModel`.
 
 Verbs: `validate --config F`; `estimate --config F` (JSON with n_ao, n_occ, bytes per provider, admitted); `energy --config F --out D`; `field --config F --scf D --out D` (digest of `D/manifest.json` computed from the file); `inspect --run D`; `basis --name N --elements 1,8` (one JSON object `{name, version, source, sha256, shells:[{z,l,exponents,coefficients}]}`, SP-split and sorted, exactly the config `basis` field and the members of one catalog entry, D20). `--log-level debug` enables `qc.phase`. Exit 0 success including `nonconverged` (as `bmat`), 1 engine error, 2 bad arguments.
 
-- [ ] Write tests: `decode_h2_fixture`, `decode_rejects_unknown_field`, `decode_rejects_uhf`, `decode_rejects_reproducible_key`, `decode_rejects_non_scalar_backend`, `decode_rejects_sha_mismatch`, `decode_rejects_wrong_units`, `manifest_energy_adds_up` (TempDir), `nonconverged_summary_has_no_energy`, `summary_has_trace_columns`, `field_rejects_foreign_scf`, `field_rejects_flipped_byte`, `field_rejects_partial_scf` (all three code `input_integrity`), `energy_exit_codes` (F1 to F6, F10), `unknown_verb_exits_2`, `log_events_redacted`.
+- [ ] Write tests: `decode_h2_fixture`; `decode_rejects` (table over the valid H2 config with one change, code asserted: unknown field, `reproducible` key, wrong `units`, `method` `uhf` and `mp2`, `guess`, `provider`, `backend`, `threads` 2, `max_iterations` 0 and 1001 (1 and 1000 accepted), each tolerance 0, screening threshold -1, overlap threshold 0, `quantity` `foo`; grid axis 0 and 129 and axes (1,0,0), (2,0,0), (0,0,1), each `invalid_shape` like `max_iterations`, with axis 1 and 128 accepted); `decode_rejects_sha_mismatch`; `manifest_energy_adds_up` (TempDir), `nonconverged_summary_has_no_energy`, `summary_has_trace_columns`; `scf_artifacts_match_pyscf` (tilted H2O read back from the files: overlap to 1e-9, density and orbital energies to 1e-6, `n_electrons` 10, `n_occupied` 5, `n_ao` 7, `rank` 7, `C^T S C = I` and `2 C_occ C_occ^T` equal to the density to 1e-8); `field_rejects_foreign_scf`, `field_rejects_flipped_byte`, `field_rejects_partial_scf`, `field_rejects_overlap_mismatch` (same nuclei, one `overlap.bsar` element changed, manifest rehashed), `field_rejects_other_basis` (all `input_integrity`); `field_read_error_is_io` (an artifact path that is a directory); `field_orbital_cli` (H2 fixture grid: values equal PySCF up to sign, `grid_integral`, `min`, `max` recomputed by the test; index = rank exits 1 `invalid_shape`); `units_table` (the manifests of an scf, a density and an orbital job: the set of (name, `units`) pairs of all scalars and artifacts equals a literal copy of the table above, nothing missing or extra); `field_budget` (H2: budget 80 MiB with a 128^3 grid is `budget_exceeded` and writes no `field.bsar`, 81 succeeds); `field_cancel` (cancel file: `Cancelled`, no `field.bsar`); `energy_exit_codes` (F1 to F6, F10); `validate_accepts`; `estimate_h2_values` (n_ao 2, dense 67109888, packed 67109808, direct 67109760, admitted); `inspect_rejects_tampered`; `basis_rejects_unknown` (name `cc-pvdz`, element 11: exit 1); `bad_args_exit_2` (unknown verb, missing option); `unwritable_out_is_io_error`; `debug_log_has_phase` (`qc.phase` only with `--log-level debug`); `log_events_redacted` (runs with a success, a screened run and a failure: every event of the Logging table except `qc.diis_drop` appears with its fields, among them `skipped_quartets` and `qc.error.step`; no coordinate, path or raw error text).
 - [ ] Run `blood test apps/bqchem-cli/src/{config,artifacts,cli,log}.blood`; expect FAIL. Implement, then write the three fixture configs with the `basis` object printed by `bqchem basis`. Run; expect PASS. All three fixture configs carry `"execution":{"backend":"scalar","threads":1,"memory_budget_mib":2048}`.
 - [ ] `python3 tools/heavy.py -- env BLOOD_CPU=generic python3 tools/build.py`; run the H2 fixture with `dist/bin/<target>/bqchem`; expect exit 0 and `accepted`.
 - [ ] In `test_qc_basis.py` (marked `heavy`, it runs the binary) write `test_basis_output_equals_catalog`: run `bqchem basis --elements 1,2,3,4,5,6,7,8,9,10` for `6-31g` and `sto-3g`, build `{"schema":"basis-catalog/1","bse_version":"0.12","entries":[..]}` from the two outputs in that order, and assert `rfc8785.dumps` of it equals the bytes of `packages/domain-core/data/basis-catalog.json`. The engine does not canonicalize (D6); the test does. The test fails, never skips, when `dist/bin/<target>/bqchem` is missing. Add `test_changed_exponent_differs` (one exponent times 1.000001 in the parsed output: bytes differ). Run `uv run pytest tools/tests/test_qc_basis.py`; expect PASS. A difference is a defect in `qc.basis` or in plan 01's catalog: stop and report which entry and field.
@@ -606,11 +660,11 @@ Verbs: `validate --config F`; `estimate --config F` (JSON with n_ao, n_occ, byte
 **Files:** Create `apps/bqchem-cli/src/{worker.blood,worker_tests.blood}`; modify `apps/bqchem-cli/src/{cli.blood,cli_tests.blood}` (the `worker` verb) and `packages/quantum-engine/src/{job.blood,job_tests.blood}`.
 **Interfaces:** Consumes `core.protocol.{read_requests, parse_request, emit_capabilities, Emitter}`, `core.cancel.Poll`, `core.runconfig`, `app.bqchem.{config, artifacts, build}`. Produces `pub fn app.bqchem.worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }`; `bqchem worker --in /in --out /out`.
 
-Protocol behaviour: `capabilities` answers features `["scf","field"]`; `config_ref` outside `/in` is refused; `read_verified(config, .Some(config_sha256), ..)`; each `InputRef` digest is verified before use (a mismatch is `input_integrity`); the request's `memory_budget_mib` caps the config's. The context is `Ctx.new(Poll.new(in_dir, 100000000), .Some(Emitter.new(job_id, attempt_id)))`; the terminal line is sent with that emitter. Success and nonconverged: `terminal(outcome, .None, .Some(manifest_sha256))`. `Cancelled`: write diagnostics and a `cancelled`/`partial` manifest, then terminal `cancelled`. `SimError`: `terminal(.Failed, .Some(e.worker_error()), .None)`. A second `run` is `failed` `UnsupportedModel`. A `field` job takes input `scf` at `inputs/scf/`.
+Protocol behaviour: `capabilities` answers features `["scf","field"]`; `config_ref` outside `/in` is `failed` `InputIntegrity`; `read_verified(config, .Some(config_sha256), ..)`; each `InputRef` digest is verified before use (a mismatch is `input_integrity`); the request's `memory_budget_mib` caps the config's. The context is `Ctx.new(Poll.new(in_dir, 100000000), .Some(Emitter.new(job_id, attempt_id)))`; the terminal line is sent with that emitter. Success and nonconverged: `terminal(outcome, .None, .Some(manifest_sha256))`. `Cancelled`: write diagnostics and a `cancelled`/`partial` manifest, then terminal `cancelled`. `SimError`: `terminal(.Failed, .Some(e.worker_error()), .None)`. A second `run` is `failed` `UnsupportedModel`. A `field` job takes input `scf` at `inputs/scf/`.
 
 SCF `metrics` events (plan 08 reads this shape): `step` = iteration (from 1), `total: null`, `values` = `e_total`, `delta_e` (both hartree), `delta_p`, `residual`, `diis_size` (as f64). Iteration 1 has no `delta_e` key, because the emitter refuses NaN and no sentinel may be plotted; the same row of `scf_trace.bsar` holds NaN there. At most 5 per second; iteration 1 is always sent.
 
-- [ ] Write tests, spawning the built binary as a real process: `capabilities_then_run` (lines parse, `seq` strictly increasing, one terminal, manifest digest matches), `nonconverged_is_partial`, `config_digest_mismatch`, `worker_cancels` (H32 6-31G direct; create `in/cancel` after the first event: phase `cancelling` within 1 s, terminal `cancelled` within 5 s), `field_job`, `field_tampered_input_integrity`, `metrics_rate` (<= 5 per second), `scf_metrics_shape` (H32 6-31G direct: the first event has `step` 1, `total` null and keys exactly `e_total, delta_p, residual, diis_size`; a later one adds `delta_e`; each value equals the `scf_trace.bsar` row for its step in a run allowed to finish), `bad_args_exit_2`, `no_coordinates_in_output` (no coordinate string from the config in stdout, stderr or diagnostics), `same_artifacts_as_cli`.
+- [ ] Write tests, spawning the built binary as a real process: `capabilities_features` (exactly `scf, field`), `config_ref_outside_in_refused` (`input_integrity`), `second_run_refused` (`unsupported_model`), `request_budget_caps_config` (request 16 MiB, config 2048: `budget_exceeded`), `closed_stdout_is_not_success` (exit code not 0, no manifest), `capabilities_then_run` (lines parse, `seq` strictly increasing, one terminal, manifest digest matches), `nonconverged_is_partial`, `config_digest_mismatch`, `worker_cancels` (H32 6-31G direct; create `in/cancel` after the first event: phase `cancelling` within 1 s, terminal `cancelled` within 5 s, manifest `cancelled` with validity `partial` and no `e_total`), `field_job`, `field_tampered_input_integrity`, `metrics_rate` (at least 1 line, at most 5 per second), `scf_metrics_shape` (H32 6-31G direct: the first event has `step` 1, `total` null and keys exactly `e_total, delta_p, residual, diis_size`; a later one adds `delta_e`; each value equals the `scf_trace.bsar` row for its step in a run allowed to finish), `bad_args_exit_2`, `no_coordinates_in_output` (no coordinate string from the config in stdout, stderr or diagnostics), `same_artifacts_as_cli`.
 - [ ] Run `blood test apps/bqchem-cli/src/worker.blood`; expect FAIL. Implement. Build as in Task 13; run; expect PASS.
 - [ ] Commit `feat(bqchem): add worker protocol mode`.
 
@@ -628,7 +682,7 @@ SCF `metrics` events (plan 08 reads this shape): `step` = iteration (from 1), `t
 | E-Q04 | core guess x damping {0, 0.3} x diis {off, on} x overlap threshold {1e-10, 1e-8} on H2 (0.74 and 3.0 angstrom), H2O, HF, NH3, H8 chain; `max_iterations` 100 | iterations, outcome, wall time, final energy spread; no run dropped; energies of converged runs agree to 1e-7 or are reported as distinct solutions |
 | E-Q05 | lines of H2 molecules 4 bohr apart: H8 STO-3G (8), H8 6-31G (16), H16 6-31G (32), H32 6-31G (64); dense, packed, direct, direct screened 1e-10; 10 repeats in alternating order | phase times, peak RSS against estimate, skipped counts, `|dE|`; sizes 100 and 128 recorded BLOCKED (64 AO cap) |
 
-- [ ] Write `test_qc_experiments.py`: `test_angstrom_conversion` (reads `packages/contracts/constants.json`), `test_e_q02_has_all_points`, `test_e_q02_changed_input_hash_fails` (one coordinate of a temporary cases file edited), `test_e_q02_missing_curve_fails`, `test_e_q04_is_full_factorial` (48 rows), `e_q05_records_every_size`, `screen_check_excludes_e_q05_cases`, `screen_check_fails_above_threshold` (temporary budgets file with `T_SCREEN: -1`), `screen_check_fails_when_nothing_skipped` (dimer run at threshold 0).
+- [ ] Write `test_qc_experiments.py`: `test_angstrom_conversion` (reads `packages/contracts/constants.json`), `test_e_q02_has_all_points`, `test_e_q02_changed_input_hash_fails` (one coordinate of a temporary cases file edited), `test_e_q02_missing_curve_fails`, `test_e_q04_is_full_factorial` (48 rows), `e_q05_records_every_size`, `screen_check_excludes_e_q05_cases`, `screen_check_fails_above_threshold` (temporary budgets file with `T_SCREEN: -1`), `screen_check_fails_when_nothing_skipped` (dimer run at threshold 0), `test_rss_units` (`rss_bytes(2, "linux")` is 2048, `(2, "darwin")` is 2), `test_e_q01_verdict` (one row over threshold is listed and fails; all within passes), `test_e_q04_verdict` (converged energies 1e-6 apart are reported as distinct solutions; 1e-8 apart agree; a dropped run fails), `test_pilots_on_small_cases` (each pilot's function on one or two cases against the real binary, marked `heavy`). In `cli_tests`: `benchmark_prints_repeats` (`--repeats 2` gives 2 JSON lines).
 - [ ] Run; expect FAIL. Implement `benchmark` and the tool. Run; expect PASS. Commit `feat(bqchem): benchmark and research pilots`.
 - [ ] Generate the E-Q02 reference once: `qc_experiments.py e-q02-cases --out fixtures/reference/quantum/e-q02-cases.json`, then `run.py --cases` on it in the harness container with `--out fixtures/reference/quantum/e-q02.json`. Commit both (`test(qc): commit E-Q02 PySCF curve`). The `e-q02` pilot rebuilds the cases in memory and fails unless their bytes and SHA-256 equal the committed cases file and the curve's `input_sha256`; a missing curve or point also fails. It never starts a container.
 
@@ -638,7 +692,7 @@ SCF `metrics` events (plan 08 reads this shape): `step` = iteration (from 1), `t
 
 **Files:** Create `tools/{qc_mutate.py,qc_gates.py}`, `tools/tests/{test_qc_mutate,test_qc_gates}.py`. Their tests use temporary inputs, so this task needs no engine code.
 **Interfaces:**
-`qc_mutate.py --out FILE` copies the committed tree to a temp dir, applies one literal replacement per mutant, runs the named test and records `caught` only when it fails. A replacement that matches nothing is an error.
+`qc_mutate.py --out FILE` copies the committed tree to a temp dir, applies one literal replacement per mutant, runs the named test and records `caught` only when it fails. It keeps only the named mutants below; general mutation is `tools/mutate.py` (plan 10). A replacement that matches nothing or more than once is an error.
 
 | M | Edit | Must fail |
 |---|---|---|
@@ -655,21 +709,25 @@ SCF `metrics` events (plan 08 reads this shape): `step` = iteration (from 1), `t
 
 `qc_gates.py --bin PATH --out DIR [--test-report FILE]` writes `DIR/gates.json`, a JSON array of program C6 evidence rows: `{"gate","status":"pass|fail|not_run|not_applicable","tests":[..],"observed","target","commit","workerDigests":{"bqchem":"sha256:<hex>"},"arch"}`, plus `run_id`, `artifacts:[{"path","sha256"}]` and, when `not_applicable`, `reason`. The digest is the SHA-256 of the file at `--bin` (D27); a missing file is an error. `arch` is `arm64` or `amd64`. Gates: Q-G01 to Q-G10, Q-G14, Q-A17, Q-A19, E-Q01, E-Q02, E-Q04, E-Q05, and Q-G11 to Q-G13 as `not_applicable` with reason `D15`. Pilots, `screen-check` and the CLI cases run the binary at `--bin`. No gate starts the PySCF container: every external reference is a committed file under `fixtures/reference/quantum`, so plan 09 can run this inside its image. A pilot that fails, including on a changed or missing reference, gives `fail`, never `not_run`. `blood test` rows run at the same `commit`, which must be a clean tree; `--test-report FILE` takes a saved `blood --json test` report from that commit instead of running the tests. All output goes under `--out`. Plan 09 reruns it on the final binaries.
 
-- [ ] Write `test_qc_mutate.py`: `test_replacement_matching_nothing_is_error`, `test_passing_test_is_not_caught`; and `test_qc_gates.py`: `test_missing_test_is_fail`, `test_skipped_test_is_fail`, `test_row_has_every_key`, `test_worker_digest_is_binary_sha256`, `test_missing_bin_is_error`, `test_deferred_gates_are_not_applicable`, `test_changed_reference_is_fail_not_not_run`. Run; expect FAIL.
+- [ ] Write `test_qc_mutate.py`: `test_replacement_matching_nothing_is_error`, `test_replacement_matching_twice_is_error`, `test_passing_test_is_not_caught`; and `test_qc_gates.py`: `test_missing_test_is_fail`, `test_skipped_test_is_fail`, `test_row_has_every_key`, `test_worker_digest_is_binary_sha256`, `test_missing_bin_is_error`, `test_deferred_gates_are_not_applicable`, `test_changed_reference_is_fail_not_not_run`, `test_dirty_tree_refused`, `test_report_missing_named_test_is_fail`. Run; expect FAIL.
 - [ ] Implement both tools. Run; expect PASS. Commit `test(qc): mutation and gate tools`.
 
 **Acceptance:** supports H9, H11.
 
 ### Task 17: Evidence run
 
-**Files:** Create `release/evidence/03/`, `specs/requirements/03.yaml`; modify `tools/experiments/qc/budgets.yaml`.
+**Files:** Create `release/evidence/03/`, `specs/requirements/03.yaml`, `specs/coverage/03.yaml`; modify `tools/experiments/qc/budgets.yaml`.
 **Interfaces:** Consumes Tasks 15 and 16. `specs/requirements/03.yaml` is `requirements: [{id, status: proven, tests: [..]}]` (plan 01's `trace.py` format) with the rows of the table under "Requirements".
 
 - [ ] Build the release binary as in Task 13. Run the four pilots on it under `heavy.py --exclusive`; save under `release/evidence/03/`; set T_SCREEN in `budgets.yaml` from the E-Q05 results and commit it; then run `screen-check`, which compares direct 1e-10 with unscreened on H2O (6-31G), NH3 (STO-3G) and the water dimer (6-31G), records `skipped` and `|dE|`, and fails above T_SCREEN or when the dimer has `skipped` = 0. Time H2, H2O and a 64^3 field 10 times each, also `--exclusive`. Commit `test(qc): record pilot and budget evidence`.
 - [ ] Commit first. `python3 tools/heavy.py -- env BLOOD_CPU=generic python3 tools/qc_mutate.py --out release/evidence/03/mutation.json`; every mutant `caught`.
 - [ ] Write `specs/requirements/03.yaml`; run `python3 tools/trace.py`; it names no missing test of this plan.
 - [ ] Run `blood check`, `blood lint`, `blood test`, then, from a clean tree, `python3 tools/heavy.py --exclusive -- env BLOOD_CPU=generic python3 tools/qc_gates.py --bin dist/bin/<target>/bqchem --out release/evidence/03`; every row `pass` or `not_applicable`.
+- [ ] `python3 tools/ci.py coverage --plan 03` exits 0; every missed `file:line` gets a test in the task that owns it, never an exclusion.
+- [ ] `python3 tools/heavy.py -- python3 tools/mutate.py --critical <the critical files> --out release/evidence/03/mutate.json` exits 0: every surviving change is killed by a new test or recorded as equivalent with its reason.
+- [ ] `python3 tools/check_tests.py --plan 03` exits 0 (it also reads the review record of every task).
 - [ ] Commit `test(qc): mutation checks and gate evidence`.
+- [ ] Final branch review: one reviewer reads the whole of `plan/03` (program "Review of every task" 6); fix findings, rerun the two commands above, then ask Evint to merge.
 
 **Acceptance:** H8, H11, Q-G10, Q-G14, E-Q01, E-Q02 (RHF), E-Q04, E-Q05.
 
@@ -702,7 +760,7 @@ Test names and assertions are in the tasks. This part adds file mapping, shared 
 | `worker_tests` | QFR-10, H11 | real binary |
 | `test_harness.py`, `tools/tests/test_*.py` | harness and pilot tooling | self |
 
-`job_tests`: `ctx_cancel_sends_cancelling_once`, `ctx_metrics_rate_limited`. `cli_tests`: `estimate_matches_memory_module`. `test_qc_basis.py`: `test_basis_output_equals_catalog`, `test_changed_exponent_differs`. `basis_data_tests`: `constants_hash_to_digests`. `tools/check_mirror.py` requires a test per source, not a source per test, so the two suite files are allowed.
+`job_tests`: `ctx_cancel_sends_cancelling_once`, `ctx_metrics_rate_limited`. `cli_tests`: `estimate_h2_values`. `test_qc_basis.py`: `test_basis_output_equals_catalog`, `test_changed_exponent_differs`, `test_analytic_geometries_match_pyscf_cases`. `basis_data_tests`: `constants_hash_to_digests`. `tools/check_mirror.py` requires a test per source, not a source per test, so the two suite files are allowed.
 
 **Differential and property tests:** `jk_identical_across_providers` and `providers_agree` compare independent code paths. Translation and permutation properties run through `pkg/verify`:
 

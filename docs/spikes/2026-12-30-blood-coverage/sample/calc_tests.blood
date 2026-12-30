@@ -1,0 +1,19 @@
+namespace demo.calc
+
+test "some" {
+    assert pick(.Fast) == 1
+    assert total([1, 15, 30]) == 15
+    assert biggest(1i64, 2i64) == 2
+    assert quarter(8)? == 2
+    assert only_tests_call(1) == 4
+}
+
+test "seeded" (seed: u64) {
+    assert only_tests_call(seed.to_i64()) >= 4
+}
+
+test "prints quietly" {
+    provide { std.sys.Stdio.Null } {
+        shout("hi\n")?
+    }
+}

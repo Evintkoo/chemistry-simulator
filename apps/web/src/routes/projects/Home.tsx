@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Edition, ProjectListProps } from "@bstudio/contracts";
-import { Button, Checkbox, HomeTemplate, Input, NetworkStatus, Pagination, ProjectList, Select, Spinner } from "@bstudio/ui";
+import type { Edition, JobListResponse, ProjectListProps } from "@bstudio/contracts";
+import { Button, Checkbox, HomeTemplate, NetworkStatus, Pagination, ProjectList, Select, Spinner } from "@bstudio/ui";
 import { canSubmit, type ApiError, type Connectivity } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
 import type { EditionModule } from "../../app/editionRegistry.ts";
@@ -9,6 +9,12 @@ import { RouteEmpty, RouteError } from "../../app/errors.tsx";
 import { useApi, useCapabilities, useConnectivity } from "../../app/providers.tsx";
 import type { ProjectsSearch } from "../../app/search.ts";
 import { useAction } from "../../app/useAction.ts";
+import { keeping, perform, runFlow } from "../../app/flow.ts";
+import { useRunPages } from "../../features/jobs/api/queries.ts";
+import { EXAMPLES, runLiveFlow, type Example } from "../../features/projects/model/examples.ts";
+import { ExampleGallery } from "./ExampleGallery.tsx";
+import { RecentRuns } from "./RecentRuns.tsx";
+import "./projects.css";
 import { projectIntents, projectsQuery } from "../../features/projects/api/queries.ts";
 import { starterCards, toProjectRows, type StarterCard } from "../../features/projects/model/viewModels.ts";
 
@@ -22,6 +28,9 @@ export type HomeViewProps = Omit<ProjectListProps, "items"> & {
   readonly nextCursor: string | null;
   /** An action is under way: nothing that creates may be pressed again. */
   readonly busy?: boolean;
+  readonly examples?: readonly Example[];
+  readonly recent?: JobListResponse["items"];
+  onRun?(example: Example): void;
   onSearch(next: ProjectsSearch): void;
   onStart(card: StarterCard): void;
   onCreate(name: string, edition: Edition): void;
@@ -38,51 +47,63 @@ export function HomeView(p: HomeViewProps) {
     p.onSearch(rest);
   };
   return (
-    <HomeTemplate heading="Projects">
-      <NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} />
-      {p.starters.length > 0 ? (
-        <section aria-label="Starters">
-          <h2>Start from an example</h2>
-          <ul>
-            {p.starters.map((card) => (
-              <li key={`${card.edition}/${card.starter.id}`}>
-                <h3>{card.starter.title}</h3>
-                <p>{card.starter.summary}</p>
-                <Button variant="secondary" onPress={() => p.onStart(card)} {...blocked}>Start {card.starter.title}</Button>
-              </li>
-            ))}
-          </ul>
+    <HomeTemplate heading="Examples and projects" actions={<NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} />}>
+      <p className="home-lead">Pick an example and watch it being calculated, atom by atom. No settings needed.</p>
+      {p.examples && p.examples.length > 0 ? (
+        <section className="home-section" aria-label="Examples">
+          <ExampleGallery examples={p.examples} offline={offline} busy={p.busy === true} onRun={(e) => p.onRun?.(e)} />
         </section>
       ) : null}
-      <section aria-label="New project">
-        <h2>New project</h2>
-        <label htmlFor="project-name">Name</label>
-        <Input id="project-name" value={name} onChange={setName} />
-        <label htmlFor="project-edition">Edition</label>
-        <Select id="project-edition" value={edition} onChange={(v) => setEdition(v as Edition)}
-          options={[{ value: "materials", label: "Materials" }, { value: "quantum", label: "Quantum" }]} />
-        <Button variant="primary" {...blocked} onPress={() => {
-          if (name.trim() === "") return;
-          p.onCreate(name.trim(), edition);
-          setName("");
-        }}>Create project</Button>
-      </section>
-      <section aria-label="Projects">
+      {p.starters.length > 0 ? (
+        <section className="home-templates" aria-label="Starters">
+          <span>Want to change the settings first?</span>
+          {p.starters.map((card) => (
+            <Button key={`${card.edition}/${card.starter.id}`} variant="secondary" size="sm" onPress={() => p.onStart(card)} {...blocked}>
+              Start {card.starter.title}
+            </Button>
+          ))}
+        </section>
+      ) : null}
+      {p.recent && p.recent.length > 0 ? (
+        <section className="home-section" aria-label="Recent runs">
+          <h2>Recent runs</h2>
+          <RecentRuns jobs={p.recent} />
+        </section>
+      ) : null}
+      <section className="home-section" aria-label="Projects">
         <h2>Your projects</h2>
-        <label htmlFor="project-search">Search</label>
-        <Input id="project-search" value={p.search.q} onChange={(q) => filter({ q })} />
-        <Checkbox id="project-archived" label="Archived" checked={p.search.archived} onChange={(archived) => filter({ archived })} />
-        <Checkbox id="project-deleted" label="Deleted" checked={p.search.deleted} onChange={(deleted) => filter({ deleted })} />
+        <div className="home-toolbar">
+          <div>
+            <label htmlFor="project-search" className="sr-only">Search</label>
+            <input id="project-search" className="ui-input" type="text" placeholder="Search projects" value={p.search.q} onChange={(e) => filter({ q: e.target.value })} />
+            <Checkbox id="project-archived" label="Archived" checked={p.search.archived} onChange={(archived) => filter({ archived })} />
+            <Checkbox id="project-deleted" label="Deleted" checked={p.search.deleted} onChange={(deleted) => filter({ deleted })} />
+          </div>
+          <form onSubmit={(e) => e.preventDefault()}>
+            <label htmlFor="project-name" className="sr-only">Name</label>
+            <input id="project-name" className="ui-input" type="text" placeholder="New project name" value={name} onChange={(e) => setName(e.target.value)} />
+            <label htmlFor="project-edition" className="sr-only">Edition</label>
+            <Select id="project-edition" value={edition} onChange={(v) => setEdition(v as Edition)}
+              options={[{ value: "materials", label: "Materials" }, { value: "quantum", label: "Quantum" }]} />
+            <Button variant="secondary" type="submit" {...blocked} onPress={() => {
+              if (name.trim() === "") return;
+              p.onCreate(name.trim(), edition);
+              setName("");
+            }}>Create project</Button>
+          </form>
+        </div>
         <ActionError error={p.actionError} onReload={p.onReload} />
         {p.loadError ? <RouteError error={p.loadError} onRetry={p.onReload} /> : null}
         {p.projects === null && !p.loadError ? <Spinner label="Loading" /> : null}
-        {p.projects?.length === 0 ? <RouteEmpty title="No projects" body="Create a project or start from an example." /> : null}
+        {p.projects?.length === 0 ? <RouteEmpty title="No projects" body="Run an example above, or create a project." /> : null}
         {p.projects && p.projects.length > 0 ? (
           <ProjectList items={p.projects} retentionDays={p.retentionDays} onOpen={p.onOpen} onRename={p.onRename}
             onDuplicate={p.onDuplicate} onArchive={p.onArchive} onDelete={p.onDelete} onRestore={p.onRestore} />
         ) : null}
-        <Pagination hasPrevious={p.search.cursor !== undefined} hasNext={p.nextCursor !== null} onPrevious={() => filter({})}
-          onNext={() => { if (p.nextCursor !== null) p.onSearch({ ...p.search, cursor: p.nextCursor }); }} />
+        {p.search.cursor !== undefined || p.nextCursor !== null ? (
+          <Pagination hasPrevious={p.search.cursor !== undefined} hasNext={p.nextCursor !== null} onPrevious={() => filter({})}
+            onNext={() => { if (p.nextCursor !== null) p.onSearch({ ...p.search, cursor: p.nextCursor }); }} />
+        ) : null}
       </section>
     </HomeTemplate>
   );
@@ -101,10 +122,16 @@ export function HomeRoute({ search, modules, onSearch, onNavigate }: Props) {
   const action = useAction();
   const capabilities = useCapabilities();
   const list = useQuery(projectsQuery(api, search));
+  const runs = useRunPages(api, {});
   // The delete dialog states the restore days, so the list waits for them.
   const rows = list.data && capabilities.data ? toProjectRows(list.data) : null;
   return (
-    <HomeView starters={starterCards(modules)} projects={rows} retentionDays={capabilities.data?.retentionDays ?? 0}
+    <HomeView examples={EXAMPLES.filter((e) => modules.has(e.edition))} recent={runs.jobs?.items.slice(0, 5)}
+      onRun={(example) => void action.run(() => {
+        const key = crypto.randomUUID();
+        return runFlow(keeping(key, (e) => perform(api, null, e)), runLiveFlow(example, key));
+      }, ({ to }) => onNavigate(to))}
+      starters={starterCards(modules)} projects={rows} retentionDays={capabilities.data?.retentionDays ?? 0}
       search={search} network={network} loadError={(list.error ?? capabilities.error) as ApiError | null}
       actionError={action.error} busy={action.busy} nextCursor={list.data?.nextCursor ?? null} onSearch={onSearch} onReload={action.reload}
       onStart={(card) => void action.run(() => card.starter.start(api), ({ to }) => onNavigate(to))}

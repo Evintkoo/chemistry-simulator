@@ -84,3 +84,12 @@ def test_installed_and_hidden_folders_are_not_sources(tmp_path):
 def test_ts_source_may_have_a_browser_test(tmp_path):
     tree(tmp_path, "packages/ui-science/src/meshClient.ts", "packages/ui-science/src/meshClient.test.tsx")
     assert check_mirror.missing_tests(tmp_path) == []
+
+
+def test_a_file_of_types_needs_no_test(tmp_path):
+    tree(tmp_path, "packages/ui/src/types.ts", "packages/ui/src/code.ts")
+    (tmp_path / "packages/ui/src/types.ts").write_text(
+        'import type { A } from "./a.ts";\nexport type T = { a: A; b: string };\n'
+        "export interface U {\n  c: T;\n}\n")
+    (tmp_path / "packages/ui/src/code.ts").write_text("export type T = string;\nexport const one = 1;\n")
+    assert [source for source, _ in check_mirror.missing_tests(tmp_path)] == ["packages/ui/src/code.ts"]

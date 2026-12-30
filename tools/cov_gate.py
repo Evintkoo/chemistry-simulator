@@ -369,7 +369,12 @@ def planned_runs(root: Path, out: Path, files: list[str], sources: list[str],
     deno = [f for f in tests if re.search(r"_test\.tsx?$", f) and not f.startswith(NOT_PLAIN_DENO)]
     if deno:
         runs.append(deno_run(out, deno))
-    python = [f for f in tests if f.endswith(".py") and not f.startswith("tests/release/unit/")]
+    # A folder under tests/ with a `coverage` step of its own is run by that step only.
+    own_step = {name.rsplit("/", 1)[0] + "/" for name in files
+                if name.startswith("tests/") and name.endswith("/ci.steps.json")
+                and any(e["stage"] == "coverage" for e in json.loads((root / name).read_text("utf-8")))}
+    python = [f for f in tests if f.endswith(".py") and not f.startswith("tests/release/unit/")
+              and not f.startswith(tuple(own_step))]
     if python and any(s.endswith(".py") or s in EXTRA_SOURCES for s in sources):
         runs.append(pytest_run(out, python))
     packages = sorted({BLOOD_PACKAGE.match(s).group().rstrip("/") or "." for s in sources

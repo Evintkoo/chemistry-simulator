@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+from cov_gate import has_statements
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = ("packages", "apps", "tools")
 SKIP_DIRS = {"node_modules", "dist", "__pycache__", "generated", "testdata", "target"}
@@ -55,11 +57,19 @@ def sources(root: Path) -> list[str]:
     return sorted(found)
 
 
+def only_types(path: Path) -> bool:
+    """A TypeScript file that declares types has nothing a test could run."""
+    if path.suffix not in (".ts", ".tsx"):
+        return False
+    text = path.read_text(encoding="utf-8")
+    return bool(text.strip()) and not has_statements(text, "ts")
+
+
 def missing_tests(root: Path) -> list[tuple[str, str]]:
     missing = []
     for source in sources(root):
         places = expected_tests(source)
-        if places and not any((root / place).is_file() for place in places):
+        if places and not any((root / place).is_file() for place in places) and not only_types(root / source):
             missing.append((source, places[0]))
     return missing
 

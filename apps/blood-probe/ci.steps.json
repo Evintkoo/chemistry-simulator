@@ -10,7 +10,7 @@
   {
     "stage": "coverage",
     "name": "join",
-    "argv": ["python3", "-c", "import os, subprocess, sys; out = os.path.join(os.environ['BSTUDIO_COVERAGE_DIR'], 'join'); sys.exit(subprocess.run(['deno', 'test', '--frozen', '--allow-read', '--allow-write', '--allow-run', '--allow-env', '--coverage=' + out, 'apps/blood-probe/host']).returncode)"],
+    "argv": ["python3", "-c", "import os, subprocess, sys; d = os.path.join(os.environ['BSTUDIO_COVERAGE_DIR'], 'join'); raw = os.path.join(d, 'raw'); code = subprocess.run(['deno', 'test', '--frozen', '--allow-read', '--allow-write', '--allow-run', '--allow-env', '--coverage=' + raw, 'apps/blood-probe/host'], env=dict(os.environ, DENO_COVERAGE_DIR=raw)).returncode; sys.exit(code or subprocess.run(['deno', 'coverage', raw, '--lcov', '--output=' + os.path.join(d, 'lcov.info')]).returncode)"],
     "heavy": true,
     "stack": false
   }

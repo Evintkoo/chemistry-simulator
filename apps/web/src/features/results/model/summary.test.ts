@@ -17,3 +17,7 @@ it("puts the results first and the bookkeeping apart", () => {
   ]);
   expect(details.map((r) => r.name)).toEqual(["cell_x", "nucleus.0.charge", "potential_blocks", "dt"]);
 });
+
+it("names the SCF iteration values", () => {
+  expect(["delta_e", "delta_p", "residual", "diis_size"].map(summaryLabel)).toEqual(["Energy change", "Density change", "Residual", "DIIS history size"]);
+});

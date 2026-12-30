@@ -14,6 +14,7 @@ const NAMES: Readonly<Record<string, string>> = {
   lj_sigma: "Lennard-Jones sigma", lj_epsilon: "Lennard-Jones epsilon", lj_cutoff: "Cutoff radius", lj_cutoff_mode: "Cutoff mode code",
   n_electrons: "Electrons", n_occupied: "Occupied orbitals", n_ao: "Basis functions", rank: "Independent basis functions",
   iterations: "SCF iterations", trace_error: "Electron count error", idempotency_error: "Idempotency error",
+  delta_e: "Energy change", delta_p: "Density change", residual: "Residual", diis_size: "DIIS history size",
   commutator_residual: "Commutator residual", orthogonality_error: "Orthogonality error",
 };
 

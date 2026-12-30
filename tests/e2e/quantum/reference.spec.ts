@@ -14,6 +14,10 @@ const submitH2 = async () => {
   return api().submitJob(made.projectId, { recipeId: recipe.value.id }, { idempotencyKey: crypto.randomUUID() });
 };
 
+/** The rows are folded away while every check passes. */
+const openChecks = (page: Page) => page.locator("details", { has: page.getByText("All checks", { exact: true }) })
+  .first().evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+
 test("T-Q-D07 reference @dev-stack", async ({ page }) => {
   try {
     await setReferences(null);
@@ -23,6 +27,7 @@ test("T-Q-D07 reference @dev-stack", async ({ page }) => {
     const good = await referenceRows({});
     await loadReferences(good);
     await page.reload();
+    await openChecks(page);
     for (const r of good) {
       const cells = row(page, r.datasetVersion).getByRole("cell");
       await expect(cells).toHaveText([
@@ -34,6 +39,7 @@ test("T-Q-D07 reference @dev-stack", async ({ page }) => {
 
     await loadReferences(await referenceRows({ alter: "h2-sto3g" }));
     await page.goto("/quantum/reference");
+    await openChecks(page);
     await expect(row(page, "h2-sto3g").getByText("Failed")).toBeVisible();
     const refused = await submitH2();
     expect(refused.ok ? null : [refused.error.status, refused.error.code]).toEqual([422, "unsupported"]);
@@ -42,6 +48,7 @@ test("T-Q-D07 reference @dev-stack", async ({ page }) => {
 
     await loadReferences(good.map((r) => ({ ...r, engineDigest: `sha256:${"0".repeat(64)}` })));
     await page.goto("/quantum/reference");
+    await openChecks(page);
     await expect(row(page, "h2-sto3g").getByText("Not run for this worker")).toBeVisible();
   } finally {
     await setReferences(null);
@@ -50,6 +57,7 @@ test("T-Q-D07 reference @dev-stack", async ({ page }) => {
 
 test("T-Q-D07 reference rows built into the image @shipped", async ({ page }) => {
   await page.goto("/quantum/reference");
+  await openChecks(page);
   const rows = page.getByRole("row").filter({ hasText: "Q-G07" });
   expect(await rows.count()).toBeGreaterThan(0);
   for (const r of await rows.all()) await expect(r.getByText("Passed")).toBeVisible();

@@ -44,6 +44,7 @@ async function load(rows: ReferenceRow[]): Promise<void> {
 
 async function open(page: Page): Promise<void> {
   await page.goto(`${baseUrl}/materials/reference`);
+  await openChecks(page);
   await expect(page.getByRole("heading", { level: 1, name: "Materials reference" })).toBeVisible();
 }
 
@@ -57,6 +58,10 @@ async function pageShows(page: Page, rows: ReferenceRow[]): Promise<void> {
     );
   }
 }
+
+/** The rows are folded away while every check passes. */
+const openChecks = (page: Page) => page.locator("details", { has: page.getByText("All checks", { exact: true }) })
+  .first().evaluate((d) => { (d as HTMLDetailsElement).open = true; });
 
 test("T-M-D08 T-M-S17 the shipped references are shown and pass @shipped", async ({ page }) => {
   const rows = await materialsRows();

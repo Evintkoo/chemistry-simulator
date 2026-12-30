@@ -24,3 +24,14 @@ test("cases of one gate and dataset stay apart", () => {
   expect(rows).toHaveLength(1);
   expect(rows[0]!.textContent).toContain(b.inputSha256);
 });
+
+test("says the answer in words and folds the rows only when every check passes", () => {
+  const passed = { ...references[0]!, current: true, status: "pass" as const };
+  const panel = (entries: typeof references) => <ReferencePanel entries={entries} replay={null} onStartTutorial={() => {}} />;
+  const view = renderThemed(panel([passed]));
+  expect(view.container.textContent).toContain("All 1 checks pass for the engine that is running.");
+  expect(view.container.querySelector("details")!.open).toBe(false);
+  view.rerender(panel(references));
+  expect(view.container.textContent).toContain("Of 3 checks: 0 passed, 1 failed, 2 not run.");
+  expect(view.container.querySelector("details")!.open).toBe(true);
+});

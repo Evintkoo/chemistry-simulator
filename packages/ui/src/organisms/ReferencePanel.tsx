@@ -15,14 +15,23 @@ function Status({ entry }: { readonly entry: Entry }) {
 }
 
 export function ReferencePanel(p: ReferencePanelProps) {
+  // A row measured with another engine counts as not run, whatever it says.
+  const passed = p.entries.filter((e) => e.current && e.status === "pass").length;
+  const failed = p.entries.filter((e) => e.current && e.status === "fail").length;
+  const all = passed === p.entries.length;
+  const answer = all ? `All ${passed} checks pass for the engine that is running.`
+    : `Of ${p.entries.length} checks: ${passed} passed, ${failed} failed, ${p.entries.length - passed - failed} not run.`;
   return (
     <section className="ui-panel" aria-label="Reference checks">
+      {p.entries.length > 0 && <p><strong>{answer}</strong> Each check compares the engine with an outside source.</p>}
       <div className="ui-row">
         <Button variant="secondary" onPress={p.onStartTutorial}>
           Start tutorial
         </Button>
         {p.replay !== null && <Link href={p.replay.href}>{p.replay.label}</Link>}
       </div>
+      <details open={!all}>
+        <summary>All checks</summary>
       <div className="ui-table-wrap" tabIndex={0}>
         <table className="ui-table ui-reference" role="table">
           <caption className="sr-only">Reference checks</caption>
@@ -56,6 +65,7 @@ export function ReferencePanel(p: ReferencePanelProps) {
           </tbody>
         </table>
       </div>
+      </details>
     </section>
   );
 }

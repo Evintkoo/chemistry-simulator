@@ -43,7 +43,9 @@ export function GeometryTable(p: GeometryTableProps) {
   };
 
   return (
-    <div ref={scroller} tabIndex={0} role="group" aria-label="Geometry" style={{ maxHeight: 320, overflow: "auto" }}>
+    <div ref={scroller} tabIndex={0} role="group" aria-label="Geometry" className="ui-geometry"
+      // Relative, so that the hidden labels scroll with the table instead of widening the page.
+      style={{ position: "relative", maxHeight: 320, overflow: "auto" }}>
       <table className="num" aria-rowcount={p.rows.length + 1} style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead>
           <tr aria-rowindex={1}>

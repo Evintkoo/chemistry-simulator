@@ -89,3 +89,19 @@ it.each([[1280, true], [390, false]])("at %s px the table stands beside the view
   expect(table.left >= canvas.right).toBe(beside);
   expect(table.top >= canvas.bottom).toBe(!beside);
 });
+
+it("fills a stack that shrinks its children, without widening a phone page", async () => {
+  await page.viewport(390, 800);
+  const rendered = renderThemed(
+    <div className="ui-stack">
+      <section className="ui-stack">
+        <StructureEditor label="Structure" scene={scene([atom(1)])} selectedIds={[]} onSelect={() => {}}
+          rows={[{ id: 1, species: "Ar", raw: ["0", "0", "0"] }]} unit="sigma" readOnly={false} errors={{}} onEdit={() => {}}
+          saveState="saved" canUndo={false} canRedo={false} onUndo={() => {}} onRedo={() => {}} onSave={() => {}} onReload={() => {}} />
+      </section>
+    </div>,
+  );
+  const stack = rendered.container.firstElementChild!.getBoundingClientRect().width;
+  await expect.poll(() => rendered.container.querySelector("canvas")?.getBoundingClientRect().width).toBeCloseTo(stack, 0);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+});

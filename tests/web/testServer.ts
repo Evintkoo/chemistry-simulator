@@ -29,6 +29,11 @@ type OpenApi = {
   paths: Record<string, Record<string, { responses: Record<string, Response> }>>;
   components: { schemas: Record<string, object> };
 };
+type Ajv = {
+  addSchema(schema: object): void;
+  compile(schema: object): ((data: unknown) => boolean) & { errors?: unknown };
+  errorsText(errors: unknown): string;
+};
 type Check = (method: string, path: string, status: number, body: unknown) => string | null;
 
 const contracts = new URL("../../packages/contracts/", import.meta.url);
@@ -38,7 +43,7 @@ function contractCheck(): Check {
   // yaml and ajv are dependencies of the contracts package, not of the root.
   const require = createRequire(new URL("package.json", contracts));
   const { parse } = require("yaml") as { parse(text: string): OpenApi };
-  const { Ajv2020 } = require("ajv/dist/2020.js") as typeof import("ajv/dist/2020.js");
+  const { Ajv2020 } = require("ajv/dist/2020.js") as { Ajv2020: new (o: object) => Ajv };
   const doc = parse(readFileSync(new URL("openapi.yaml", contracts), "utf8"));
   const ajv = new Ajv2020({ strict: false, validateFormats: false });
   ajv.addSchema({ $id: "openapi", components: doc.components });

@@ -1,5 +1,5 @@
 // One typed constant per response fixture of plan 01 (decision W20).
-// JSON imports widen string unions, so each is an assertion (`as`), not `satisfies`.
+// JSON imports widen string unions and tuples, so each is an assertion (`as`), not `satisfies`.
 import type {
   ArtifactListResponse,
   AttemptSnapshot,
@@ -52,7 +52,7 @@ export const projectList = projectListJson as ProjectListResponse;
 export const projectDetail = projectDetailJson as ProjectDetail;
 export const projectDraft = projectDraftJson as ProjectDraft;
 export const importPreview = importPreviewJson as ImportPreview;
-export const structureRevision = structureRevisionJson as StructureRevision;
+export const structureRevision = structureRevisionJson as unknown as StructureRevision;
 export const recipeValidation = recipeValidationJson as RecipeValidation;
 export const recipeRevision = recipeRevisionJson as RecipeRevision;
 export const jobResponse = jobResponseJson as JobResponse;
@@ -67,7 +67,7 @@ export const artifactListRelax = artifactListRelaxJson as ArtifactListResponse;
 export const comparison = comparisonJson as ComparisonResponse;
 export const problemComparison = problemComparisonJson as Problem;
 export const study = studyJson as StudyResponse;
-export const export = exportJson as ExportResponse;
+export const exportResponse = exportJson as ExportResponse;
 export const preferences = preferencesJson as PreferencesResponse;
 export const diagnostics = diagnosticsJson as DiagnosticsBundle;
 export const health = healthJson as HealthResponse;

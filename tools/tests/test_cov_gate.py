@@ -157,6 +157,34 @@ def test_generated_file_must_match_its_generator(tmp_path, capfd):
     assert cov_gate.main([], root=root, folders=("src",)) == 0
 
 
+def test_an_isolated_exclusion_needs_a_check_that_passes(tmp_path, capfd):
+    missed = FULL.replace("DA:2,1", "DA:2,0")
+    bare = ROW.format(lines=2, kind="isolated")
+    root = raw_project(tmp_path, missed, **{"specs/coverage/01.yaml": bare, "check.py": "raise SystemExit(1)\n"})
+    assert cov_gate.main(["--from-raw", str(root / "raw")], root=root, folders=("src",)) == 1
+    assert "needs `check`" in capfd.readouterr().out
+    rows = ("exclusions:\n  - {path: src/a.ts, lines: 2, kind: isolated, reason: r,\n"
+            f"     check: ['{sys.executable}', check.py]}}\n")
+    (root / "specs" / "coverage" / "01.yaml").write_text(rows)
+    (root / "src" / "a.test.ts").unlink()
+    (root / "ci.steps.json").write_text(json.dumps([{
+        "stage": "coverage", "name": "vitest", "heavy": False, "stack": False,
+        "argv": [sys.executable, "-c",
+                 "import os, shutil; d = os.environ['BSTUDIO_COVERAGE_DIR'] + '/vitest'; "
+                 "os.makedirs(d, exist_ok=True); shutil.copy('raw/vitest/lcov.info', d)"]}]))
+    assert cov_gate.main([], root=root, folders=("src",)) == 1
+    assert "src/a.ts: its check failed" in capfd.readouterr().out
+    (root / "check.py").write_text("raise SystemExit(0)\n")
+    assert cov_gate.main([], root=root, folders=("src",)) == 0
+
+
+def test_an_unreachable_exclusion_carries_its_proof_as_the_reason(tmp_path, capsys):
+    missed = FULL.replace("DA:2,1", "DA:2,0")
+    root = raw_project(tmp_path, missed,
+                       **{"specs/coverage/01.yaml": ROW.format(lines=2, kind="unreachable")})
+    assert judge(root, capsys) == (0, [])
+
+
 def test_container_and_host_paths_join(tmp_path):
     inside = cov_gate.parse_lcov("SF:/app/tools/backup.py\nDA:1,1\nDA:2,0\nend_of_record\n", tmp_path)
     outside = cov_gate.parse_lcov("SF:tools/backup.py\nDA:1,0\nDA:2,1\nend_of_record\n", tmp_path)

@@ -1,0 +1,10 @@
+# Lines the gate may miss (program rule 4). Each row says why and, where it can, proves it.
+exclusions:
+  - path: packages/quantum-engine/src/boys.blood
+    lines: 6
+    kind: isolated
+    reason: >
+      The `requires` trap of qc.boys.fill. `std.test.expect_trap` needs an `ffi` entry in the
+      package, and every dependent would then need `allow_ffi`: a test must not widen what product
+      code may do. The check runs the trap tests in a copy of the package on its own.
+    check: [python3, tools/check_traps.py, quantum-engine]

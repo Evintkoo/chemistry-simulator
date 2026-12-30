@@ -56,3 +56,9 @@ test "boys_switch_continuous" {
     let above = all(35.0)
     for m in 0..9u64 { assert core.testkit.close(below[m], above[m], 0.0, 1.0e-10) }
 }
+
+test "boys_fills_nothing_into_an_empty_table" {
+    let out: Vec<f64> = []
+    fill(1.0, mut out)
+    assert out.len() == 0
+}

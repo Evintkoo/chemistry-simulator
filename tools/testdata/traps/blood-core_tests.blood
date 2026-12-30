@@ -1,0 +1,26 @@
+namespace core.matrix
+
+test "an_index_outside_the_matrix_traps" {
+    provide { std.test.TrapChild } {
+        std.test.expect_trap({ =>
+            let m = Matrix { rows: 2, cols: 3, data: Vec.filled(6u64, 0.0f64) }
+            let _ = m.get(2, 0)
+        })
+        std.test.expect_trap({ =>
+            let m = Matrix { rows: 2, cols: 3, data: Vec.filled(6u64, 0.0f64) }
+            let _ = m.get(0, 3)
+        })
+        std.test.expect_trap({ =>
+            let m = Matrix { rows: 2, cols: 3, data: Vec.filled(6u64, 0.0f64) }
+            m.set(2, 0, 1.0)
+        })
+        std.test.expect_trap({ =>
+            let m = Matrix { rows: 2, cols: 3, data: Vec.filled(6u64, 0.0f64) }
+            m.set(0, 3, 1.0)
+        })
+        std.test.expect_clean({ =>
+            let m = Matrix { rows: 2, cols: 3, data: Vec.filled(6u64, 0.0f64) }
+            m.set(1, 2, 1.0)
+        })
+    }
+}

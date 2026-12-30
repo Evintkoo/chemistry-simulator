@@ -83,7 +83,7 @@ No mutation package is added: Stryker covers Vitest only, and we need Blood, Den
 | Measuring changes numerical results | Coverage builds are used for coverage only; gates and release use normal builds; one test compares the outputs of both |
 | Recorder too slow in inner loops | One atomic flag per block, written once; T_COV_SLOW |
 | 100% reached with empty tests | Test checks, the reviewer's three changes per task, and the mutation check |
-| Exclusion list grows quietly | Two kinds only, each row needs proof, unused rows fail, and the count is printed in every summary |
+| Exclusion list grows quietly | Four kinds only (program rule 4), each row needs proof, checked kinds run their command, unused rows fail, and the count is printed in every summary |
 | Mutation run takes days | Nearest tests first, stop at the first failure; time limit per change; seeded sample outside critical files |
 
 ## Risks pinned by tests

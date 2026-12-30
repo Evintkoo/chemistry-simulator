@@ -39,7 +39,9 @@ _TEST = re.compile(r"(?:\.(?:test|spec)\.tsx?|_test\.tsx?|(?:^|/)test_[^/]*\.py|
 _NOT_SOURCE = re.compile(r"(?:\.stories\.tsx?|\.config\.ts|\.d\.ts)$|(?:^|/)testdata/")
 _MARKER = re.compile(r"(?://|/\*|#)\s*((?:v8|istanbul|c8) ignore|deno-coverage-ignore|"
                      r"pragma:\s*no\s*(?:cover|branch))")
-KINDS = ("generated", "other_platform")
+KINDS = ("generated", "other_platform", "isolated", "unreachable")
+# These two claim something a command can prove, so the row carries that command.
+CHECKED_KINDS = ("generated", "isolated")
 # Deno says nothing about these in a child it kills; a step must end its children with SIGTERM.
 STEP_TIMEOUT_S = 1200
 
@@ -245,9 +247,9 @@ def load_exclusions(root: Path, plan: str | None) -> list[dict]:
                 raise GateError(f"{path.name}: exclusion without {', '.join(missing)}")
             if row["kind"] not in KINDS:
                 raise GateError(f"{path.name}: unknown exclusion kind {row['kind']!r}")
-            if row["kind"] == "generated" and not row.get("check"):
-                raise GateError(f"{path.name}: a generated exclusion needs `check`, the command "
-                                "that compares the file with its generator")
+            if row["kind"] in CHECKED_KINDS and not row.get("check"):
+                raise GateError(f"{path.name}: an exclusion of kind {row['kind']} needs `check`, "
+                                "the command that proves it")
             rows.append(row)
     return rows
 
@@ -500,9 +502,17 @@ def main(argv: list[str] | None = None, root: Path = REPO,
             for run in runs:
                 failed = execute(run, root, raw, args.verbose)
                 problems += [failed] if failed else []
+            checked: dict[tuple, int] = {}
             for row in exclusions:
-                if row["kind"] == "generated" and subprocess.run(row["check"], cwd=root).returncode != 0:
-                    problems.append(f"{row['path']}: differs from its generator")
+                if row["kind"] not in CHECKED_KINDS:
+                    continue
+                command = tuple(row["check"])
+                if command not in checked:
+                    checked[command] = subprocess.run(command, cwd=root).returncode
+                if checked[command] != 0:
+                    what = ("differs from its generator" if row["kind"] == "generated"
+                            else "its check failed")
+                    problems.append(f"{row['path']}: {what}")
         for run in runs:
             try:
                 reports += read_reports(raw, run.name, root)

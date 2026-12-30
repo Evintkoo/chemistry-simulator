@@ -1,10 +1,12 @@
 namespace probe.cli
 
-/// `blood-probe probe <name> [flags]`.
+/// `blood-probe probe <name> [flags]` and `blood-probe worker --in DIR --out DIR`.
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
     let args = std.os.args()
     if args.len() >= 2 && args[0] == "probe" {
         probe.probes.run(args[1], args[2..])
+    } else if args.len() == 5 && args[0] == "worker" && args[1] == "--in" && args[3] == "--out" {
+        probe.worker.run(args[2], args[4])
     } else {
         2u8
     }

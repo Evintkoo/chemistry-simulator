@@ -1,0 +1,83 @@
+namespace probe.lj
+
+// The `probe-config/1` document and the one Lennard-Jones pair it describes. No periodic cell.
+
+@derive(Copy, std.Eq, std.Show, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum CutoffMode { Truncate, EnergyShift, ForceShift }
+
+@derive(Copy, std.Eq, std.Show, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Finish { Succeeded, Nonconverged, Failed, Cancelled, Trap, ExitWithoutTerminal, OversizedLine, Hang }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Model { pub sigma: f64, pub epsilon: f64, pub cutoff: f64, pub cutoff_mode: CutoffMode }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct ProbeConfig {
+    pub schema_version: str,
+    pub edition: str,
+    pub action: str,
+    pub units: str,
+    pub seed: u64,
+    pub model: Model,
+    pub positions: Vec<Vec<f64>>,
+    pub hold_ms: u64,
+    pub finish: Finish,
+    pub extra_artifact_bytes: u64,
+}
+
+pub struct PairResult { pub energy: f64, pub force_on_0: [f64; 3], pub force_on_1: [f64; 3] }
+
+priv fn bad(at: str) -> core.errors.SimError { core.errors.SimError.InvalidShape { at: at.clone() } }
+
+/// With `d = r_0 - r_1`: `U = 4ε((σ/r)^12 - (σ/r)^6)`, `F_0 = 24ε(2(σ/r)^12 - (σ/r)^6) d / r²`.
+/// `energy_shift` subtracts `U(rc)`; `force_shift` also subtracts `(r - rc) U'(rc)` and adds
+/// `U'(rc) d/r` to `F_0`. Zero at and beyond `rc`.
+pub fn pair(cfg: ProbeConfig) -> PairResult fails { core.errors.SimError } {
+    let m = cfg.model
+    if !(m.sigma > 0.0 && m.sigma.is_finite()) { fail bad("model.sigma") }
+    if !(m.epsilon >= 0.0 && m.epsilon.is_finite()) { fail bad("model.epsilon") }
+    if !(m.cutoff > 0.0 && m.cutoff.is_finite()) { fail bad("model.cutoff") }
+    if cfg.positions.len() != 2 || cfg.positions[0].len() != 3 || cfg.positions[1].len() != 3 {
+        fail bad("positions")
+    }
+    let d: [f64; 3] = [0.0, 0.0, 0.0]
+    let r2: f64 = 0.0
+    for k in 0u64..3u64 {
+        d[k] = cfg.positions[0][k] - cfg.positions[1][k]
+        r2 += d[k] * d[k]
+    }
+    if !r2.is_finite() { fail core.errors.SimError.NonFinite { at: "positions", step: 0 } }
+    if r2 == 0.0 { fail core.errors.SimError.OverlappingAtoms { a: 0, b: 1 } }
+    let result = PairResult { energy: 0.0, force_on_0: [0.0, 0.0, 0.0], force_on_1: [0.0, 0.0, 0.0] }
+    let r = std.f64.sqrt(r2)
+    let rc = m.cutoff
+    if r >= rc { return result }
+    let s2 = m.sigma * m.sigma / r2
+    let s6 = s2 * s2 * s2
+    let energy = 4.0 * m.epsilon * (s6 * s6 - s6)
+    let over_r = 24.0 * m.epsilon * (2.0 * s6 * s6 - s6) / r2
+    let c2 = m.sigma * m.sigma / (rc * rc)
+    let c6 = c2 * c2 * c2
+    let energy_rc = 4.0 * m.epsilon * (c6 * c6 - c6)
+    let slope_rc = -24.0 * m.epsilon * (2.0 * c6 * c6 - c6) / rc
+    match m.cutoff_mode {
+        CutoffMode.Truncate => { result.energy = energy },
+        CutoffMode.EnergyShift => { result.energy = energy - energy_rc },
+        CutoffMode.ForceShift => {
+            result.energy = energy - energy_rc - (r - rc) * slope_rc
+            over_r += slope_rc / r
+        },
+    }
+    for k in 0u64..3u64 {
+        result.force_on_0[k] = over_r * d[k]
+        result.force_on_1[k] = -over_r * d[k]
+    }
+    if !(result.energy.is_finite() && over_r.is_finite()) {
+        fail core.errors.SimError.NonFinite { at: "energy", step: 0 }
+    }
+    result
+}

@@ -1,0 +1,371 @@
+namespace probe.worker
+
+// The C2 worker protocol over one Lennard-Jones pair, with every way an attempt can end.
+
+const ENGINE_VERSION: str = "0.1.0"
+const BLOOD_VERSION: str = "0.0.27"
+const HOLD_SLICE_MS: u64 = 100
+const METRICS_EVERY_MS: u64 = 200
+const MAX_HOLD_MS: u64 = 600000
+const MAX_EXTRA_BYTES: u64 = 268435456
+const MIB: u64 = 1048576
+const OVERSIZED_LINE_BYTES: u64 = 262145
+
+/// What one `run` request asked for.
+priv struct Attempt {
+    job_id: str,
+    attempt_id: str,
+    config_ref: str,
+    config_sha256: str,
+    inputs: Vec<core.protocol.InputRef>,
+    budget_mib: u64,
+}
+
+@derive(std.Json)
+priv struct Padded {
+    protocol: str,
+    @std.Json(rename: "type") line_type: str,
+    job_id: str,
+    attempt_id: str,
+    seq: u64,
+    kind: str,
+    code: str,
+    message: str,
+}
+
+@derive(std.Json)
+priv struct Diagnostic { energy_total: f64, distance: f64 }
+
+/// Answers every request on stdin. 0 after the last terminal line (or a deliberate silent exit),
+/// 1 when stdout fails, 2 for a bad request.
+pub fn run(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    try {
+        serve(in_dir, out_dir)?
+        0u8
+    } catch {
+        core.protocol.ProtocolError.BadRequest => complain("bad request", 2),
+        core.protocol.ProtocolError.LineTooLong { .. } => complain("line too long", 2),
+        core.protocol.ProtocolError.NonFiniteValue => complain("non-finite value", 1),
+        core.protocol.ProtocolError.AlreadyTerminated => complain("already terminated", 1),
+        std.sys.IoError { .. } => complain("io error", 1),
+    }
+}
+
+priv fn complain(what: str, code: u8) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("worker: $what")
+    code
+}
+
+priv fn serve(in_dir: str, out_dir: str) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { core.protocol.ProtocolError, std.sys.IoError } {
+    for request in core.protocol.read_requests()? {
+        match request {
+            core.protocol.Request.Capabilities { request_id, .. } =>
+                core.protocol.emit_capabilities(request_id, ENGINE_VERSION, features())?,
+            core.protocol.Request.Run { job_id, attempt_id, config_ref, config_sha256, inputs,
+                                        memory_budget_mib, .. } => {
+                let attempt = Attempt {
+                    job_id: job_id.clone(),
+                    attempt_id: attempt_id.clone(),
+                    config_ref: config_ref.clone(),
+                    config_sha256: config_sha256.clone(),
+                    inputs: copy_refs(inputs),
+                    budget_mib: memory_budget_mib,
+                }
+                run_attempt(in_dir, out_dir, attempt)?
+            },
+        }
+    }
+}
+
+priv fn features() -> Vec<str> {
+    ["md", "mc", "relax", "analyze", "resume", "scf", "field"].to_vec()
+}
+
+priv fn copy_refs(inputs: Vec<core.protocol.InputRef>) -> Vec<core.protocol.InputRef> {
+    let out: Vec<core.protocol.InputRef> = Vec.new<core.protocol.InputRef>()
+    for i in 0..inputs.len() {
+        out.push(core.protocol.InputRef {
+            name: inputs[i].name.clone(),
+            path: inputs[i].path.clone(),
+            sha256: inputs[i].sha256.clone(),
+        })
+    }
+    out
+}
+
+priv struct Prepared { cfg: probe.lj.ProbeConfig, result: probe.lj.PairResult }
+
+/// Everything `validate` checks before any time is spent.
+priv fn prepare(in_dir: str, a: Attempt) -> Prepared
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    let cfg = load_config(in_dir, a)?
+    verify_inputs(in_dir, a.inputs)?
+    let extra_limit = a.budget_mib * MIB
+    if cfg.extra_artifact_bytes > extra_limit {
+        fail core.errors.SimError.BudgetExceeded { need: cfg.extra_artifact_bytes, limit: extra_limit }
+    }
+    let result = probe.lj.pair(cfg)?
+    Prepared { cfg, result }
+}
+
+/// A refusal or a failed file operation becomes a `failed` terminal line.
+priv fn refuse(mut events: core.protocol.Emitter, e: core.errors.SimError) -> ()
+    needs { std.sys.Stdio } fails { core.protocol.ProtocolError, std.sys.IoError } {
+    events.terminal(core.protocol.Outcome.Failed, .Some(e.worker_error()), .None)?
+}
+
+priv fn run_attempt(in_dir: str, out_dir: str, a: Attempt) -> ()
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { core.protocol.ProtocolError, std.sys.IoError } {
+    let events = core.protocol.Emitter.new(a.job_id, a.attempt_id)
+    events.phase("validate", .None)?
+    match try prepare(in_dir, a) {
+        .Ok(p) => compute(in_dir, out_dir, a, p, mut events)?,
+        .Err(e) => refuse(mut events, e)?,
+    }
+}
+
+priv fn compute(in_dir: str, out_dir: str, a: Attempt, p: Prepared, mut events: core.protocol.Emitter) -> ()
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { core.protocol.ProtocolError, std.sys.IoError } {
+    events.phase("compute", .None)?
+    if p.cfg.finish == probe.lj.Finish.Hang { hang() }
+    let cancelled = hold(in_dir, p.cfg.hold_ms, p.result.energy, mut events)?
+
+    let finish = if cancelled { probe.lj.Finish.Cancelled } else { p.cfg.finish }
+    match finish {
+        probe.lj.Finish.Succeeded =>
+            finish_with(out_dir, a, p, core.protocol.Outcome.Succeeded, mut events)?,
+        probe.lj.Finish.Nonconverged =>
+            finish_with(out_dir, a, p, core.protocol.Outcome.Nonconverged, mut events)?,
+        probe.lj.Finish.Cancelled =>
+            finish_with(out_dir, a, p, core.protocol.Outcome.Cancelled, mut events)?,
+        probe.lj.Finish.Failed =>
+            refuse(mut events, core.errors.SimError.NonFinite { at: "energy", step: 0 })?,
+        probe.lj.Finish.Trap => { let _ = overflow() },
+        probe.lj.Finish.ExitWithoutTerminal => {},
+        probe.lj.Finish.OversizedLine => {
+            match try write_outputs(out_dir, a, p, core.protocol.Outcome.Succeeded) {
+                .Ok(digest) => {
+                    write_oversized(mut events)?
+                    events.terminal(core.protocol.Outcome.Succeeded, .None, .Some(digest))?
+                },
+                .Err(e) => refuse(mut events, e)?,
+            }
+        },
+        probe.lj.Finish.Hang => hang(),
+    }
+}
+
+/// A relative path that stays inside the input directory.
+priv fn inside(path: str) -> bool {
+    if path.is_empty() || path.starts_with("/") { return false }
+    for part in path.split("/") {
+        if part == ".." { return false }
+    }
+    true
+}
+
+priv fn load_config(in_dir: str, a: Attempt) -> probe.lj.ProbeConfig
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    if !inside(a.config_ref) { fail core.errors.SimError.InputIntegrity { at: "config_ref" } }
+    let bytes = try {
+        std.sys.Fs.read(std.path.join(in_dir, a.config_ref))?
+    } catch {
+        std.sys.IoError { .. } => fail core.errors.SimError.Io { at: "config_ref" },
+    }
+    if core.protocol.sha256_hex(bytes.view_of()) != a.config_sha256 {
+        fail core.errors.SimError.ConfigDigestMismatch
+    }
+    decode_config(bytes.view_of())?
+}
+
+priv fn decode_config(bytes: [u8]) -> probe.lj.ProbeConfig fails { core.errors.SimError } {
+    let cfg: probe.lj.ProbeConfig = try {
+        let text = std.text.from_utf8_slice(bytes)?
+        std.json.decode<probe.lj.ProbeConfig>(text)?
+    } catch {
+        std.Malformed { .. } => fail core.errors.SimError.InvalidShape { at: "config" },
+        std.json.Bad { .. } => fail core.errors.SimError.InvalidShape { at: "config" },
+    }
+    if cfg.schema_version != "1.0" { fail core.errors.SimError.InvalidShape { at: "schema_version" } }
+    if cfg.edition != "probe" { fail core.errors.SimError.InvalidShape { at: "edition" } }
+    if cfg.action != "lj_pair" { fail core.errors.SimError.InvalidShape { at: "action" } }
+    if cfg.units != "lj_reduced" { fail core.errors.SimError.InvalidUnits { at: "units" } }
+    if cfg.hold_ms > MAX_HOLD_MS { fail core.errors.SimError.InvalidShape { at: "hold_ms" } }
+    if cfg.extra_artifact_bytes > MAX_EXTRA_BYTES {
+        fail core.errors.SimError.InvalidShape { at: "extra_artifact_bytes" }
+    }
+    cfg
+}
+
+/// Every named input is a manifest whose digest and artifacts check out.
+priv fn verify_inputs(in_dir: str, inputs: Vec<core.protocol.InputRef>) -> ()
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    for i in 0..inputs.len() {
+        let path = inputs[i].path
+        if !inside(path) || !path.ends_with("/manifest.json") {
+            fail core.errors.SimError.InputIntegrity { at: "inputs" }
+        }
+        let dir = std.path.join(in_dir, std.path.parent(path) ?? "")
+        let manifest = core.manifest.read_verified(dir, inputs[i].sha256)?
+        let checkpoint = false
+        for k in 0..manifest.artifacts.len() {
+            let _ = core.manifest.read_artifact(dir, manifest.artifacts[k])?
+            if manifest.artifacts[k].path == "checkpoint.bin" { checkpoint = true }
+        }
+        if inputs[i].name == "previous" && !checkpoint {
+            fail core.errors.SimError.IncompatibleCheckpoint { at: "checkpoint.bin" }
+        }
+    }
+}
+
+/// Waits `hold_ms`, reporting progress; true when the host asked to cancel.
+priv fn hold(in_dir: str, hold_ms: u64, energy: f64, mut events: core.protocol.Emitter) -> bool
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { core.protocol.ProtocolError, std.sys.IoError } {
+    let poll = core.cancel.Poll.new(in_dir, HOLD_SLICE_MS * 1000000)
+    let total = hold_ms / METRICS_EVERY_MS
+    let elapsed: u64 = 0
+    let reported = false
+    while elapsed < hold_ms {
+        if poll.requested() { return true }
+        let slice = std.num.min(HOLD_SLICE_MS, hold_ms - elapsed)
+        std.sys.Clock.sleep(std.time.millis(slice.to_i64()))
+        elapsed += slice
+        if elapsed % METRICS_EVERY_MS == 0 {
+            report(elapsed / METRICS_EVERY_MS, total, energy, mut events)?
+            reported = true
+        }
+    }
+    if !reported { report(total, total, energy, mut events)? }
+    poll.requested()
+}
+
+priv fn report(step: u64, total: u64, energy: f64, mut events: core.protocol.Emitter) -> ()
+    needs { std.sys.Stdio } fails { core.protocol.ProtocolError, std.sys.IoError } {
+    let values = Map.new<str, f64>()
+    values.insert("energy_total", energy)
+    events.metrics(step, .Some(total), values)?
+}
+
+/// Never returns and never looks for the cancel file: only the host can end it.
+priv fn hang() needs { std.sys.Clock } {
+    while true {
+        std.sys.Clock.sleep(std.time.millis(1000))
+    }
+}
+
+/// Traps with `integer_overflow`.
+priv fn overflow() -> u64 {
+    let top = std.u64.MAX.black_box()
+    top + 1
+}
+
+priv fn finish_with(out_dir: str, a: Attempt, p: Prepared, outcome: core.protocol.Outcome,
+                    mut events: core.protocol.Emitter) -> ()
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.protocol.ProtocolError, std.sys.IoError } {
+    match try write_outputs(out_dir, a, p, outcome) {
+        .Ok(digest) => events.terminal(outcome, .None, .Some(digest))?,
+        .Err(e) => refuse(mut events, e)?,
+    }
+}
+
+priv fn encode(name: str, units: str, shape: [u64], data: [f64]) -> Vec<u8>
+    fails { core.errors.SimError } {
+    try {
+        core.arrayio.encode_f64(name, units, shape, data)?
+    } catch {
+        e => fail core.errors.from_bsar(e),
+    }
+}
+
+/// Writes the artifacts, then the manifest; returns the manifest's SHA-256.
+priv fn write_outputs(out_dir: str, a: Attempt, p: Prepared, outcome: core.protocol.Outcome) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    let cfg = p.cfg
+    let result = p.result
+    let positions: Vec<f64> = Vec.new<f64>()
+    for i in 0u64..2u64 {
+        for k in 0u64..3u64 { positions.push(cfg.positions[i][k]) }
+    }
+    let forces: Vec<f64> = Vec.new<f64>()
+    for k in 0u64..3u64 { forces.push(result.force_on_0[k]) }
+    for k in 0u64..3u64 { forces.push(result.force_on_1[k]) }
+
+    let artifacts: Vec<core.protocol.Artifact> = Vec.new<core.protocol.Artifact>()
+    let positions_bsar = encode("positions", "sigma", [1u64, 2u64, 3u64], positions.view_of())?
+    artifacts.push(core.manifest.put_array(out_dir, "positions.bsar", "positions", move positions_bsar)?)
+    let forces_bsar = encode("forces", "epsilon/sigma", [2u64, 3u64], forces.view_of())?
+    artifacts.push(core.manifest.put_array(out_dir, "forces.bsar", "forces", move forces_bsar)?)
+    artifacts.push(core.manifest.put_file(out_dir, "checkpoint.bin", "checkpoint",
+        std.bytes.of_str(a.config_sha256))?)
+    let dx = cfg.positions[0][0] - cfg.positions[1][0]
+    let dy = cfg.positions[0][1] - cfg.positions[1][1]
+    let dz = cfg.positions[0][2] - cfg.positions[1][2]
+    let line = std.json.encode(Diagnostic {
+        energy_total: result.energy,
+        distance: std.f64.sqrt(dx * dx + dy * dy + dz * dz),
+    })
+    artifacts.push(core.manifest.put_file(out_dir, "diagnostics.jsonl", "diagnostics",
+        std.bytes.of_str("$line\n"))?)
+    if cfg.extra_artifact_bytes > 0 {
+        let extra = Vec.with_capacity<u8>(cfg.extra_artifact_bytes)
+        for i in 0..cfg.extra_artifact_bytes { extra.push((i % 251).to_u8()) }
+        artifacts.push(core.manifest.put_file(out_dir, "extra.bin", "probe_extra", move extra)?)
+    }
+
+    let scalars: Vec<core.manifest.Scalar> = Vec.new<core.manifest.Scalar>()
+    scalars.push(core.manifest.Scalar { name: "energy_total", value: result.energy, units: "epsilon" })
+    let manifest = core.protocol.Manifest {
+        schema: "manifest/1",
+        engine: core.protocol.EngineId {
+            name: "blood-probe",
+            version: ENGINE_VERSION,
+            git: probe.build.GIT,
+            blood_version: BLOOD_VERSION,
+            target: probe.build.TARGET,
+        },
+        config_sha256: a.config_sha256.clone(),
+        inputs: copy_refs(a.inputs),
+        seed: .Some(cfg.seed),
+        backend: "scalar",
+        threads: 1,
+        outcome,
+        validity: core.manifest.validity(outcome),
+        artifacts,
+        summary_json: core.manifest.summary_json(scalars.view_of(), [], [])?,
+        limitations: ["two-particle probe, not a simulation"].to_vec(),
+    }
+    try {
+        core.protocol.write_manifest(out_dir, manifest)?
+    } catch {
+        e => fail core.errors.from_io(e),
+    }
+}
+
+/// An otherwise valid `warning` line, one byte over what a host accepts, written past `Emitter`.
+priv fn write_oversized(mut events: core.protocol.Emitter) -> ()
+    needs { std.sys.Stdio } fails { std.sys.IoError } {
+    events.seq += 1
+    let line = Padded {
+        protocol: "1.0",
+        line_type: "event",
+        job_id: events.job_id.clone(),
+        attempt_id: events.attempt_id.clone(),
+        seq: events.seq,
+        kind: "warning",
+        code: "oversized",
+        message: "",
+    }
+    let pad = std.bytes.Bytes.new()
+    for _ in 0..(OVERSIZED_LINE_BYTES - std.json.encode(line).len()) { pad.push_byte('x') }
+    line.message = try {
+        pad.to_str()?
+    } catch {
+        std.Malformed { .. } => "",
+    }
+    let text = std.json.encode(line)
+    std.sys.Stdio.write_out(std.bytes.of_str("$text\n"))?
+}

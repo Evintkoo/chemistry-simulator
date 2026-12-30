@@ -58,3 +58,13 @@ export function controlPairs(t: Tokens): ColorPair[] {
     ]),
   );
 }
+
+/** Text and controls on the dark stage, which looks the same in both themes. */
+export function stagePairs(t: Tokens): { text: ColorPair[]; controls: ColorPair[] } {
+  const on = (name: string, fg: string) =>
+    (["canvas", "raised"] as const).map((surface) => ({ name: `${name} on stage ${surface}`, fg, bg: t.stage[surface] }));
+  return {
+    text: [...on("ink", t.stage.ink), ...on("inkMuted", t.stage.inkMuted), ...EDITIONS.flatMap((e) => on(`accent ${e}`, t.accent[e].dark))],
+    controls: on("borderStrong", t.stage.borderStrong),
+  };
+}

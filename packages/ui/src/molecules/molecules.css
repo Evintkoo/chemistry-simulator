@@ -8,12 +8,44 @@
 .ui-metric { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
 .ui-metric-value { font-size: var(--type-4); }
 .ui-drop { padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-2); }
-.ui-card { box-sizing: border-box; width: 100%; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-2); background: var(--raised); }
+.ui-card { box-sizing: border-box; width: 100%; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--raised); box-shadow: var(--shadow-1); }
 .ui-notice { border-color: var(--danger); }
-.ui-empty { padding: var(--space-6) var(--space-4); text-align: center; align-items: center; }
+.ui-empty { padding: var(--space-6) var(--space-4); border: 1px dashed var(--border); border-radius: var(--radius-3); text-align: center; align-items: center; color: var(--ink-muted); }
 .ui-dialog { box-sizing: border-box; max-width: min(480px, calc(100vw - 32px)); padding: var(--space-5); border: 1px solid var(--border-strong);
   border-radius: var(--radius-3); background: var(--raised); color: var(--ink); }
 .ui-dialog::backdrop { background: rgb(0 0 0 / 50%); }
 .ui-swatch { width: 12px; height: 12px; border-radius: 2px; }
 .ui-num-list { margin: 0; padding-left: var(--space-4); }
 @media (max-width: 480px) { .ui-param { grid-template-columns: 1fr; } }
+.ui-affix { display: inline-flex; align-items: center; gap: var(--space-2); }
+.ui-unit { color: var(--ink-muted); }
+.ui-segments { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; width: fit-content; max-width: 100%; margin: 0; padding: 3px;
+  border: 1px solid var(--border); border-radius: var(--radius-2); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.ui-segments legend.ui-segments-label { float: left; padding: 0 var(--space-2); color: var(--ink-muted); font-size: var(--type-1); font-weight: 600; }
+.ui-segments label { position: relative; display: inline-flex; }
+.ui-segments input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ui-segments span { min-height: 28px; display: inline-flex; align-items: center; padding: 0 var(--space-3); border-radius: var(--radius-1); color: var(--ink-muted);
+  font-weight: 550; white-space: nowrap; }
+.ui-segments input:checked + span { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-1), inset 0 -2px 0 var(--accent); }
+.ui-segments input:focus-visible + span { outline: var(--focus-width) solid var(--accent); outline-offset: 1px; }
+.ui-segments input:disabled + span { opacity: 0.55; }
+@media (pointer: coarse) { .ui-segments span { min-height: 44px; } }
+.ui-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-stat-label { color: var(--ink-muted); font-size: var(--type-1); font-weight: 600; }
+.ui-stat-value { font-size: var(--type-5); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ui-stat[data-size="sm"] .ui-stat-value { font-size: var(--type-4); }
+.ui-stat-unit { margin-left: 4px; color: var(--ink-muted); font-size: var(--type-2); font-weight: 500; letter-spacing: 0; }
+.ui-stat-hint { color: var(--ink-muted); font-size: var(--type-1); }
+.ui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--space-4); }
+.ui-box { display: flex; flex-direction: column; gap: var(--space-3); box-sizing: border-box; min-width: 0; padding: var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--raised); box-shadow: var(--shadow-1); }
+.ui-box-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ui-box-head h2 { font-size: var(--type-3); }
+.ui-transport { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.ui-transport .ui-play { min-width: 6.5rem; }
+.ui-transport .ui-play:disabled { opacity: 0.5; cursor: default; }
+.ui-scrubber { display: flex; flex: 1 1 12rem; align-items: center; gap: var(--space-3); min-width: 0; }
+.ui-scrubber input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.ui-scrubber .num { color: var(--ink-muted); white-space: nowrap; }
+.ui-icon-play { border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent currentColor; }
+.ui-icon-pause { width: 3px; height: 11px; border-style: solid; border-width: 0 3px; border-color: currentColor; }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { contrastRatio, controlPairs, textPairs } from "./contrast.ts";
+import { contrastRatio, controlPairs, stagePairs, textPairs } from "./contrast.ts";
 import { tokens } from "./index.ts";
 
 const bySurface = (colors: readonly string[]) =>
@@ -46,4 +46,9 @@ test("every pair is listed", () => {
 test("text reaches 4.5:1 and controls reach 3:1", () => {
   for (const p of textPairs(tokens)) expect(contrastRatio(p.fg, p.bg), p.name).toBeGreaterThanOrEqual(4.5);
   for (const p of controlPairs(tokens)) expect(contrastRatio(p.fg, p.bg), p.name).toBeGreaterThanOrEqual(3);
+});
+
+test("the dark stage is as legible as the page", () => {
+  for (const p of stagePairs(tokens).text) expect(contrastRatio(p.fg, p.bg), p.name).toBeGreaterThanOrEqual(4.5);
+  for (const p of stagePairs(tokens).controls) expect(contrastRatio(p.fg, p.bg), p.name).toBeGreaterThanOrEqual(3);
 });

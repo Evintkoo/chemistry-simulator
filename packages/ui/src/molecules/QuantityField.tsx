@@ -16,10 +16,14 @@ export function QuantityField(p: QuantityFieldProps) {
       <Label htmlFor={p.id}>{p.label}</Label>
       <div className="ui-row">
         <NumericInput id={p.id} rawValue={p.raw} min={p.min} max={p.max} readOnly={p.readOnly} invalid={invalid} describedBy={describedBy} onChange={p.onChange} />
-        <label>
-          <span className="sr-only">{p.label} unit</span>
-          <Select id={`${p.id}-unit`} value={p.unit} readOnly={p.readOnly} options={p.allowedUnits.map((u) => ({ value: u, label: u }))} onChange={p.onUnitChange} />
-        </label>
+        {p.allowedUnits.length < 2 ? (
+          <span className="ui-unit">{p.unit}</span>
+        ) : (
+          <label>
+            <span className="sr-only">{p.label} unit</span>
+            <Select id={`${p.id}-unit`} value={p.unit} readOnly={p.readOnly} options={p.allowedUnits.map((u) => ({ value: u, label: u }))} onChange={p.onUnitChange} />
+          </label>
+        )}
       </div>
       {p.help && (
         <span id={helpId}>

@@ -16,3 +16,7 @@ export * from "./SearchFilter.tsx";
 export * from "./ChartLegend.tsx";
 export * from "./ViewportToolbar.tsx";
 export * from "./SelectionMeasurement.tsx";
+export * from "./SegmentedControl.tsx";
+export * from "./StatTile.tsx";
+export * from "./Panel.tsx";
+export * from "./TransportBar.tsx";

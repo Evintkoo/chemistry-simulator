@@ -11,3 +11,4 @@ export * from "./CompareTemplate.tsx";
 export * from "./StudyTemplate.tsx";
 export * from "./ReferenceTemplate.tsx";
 export * from "./SettingsTemplate.tsx";
+export * from "./StageLayout.tsx";

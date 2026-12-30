@@ -5,8 +5,8 @@
   --canvas: #F7F8FA;
   --raised: #FFFFFF;
   --ink: #171C24;
-  --ink-muted: #4A5363;
-  --border: #D5DAE1;
+  --ink-muted: #4B5668;
+  --border: #DCE1E9;
   --border-strong: #6B7484;
   --on-accent: #FFFFFF;
   --success: #1E6B43;
@@ -17,7 +17,19 @@
   --orbital-negative: #0072B2;
   --accent-materials: #A23A4B;
   --accent-quantum: #285A9E;
-  --accent: var(--accent-materials);
+  --shadow-1: 0 1px 2px rgb(23 28 36 / 8%);
+  --shadow-2: 0 8px 24px -8px rgb(23 28 36 / 22%);
+  --accent: var(--accent-quantum);
+  --accent-stage: #86B4F4;
+  --stage-canvas: #0A101C;
+  --stage-raised: #141C2B;
+  --stage-ink: #EAF0FA;
+  --stage-ink-muted: #9DAAC0;
+  --stage-border: #263248;
+  --stage-border-strong: #6C7B96;
+  --stage-glow: #17243B;
+  --fast: 120ms;
+  --medium: 220ms;
   --font: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
   --type-1: 12px;
   --type-2: 14px;
@@ -45,10 +57,10 @@
   :root {
     color-scheme: dark;
     --canvas: #171C24;
-    --raised: #1F2530;
+    --raised: #1F2634;
     --ink: #F7F8FA;
-    --ink-muted: #B4BCC9;
-    --border: #343C4A;
+    --ink-muted: #AEB8C8;
+    --border: #323C4D;
     --border-strong: #7C8799;
     --on-accent: #171C24;
     --success: #6FCF97;
@@ -59,6 +71,8 @@
     --orbital-negative: #56B4E9;
     --accent-materials: #E7909D;
     --accent-quantum: #86B4F4;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-2: 0 10px 28px -8px rgb(0 0 0 / 60%);
   }
 }
 
@@ -67,8 +81,8 @@
   --canvas: #F7F8FA;
   --raised: #FFFFFF;
   --ink: #171C24;
-  --ink-muted: #4A5363;
-  --border: #D5DAE1;
+  --ink-muted: #4B5668;
+  --border: #DCE1E9;
   --border-strong: #6B7484;
   --on-accent: #FFFFFF;
   --success: #1E6B43;
@@ -79,15 +93,17 @@
   --orbital-negative: #0072B2;
   --accent-materials: #A23A4B;
   --accent-quantum: #285A9E;
+  --shadow-1: 0 1px 2px rgb(23 28 36 / 8%);
+  --shadow-2: 0 8px 24px -8px rgb(23 28 36 / 22%);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
   --canvas: #171C24;
-  --raised: #1F2530;
+  --raised: #1F2634;
   --ink: #F7F8FA;
-  --ink-muted: #B4BCC9;
-  --border: #343C4A;
+  --ink-muted: #AEB8C8;
+  --border: #323C4D;
   --border-strong: #7C8799;
   --on-accent: #171C24;
   --success: #6FCF97;
@@ -98,14 +114,35 @@
   --orbital-negative: #56B4E9;
   --accent-materials: #E7909D;
   --accent-quantum: #86B4F4;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 10px 28px -8px rgb(0 0 0 / 60%);
 }
 
 [data-edition="materials"] {
   --accent: var(--accent-materials);
+  --accent-stage: #E7909D;
 }
 
 [data-edition="quantum"] {
   --accent: var(--accent-quantum);
+  --accent-stage: #86B4F4;
+}
+
+.ui-dark {
+  color-scheme: dark;
+  --canvas: var(--stage-canvas);
+  --raised: var(--stage-raised);
+  --ink: var(--stage-ink);
+  --ink-muted: var(--stage-ink-muted);
+  --border: var(--stage-border);
+  --border-strong: var(--stage-border-strong);
+  --accent: var(--accent-stage);
+  --on-accent: #171C24;
+  --success: #6FCF97;
+  --warning: #E5B567;
+  --danger: #FF8A80;
+  --info: #7CC4F0;
+  color: var(--ink);
 }
 
 body {
@@ -124,6 +161,75 @@ body {
 
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--type-5);
+}
+
+h2 {
+  font-size: var(--type-4);
+}
+
+h3 {
+  font-size: var(--type-3);
+}
+
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th, td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+th {
+  color: var(--ink-muted);
+  font-size: var(--type-1);
+  font-weight: 600;
+}
+
+caption {
+  padding: var(--space-2) 0;
+  color: var(--ink-muted);
+  text-align: left;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+}
+
+legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+
+a {
+  color: var(--accent);
+}
+
+figure {
+  margin: 0;
 }
 
 .sr-only {

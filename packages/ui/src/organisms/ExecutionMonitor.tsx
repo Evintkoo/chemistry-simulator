@@ -43,7 +43,7 @@ export function ExecutionMonitor(p: ExecutionMonitorProps) {
         )}
       </div>
       {p.denyReason !== null && <Text muted>{p.denyReason}</Text>}
-      <Heading level={3}>Events</Heading>
+      <Heading level={2}>Events</Heading>
       <ol className="ui-plain" aria-label="Events">
         {events.map((e) => (
           <li key={e.seq}>{e.text}</li>

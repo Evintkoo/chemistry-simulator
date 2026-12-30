@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Refusal } from "@bstudio/server-kit";
-import { Busy, Gate, jsonDepth, multipartParts, parseJson, readLimited } from "./body.ts";
+import { Busy, check, Gate, jsonBody, jsonDepth, multipartParts, parseJson, readLimited, release } from "./body.ts";
 
 Deno.test("depth counts arrays and objects, not brackets inside strings", () => {
   assert.equal(jsonDepth("1"), 0);
@@ -93,4 +93,31 @@ Deno.test("one who gave up waiting is not handed the place later", async () => {
   first();
   (await next)();
   assert.equal(gate.free, 1);
+});
+
+Deno.test("no body is empty, a broken one is refused, a released buffer is freed", async () => {
+  assert.equal((await readLimited(new Request("http://localhost/"), 10)).length, 0);
+  const broken = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.error(new Error("connection reset"));
+    },
+  });
+  const request = new Request("http://localhost/", { method: "POST", body: broken });
+  await assert.rejects(readLimited(request, 10), (e: Refusal) => e.error.message === "the request body ended early");
+  const bytes = new Uint8Array(8);
+  release(bytes);
+  assert.equal(bytes.byteLength, 0);
+});
+
+const valid = new URL("../../../packages/contracts/fixtures/valid/update-preferences/request.json", import.meta.url);
+
+Deno.test("a JSON body is read, parsed and checked against its contract", async () => {
+  const context = (body: string) => ({ req: { raw: new Request("http://localhost/", { method: "POST", body }) } }) as never;
+  const good = await Deno.readTextFile(valid);
+  assert.deepEqual(await jsonBody(context(good), "update-preferences"), JSON.parse(good));
+  assert.deepEqual(check("update-preferences", JSON.parse(good)), JSON.parse(good));
+  await assert.rejects(
+    jsonBody(context('{"nonsense":1}'), "update-preferences"),
+    (e: Refusal) => e.error.code === "validation" && e.error.issues!.length > 0,
+  );
 });

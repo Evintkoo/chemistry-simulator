@@ -22,3 +22,17 @@ Deno.test("log writes the event's fields only and drops debug at info", () => {
   debug({ event: "step", step: "claim" });
   assert.equal(JSON.parse(lines[1]).step, "claim");
 });
+
+Deno.test("without a writer a line goes to the console with a trace id of its own", () => {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (line: string) => lines.push(line);
+  try {
+    makeLog({ service: "engine", version: "v", level: "debug" })({ event: "step", step: "claim" });
+  } finally {
+    console.log = original;
+  }
+  const got = JSON.parse(lines[0]);
+  assert.equal(got.level, "debug");
+  assert.match(got.trace_id, /^[0-9a-f-]{36}$/);
+});

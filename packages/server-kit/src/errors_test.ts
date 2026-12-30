@@ -27,3 +27,9 @@ Deno.test("each error code has its HTTP status and a problem body", async () => 
   }
   assert.throws(() => refuse("conflict", "m"), (e: Refusal) => e.error.code === "conflict" && !("issues" in e.error));
 });
+
+Deno.test("refuse throws the domain error, with issues only when given", () => {
+  const issues = [{ path: "/a", code: "c", message: "m" }];
+  assert.throws(() => refuse("conflict", "no"), (e: Refusal) => e.message === "no" && !("issues" in e.error));
+  assert.throws(() => refuse("conflict", "no", issues), (e: Refusal) => e.error.issues === issues);
+});

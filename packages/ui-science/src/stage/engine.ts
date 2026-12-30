@@ -183,7 +183,7 @@ export class StageEngine {
     const { center, radius } = extent(this.model);
     const { points, pad } = outline(this.model);
     this.radius = radius;
-    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height);
+    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 1);
     this.fitted = this.camera.distance;
     this.invalidate();
   }

@@ -2,17 +2,25 @@ import { useEffect, useRef } from "react";
 import { createMeshClient } from "../fields/meshClient.ts";
 import type { Surface } from "./engine.ts";
 import type { Model } from "./model.ts";
-import { gradientNormals, surfaceLevels } from "./surfaces.ts";
+import { gradientNormals, refine, surfaceLevels } from "./surfaces.ts";
 
 type Field = NonNullable<Model["field"]>;
 type Client = ReturnType<typeof createMeshClient>;
 
-async function mesh(client: Client, field: Field, signal: AbortSignal): Promise<Surface[]> {
-  const values = field.values instanceof Float64Array ? field.values : Float64Array.from(field.values);
+/** Larger grids are smooth enough as they are. */
+const REFINE_UP_TO = 48;
+
+/** One worker per surface level, so the two levels are meshed at the same time. `smooth` costs about twice as long. */
+async function mesh(clients: readonly Client[], field: Field, signal: AbortSignal, smooth: boolean): Promise<Surface[]> {
+  const fine = smooth && Math.max(...field.grid.shape) <= REFINE_UP_TO ? refine(field.values, field.grid) : null;
+  const grid = fine?.grid ?? field.grid;
+  const values = fine?.values ?? (field.values instanceof Float64Array ? field.values : Float64Array.from(field.values));
   const negated = field.signed ? values.map((v) => -v) : values;
-  const surfaces = await Promise.all(surfaceLevels(field.signed, field.iso).map(async (level) => {
-    const result = await client.mesh({ kind: "isosurface", field: level.negate ? negated : values, grid: field.grid, iso: level.iso }, signal);
-    return result.ok && "indices" in result.value ? { mesh: gradientNormals(result.value, values, field.grid, level.negate), color: level.color, opacity: level.opacity } : null;
+  const surfaces = await Promise.all(surfaceLevels(field.signed, field.iso).map(async (level, i) => {
+    const result = await clients[i % clients.length]!.mesh({ kind: "isosurface", field: level.negate ? negated : values, grid, iso: level.iso }, signal);
+    return result.ok && "indices" in result.value
+      ? { mesh: gradientNormals(result.value, values, grid, level.negate), color: level.color, opacity: level.opacity }
+      : null;
   }));
   return surfaces.filter((s) => s !== null);
 }
@@ -36,7 +44,7 @@ export function blend(a: ArrayLike<number>, b: ArrayLike<number>, t: number): Fl
  * through blends of the two, as many as the worker manages. Only the newest field is kept.
  */
 export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Surface[]) => void) | null): void {
-  const worker = useRef<{ client: Client; abort: AbortController } | null>(null);
+  const worker = useRef<{ clients: readonly Client[]; abort: AbortController } | null>(null);
   const next = useRef<Field | null>(null);
   const busy = useRef(false);
   const target = useRef(apply);
@@ -45,7 +53,7 @@ export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Sur
 
   useEffect(() => () => {
     worker.current?.abort.abort();
-    worker.current?.client.dispose();
+    worker.current?.clients.forEach((c) => c.dispose());
     worker.current = null;
     busy.current = false;
   }, []);
@@ -58,11 +66,9 @@ export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Sur
       return;
     }
     if (busy.current || apply === null) return;
-    worker.current ??= {
-      client: createMeshClient(new Worker(new URL("../fields/mesh.worker.ts", import.meta.url), { type: "module" })),
-      abort: new AbortController(),
-    };
-    const { client, abort } = worker.current;
+    const spawn = () => createMeshClient(new Worker(new URL("../fields/mesh.worker.ts", import.meta.url), { type: "module" }));
+    worker.current ??= { clients: [spawn(), spawn()], abort: new AbortController() };
+    const { clients, abort } = worker.current;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const run = async () => {
       busy.current = true;
@@ -75,7 +81,7 @@ export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Sur
         for (let t = morph ? 0 : 1; ; ) {
           if (morph) t = Math.min((performance.now() - start) / MORPH_MS, 1);
           const current: Field = t === 1 ? to : { ...to, values: blend(from!.values, to.values, t) };
-          const surfaces = await mesh(client, current, abort.signal);
+          const surfaces = await mesh(clients, current, abort.signal, t === 1 && next.current === to);
           if (next.current === null) break;
           shown.current = current;
           target.current?.(surfaces);

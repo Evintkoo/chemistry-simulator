@@ -16,8 +16,9 @@ const FILL_Y = 0.84;
 /**
  * A three-quarter view that keeps every point, with `pad` around it, inside the picture.
  * It holds for every turn about the vertical axis, so the idle orbit never cuts anything off.
+ * `fill` above 1 goes closer, for round subjects whose padding leaves room of its own.
  */
-export function fitCamera(center: Vec3, points: ArrayLike<number>, pad: ArrayLike<number>, aspect: number): Camera {
+export function fitCamera(center: Vec3, points: ArrayLike<number>, pad: ArrayLike<number>, aspect: number, fill = 1): Camera {
   const camera: Camera = { yaw: YAW, pitch: PITCH, distance: 1, target: [center[0], center[1], center[2]] };
   let distance = 0;
   for (let turn = 0; turn < 24; turn += 1) {
@@ -29,7 +30,7 @@ export function fitCamera(center: Vec3, points: ArrayLike<number>, pad: ArrayLik
       const near = x * back[0] + y * back[1] + z * back[2];
       const across = Math.abs(x * right[0] + y * right[1] + z * right[2]) + pad[i]!;
       const high = Math.abs(x * up[0] + y * up[1] + z * up[2]) + pad[i]!;
-      distance = Math.max(distance, near + pad[i]! + across / (TAN * aspect * FILL_X), near + pad[i]! + high / (TAN * FILL_Y));
+      distance = Math.max(distance, near + across / (TAN * aspect * FILL_X * fill), near + high / (TAN * FILL_Y * fill));
     }
   }
   camera.distance = distance > 0 ? distance : 10;

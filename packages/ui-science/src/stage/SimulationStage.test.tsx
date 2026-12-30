@@ -81,7 +81,7 @@ it("adds the surfaces of a density", async () => {
   await expect.poll(() => capture.current).not.toBeNull();
   const bare = new Uint8Array(await (await capture.current!()).arrayBuffer()).join();
   rerender(sized(<SimulationStage label="Cloud" data={densityData} captureRef={capture} height={480} />));
-  expect(container.querySelector('[aria-label="Surfaces"]')?.textContent).toBe("density 0.02density 0.15");
+  expect(container.querySelector('[aria-label="Surfaces"]')?.textContent).toBe("Electron density 0.02 per bohr³Electron density 0.15 per bohr³");
   await expect.poll(async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join(), { timeout: 5000 }).not.toBe(bare);
 });
 

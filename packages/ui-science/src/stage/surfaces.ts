@@ -4,19 +4,21 @@ import type { Grid } from "../fields/marchingTetrahedra.ts";
 /** Which isosurfaces a field shows, and how they look. Values are electrons (or amplitude) per bohr^3. */
 export type Level = { readonly iso: number; readonly negate: boolean; readonly color: string; readonly opacity: number; readonly label: string };
 
+const density = (iso: number) => `Electron density ${iso} per bohr³`;
+
 export function surfaceLevels(signed: boolean, iso: number | null): readonly Level[] {
   if (signed) {
     const at = iso ?? 0.05;
     return [
-      { iso: at, negate: false, color: "#F59A4A", opacity: 0.3, label: `+${at} phase` },
-      { iso: at, negate: true, color: "#4FA8F0", opacity: 0.3, label: `-${at} phase` },
+      { iso: at, negate: false, color: "#F59A4A", opacity: 0.3, label: `Orbital, positive phase, ${at} per bohr^1.5` },
+      { iso: at, negate: true, color: "#4FA8F0", opacity: 0.3, label: `Orbital, negative phase, ${at} per bohr^1.5` },
     ];
   }
-  if (iso !== null) return [{ iso, negate: false, color: "#5CC8F5", opacity: 0.24, label: `density ${iso}` }];
+  if (iso !== null) return [{ iso, negate: false, color: "#5CC8F5", opacity: 0.24, label: density(iso) }];
   // A faint outer cloud and a denser core.
   return [
-    { iso: 0.02, negate: false, color: "#4C8FF0", opacity: 0.13, label: "density 0.02" },
-    { iso: 0.15, negate: false, color: "#6FE3E0", opacity: 0.22, label: "density 0.15" },
+    { iso: 0.02, negate: false, color: "#4C8FF0", opacity: 0.13, label: density(0.02) },
+    { iso: 0.15, negate: false, color: "#6FE3E0", opacity: 0.22, label: density(0.15) },
   ];
 }
 
@@ -67,4 +69,34 @@ export function gradientNormals(mesh: Mesh, field: ArrayLike<number>, grid: Grid
     if (length > 0) for (let k = 0; k < 3; k += 1) normals[v + k] = n[k]! / length;
   }
   return { positions: mesh.positions, normals, indices: mesh.indices };
+}
+
+/**
+ * The field on a grid twice as fine, by cubic (Catmull-Rom) interpolation. The given points keep their
+ * values exactly, so the surface stays where it was; only the corners between them become round.
+ */
+export function refine(values: ArrayLike<number>, grid: Grid): { values: Float64Array; grid: Grid } {
+  const shape = [...grid.shape] as [number, number, number];
+  let field = Float64Array.from(values);
+  for (let axis = 0; axis < 3; axis += 1) {
+    const n = shape[axis]!;
+    const stride = shape.slice(axis + 1).reduce((a, b) => a * b, 1);
+    const outer = shape.slice(0, axis).reduce((a, b) => a * b, 1);
+    const fine = 2 * n - 1;
+    const next = new Float64Array(outer * fine * stride);
+    for (let o = 0; o < outer; o += 1) {
+      for (let s = 0; s < stride; s += 1) {
+        const at = (i: number) => field[(o * n + Math.min(Math.max(i, 0), n - 1)) * stride + s]!;
+        for (let i = 0; i < n; i += 1) {
+          next[(o * fine + 2 * i) * stride + s] = at(i);
+          if (i < n - 1) next[(o * fine + 2 * i + 1) * stride + s] = (9 * (at(i) + at(i + 1)) - at(i - 1) - at(i + 2)) / 16;
+        }
+      }
+    }
+    field = next;
+    shape[axis] = fine;
+  }
+  const half = (step: readonly number[]) => step.map((v) => v / 2) as [number, number, number];
+  const [a, b, c] = grid.axes;
+  return { values: field, grid: { origin: grid.origin, axes: [half(a), half(b), half(c)], shape } };
 }

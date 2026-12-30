@@ -191,7 +191,7 @@ export function outline(model: Model): { points: Float32Array; pad: Float32Array
     const radius = model.radius.reduce((a, b) => Math.max(a, b), 0);
     return { points, pad: new Float32Array(8).fill(radius * 0.6) };
   }
-  // A density reaches about 2 bohr beyond the outer nuclei.
-  const cloud = model.field === null ? 0 : 2.4;
+  // The faint outer surface of a density lies about 2 bohr beyond the outer nuclei.
+  const cloud = model.field === null ? 0 : 1.9;
   return { points: model.positions, pad: model.radius.map((r) => r + cloud) };
 }

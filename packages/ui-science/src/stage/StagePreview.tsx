@@ -42,7 +42,7 @@ export function paintPreview(target: HTMLCanvasElement, model: Model, width: num
   // A new key each time: every card is framed for itself.
   view.setModel({ ...model, key: `${model.key}:${Math.random()}` }, model.scalar === null ? "species" : "scalar");
   // A card has no panels over it and does not turn: go closer than the stage does.
-  view.dolly(0.76);
+  view.dolly(model.box === null ? 0.84 : 0.96);
   view.setSurfaces(model.field === null ? [] : surfaces(model.field));
   view.draw();
   target.width = view.canvas.width;

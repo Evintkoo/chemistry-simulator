@@ -43,8 +43,9 @@ def run(argv: list[str], stdout: Path, room: int | None, stdin: str, cwd: Path) 
         return done.returncode, out.read()
 
 
-def fail_each_line(tmp_path: Path, argv, stdin: str = "") -> None:
-    """`argv(folder)` is the command of one attempt, which writes its files under `folder`."""
+def fail_each_line(tmp_path: Path, argv, stdin: str = "") -> int:
+    """Returns how many lines were failed. `argv(folder)` is the command of one attempt, which
+    writes its files under `folder`."""
     def attempt(name: str, room: int | None) -> tuple[int, bytes]:
         folder = tmp_path / name
         folder.mkdir()
@@ -60,6 +61,7 @@ def fail_each_line(tmp_path: Path, argv, stdin: str = "") -> None:
         code, printed = attempt(f"line{index}", room)
         assert code == 1, (index, code, printed)
         assert len(printed) <= room + len(lines[index]) - 1, (index, printed)
+    return len(picked)
 
 
 def written(folder: Path, name: str, config: dict) -> tuple[str, str]:
@@ -91,20 +93,23 @@ MATERIALS = {"md": md_config, "mc": short_mc, "relax": lambda: relax_config(50, 
 def test_materials_commands_fail_when_a_line_cannot_be_written(tmp_path, action):
     config, _ = written(tmp_path, "config.json", MATERIALS[action]())
     bmat = str(bmat_path())
+    failed = {}
     for command in ("validate", "estimate", "run"):
         folder = tmp_path / command
         folder.mkdir()
         extra = ["--out"] if command == "run" else []
-        fail_each_line(folder, lambda at: [bmat, command, "--config", config,
+        failed[command] = fail_each_line(folder, lambda at: [bmat, command, "--config", config,
                                            *([*extra, str(at / "out")] if extra else [])])
+    assert min(failed.values()) >= 1, failed
 
 
 @pytest.mark.parametrize("action", sorted(MATERIALS))
 def test_materials_worker_fails_when_a_line_cannot_be_written(tmp_path, action):
     _, digest = written(tmp_path, "config.json", MATERIALS[action]())
     bmat = str(bmat_path())
-    fail_each_line(tmp_path, lambda at: [bmat, "worker", "--in", str(tmp_path), "--out", str(at / "out")],
-                   request(digest))
+    failed = fail_each_line(tmp_path, lambda at: [bmat, "worker", "--in", str(tmp_path), "--out", str(at / "out")],
+                            request(digest))
+    assert failed >= 1
 
 
 def test_materials_reports_fail_when_a_line_cannot_be_written(tmp_path):
@@ -124,7 +129,9 @@ def test_materials_reports_fail_when_a_line_cannot_be_written(tmp_path):
         "verify": lambda at: [bmat, "verify", "--suite", "lj-nist", "--fixtures",
                               "fixtures/reference/materials"],
     }
+    failed = {}
     for name, argv in commands.items():
         folder = tmp_path / name
         folder.mkdir()
-        fail_each_line(folder, argv)
+        failed[name] = fail_each_line(folder, argv)
+    assert min(failed.values()) >= 1, failed

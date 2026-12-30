@@ -27,15 +27,18 @@ def test_quantum_commands_fail_when_a_line_cannot_be_written(tmp_path):
         "basis": lambda at: [bqchem, "basis", "--name", "sto-3g", "--elements", "1"],
         "benchmark": lambda at: [bqchem, "benchmark", "--config", str(H2), "--repeats", "1"],
     }
+    failed = {}
     for name, argv in commands.items():
         folder = tmp_path / name
         folder.mkdir()
-        fail_each_line(folder, argv)
+        failed[name] = fail_each_line(folder, argv)
+    assert min(failed.values()) >= 1, failed
 
 
 def test_quantum_worker_fails_when_a_line_cannot_be_written(tmp_path):
     data = H2.read_bytes()
     (tmp_path / "config.json").write_bytes(data)
     bqchem = str(bqchem_path())
-    fail_each_line(tmp_path, lambda at: [bqchem, "worker", "--in", str(tmp_path), "--out", str(at / "out")],
-                   request(hashlib.sha256(data).hexdigest()))
+    failed = fail_each_line(tmp_path, lambda at: [bqchem, "worker", "--in", str(tmp_path), "--out", str(at / "out")],
+                            request(hashlib.sha256(data).hexdigest()))
+    assert failed >= 1

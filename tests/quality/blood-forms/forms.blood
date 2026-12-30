@@ -1,0 +1,315 @@
+namespace forms
+
+@derive(Copy)
+pub enum Mode {
+    Fast
+    Slow
+    Idle
+}
+
+pub struct Odd { pub at: i64 }
+
+pub struct Counter { pub n: i64 }
+
+pub fn plain(x: i64) -> i64 {
+    x + 1
+}
+
+pub fn only_if(x: i64) -> i64 {
+    let r = 0i64
+    if x > 0 {
+        r = 1
+    }
+    r
+}
+
+pub fn if_else(x: i64) -> i64 {
+    if x > 0 {
+        1
+    } else {
+        2
+    }
+}
+
+pub fn else_if(x: i64) -> i64 {
+    if x > 10 {
+        3
+    } else if x > 0 {
+        2
+    } else {
+        1
+    }
+}
+
+pub fn nested_if(x: i64, y: i64) -> i64 {
+    let r = 0i64
+    if x > 0 {
+        if y > 0 {
+            r = 2
+        } else {
+            r = 1
+        }
+    }
+    r
+}
+
+pub fn match_all(m: Mode) -> i64 {
+    match m {
+        .Fast => 1,
+        .Slow => 2,
+        .Idle => 3,
+    }
+}
+
+pub fn match_default(m: Mode) -> i64 {
+    match m {
+        .Fast => 1,
+        _ => 9,
+    }
+}
+
+pub fn match_int(x: i64) -> i64 {
+    match x {
+        0 => 10,
+        1 => 11,
+        _ => 12,
+    }
+}
+
+pub fn match_payload(v: Option<i64>) -> i64 {
+    match v {
+        .Some(n) => n,
+        .None => 0,
+    }
+}
+
+pub fn and_form(x: i64, y: i64) -> i64 {
+    if x > 0 && y > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+pub fn or_form(x: i64, y: i64) -> i64 {
+    if x > 0 || y > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+pub fn for_sum(xs: [i64]) -> i64 {
+    let t = 0i64
+    for x in xs {
+        t = t + x
+    }
+    t
+}
+
+pub fn for_range(n: u64) -> u64 {
+    let t = 0u64
+    for i in 0u64..n {
+        t = t + i
+    }
+    t
+}
+
+pub fn for_if(xs: [i64]) -> i64 {
+    let t = 0i64
+    for x in xs {
+        if x > 10 {
+            t = t + x
+        }
+    }
+    t
+}
+
+pub fn while_sum(n: i64) -> i64 {
+    let t = 0i64
+    let i = n
+    while i > 0 {
+        t = t + i
+        i = i - 1
+    }
+    t
+}
+
+pub fn loop_break(n: i64) -> i64 {
+    let i = 0i64
+    loop {
+        if i >= n {
+            break
+        }
+        i = i + 1
+    }
+    i
+}
+
+pub fn skip_odd(xs: [i64]) -> i64 {
+    let t = 0i64
+    for x in xs {
+        if x % 2 != 0 {
+            continue
+        }
+        t = t + x
+    }
+    t
+}
+
+pub fn early_return(x: i64) -> i64 {
+    if x == 0 {
+        return 0
+    }
+    100 / x
+}
+
+pub fn half(x: i64) -> i64 fails { Odd } {
+    if x % 2 != 0 {
+        fail Odd { at: x }
+    }
+    x / 2
+}
+
+pub fn quarter(x: i64) -> i64 fails { Odd } {
+    let h = half(x)?
+    half(h)?
+}
+
+pub fn recover(x: i64) -> i64 {
+    try {
+        quarter(x)?
+    } catch {
+        Odd { at } => at,
+    }
+}
+
+pub fn first_or(v: Option<i64>, d: i64) -> i64 {
+    if v is .Some(n) {
+        return n
+    }
+    d
+}
+
+pub fn larger<T: Ord>(move a: T, move b: T) -> T {
+    if a < b {
+        b
+    } else {
+        a
+    }
+}
+
+pub fn generic_two(x: i64) -> u64 {
+    let n = larger(x, 3i64)
+    let s = larger("a", "b")
+    n.to_u64() + s.len()
+}
+
+fn apply(f: i64 -> i64, x: i64) -> i64 {
+    f(x)
+}
+
+pub fn closure_form(x: i64, k: i64) -> i64 {
+    apply({ v =>
+        if v > k {
+            v
+        } else {
+            k
+        }
+    }, x)
+}
+
+fn eat(move v: Vec<i64>) -> u64 {
+    v.len()
+}
+
+pub fn moved(flag: bool) -> u64 {
+    let v: Vec<i64> = Vec.new()
+    v.push(1)
+    if flag {
+        eat(move v)
+    } else {
+        0
+    }
+}
+
+pub fn checked_math(a: i64, b: i64) -> i64 {
+    let p = a * b
+    let s = p + a
+    s - b
+}
+
+pub fn at_index(xs: [i64], i: u64) -> i64 {
+    xs[i]
+}
+
+pub fn guarded_index(xs: [i64], i: u64) -> i64 {
+    if i < xs.len() {
+        xs[i]
+    } else {
+        -1
+    }
+}
+
+pub fn announce(x: i64) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if x == 0 {
+        return ()
+    }
+    std.sys.Stdio.write_out("x")?
+}
+
+pub fn bump(mut c: Counter, by: i64) {
+    if by > 0 {
+        c.n = c.n + by
+    }
+}
+
+fn private_abs(x: i64) -> i64 {
+    if x < 0 {
+        0 - x
+    } else {
+        x
+    }
+}
+
+pub fn use_private(x: i64) -> i64 {
+    private_abs(x) + 1
+}
+
+pub fn count_text(s: str) -> u64 {
+    let n = 0u64
+    for b in std.bytes.of_str(s) {
+        if b == 32u8 {
+            n = n + 1
+        }
+    }
+    n
+}
+
+pub fn zigzag(x: u64) -> u64 {
+    if x % 2 == 0 {
+        x / 2
+    } else {
+        x / 2 + 1
+    }
+}
+
+pub fn slow_only(x: i64) -> i64 {
+    if x > 0 {
+        1
+    } else {
+        2
+    }
+}
+
+pub fn science_only(x: i64) -> i64 {
+    x * 2
+}
+
+pub fn never_called(x: i64) -> i64 {
+    if x > 0 {
+        x
+    } else {
+        0
+    }
+}

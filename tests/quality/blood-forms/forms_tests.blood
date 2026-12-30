@@ -1,0 +1,68 @@
+namespace forms
+
+test "values" {
+    assert plain(1) == 2
+    assert only_if(0) == 0
+    assert if_else(1) == 1
+    assert else_if(5) == 2
+    assert nested_if(1, 0) == 1
+    assert match_all(.Slow) == 2
+    assert match_default(.Idle) == 9
+    assert match_int(1) == 11
+    assert match_payload(.Some(4)) == 4
+    assert and_form(0, 5) == 0
+    assert or_form(5, 0) == 1
+}
+
+test "loops" {
+    assert for_sum([1, 2, 3]) == 6
+    assert for_range(0) == 0
+    assert for_if([1, 2]) == 0
+    assert while_sum(3) == 6
+    assert loop_break(2) == 2
+    assert skip_odd([2, 4]) == 6
+}
+
+test "failures" {
+    assert early_return(4) == 25
+    assert quarter(8)? == 2
+    assert recover(6) == 3
+    assert first_or(.None, 7) == 7
+}
+
+test "shapes" {
+    assert generic_two(5) == 6
+    assert closure_form(5, 3) == 5
+    assert moved(false) == 0
+    assert checked_math(3, 4) == 11
+    assert at_index([5, 6], 1) == 6
+    assert guarded_index([5, 6], 9) == -1
+    assert use_private(4) == 5
+    assert count_text("ab") == 0
+}
+
+test "services" {
+    provide { std.sys.Stdio.Null } {
+        announce(0)?
+    }
+    let c = Counter { n: 0 }
+    bump(mut c, 2)
+    assert c.n == 2
+}
+
+test "property" {
+    verify.property(seed: 1, trials: 20) { mut t =>
+        let n = t.pick(10)
+        zigzag(n * 2) == n
+    }
+}
+
+@tag("slow")
+test "tagged" {
+    assert slow_only(1) == 1
+}
+
+@tag("science")
+test "left out of coverage" {
+    assert science_only(2) == 4
+}

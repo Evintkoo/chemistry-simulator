@@ -178,7 +178,8 @@ class Run:
             return
         name = package.name.removesuffix("-cli")
         copy = self.tree / relative
-        if (self.tree / "tools" / "build.py").is_file() and not (copy / "src" / "build_info.blood").is_file():
+        # Always anew: a file copied from the checkout may name the target of its last container build.
+        if (self.tree / "tools" / "build.py").is_file():
             subprocess.run([sys.executable, "tools/build.py", name, "--info-only", "--git", "coverage"],
                            cwd=self.tree, check=True)
         self.build(entry, self.tree / "dist" / "bin" / host_target() / name, copy)

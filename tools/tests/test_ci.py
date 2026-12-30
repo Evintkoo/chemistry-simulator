@@ -351,3 +351,16 @@ def test_a_command_that_cannot_start_fails_with_127(root, capfd):
           "stack": False}]))
     assert run(root, "guard") == 127
     assert "no-such-program-bstudio" in capfd.readouterr().err
+
+
+def test_unit_and_coverage_have_the_engines_built_before_vitest():
+    """`packages/domain-core/src/recipe/engines.test.ts` starts the built engines. The coverage
+    stage is cov_gate.py alone, which builds them itself (test_cov_gate.py proves the order)."""
+    planner = ci.Planner(REPO, None)
+    unit = [step for step in planner.unit() if step.argv]
+    names = [step.name for step in unit]
+    assert names.index("build") < names.index("vitest")
+    assert {"bmat", "bqchem"} <= set(unit[names.index("build")].argv)
+    assert [step.name for step in planner.coverage()] == ["cov_gate.py"]
+    assert {"unit", "coverage"} <= set(jobs())
+

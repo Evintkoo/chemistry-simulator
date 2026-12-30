@@ -274,3 +274,31 @@ def test_bad_arguments_exit_2():
     with pytest.raises(SystemExit) as error:
         cov_gate.main(["--plan", "77"])
     assert error.value.code == 2
+
+
+def test_the_engines_are_built_before_any_test_runs(tmp_path, capfd):
+    """`engines.test.ts` of domain-core starts the built engines."""
+    root = step_project(tmp_path, FULL)
+    lcov = repr(FULL)
+    needs_engines = json.loads(step("extra", FULL))
+    needs_engines[0]["argv"] = [sys.executable, "-c", (
+        "import os; assert open('built').read() == 'bmat bqchem'; "
+        "d = os.environ['BSTUDIO_COVERAGE_DIR'] + '/extra'; os.makedirs(d, exist_ok=True); "
+        f"open(d + '/lcov.info', 'w').write({lcov})")]
+    project(root, {
+        "ci.steps.json": json.dumps(needs_engines),
+        "apps/bmat-cli/keep": "", "apps/bqchem-cli/keep": "",
+        "tools/build.py": "import sys; open('built', 'w').write(' '.join(sys.argv[1:]))\n"})
+    assert cov_gate.main([], root=root, folders=("src",)) == 0, capfd.readouterr().out
+
+
+def test_binary_tests_of_the_command_lines_go_to_bcov(tmp_path):
+    files = ["tools/tests/test_cli.py", "tools/tests/test_probe.py", "tools/tests/test_pure.py"]
+    project(tmp_path, {
+        files[0]: "pytestmark = pytest.mark.heavy\nbmat_path()\n",
+        files[1]: "@pytest.mark.heavy\nREPO / 'dist'\n",
+        files[2]: "def test_x(): pass\n"})
+    runs = cov_gate.planned_runs(tmp_path, tmp_path / "raw", files, ["apps/bmat-cli/src/a.blood"], None)
+    [command] = [run.commands[0] for run in runs if run.name == "bcov"]
+    assert command[-1].endswith("tools/tests/test_cli.py tools/tests/test_probe.py")
+

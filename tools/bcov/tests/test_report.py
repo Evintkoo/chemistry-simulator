@@ -283,3 +283,22 @@ def test_overhead_below_limit(tmp_path):
         return min(times)
 
     assert seconds(tmp_path / "covered") <= T_COV_SLOW * seconds(plain)
+
+
+@pytest.mark.heavy
+def test_a_build_info_left_by_another_target_is_written_anew(tmp_path):
+    (tmp_path / "workspace.blood").write_text(
+        'Workspace {\n    members: ["apps/blood-probe"]\n    toolchain: "0.0.27"\n}\n')
+    app = package(tmp_path / "apps" / "blood-probe",
+                  'Package {\n    name: "blood-probe"\n    entry: "probe.cli.main"\n    caps: []\n}\n',
+                  {"main.blood": "namespace probe.cli\n\nfn main() -> u8 { 0u8 }\n",
+                   "build_info.blood": 'namespace probe.build\n\npub const TARGET: str = "plan9-mips"\n'})
+    for other in ("bmat-cli", "bqchem-cli"):  # build.py writes the file of every app
+        (tmp_path / "apps" / other / "src").mkdir(parents=True)
+        (tmp_path / "apps" / other / "src" / "keep").write_text("")
+    (tmp_path / "tools").mkdir()
+    shutil.copy(TOOL.parent / "build.py", tmp_path / "tools" / "build.py")
+    report.measure([app])
+    copied = tmp_path / ".dev" / "coverage" / "tree" / "apps" / "blood-probe" / "src"
+    assert f'TARGET: str = "{report.host_target()}"' in (copied / "build_info.blood").read_text()
+

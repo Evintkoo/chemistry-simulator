@@ -385,7 +385,7 @@ def planned_runs(root: Path, out: Path, files: list[str], sources: list[str],
         if any(p.startswith("apps/") for p in packages):
             for name in python:
                 text = (root / name).read_text(encoding="utf-8")
-                if name.startswith("tools/tests/") and "mark.heavy" in text and "dist" in text:
+                if name.startswith("tools/tests/") and "mark.heavy" in text and re.search(r"dist|b(mat|qchem)_path\(", text):
                     binaries.append(name)
         runs.append(bcov_run(root, out, packages, binaries))
     return runs

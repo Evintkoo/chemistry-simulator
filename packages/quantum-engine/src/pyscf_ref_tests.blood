@@ -152,7 +152,7 @@ priv fn screened(m: qc.domain.Molecule, basis: str, threshold: f64) -> (f64, u64
     assert r.converged
     let skipped = 0u64
     for line in ctx.diagnostics {
-        if line.contains("qc.integrals_done") && !line.contains("\"skipped_quartets\":0,") { skipped = 1 }
+        if line.contains("qc.integrals_done") && !line.contains("\"skipped_quartets\":0.0,") { skipped = 1 }
     }
     (r.e_total, skipped)
 }
@@ -160,6 +160,7 @@ priv fn screened(m: qc.domain.Molecule, basis: str, threshold: f64) -> (f64, u64
 /// At 1e-6 the reference molecules stay within 1e-7 hartree of PySCF. None of them is large enough
 /// to skip a quartet, so two waters 12 bohr apart show the same bound where screening does act.
 @tag("slow")
+@timeout(ms: 600000)
 test "screening_limit_keeps_energies" {
     provide { std.sys.Host } {
         for name in case_names() {

@@ -27,11 +27,13 @@ export type MoleculeViewProps = {
 const without = (record: Readonly<Record<string, string>>, key: string) =>
   Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 
-function ImportPanel({ pending, parentId, intents, setPending }: {
+function ImportPanel({ pending, parentId, intents, setPending, blocked }: {
   readonly pending: Pending | null;
   readonly parentId: string | null;
   readonly intents: MoleculeViewProps["intents"];
   setPending(p: Pending | null): void;
+  /** Why nothing may be committed now. */
+  readonly blocked: { readonly busy: boolean; readonly conflict: boolean };
 }) {
   const [units, setUnits] = useState("");
   const [charge, setCharge] = useState("");
@@ -66,7 +68,9 @@ function ImportPanel({ pending, parentId, intents, setPending }: {
           {pending.preview.warnings.length > 0 && (
             <ul aria-label="Warnings">{pending.preview.warnings.map((w) => <li key={`${w.path} ${w.code}`}>{w.message}</li>)}</ul>
           )}
-          <Button variant="primary" onPress={() => void intents.useImport(pending, parentId)}>Use this structure</Button>
+          <Button variant="primary" busy={blocked.busy} disabled={blocked.conflict}
+            {...(blocked.conflict ? { disabledReason: "Resolve the draft conflict first" } : {})}
+            onPress={() => void intents.useImport(pending, parentId)}>Use this structure</Button>
           <Button variant="secondary" onPress={() => setPending(null)}>Cancel</Button>
         </div>
       )}
@@ -191,7 +195,8 @@ export function MoleculeView(p: MoleculeViewProps) {
       {data.state === "ready" && draft.state.server !== null && (
         <>
           <p>{data.value.latest ? `Committed revision ${data.value.latest.id}` : "No committed revision yet."}</p>
-          <ImportPanel pending={p.pending} parentId={data.value.latest?.id ?? null} intents={p.intents} setPending={p.setPending} />
+          <ImportPanel pending={p.pending} parentId={data.value.latest?.id ?? null} intents={p.intents} setPending={p.setPending}
+            blocked={{ busy: p.action.busy, conflict: draft.state.status === "conflict" }} />
           <Editor key={data.value.latest?.id ?? "new"} data={data.value} draft={draft} action={p.action} intents={p.intents} />
         </>
       )}

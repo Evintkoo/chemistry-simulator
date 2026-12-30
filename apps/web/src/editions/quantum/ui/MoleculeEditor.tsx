@@ -36,7 +36,8 @@ export type MoleculeEditorProps = {
 export function MoleculeEditor(p: MoleculeEditorProps) {
   const measured = measure(p.structure, p.selectedIds);
   const bonds = bondLabels(p.structure);
-  const blocked = p.issues[0]?.message ?? Object.values(p.cellErrors)[0];
+  const blocked = p.saveState === "conflict" ? "Resolve the draft conflict first"
+    : p.issues[0]?.message ?? Object.values(p.cellErrors)[0];
   return (
     <div>
       <label htmlFor="display-unit">Display unit</label>{" "}

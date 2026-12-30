@@ -27,3 +27,11 @@ it("blocks the commit while a problem is listed", async () => {
   await page.getByRole("button", { name: "Commit revision" }).click({ force: true });
   expect(commits).toBe(0);
 });
+
+it("blocks the commit while the draft is in conflict", async () => {
+  let commits = 0;
+  render(<MoleculeEditor {...editorProps} saveState="conflict" onCommit={() => { commits += 1; }} />);
+  await page.getByRole("button", { name: "Commit revision" }).click({ force: true });
+  expect(commits).toBe(0);
+  await expect.element(page.getByText("Resolve the draft conflict first")).toBeVisible();
+});

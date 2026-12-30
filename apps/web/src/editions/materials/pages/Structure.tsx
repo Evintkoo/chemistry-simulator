@@ -107,10 +107,26 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
     apply({ type: "edit", next: built.value });
   };
 
+  const conflict = sync.state.status === "conflict";
+  const commitBlocked = structure === null ? "There is no structure yet"
+    : conflict ? "Resolve the draft conflict first"
+    : invalid > 0 ? "Fix the fields that are not numbers"
+    : null;
+  // Held from the request to the reply, and for good once it succeeded: the editor then starts over.
+  const committing = useRef(false);
+
+  const send = (request: () => ReturnType<typeof actions.commit>) => void action.run(async () => {
+    const r = await request();
+    if (!r.ok) committing.current = false;
+    return r;
+  }, onCommitted);
+
+  // The one way to a commit: the button, Save and Ctrl/Cmd+S all come here.
   const commit = () => {
-    if (structure === null) return;
+    if (structure === null || commitBlocked !== null || committing.current) return;
     const found = validateStructure(structure);
     if (found.length > 0) return refuse(found, setIssues);
+    committing.current = true;
     // An autosave still on its way would race the flow that clears the draft, so it is sent first.
     sync.flush();
     setRequested(true);
@@ -119,7 +135,12 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
   useEffect(() => {
     if (!requested || sync.state.status === "saving" || sync.state.status === "unsaved") return;
     setRequested(false);
-    if (structure !== null) void action.run(() => actions.commit(projectId, structure, baseId), onCommitted);
+    // Sending that last edit can end in a conflict or a failure: then nothing is committed.
+    if (sync.state.status !== "saved" || commitBlocked !== null || structure === null) {
+      committing.current = false;
+      return;
+    }
+    send(() => actions.commit(projectId, structure, baseId));
   }, [requested, sync.state.status]);
 
   const importFile = async (file: File) => {
@@ -144,8 +165,9 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
   };
 
   const acceptImport = () => {
-    if (!preview) return;
-    void action.run(() => actions.commitImport(projectId, preview.result.importId, preview.options, baseId), onCommitted);
+    if (!preview || conflict || committing.current) return;
+    committing.current = true;
+    send(() => actions.commitImport(projectId, preview.result.importId, preview.options, baseId));
   };
 
   const takeServer = () => {
@@ -159,12 +181,6 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
     const png = await capture.current?.();
     if (png) saveFigure(api, loaded.base?.id ?? projectId, "structure", png, ROUTE);
   };
-
-  const conflict = sync.state.status === "conflict";
-  const commitBlocked = structure === null ? "There is no structure yet"
-    : conflict ? "Resolve the draft conflict first"
-    : invalid > 0 ? "Fix the fields that are not numbers"
-    : null;
 
   return (
     <MaterialsEditorView

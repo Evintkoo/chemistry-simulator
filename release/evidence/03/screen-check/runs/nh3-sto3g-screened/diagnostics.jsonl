@@ -1,0 +1,14 @@
+{"ts":"2026-12-30T13:12:20.933275Z","level":"info","event":"qc.basis_built","n_ao":8.0,"n_occ":5.0}
+{"ts":"2026-12-30T13:12:20.933281Z","level":"info","event":"qc.memory_preflight","estimate_bytes":67123200.0,"budget_bytes":2147483648.0}
+{"ts":"2026-12-30T13:12:20.935253Z","level":"info","event":"qc.integrals_done","unique_quartets":666.0,"skipped_quartets":0.0,"threshold":1e-10,"wall_ms":1.0}
+{"ts":"2026-12-30T13:12:20.935272Z","level":"info","event":"qc.overlap_rank","n_ao":8.0,"rank":8.0,"smallest_eigenvalue":0.26747495299566093}
+{"ts":"2026-12-30T13:12:20.960974Z","level":"info","event":"qc.scf_iteration","iter":1.0,"e_total":-52.786202939555736,"delta_p":0.6429835986135949,"residual":0.32413748188405345,"diis_size":0.0}
+{"ts":"2026-12-30T13:12:20.987349Z","level":"info","event":"qc.scf_iteration","iter":2.0,"e_total":-55.37981968447602,"delta_e":2.5936167449202827,"delta_p":0.0782054860651674,"residual":0.08491702325906729,"diis_size":2.0}
+{"ts":"2026-12-30T13:12:21.012676Z","level":"info","event":"qc.scf_iteration","iter":3.0,"e_total":-55.45304526260851,"delta_e":0.07322557813249375,"delta_p":0.015388554210079126,"residual":0.007376932967894928,"diis_size":3.0}
+{"ts":"2026-12-30T13:12:21.037265Z","level":"info","event":"qc.scf_iteration","iter":4.0,"e_total":-55.453992105912775,"delta_e":0.0009468433042627566,"delta_p":0.003059288629524405,"residual":0.0017389942032706588,"diis_size":4.0}
+{"ts":"2026-12-30T13:12:21.06098Z","level":"info","event":"qc.scf_iteration","iter":5.0,"e_total":-55.45403600049204,"delta_e":4.3894579263792366e-5,"delta_p":0.0008874918140682048,"residual":0.0003156852318738675,"diis_size":5.0}
+{"ts":"2026-12-30T13:12:21.084749Z","level":"info","event":"qc.scf_iteration","iter":6.0,"e_total":-55.45403848553045,"delta_e":2.48503840794001e-6,"delta_p":0.00013033007979530622,"residual":5.254782491848098e-5,"diis_size":6.0}
+{"ts":"2026-12-30T13:12:21.172234Z","level":"info","event":"qc.scf_iteration","iter":7.0,"e_total":-55.45403854435149,"delta_e":5.882104403553967e-8,"delta_p":5.629213811678004e-7,"residual":5.820100256224891e-7,"diis_size":7.0}
+{"ts":"2026-12-30T13:12:21.203546Z","level":"warn","event":"qc.diis_drop","history_size":7.0,"drops":1.0}
+{"ts":"2026-12-30T13:12:21.20357Z","level":"info","event":"qc.scf_iteration","iter":8.0,"e_total":-55.454038544355,"delta_e":3.510081114654895e-12,"delta_p":6.700368106800311e-9,"residual":5.559457639702299e-9,"diis_size":7.0}
+{"ts":"2026-12-30T13:12:21.235246Z","level":"info","event":"qc.final_check","delta_e":4.263256414560601e-14,"delta_p":1.258756617039465e-11,"residual":1.2356906103039075e-11,"trace_error":7.105427357601002e-15,"idempotency_error":1.9197089700065223e-15,"passed":1.0}

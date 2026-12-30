@@ -1,0 +1,17 @@
+{"ts":"2026-12-30T13:12:19.746678Z","level":"info","event":"qc.basis_built","n_ao":13.0,"n_occ":5.0}
+{"ts":"2026-12-30T13:12:19.746684Z","level":"info","event":"qc.memory_preflight","estimate_bytes":67146720.0,"budget_bytes":2147483648.0}
+{"ts":"2026-12-30T13:12:19.749167Z","level":"info","event":"qc.integrals_done","unique_quartets":4186.0,"skipped_quartets":0.0,"threshold":1e-10,"wall_ms":2.0}
+{"ts":"2026-12-30T13:12:19.749225Z","level":"info","event":"qc.overlap_rank","n_ao":13.0,"rank":13.0,"smallest_eigenvalue":0.06774746648106819}
+{"ts":"2026-12-30T13:12:19.805404Z","level":"info","event":"qc.scf_iteration","iter":1.0,"e_total":-69.6247098546571,"delta_p":1.2624710572614928,"residual":0.39653162029659983,"diis_size":0.0}
+{"ts":"2026-12-30T13:12:19.861356Z","level":"info","event":"qc.scf_iteration","iter":2.0,"e_total":-70.8283529832604,"delta_e":1.2036431286033036,"delta_p":1.1907946468229342,"residual":0.3651796792206775,"diis_size":2.0}
+{"ts":"2026-12-30T13:12:19.917775Z","level":"info","event":"qc.scf_iteration","iter":3.0,"e_total":-75.87044861953906,"delta_e":5.04209563627866,"delta_p":0.032219963046759316,"residual":0.07882215478461067,"diis_size":3.0}
+{"ts":"2026-12-30T13:12:19.97311Z","level":"info","event":"qc.scf_iteration","iter":4.0,"e_total":-75.97804185828481,"delta_e":0.10759323874574989,"delta_p":0.012593529235687483,"residual":0.015054191471344599,"diis_size":4.0}
+{"ts":"2026-12-30T13:12:20.030507Z","level":"info","event":"qc.scf_iteration","iter":5.0,"e_total":-75.98379241957967,"delta_e":0.00575056129486029,"delta_p":0.0024285869762168486,"residual":0.0023810713120006825,"diis_size":5.0}
+{"ts":"2026-12-30T13:12:20.086773Z","level":"info","event":"qc.scf_iteration","iter":6.0,"e_total":-75.9839768498762,"delta_e":0.00018443029652814857,"delta_p":0.0009138995485537394,"residual":0.0007091970239234479,"diis_size":6.0}
+{"ts":"2026-12-30T13:12:20.141483Z","level":"info","event":"qc.scf_iteration","iter":7.0,"e_total":-75.98399625366432,"delta_e":1.9403788115823772e-5,"delta_p":0.0001399246481269822,"residual":0.00026607094745578075,"diis_size":7.0}
+{"ts":"2026-12-30T13:12:20.19757Z","level":"info","event":"qc.scf_iteration","iter":8.0,"e_total":-75.98399744742778,"delta_e":1.1937634667447128e-6,"delta_p":2.6306662987423047e-5,"residual":2.444217472392739e-5,"diis_size":8.0}
+{"ts":"2026-12-30T13:12:20.257905Z","level":"info","event":"qc.scf_iteration","iter":9.0,"e_total":-75.98399746848605,"delta_e":2.1058269794593798e-8,"delta_p":5.031729978610206e-6,"residual":5.46984384143333e-6,"diis_size":8.0}
+{"ts":"2026-12-30T13:12:20.317407Z","level":"info","event":"qc.scf_iteration","iter":10.0,"e_total":-75.98399746929822,"delta_e":8.121645578285097e-10,"delta_p":9.43457363293599e-7,"residual":5.57642561542375e-7,"diis_size":8.0}
+{"ts":"2026-12-30T13:12:20.378452Z","level":"info","event":"qc.scf_iteration","iter":11.0,"e_total":-75.98399746931123,"delta_e":1.3017142919125035e-11,"delta_p":5.58282042739957e-8,"residual":3.824180306087032e-8,"diis_size":8.0}
+{"ts":"2026-12-30T13:12:20.442698Z","level":"info","event":"qc.scf_iteration","iter":12.0,"e_total":-75.98399746931125,"delta_e":1.4210854715202004e-14,"delta_p":6.501542542717933e-9,"residual":4.017871384432881e-9,"diis_size":8.0}
+{"ts":"2026-12-30T13:12:20.498264Z","level":"info","event":"qc.final_check","delta_e":5.684341886080802e-14,"delta_p":1.1597560291929017e-9,"residual":1.0745183325412193e-9,"trace_error":3.552713678800501e-15,"idempotency_error":2.0601636133086243e-15,"passed":1.0}

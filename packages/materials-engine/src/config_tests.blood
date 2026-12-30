@@ -114,3 +114,29 @@ test "rejections" {
     let one = edit(base(), r#""ids":[1,2,3,4],"species_index":[0,0,0,0],"positions":[[0,0,0],[1.5,0,0],[0,1.5,0],[0,0,1.5]],"images":[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]"#, r#""ids":[1],"species_index":[0],"positions":[[0,0,0]],"images":[[0,0,0]]"#)
     assert code_of(one) == INVALID_SHAPE
 }
+
+test "a_sampler_or_definition_that_does_not_fit_its_action_is_refused" {
+    assert code_of(edit(mc(), r#""action":"mc""#, r#""action":"md""#)) == INVALID_SHAPE
+    assert code_of(edit(relax(), r#""action":"relax""#, r#""action":"md""#)) == INVALID_SHAPE
+    assert code_of(edit(mc(), r#""moves":10000"#, r#""moves":1000"#)) == INVALID_SHAPE
+    assert code_of(edit(mc(), r#""initial_temperature":1.2"#, r#""initial_temperature":0.0"#)) == INVALID_SHAPE
+    assert code_of(edit(relax(), r#""energy_tol":1e-12"#, r#""energy_tol":-1.0"#)) == INVALID_SHAPE
+    assert code_of(edit(analyze(), r#"[{"name":"run","sha256":"ab"}]"#, r#"[]"#)) == INVALID_SHAPE
+    assert code_of(edit(analyze(), r#""name":"run""#, r#""name":"pristine""#)) == INVALID_SHAPE
+    assert code_of(edit(analyze(), r#""r_max":3.0"#, r#""r_max":0.0"#)) == INVALID_SHAPE
+    assert code_of(edit(base(), r#""edition":"materials""#, r#""edition":"quantum""#)) == UNSUPPORTED
+    assert code_of(edit(base(), r#""skin":0.3"#, r#""skin":-0.1"#)) == INVALID_SHAPE
+    assert code_of(edit(base(), r#""sigma":1.0"#, r#""sigma":0.0"#)) == UNSUPPORTED
+    assert code_of(edit(base(), r#""action":"md""#, r#""action":"scf""#)) == INVALID_SHAPE
+    assert code_of(edit(base(), r#""initial_temperature":1.2"#, r#""initial_temperature":1e400"#)) == r#""non_finite""#
+}
+
+test "bytes_that_are_not_text_are_refused" {
+    let bytes: Vec<u8> = [0xFFu8]
+    let r = try mat.config.decode(bytes)
+    assert r is .Err(_)
+}
+
+test "an_overflowing_number_inside_the_sampler_is_refused_too" {
+    assert code_of(edit(base(), r#""dt":0.002"#, r#""dt":1e400"#)) == r#""non_finite""#
+}

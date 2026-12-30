@@ -139,3 +139,25 @@ test "bad_fields" {
         core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
     assert wrong_target == "target"
 }
+
+test "a_checkpoint_cut_anywhere_is_refused_even_with_a_matching_digest" {
+    let bytes = encode(sample())
+    for k in 0..bytes.len() - 32 {
+        assert refused(rehash(bytes[0..k]))
+    }
+    assert refused(bytes[0..31])
+    let short = try { let _ = decode(bytes, "ab", "0.1.0", "macos-arm64")?; "" } catch {
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+    assert short == "config_sha256"
+}
+
+test "each_magic_byte_the_version_text_and_the_drift_flag_are_checked" {
+    for at in 0u64..4u64 {
+        assert refused(edited(at, 88))
+    }
+    assert refused(edited(42, 88))      // one character of the engine version
+    assert refused(edited(49, 88))      // one character of the target
+    let bytes = encode(sample())
+    // warned(1) rebuilds(8) warn_step(8) warn_dev(8) recompute(8), then the digest
+    assert refused(edited(bytes.len() - 32 - 33, 2))
+}

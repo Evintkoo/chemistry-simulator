@@ -95,6 +95,9 @@ class Stack:
         return ["docker", "compose", "-p", self.project, *files, *args]
 
     def compose(self, *args: str, **options) -> subprocess.CompletedProcess:
+        # `compose exec -T` reads stdin: only the command of `exec` may consume ours.
+        if "input" not in options:
+            options.setdefault("stdin", subprocess.DEVNULL)
         return subprocess.run(self.command(*args), cwd=ROOT, env=self.variables(), **options)
 
     def checked(self, *args: str, **options) -> subprocess.CompletedProcess:
@@ -287,7 +290,7 @@ def execute(stack: Stack, args: argparse.Namespace) -> int:
         parents = [f"{directory}/{Path(name).parent}" for name, _ in gets]
         if parents:
             stack.checked(*in_engine, "mkdir", "-p", *parents)
-        code = stack.compose("exec", "-T", "-w", directory, "engine", *argv).returncode
+        code = stack.compose("exec", "-T", "-w", directory, "engine", *argv, stdin=None).returncode
         for name, path in gets:
             fetch(stack, directory, name, path)
         return code

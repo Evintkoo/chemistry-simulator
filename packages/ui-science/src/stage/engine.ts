@@ -519,5 +519,7 @@ export class StageEngine {
     this.target.dispose();
     this.target.depthTexture?.dispose();
     this.renderer.dispose();
+    // Browsers allow only a few contexts and free a discarded one late: give it back now.
+    this.renderer.forceContextLoss();
   }
 }

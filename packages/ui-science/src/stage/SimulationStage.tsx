@@ -6,6 +6,7 @@ import { measure } from "./measure.ts";
 import { type Model, toModel } from "./model.ts";
 import { surfaceLevels } from "./surfaces.ts";
 import type { SimulationStageProps, StageStyle } from "./types.ts";
+import { useStable } from "./useStable.ts";
 import { useSurfaces } from "./useSurfaces.ts";
 import "./stage.css";
 
@@ -52,7 +53,8 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
   const high = useRef<HTMLSpanElement>(null);
 
   useEffect(() => setStyle(p.style), [p.style]);
-  const model = useMemo(() => (p.data === null ? null : toModel(p.data, style)), [p.data, style]);
+  const data = useStable(p.data);
+  const model = useMemo(() => (data === null ? null : toModel(data, style)), [data, style]);
   const wanted: ColorMode = p.colorBy === undefined
     ? (model?.scalar ? "scalar" : "species")
     : p.colorBy !== "species" && p.colorBy === model?.scalarName ? "scalar" : "species";

@@ -5,6 +5,7 @@ import { FlatView, type StageView } from "./flat.ts";
 import { type Model, toModel } from "./model.ts";
 import { gradientNormals, surfaceLevels } from "./surfaces.ts";
 import type { StagePreviewProps } from "./types.ts";
+import { useStable } from "./useStable.ts";
 import "./stage.css";
 
 // Browsers allow only a few WebGL contexts, so all previews draw with one and copy the picture.
@@ -17,6 +18,7 @@ function renderer(): StageView {
     shared = new StageEngine(canvas, {
       idleOrbit: false,
       onLost: () => {
+        shared?.dispose();
         shared = null;
       },
     });
@@ -53,10 +55,12 @@ export function paintPreview(target: HTMLCanvasElement, model: Model, width: num
 export function StagePreview(p: StagePreviewProps) {
   const ref = useRef<HTMLCanvasElement>(null);
 
+  const data = useStable(p.data);
+
   useEffect(() => {
     const canvas = ref.current;
     if (canvas === null) return;
-    const model = toModel(p.data);
+    const model = toModel(data);
     let size = "";
     const paint = () => {
       const { width, height } = canvas.getBoundingClientRect();
@@ -68,7 +72,7 @@ export function StagePreview(p: StagePreviewProps) {
     resized.observe(canvas);
     paint();
     return () => resized.disconnect();
-  }, [p.data]);
+  }, [data]);
 
   return <canvas ref={ref} className="bsim-preview" role="img" aria-label={p.label} style={{ height: p.height ?? 180 }} />;
 }

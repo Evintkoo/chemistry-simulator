@@ -91,3 +91,17 @@ it("falls back to the flat view when the context is lost", async () => {
   container.querySelector("canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext();
   await expect.poll(() => container.textContent).toContain("showing a flat view");
 });
+
+it("gives every WebGL context back, also after many mounts", async () => {
+  const contexts: WebGL2RenderingContext[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    const view = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} />));
+    await expect.poll(() => view.container.querySelector("canvas")).not.toBeNull();
+    contexts.push(view.container.querySelector("canvas")!.getContext("webgl2")!);
+    view.unmount();
+  }
+  expect(contexts.every((c) => c.isContextLost())).toBe(true);
+  const { container } = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} />));
+  await expect.poll(() => container.querySelector("canvas")).not.toBeNull();
+  expect(container.textContent).not.toContain("showing a flat view");
+});

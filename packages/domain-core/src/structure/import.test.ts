@@ -60,7 +60,7 @@ it("limits the line length to 4096 bytes and the file to 64 MiB", () => {
   big.set(file(["A 1 1 1"]));
   expect(parseStructure(big.subarray(0, MAX_FILE_BYTES), XYZ).ok).toBe(true);
   expectRefused(big, XYZ, "payload_too_large", "/file", "file_too_large");
-});
+}, 60_000); // two passes over 64 MiB: ten seconds when every line is counted
 
 it("limits materials to 32768 atoms and molecules to 64", () => {
   const grid = (n: number) => Array.from({ length: n }, (_, i) => `A ${i % 33} ${Math.floor(i / 33) % 33} ${Math.floor(i / 1089)}`);

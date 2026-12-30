@@ -28,6 +28,11 @@ const EVENTS: Record<string, string[]> = {
 };
 
 test("L01 the live logs", async () => {
+  // migration_applied is logged once per database, and a recreated container starts an empty log.
+  if (process.env.BSTUDIO_BASE_URL === undefined) {
+    await stack("down", "--reset");
+    await stack("up");
+  }
   const projectId = (await newProject("materials", NAME)).id;
   const structure = fcc(4);
   structure.atoms.positions[0][0] = COORDINATE;

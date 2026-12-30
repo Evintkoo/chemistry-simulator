@@ -10,7 +10,7 @@ it("keeps its heading while loading and without a structure", async () => {
   render(<DesignerView {...designerProps} data={{ state: "loading" }} />);
   await expect.element(page.getByRole("heading", { level: 1, name: "Method and basis" })).toBeVisible();
   cleanup();
-  render(<DesignerView {...designerProps} data={{ state: "ready", value: { structure: null, draft: null } }} />);
+  render(<DesignerView {...designerProps} data={{ state: "ready", value: { structure: null, draft: null, recipeBase: null } }} />);
   await expect.element(page.getByText("No molecule yet")).toBeVisible();
 });
 

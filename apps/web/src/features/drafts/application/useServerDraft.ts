@@ -6,6 +6,7 @@ export type ServerDraft = {
   state: SyncState;
   edit(section: Section, value: object | null): void;
   flush(): void;
+  settled(): Promise<SyncState["status"]>;
   useServer(): void;
   keepMine(): void;
 };
@@ -29,6 +30,7 @@ export function useServerDraft(api: Api, projectId: string): ServerDraft {
     state,
     edit: useCallback((section: Section, value: object | null) => sync.current?.edit(section, value), []),
     flush: useCallback(() => sync.current?.flush(), []),
+    settled: useCallback(() => sync.current?.settled() ?? Promise.resolve("saved" as const), []),
     useServer: useCallback(() => sync.current?.useServer(), []),
     keepMine: useCallback(() => sync.current?.keepMine(), []),
   };

@@ -2,6 +2,7 @@ import type { BasisCatalog } from "@bstudio/contracts";
 import catalog from "@bstudio/domain-core/data/basis-catalog.json" with { type: "json" };
 import { capabilities, structureRevision } from "../../../../../../tests/web/fixtures.ts";
 import { h2Structure, starterH2 } from "../model/starter.ts";
+import { initialSync } from "../../../features/drafts/model/draftSync.ts";
 import type { BasisMethodFormProps } from "../ui/BasisMethodForm.tsx";
 import type { DesignerViewProps } from "../ui/DesignerView.tsx";
 
@@ -29,12 +30,13 @@ export const quantumCapabilities = {
 
 export const designerProps: DesignerViewProps = {
   projectId: "p",
-  data: { state: "ready", value: { structure: { ...structureRevision, id: "s", structure: h2Structure }, draft: null } },
+  data: { state: "ready", value: { structure: { ...structureRevision, id: "s", structure: h2Structure }, draft: null, recipeBase: null } },
   capabilities: quantumCapabilities,
   capabilitiesError: null,
   connectivity: { status: "live", lastConfirmedAt: null },
   action: { error: null, busy: false, run: done, reload: nothing },
   intents: { validate: done, submit: done },
+  sync: { state: initialSync, edit: nothing, flush: nothing, settled: async () => "saved" as const, useServer: nothing, keepMine: nothing },
   validation: null,
   setValidation: nothing,
 };

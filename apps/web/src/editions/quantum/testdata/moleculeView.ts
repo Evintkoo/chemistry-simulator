@@ -14,7 +14,7 @@ export const viewProps: MoleculeViewProps = {
       server: { projectId: "p", rowVersion: 0, updatedAt: null, structure: null, recipe: null },
       structure: { baseRevisionId: null, value: h2Structure ?? emptyMolecule },
     },
-    edit: nothing, flush: nothing, useServer: nothing, keepMine: nothing,
+    edit: nothing, flush: nothing, settled: async () => "saved" as const, useServer: nothing, keepMine: nothing,
   },
   action: { error: null, busy: false, run: done, reload: nothing },
   pending: null,

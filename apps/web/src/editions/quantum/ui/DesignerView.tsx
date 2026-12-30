@@ -8,6 +8,8 @@ import { gateAction } from "../../../app/editionKit.ts";
 import { RouteError } from "../../../app/errors.tsx";
 import type { Action } from "../../../app/useAction.ts";
 import type { FlowState } from "../../../app/useFlow.ts";
+import type { ServerDraft } from "../../../features/drafts/application/useServerDraft.ts";
+import { DraftStatus } from "../../../features/drafts/ui/DraftStatus.tsx";
 import { eriBytes, providerMemory, recipeIssues, toRecipeInput } from "../model/basisForm.ts";
 import type { DesignerData, designerIntents } from "../model/designerPage.ts";
 import { electrons, symbolOf } from "../model/moleculeForm.ts";
@@ -22,6 +24,7 @@ export type DesignerViewProps = {
   readonly connectivity: Connectivity;
   readonly action: Action;
   readonly intents: ReturnType<typeof designerIntents>;
+  readonly sync: ServerDraft;
   readonly validation: RecipeValidation | null;
   setValidation(v: RecipeValidation | null): void;
 };
@@ -34,7 +37,14 @@ function initialRaw(draft: QcDraft | null, defaultMemoryMib: number): QcRaw {
   return { ...starterH2, memoryMib, ...saved };
 }
 
-function Form(p: DesignerViewProps & { readonly revision: StructureRevision; readonly draft: QcDraft | null; readonly caps: CapabilitiesResponse }) {
+type FormProps = DesignerViewProps & {
+  readonly revision: StructureRevision;
+  readonly draft: QcDraft | null;
+  readonly recipeBase: string | null;
+  readonly caps: CapabilitiesResponse;
+};
+
+function Form(p: FormProps) {
   const [raw, setRaw] = useState(() => initialRaw(p.draft, p.caps.limits.defaultMemoryMib));
   const structure = p.revision.structure as QuantumStructure;
   const worker = p.caps.editions.find((e) => e.edition === "quantum");
@@ -51,26 +61,40 @@ function Form(p: DesignerViewProps & { readonly revision: StructureRevision; rea
     const own = set?.shells.filter((s) => s.z === z) ?? [];
     return { symbol: symbolOf(z), shells: own.map((s) => (s.l === 0 ? "s" : "p")).join(" ") || "none" };
   });
+  const change = (next: QcRaw) => {
+    setRaw(next);
+    p.setValidation(null);
+    p.sync.edit("recipe", { baseRevisionId: p.recipeBase, value: { ...next, structureId: p.revision.id } });
+  };
+  const takeServer = () => {
+    const theirs = p.sync.state.server?.recipe as { value: QcDraft } | null | undefined;
+    p.sync.useServer();
+    setRaw(initialRaw(theirs?.value ?? null, p.caps.limits.defaultMemoryMib));
+    p.setValidation(null);
+  };
   return (
-    <BasisMethodForm
-      raw={raw}
-      basisNames={sets.map((s) => s.name)}
-      set={set}
-      shellsPerElement={shells}
-      aoCount={count}
-      nOcc={occupied.ok ? occupied.value.nOcc : null}
-      eri={count === null ? null : { dense: eriBytes(count, "dense"), packed: eriBytes(count, "packed"), direct: eriBytes(count, "direct") }}
-      memoryMib={input.ok ? providerMemory(structure, input.value, caps) : null}
-      issues={issues}
-      blockedReason={gate.enabled ? (issues[0]?.message ?? null) : gate.reason}
-      busy={p.action.busy}
-      validated={p.validation === null ? null : p.validation.ok
-        ? "The server accepts this recipe."
-        : `The server refuses this recipe: ${p.validation.issues.map((i) => i.message).join("; ")}`}
-      onChange={(next) => { setRaw(next); p.setValidation(null); }}
-      onValidate={() => { if (input.ok) void p.intents.validate(input.value); }}
-      onSubmit={() => { if (input.ok) void p.intents.submit(input.value); }}
-    />
+    <>
+      <DraftStatus sync={p.sync} onUseServer={takeServer} />
+      <BasisMethodForm
+        raw={raw}
+        basisNames={sets.map((s) => s.name)}
+        set={set}
+        shellsPerElement={shells}
+        aoCount={count}
+        nOcc={occupied.ok ? occupied.value.nOcc : null}
+        eri={count === null ? null : { dense: eriBytes(count, "dense"), packed: eriBytes(count, "packed"), direct: eriBytes(count, "direct") }}
+        memoryMib={input.ok ? providerMemory(structure, input.value, caps) : null}
+        issues={issues}
+        blockedReason={gate.enabled ? (issues[0]?.message ?? null) : gate.reason}
+        busy={p.action.busy}
+        validated={p.validation === null ? null : p.validation.ok
+          ? "The server accepts this recipe."
+          : `The server refuses this recipe: ${p.validation.issues.map((i) => i.message).join("; ")}`}
+        onChange={change}
+        onValidate={() => { if (input.ok) void p.intents.validate(input.value); }}
+        onSubmit={() => { if (input.ok) void p.intents.submit(input.value); }}
+      />
+    </>
   );
 }
 
@@ -84,7 +108,7 @@ export function DesignerView(p: DesignerViewProps) {
       {error && <RouteError error={error} onRetry={p.action.reload} />}
       {!error && (data.state === "loading" || !capabilities) && <Spinner label="Loading" />}
       {data.state === "ready" && capabilities && (data.value.structure
-        ? <Form {...p} revision={data.value.structure} draft={data.value.draft} caps={capabilities} />
+        ? <Form {...p} revision={data.value.structure} draft={data.value.draft} recipeBase={data.value.recipeBase} caps={capabilities} />
         : (
           <EmptyState title="No molecule yet" body="Commit a molecule before choosing a method."
             action={<Link href={`/quantum/projects/${p.projectId}/structure`}>Open the molecule editor</Link>} />

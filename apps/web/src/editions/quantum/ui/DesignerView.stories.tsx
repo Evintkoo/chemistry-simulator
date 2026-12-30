@@ -8,4 +8,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Ready: Story = {};
-export const NoStructure: Story = { args: { data: { state: "ready", value: { structure: null, draft: null } } } };
+export const NoStructure: Story = { args: { data: { state: "ready", value: { structure: null, draft: null, recipeBase: null } } } };

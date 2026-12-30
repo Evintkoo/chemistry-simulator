@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ImportOptions, ImportPreview, Issue, MaterialsStructure } from "@bstudio/contracts";
 import { ok } from "@bstudio/domain-core";
 import { buildLattice, validateStructure } from "@bstudio/domain-core/structure";
-import { Spinner } from "@bstudio/ui";
+import { Button, Spinner } from "@bstudio/ui";
 import type { Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { PageError } from "../../../app/errors.tsx";
@@ -13,6 +13,7 @@ import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
 import { useServerDraft } from "../../../features/drafts/application/useServerDraft.ts";
 import { loadDraft } from "../../../features/drafts/model/draftSync.ts";
+import { LeaveGuard } from "../../../features/drafts/ui/DraftStatus.tsx";
 import { createDraft, draftReducer, type DraftAction } from "../../../features/structure/model/draftReducer.ts";
 import { commitFlow, importFlow, parseLattice, removeAtom, toNumber, type LatticeRaw } from "../model/latticeForm.ts";
 import { LatticeParameters } from "../ui/LatticeParameters.tsx";
@@ -209,7 +210,18 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
         onUse: acceptImport,
       }}
       issues={issues}
-      notice={<ActionError error={action.error} onReload={action.reload} />}
+      notice={(
+        <>
+          <LeaveGuard sync={sync} />
+          {sync.state.status === "failed" && (
+            <div className="ui-card ui-notice ui-row" role="alert">
+              <span>The draft could not be saved.</span>
+              <Button variant="secondary" onPress={sync.flush}>Retry saving</Button>
+            </div>
+          )}
+          <ActionError error={action.error} onReload={action.reload} />
+        </>
+      )}
       conflict={conflict}
       staleDraft={stale !== null}
       commitBlocked={commitBlocked}

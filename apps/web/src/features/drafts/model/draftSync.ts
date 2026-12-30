@@ -99,7 +99,9 @@ export function hasUnsent(s: SyncState): boolean {
 }
 
 export type SyncTimers = { set(fn: () => void, ms: number): number; clear(id: number): void };
-export type DraftSync = { edit(section: Section, value: object | null): void; flush(): void; useServer(): void; keepMine(): void; close(): void };
+export type DraftSync = { edit(section: Section, value: object | null): void; flush(): void;
+  /** Sends what is unsent and resolves once nothing is on its way. */
+  settled(): Promise<SyncStatus>; useServer(): void; keepMine(): void; close(): void };
 
 export function createDraftSync(o: { api: Api; projectId: string; target: EventTarget; timers: SyncTimers; onState(s: SyncState): void }): DraftSync {
   let state = initialSync;
@@ -107,6 +109,8 @@ export function createDraftSync(o: { api: Api; projectId: string; target: EventT
   let closed = false;
   let failure: "conflict" | "failed" | null = null;
   const edited = new Set<Section>();
+  const waiting: ((status: SyncStatus) => void)[] = [];
+  const onItsWay = () => state.status === "saving" || state.status === "unsaved";
 
   function dispatch(e: SyncEvent): void {
     const step = draftSyncStep(state, e);
@@ -122,6 +126,10 @@ export function createDraftSync(o: { api: Api; projectId: string; target: EventT
     }
     step.effects.forEach(run);
     if (!closed) o.onState(state);
+    if (waiting.length === 0) return;
+    // An edit made while a put was in flight is sent at once, not after the autosave delay.
+    if (state.status === "unsaved") dispatch({ type: "flush" });
+    else if (!onItsWay()) waiting.splice(0).forEach((done) => done(state.status));
   }
 
   function cancelTimer(): void {
@@ -172,6 +180,10 @@ export function createDraftSync(o: { api: Api; projectId: string; target: EventT
   return {
     edit(section, value) { edited.add(section); dispatch({ type: "edit", section, value }); },
     flush() { dispatch({ type: "flush" }); },
+    settled() {
+      if (state.status === "unsaved") dispatch({ type: "flush" });
+      return onItsWay() ? new Promise((done) => waiting.push(done)) : Promise.resolve(state.status);
+    },
     useServer() { dispatch({ type: "useServer" }); },
     keepMine() { dispatch({ type: "keepMine" }); },
     close() {

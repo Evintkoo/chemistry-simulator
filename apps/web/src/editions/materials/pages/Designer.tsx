@@ -14,6 +14,7 @@ import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
 import { useServerDraft } from "../../../features/drafts/application/useServerDraft.ts";
 import { loadDraft } from "../../../features/drafts/model/draftSync.ts";
+import { DraftStatus } from "../../../features/drafts/ui/DraftStatus.tsx";
 import { limits } from "../content.ts";
 import { DesignerPanels } from "../feature.ts";
 import { submitFlow, toRecipeInput, type LjRaw } from "../model/ljForm.ts";
@@ -71,6 +72,14 @@ function Editor({ projectId, loaded, navigate }: Props) {
     setStale(null);
     setServer({ issues: [], validated: null });
     sync.edit("recipe", { baseRevisionId: structureId, value: next });
+  };
+
+  const takeServer = () => {
+    const theirs = sync.state.server?.recipe as { value: LjRaw } | null | undefined;
+    sync.useServer();
+    setRaw(theirs?.value ?? starterNve);
+    setStale(null);
+    setServer({ issues: [], validated: null });
   };
 
   const parsed = toRecipeInput(raw, structureId ?? "");
@@ -155,7 +164,12 @@ function Editor({ projectId, loaded, navigate }: Props) {
           ],
         }] : [],
       }}
-      notice={<ActionError error={action.error} onReload={action.reload} />}
+      notice={(
+        <>
+          <DraftStatus sync={sync} onUseServer={takeServer} />
+          <ActionError error={action.error} onReload={action.reload} />
+        </>
+      )}
       staleDraft={stale !== null}
       onApplyDraft={() => { if (stale) change(stale); }}
     />

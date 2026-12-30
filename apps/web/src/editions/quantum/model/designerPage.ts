@@ -7,7 +7,8 @@ import type { Api, ApiError } from "@bstudio/web-client";
 import { runFlow, perform, type Flow } from "../../../app/flow.ts";
 import type { QcDraft } from "./starter.ts";
 
-export type DesignerData = { structure: StructureRevision | null; draft: QcDraft | null };
+/** `recipeBase` is the newest committed recipe: what a draft of the form is based on. */
+export type DesignerData = { structure: StructureRevision | null; draft: QcDraft | null; recipeBase: string | null };
 
 export function designerFlow(projectId: string): Flow<DesignerData> {
   return (replies) => {
@@ -21,11 +22,12 @@ export function designerFlow(projectId: string): Flow<DesignerData> {
       [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
     // A draft based on an older recipe is not applied.
     const section = (draft as ProjectDraft).recipe as { baseRevisionId: string | null; value: QcDraft } | null;
-    const applied = section && section.baseRevisionId === (newest(recipes as ProjectDetail["recipes"])?.id ?? null) ? section.value : null;
+    const recipeBase = newest(recipes as ProjectDetail["recipes"])?.id ?? null;
+    const applied = section && section.baseRevisionId === recipeBase ? section.value : null;
     const chosen = structures.find((s) => s.id === applied?.structureId) ?? newest(structures);
-    if (!chosen) return { done: { structure: null, draft: applied } };
+    if (!chosen) return { done: { structure: null, draft: applied, recipeBase } };
     if (structure === undefined) return { effect: { call: "getStructure", args: [chosen.id] } };
-    return { done: { structure: structure as StructureRevision, draft: applied } };
+    return { done: { structure: structure as StructureRevision, draft: applied, recipeBase } };
   };
 }
 

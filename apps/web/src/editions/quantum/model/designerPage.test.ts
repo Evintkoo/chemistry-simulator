@@ -21,12 +21,12 @@ it("loads the project, the draft and the structure", () => {
   expect(flow([project])).toEqual({ effect: { call: "getDraft", args: ["p"] } });
   expect(flow([project, draft])).toEqual({ effect: { call: "getStructure", args: ["s1"] } });
   expect(flow([project, draft, ok({ id: "s1" })])).toEqual({
-    done: { structure: { id: "s1" }, draft: { structureId: "s1", basis: "sto-3g" } },
+    done: { structure: { id: "s1" }, draft: { structureId: "s1", basis: "sto-3g" }, recipeBase: null },
   });
   expect(flow([project, ok({ recipe: null })])).toEqual({ effect: { call: "getStructure", args: ["s2"] } });
-  expect(flow([ok({ structures: [], recipes: [] }), ok({ recipe: null })])).toEqual({ done: { structure: null, draft: null } });
+  expect(flow([ok({ structures: [], recipes: [] }), ok({ recipe: null })])).toEqual({ done: { structure: null, draft: null, recipeBase: null } });
   const stale = ok({ structures: [], recipes: [{ id: "r", createdAt: "1" }] });
-  expect(flow([stale, draft])).toEqual({ done: { structure: null, draft: null } });
+  expect(flow([stale, draft])).toEqual({ done: { structure: null, draft: null, recipeBase: "r" } });
   expect(flow([project, err(networkError())])).toEqual({ error: networkError() });
 });
 

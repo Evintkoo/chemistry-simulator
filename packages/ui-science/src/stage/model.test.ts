@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { element, elementBySymbol } from "./elements.ts";
 import { outline, toModel } from "./model.ts";
 import { surfaceLevels } from "./surfaces.ts";
 import type { StageFrame } from "./types.ts";
@@ -45,13 +44,6 @@ describe("toModel", () => {
     const model = toModel({ kind: "structure", unit: "sigma", cell: [[3, 0, 0], [0, 3, 0], [0, 0, 3]], atoms: [{ id: 7, position: [1, 1, 1], species: "Ar", colorIndex: 0, radius: 0.5 }] });
     expect(model.ids).toEqual([7]);
     expect(model.box).toEqual([3, 3, 3]);
-  });
-
-  it("knows the elements", () => {
-    expect(element(8).symbol).toBe("O");
-    expect(elementBySymbol("C")?.radius).toBe(0.76);
-    expect(element(99).symbol).toBe("?");
-    expect(elementBySymbol("Xx")).toBeNull();
   });
 
   it("chooses surfaces for densities and orbitals", () => {

@@ -32,12 +32,16 @@ const TONES: Record<AttemptState, BadgeProps["tone"]> = {
 const ACTIVE: ReadonlySet<AttemptState> = new Set(["queued", "starting", "running", "cancelling", "finalizing"]);
 
 export function RunStatus(p: RunStatusProps) {
+  // The server keeps the last phase and progress of a finished run; neither says anything about it any more.
+  const active = ACTIVE.has(p.state);
+  const phase = active ? p.phase : null;
+  const progress = active ? p.progress : null;
   return (
     <div className="ui-row">
       <Badge tone={TONES[p.state]} text={STATE_WORDS[p.state]} />
-      {p.phase !== null && <span>{p.phase}</span>}
-      {p.progress !== null && <span className="num">{Math.floor(p.progress * 100)}%</span>}
-      {(p.progress !== null || ACTIVE.has(p.state)) && <Progress label="Run progress" value={p.progress} />}
+      {phase !== null && <span>{phase}</span>}
+      {progress !== null && <span className="num">{Math.floor(progress * 100)}%</span>}
+      {active && <Progress label="Run progress" value={progress} />}
     </div>
   );
 }

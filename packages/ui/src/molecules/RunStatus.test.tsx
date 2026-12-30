@@ -17,3 +17,13 @@ test("a fraction shows as a percentage", () => {
 test("a finished run without progress draws no bar", () => {
   expect(renderThemed(<RunStatus state="failed" phase={null} progress={null} />).container.querySelector('[role="progressbar"]')).toBeNull();
 });
+
+test("a finished run shows no progress and no phase", () => {
+  for (const state of ["succeeded", "failed", "cancelled", "interrupted", "nonconverged"] as const) {
+    const { container } = renderThemed(<RunStatus state={state} phase="commit" progress={0.98} />);
+    expect(container.textContent).not.toContain("98%");
+    expect(container.textContent).not.toContain("commit");
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+    cleanup();
+  }
+});

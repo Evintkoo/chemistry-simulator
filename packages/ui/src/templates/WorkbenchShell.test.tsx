@@ -40,8 +40,15 @@ test("at 1440 navigation and inspector are fixed", async () => {
   expect(one(container, "aside").getBoundingClientRect().width).toBe(320);
 });
 
-test("at 1024 both are hidden until opened, and Escape restores focus", async () => {
+test("at 1024 the navigation is fixed", async () => {
   const container = await show(1024);
+  expect(visible(one(container, "nav"))).toBe(true);
+  expect(one(container, "nav").getBoundingClientRect().width).toBe(224);
+  expect(visible(one(container, "aside"))).toBe(false);
+});
+
+test("at 768 both are hidden until opened, and Escape restores focus", async () => {
+  const container = await show(768);
   expect(visible(one(container, "nav"))).toBe(false);
   expect(visible(one(container, "aside"))).toBe(false);
   const menu = button(container, "Menu");

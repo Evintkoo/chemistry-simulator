@@ -14,8 +14,8 @@ function Row({ item, list }: { readonly item: ProjectSummary; readonly list: Pro
 
   if (item.deletedAt !== null) {
     return (
-      <li className="ui-card ui-row">
-        <span>{item.name}</span>
+      <li className="ui-card ui-project">
+        <strong>{item.name}</strong>
         {edition}
         {item.purgeAt !== null && (
           <span className="ui-muted">
@@ -31,14 +31,20 @@ function Row({ item, list }: { readonly item: ProjectSummary; readonly list: Pro
 
   const archived = item.archivedAt !== null;
   return (
-    <li className="ui-card ui-row">
+    <li className="ui-card ui-project">
       {name === null ? (
         <>
-          <Button variant="ghost" onPress={() => list.onOpen(item.id)}>
-            {item.name}
-          </Button>
-          {edition}
-          {archived && <Badge tone="neutral" text="Archived" />}
+          <div className="ui-row">
+            <Button variant="ghost" onPress={() => list.onOpen(item.id)}>
+              {item.name}
+            </Button>
+            {edition}
+            {archived && <Badge tone="neutral" text="Archived" />}
+          </div>
+          <span className="ui-muted">
+            Created <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
+          </span>
+          <div className="ui-row ui-project-actions">
           <Button variant="secondary" size="sm" onPress={() => setName(item.name)}>
             Rename
           </Button>
@@ -54,6 +60,7 @@ function Row({ item, list }: { readonly item: ProjectSummary; readonly list: Pro
             body={`${item.name} can be restored for ${list.retentionDays} days. After that it is removed for good.`}
             onConfirm={() => list.onDelete(item.id)}
           />
+          </div>
         </>
       ) : (
         <form
@@ -82,7 +89,7 @@ function Row({ item, list }: { readonly item: ProjectSummary; readonly list: Pro
 export function ProjectList(p: ProjectListProps) {
   if (p.items.length === 0) return <EmptyState title="No projects" body="Create a project or start from a template." />;
   return (
-    <ul className="ui-plain" aria-label="Projects">
+    <ul className="ui-projects" aria-label="Projects">
       {p.items.map((item) => (
         <Row key={item.id} item={item} list={p} />
       ))}

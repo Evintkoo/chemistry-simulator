@@ -3,16 +3,18 @@ import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type
 import "../atoms/atoms.css";
 import "./templates.css";
 
-const WIDE = "(min-width: 1280px)";
+/** The navigation is a fixed rail from here on; the inspector needs more room. */
+const NAV_FIXED = "(min-width: 1024px)";
+const INSPECTOR_FIXED = "(min-width: 1280px)";
 
-function useWide(): boolean {
+function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (changed) => {
-      const media = matchMedia(WIDE);
+      const media = matchMedia(query);
       media.addEventListener("change", changed);
       return () => media.removeEventListener("change", changed);
     },
-    () => matchMedia(WIDE).matches,
+    () => matchMedia(query).matches,
   );
 }
 
@@ -88,7 +90,8 @@ function BottomPanel(p: { readonly title: string; readonly content: ReactNode })
 }
 
 export function WorkbenchShell(p: WorkbenchShellProps) {
-  const wide = useWide();
+  const wide = useMedia(NAV_FIXED);
+  const roomy = useMedia(INSPECTOR_FIXED);
   const main = useRef<HTMLElement>(null);
   const nav = (
     <nav className="ui-side" aria-label="Main">
@@ -121,7 +124,7 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
         <div>{p.topBar.breadcrumb}</div>
         <div className="ui-header-end">
           {p.topBar.queueState}
-          {!wide && p.inspector && (
+          {!roomy && p.inspector && (
             <Drawer label={p.inspector.title} side="right">
               {inspector}
             </Drawer>
@@ -135,7 +138,7 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
         </main>
         {p.bottom && <BottomPanel title={p.bottom.title} content={p.bottom.content} />}
       </div>
-      {wide && inspector}
+      {roomy && inspector}
     </div>
   );
 }

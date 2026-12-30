@@ -7,7 +7,21 @@
 .ui-dl { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
 .ui-dl dt { color: var(--ink-muted); }
 .ui-dl dd { margin: 0; overflow-wrap: anywhere; }
-.ui-nav a { display: flex; align-items: center; min-height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-1); color: var(--ink); text-decoration: none; }
-.ui-nav a[aria-current="page"] { background: var(--canvas); box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); }
+.ui-nav { display: flex; flex-direction: column; gap: var(--space-4); }
+.ui-brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); color: var(--ink); font-size: var(--type-3); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
+.ui-brand svg { color: var(--accent); }
+.ui-editions { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-2); background: var(--canvas); }
+.ui-editions button { min-height: 28px; border: 0; border-radius: var(--radius-1); background: transparent; color: var(--ink-muted); font: inherit; font-weight: 550; cursor: pointer; }
+.ui-editions button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-1), inset 0 -2px 0 var(--accent); }
+.ui-nav ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ui-nav li a { display: flex; align-items: center; min-height: 34px; padding: 0 var(--space-3); border-radius: var(--radius-2); color: var(--ink-muted); text-decoration: none; font-weight: 500; }
+.ui-nav li a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.ui-nav li a[aria-current="page"] { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--ink); font-weight: 650; }
 @media (max-width: 480px) { .ui-dl { grid-template-columns: 1fr; } }
-@media (pointer: coarse) { .ui-nav a, .ui-panel summary { min-height: 44px; } }
+@media (pointer: coarse) { .ui-nav li a, .ui-editions button, .ui-brand, .ui-panel summary { min-height: 44px; } }
+.ui-projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.ui-project { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.ui-project > .ui-row > .ui-btn[data-variant="ghost"] { padding: 0; color: var(--ink); font-size: var(--type-3); font-weight: 650; }
+.ui-project-actions { margin-top: var(--space-1); }
+.ui-project-actions .ui-btn { min-height: 28px; padding: 0 var(--space-2); font-size: var(--type-1); }
+@media (pointer: coarse) { .ui-project-actions .ui-btn { min-height: 44px; } }

@@ -59,3 +59,7 @@ test "solve_returns_s_orthonormal_coefficients" {
         }
     }
 }
+
+test "no_orbital_left_above_the_threshold_is_singular" {
+    assert refused(matrix(1, [1.0e-12])?, 0)
+}

@@ -280,3 +280,43 @@ test "field_matches_pyscf" {
 test "field_h2o_matches_pyscf" {
     provide { std.sys.Host } { assert_field_matches("field-h2o", 1.0e-6)? }
 }
+
+priv fn code_of_density(p: f64, g: qc.grid.Grid) -> str
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
+{
+    let ctx = context()
+    try {
+        let _ = density([primitive(0, 0, 0)], core.matrix.Matrix.from_vec(1, 1, [p])?, g, mut ctx)?
+        "ok"
+    } catch {
+        core.errors.SimError.NonFinite { at, .. } => at.clone(),
+        _ => "other",
+    }
+}
+
+test "a_field_that_is_not_a_number_or_is_negative_fails_the_run" {
+    provide { std.sys.Host } {
+        assert code_of_density(1.0, cube([2, 2, 2]))? == "ok"
+        assert code_of_density(std.f64.NAN, cube([2, 2, 2]))? == "density"
+        assert code_of_density(-1.0, cube([2, 2, 2]))? == "density_negative"
+        let ctx = context()
+        let c = core.matrix.Matrix.from_vec(1, 1, [std.f64.INFINITY])?
+        let at = try {
+            let _ = orbital([primitive(0, 0, 0)], c, 0, cube([2, 2, 2]), mut ctx)?
+            "ok"
+        } catch {
+            core.errors.SimError.NonFinite { at, .. } => at.clone(),
+            _ => "other",
+        }
+        assert at == "orbital"
+    }
+}
+
+test "a_grid_without_volume_or_with_an_origin_at_infinity_is_refused" {
+    let flat = cube([2, 2, 2])
+    flat.axes[2u64] = vec(0.1, 0.0, 0.0)
+    assert refused(flat)
+    let far = cube([2, 2, 2])
+    far.origin = vec(std.f64.INFINITY, 0.0, 0.0)
+    assert refused(far)
+}

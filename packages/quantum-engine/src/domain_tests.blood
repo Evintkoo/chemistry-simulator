@@ -62,3 +62,10 @@ test "z11_rejected" {
 test "empty_atoms_rejected" {
     assert refusal(mol([], 0, 1)) == "\"invalid_shape\""
 }
+
+test "a_charge_beyond_what_the_orbitals_hold_is_refused" {
+    let pair = [atom(1, 1, 0.0), atom(2, 1, 1.4)]
+    assert refusal(mol(pair.to_vec(), -126, 1)) == "accepted"
+    assert refusal(mol(pair.to_vec(), -130, 1)) == "\"invalid_electronic_state\""
+    assert refusal(mol(pair.to_vec(), 3, 1)) == "\"invalid_electronic_state\""
+}

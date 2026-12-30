@@ -22,6 +22,10 @@ const TEXT_PAIR_NAMES = [
   "onAccent on accent materials (dark)",
   "onAccent on accent quantum (light)",
   "onAccent on accent quantum (dark)",
+  "onAccentFill on fill materials (light)",
+  "onAccentFill on fill materials (dark)",
+  "onAccentFill on fill quantum (light)",
+  "onAccentFill on fill quantum (dark)",
 ].sort();
 
 const CONTROL_PAIR_NAMES = bySurface([
@@ -37,7 +41,7 @@ test("contrast ratio of black on white", () => {
 });
 
 test("every pair is listed", () => {
-  expect(TEXT_PAIR_NAMES).toHaveLength(36);
+  expect(TEXT_PAIR_NAMES).toHaveLength(40);
   expect(CONTROL_PAIR_NAMES).toHaveLength(20);
   expect(textPairs(tokens).map((p) => p.name).sort()).toEqual(TEXT_PAIR_NAMES);
   expect(controlPairs(tokens).map((p) => p.name).sort()).toEqual(CONTROL_PAIR_NAMES);

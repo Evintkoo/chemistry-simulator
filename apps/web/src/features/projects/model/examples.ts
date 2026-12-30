@@ -14,8 +14,12 @@ export type Example = {
   readonly summary: string;
   /** Size and method, shown small. */
   readonly facts: string;
+  /** The edition starter this card replaces. */
+  readonly starterId?: string;
   structure(): CanonicalStructure;
   recipe(structureId: string): RecipeInput;
+  /** The recipe section of a project draft, so that the designer opens with this example's values. */
+  draft(structureId: string): { baseRevisionId: string | null; value: Record<string, unknown> };
 };
 
 type Lj = {
@@ -32,9 +36,20 @@ function lattice(density: number): CanonicalStructure {
   return built.value;
 }
 
-function lennardJones(o: Lj): Pick<Example, "structure" | "recipe"> {
+function lennardJones(o: Lj): Pick<Example, "structure" | "recipe" | "draft"> {
   const mc = o.action === "mc";
   return {
+    // The designer's form holds every number as text.
+    draft: (structureId) => ({
+      baseRevisionId: structureId,
+      value: {
+        ensemble: mc ? "mc" : "nve", sigma: "1", epsilon: "1", cutoff: "2.5", skin: "0.3", cutoffMode: "force_shift",
+        neighbors: mc ? "direct" : "verlet", temperature: String(o.temperature), seed: "1", dt: "0.002",
+        steps: String(o.sampler.steps ?? 10000), moves: String(o.sampler.moves ?? 200000), initialStep: "0.1",
+        forceTol: "1e-6", energyTol: "1e-10", maxSteps: "5000", memoryMib: "1024", removeCom: !mc, tuneMoves: true,
+        warmup: String(o.stride.warmup), thermoStride: String(o.stride.thermo), trajectoryStride: String(o.stride.trajectory),
+      },
+    }),
     structure: () => lattice(o.density),
     recipe: (structureId) => ({
       structureId,
@@ -55,7 +70,7 @@ function lennardJones(o: Lj): Pick<Example, "structure" | "recipe"> {
 }
 
 /** Nuclei as [atomic number, x, y, z] in bohr. */
-function molecule(nuclei: readonly (readonly [number, number, number, number])[]): Pick<Example, "structure" | "recipe"> {
+function molecule(nuclei: readonly (readonly [number, number, number, number])[]): Pick<Example, "structure" | "recipe" | "draft"> {
   const structure: QuantumStructure = {
     schema: "structure.quantum/1",
     atoms: nuclei.map(([z, x, y, zz], i) => ({ id: i + 1, z, xyz_bohr: [x, y, zz] })),
@@ -63,6 +78,13 @@ function molecule(nuclei: readonly (readonly [number, number, number, number])[]
     multiplicity: 1,
   };
   return {
+    draft: (structureId) => ({
+      baseRevisionId: null,
+      value: {
+        structureId, basis: "sto-3g", energyTol: "1e-10", rmsTol: "1e-8", residualTol: "1e-8", maxIterations: "100", damping: "0",
+        screening: "0", overlapThreshold: "1e-8", seed: "1", diis: false, provider: "dense",
+      },
+    }),
     structure: () => structure,
     recipe: (structureId) => ({
       structureId,
@@ -84,6 +106,7 @@ function molecule(nuclei: readonly (readonly [number, number, number, number])[]
 export const EXAMPLES: readonly Example[] = [
   {
     id: "lj-liquid",
+    starterId: "lj-256",
     edition: "materials",
     title: "Crystal melting into a liquid",
     summary: "256 atoms start on a perfect lattice and shake loose.",
@@ -138,14 +161,19 @@ export const EXAMPLES: readonly Example[] = [
   {
     id: "h2",
     edition: "quantum",
-    title: "A hydrogen molecule",
-    summary: "Two electrons hold two protons together.",
+    title: "The hydrogen molecule",
+    summary: "Two electrons hold two protons together: the simplest covalent bond.",
+    starterId: "h2",
     facts: "Hartree-Fock, STO-3G basis, 2 electrons",
     ...molecule([[1, 0, 0, -0.6992], [1, 0, 0, 0.6992]]),
   },
 ];
 
-/** The still picture of a card, from the same structure the run starts with. */
+/** A project name that tells runs of the same example apart. */
+export const projectName = (example: Example, at: Date): string =>
+  `${example.title}, ${at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+
+/** The still picture of a card until its recorded frame has loaded: the structure the run starts with. */
 export function previewData(example: Example): StageData {
   const s = example.structure();
   if (s.schema === "structure.quantum/1") {
@@ -160,22 +188,53 @@ export function previewData(example: Example): StageData {
   };
 }
 
+function create(example: Example, name: string, replies: Parameters<Flow<unknown>>[0]) {
+  const [project, structure] = replies.map((r) => (r.ok ? r.value : undefined));
+  if (!project) return { call: "createProject" as const, args: [{ name, edition: example.edition }] };
+  const pid = (project as ProjectDetail).id;
+  if (!structure) {
+    return { call: "createStructure" as const, args: [pid, { source: "inline", structure: example.structure(), parentId: null }] };
+  }
+  return null;
+}
+
+const failure = (replies: Parameters<Flow<unknown>>[0]) => {
+  const failed = replies.find((r) => !r.ok);
+  return failed && !failed.ok ? { error: failed.error } : null;
+};
+
 /** Create the project, its structure and its recipe, submit it live, and give the run page. */
-export function runLiveFlow(example: Example, idempotencyKey: string): Flow<{ to: string }> {
+export function runLiveFlow(example: Example, name: string, idempotencyKey: string): Flow<{ to: string }> {
   return (replies) => {
-    const failed = replies.find((r) => !r.ok);
-    if (failed && !failed.ok) return { error: failed.error };
+    const failed = failure(replies);
+    if (failed) return failed;
+    const call = create(example, name, replies);
+    if (call) return { effect: call };
     const [project, structure, recipe, job] = replies.map((r) => (r.ok ? r.value : undefined));
-    if (!project) return { effect: { call: "createProject", args: [{ name: example.title, edition: example.edition }] } };
     const pid = (project as ProjectDetail).id;
-    if (!structure) {
-      return { effect: { call: "createStructure", args: [pid, { source: "inline", structure: example.structure(), parentId: null }] } };
-    }
     if (!recipe) return { effect: { call: "createRecipe", args: [pid, example.recipe((structure as StructureRevision).id)] } };
     if (!job) {
       const body = { recipeId: (recipe as RecipeRevision).id, live: true };
       return { effect: { call: "submitJob", args: [pid, body, { idempotencyKey }] } };
     }
     return { done: { to: `/${example.edition}/runs/${(job as JobResponse).attempt.id}` } };
+  };
+}
+
+/** Create the project, its structure and a draft of the settings, and give the designer. */
+export function setUpFlow(example: Example, name: string): Flow<{ to: string }> {
+  return (replies) => {
+    const failed = failure(replies);
+    if (failed) return failed;
+    const call = create(example, name, replies);
+    if (call) return { effect: call };
+    const [project, structure, draft] = replies.map((r) => (r.ok ? r.value : undefined));
+    const pid = (project as ProjectDetail).id;
+    if (!draft) {
+      const recipe = example.draft((structure as StructureRevision).id);
+      // 0: the project has no draft yet.
+      return { effect: { call: "putDraft", args: [pid, { structure: null, recipe }, { ifMatch: 0 }] } };
+    }
+    return { done: { to: `/${example.edition}/projects/${pid}/experiments/new` } };
   };
 }

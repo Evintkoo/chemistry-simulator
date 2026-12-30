@@ -54,3 +54,19 @@ test("a deleted project shows the purge date and restore only", async () => {
   await userEvent.click(button(container, "Restore")!);
   expect(calls).toEqual([["restore", "p2"]]);
 });
+
+test("the menu holds the actions, closes with Escape and shows the summary", async () => {
+  const none = () => {};
+  const { container } = renderThemed(
+    <ProjectList menu summaries={new Map([["p1", "Total energy -1.1"]])} items={[liveProject]} retentionDays={30}
+      onOpen={none} onRename={none} onDuplicate={none} onArchive={none} onDelete={none} onRestore={none} />,
+  );
+  expect(container.textContent).toContain("Total energy -1.1");
+  const menu = container.querySelector("details")!;
+  expect(button(container, "Rename")!.checkVisibility()).toBe(false);
+  await userEvent.click(menu.querySelector("summary")!);
+  expect(button(container, "Rename")!.checkVisibility()).toBe(true);
+  await userEvent.keyboard("{Escape}");
+  expect(menu.open).toBe(false);
+  expect(document.activeElement).toBe(menu.querySelector("summary"));
+});

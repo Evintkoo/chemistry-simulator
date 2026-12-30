@@ -46,6 +46,8 @@ it("renames with If-Match and offers reload on a conflict without sending again"
     "GET /api/v1/projects": [{ status: 200, json: projectList }],
     [`PATCH ${path}`]: [{ status: 409, json: problem }],
   });
+  await expect.poll(() => document.querySelector("details summary")).not.toBeNull();
+  await userEvent.click(document.querySelector("details summary")!);
   await userEvent.click(page.getByRole("button", { name: "Rename" }).first());
   await userEvent.fill(page.getByRole("textbox", { name: "Project name" }), "New name");
   await userEvent.click(page.getByRole("button", { name: "Save" }));
@@ -66,7 +68,8 @@ it("navigates where a starter says", async () => {
 it("shows the offline notice and no rows when the server is gone", async () => {
   const app = await renderApp(<HomeRoute search={search} modules={modules} onSearch={none} onNavigate={none} />,
     { "GET /api/v1/projects": [{ status: 200, json: projectList }] });
-  await expect.element(page.getByText("Live")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Restore" }).first()).toBeVisible();
   await app.stop();
   await expect.element(page.getByRole("button", { name: "Start Probe starter" })).toHaveAttribute("aria-disabled", "true");
   await expect.element(page.getByText(/Last confirmed/)).toBeVisible();

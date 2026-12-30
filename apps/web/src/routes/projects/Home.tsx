@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Edition, JobListResponse, ProjectListProps } from "@bstudio/contracts";
 import { Button, Checkbox, HomeTemplate, NetworkStatus, Pagination, ProjectList, Select, Spinner } from "@bstudio/ui";
@@ -11,11 +11,12 @@ import type { ProjectsSearch } from "../../app/search.ts";
 import { useAction } from "../../app/useAction.ts";
 import { keeping, perform, runFlow } from "../../app/flow.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
-import { EXAMPLES, runLiveFlow, type Example } from "../../features/projects/model/examples.ts";
+import { EXAMPLES, projectName, runLiveFlow, setUpFlow, type Example } from "../../features/projects/model/examples.ts";
 import { ExampleGallery } from "./ExampleGallery.tsx";
 import { RecentRuns } from "./RecentRuns.tsx";
+import { LastRun } from "./LastRun.tsx";
 import "./projects.css";
-import { projectIntents, projectsQuery } from "../../features/projects/api/queries.ts";
+import { projectIntents, projectsQuery, useKeyResults } from "../../features/projects/api/queries.ts";
 import { starterCards, toProjectRows, type StarterCard } from "../../features/projects/model/viewModels.ts";
 
 export type HomeViewProps = Omit<ProjectListProps, "items"> & {
@@ -30,7 +31,9 @@ export type HomeViewProps = Omit<ProjectListProps, "items"> & {
   readonly busy?: boolean;
   readonly examples?: readonly Example[];
   readonly recent?: JobListResponse["items"];
+  readonly lastRuns?: ReadonlyMap<string, ReactNode>;
   onRun?(example: Example): void;
+  onSetUp?(example: Example): void;
   onSearch(next: ProjectsSearch): void;
   onStart(card: StarterCard): void;
   onCreate(name: string, edition: Edition): void;
@@ -46,19 +49,23 @@ export function HomeView(p: HomeViewProps) {
     const { cursor: _, ...rest } = { ...p.search, ...change };
     p.onSearch(rest);
   };
+  // Only trouble is worth a sign.
+  const behind = p.network.status === "stale" || p.network.status === "offline";
+  // A card with "Set up" replaces the edition starter of the same example.
+  const starters = p.starters.filter((c) => !p.examples?.some((e) => e.starterId === c.starter.id));
   return (
-    <HomeTemplate heading="Examples and projects" actions={<NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} />}>
+    <HomeTemplate heading="Examples and projects" actions={behind ? <NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} /> : null}>
       <p className="home-lead">Pick an example and watch it being calculated, atom by atom. No settings needed.</p>
       {offline !== null ? <p className="home-offline" role="alert">The server is not reachable. Start B-Studio on this computer; this page reconnects by itself.</p> : null}
       {p.examples && p.examples.length > 0 ? (
         <section className="home-section" aria-label="Examples">
-          <ExampleGallery examples={p.examples} offline={offline} busy={p.busy === true} onRun={(e) => p.onRun?.(e)} />
+          <ExampleGallery examples={p.examples} offline={offline} busy={p.busy === true} onRun={(e) => p.onRun?.(e)} onSetUp={(e) => p.onSetUp?.(e)} />
         </section>
       ) : null}
-      {p.starters.length > 0 ? (
+      {starters.length > 0 ? (
         <section className="home-templates" aria-label="Starters">
-          <span>Want to change the settings first?</span>
-          {p.starters.map((card) => (
+          <span>More starting points</span>
+          {starters.map((card) => (
             <Button key={`${card.edition}/${card.starter.id}`} variant="secondary" size="sm" onPress={() => p.onStart(card)} {...blocked}>
               Start {card.starter.title}
             </Button>
@@ -98,7 +105,7 @@ export function HomeView(p: HomeViewProps) {
         {p.projects === null && !p.loadError ? <Spinner label="Loading" /> : null}
         {p.projects?.length === 0 ? <RouteEmpty title="No projects" body="Run an example above, or create a project." /> : null}
         {p.projects && p.projects.length > 0 ? (
-          <ProjectList items={p.projects} retentionDays={p.retentionDays} onOpen={p.onOpen} onRename={p.onRename}
+          <ProjectList menu summaries={p.lastRuns} items={p.projects} retentionDays={p.retentionDays} onOpen={p.onOpen} onRename={p.onRename}
             onDuplicate={p.onDuplicate} onArchive={p.onArchive} onDelete={p.onDelete} onRestore={p.onRestore} />
         ) : null}
         {p.search.cursor !== undefined || p.nextCursor !== null ? (
@@ -126,12 +133,19 @@ export function HomeRoute({ search, modules, onSearch, onNavigate }: Props) {
   const runs = useRunPages(api, {});
   // The delete dialog states the restore days, so the list waits for them.
   const rows = list.data && capabilities.data ? toProjectRows(list.data) : null;
+  // The newest run of each listed project; jobs arrive newest first.
+  const latest = (rows ?? []).flatMap((row) => runs.jobs?.items.find((j) => j.attempt.projectId === row.id)?.attempt ?? []);
+  const results = useKeyResults(api, latest);
+  const lastRuns = new Map(latest.map((a) => [a.projectId, <LastRun key={a.id} attempt={a} result={results.get(a.id)?.[0]} />]));
   return (
     <HomeView examples={EXAMPLES.filter((e) => modules.has(e.edition))} recent={runs.jobs?.items.slice(0, 5)}
+      lastRuns={lastRuns}
       onRun={(example) => void action.run(() => {
         const key = crypto.randomUUID();
-        return runFlow(keeping(key, (e) => perform(api, null, e)), runLiveFlow(example, key));
+        return runFlow(keeping(key, (e) => perform(api, null, e)), runLiveFlow(example, projectName(example, new Date()), key));
       }, ({ to }) => onNavigate(to))}
+      onSetUp={(example) => void action.run(
+        () => runFlow((e) => perform(api, null, e), setUpFlow(example, projectName(example, new Date()))), ({ to }) => onNavigate(to))}
       starters={starterCards(modules)} projects={rows} retentionDays={capabilities.data?.retentionDays ?? 0}
       search={search} network={network} loadError={(list.error ?? capabilities.error) as ApiError | null}
       actionError={action.error} busy={action.busy} nextCursor={list.data?.nextCursor ?? null} onSearch={onSearch} onReload={action.reload}

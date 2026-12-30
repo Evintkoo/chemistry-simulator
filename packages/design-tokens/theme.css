@@ -17,9 +17,13 @@
   --orbital-negative: #0072B2;
   --accent-materials: #A23A4B;
   --accent-quantum: #285A9E;
+  --fill-materials: #A23A4B;
+  --fill-quantum: #285A9E;
   --shadow-1: 0 1px 2px rgb(23 28 36 / 8%);
   --shadow-2: 0 8px 24px -8px rgb(23 28 36 / 22%);
   --accent: var(--accent-quantum);
+  --accent-fill: var(--fill-quantum);
+  --on-accent-fill: #FFFFFF;
   --accent-stage: #86B4F4;
   --stage-canvas: #0A101C;
   --stage-raised: #141C2B;
@@ -71,6 +75,8 @@
     --orbital-negative: #56B4E9;
     --accent-materials: #E7909D;
     --accent-quantum: #86B4F4;
+    --fill-materials: #C4405A;
+    --fill-quantum: #3A6DC0;
     --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
     --shadow-2: 0 10px 28px -8px rgb(0 0 0 / 60%);
   }
@@ -93,6 +99,8 @@
   --orbital-negative: #0072B2;
   --accent-materials: #A23A4B;
   --accent-quantum: #285A9E;
+  --fill-materials: #A23A4B;
+  --fill-quantum: #285A9E;
   --shadow-1: 0 1px 2px rgb(23 28 36 / 8%);
   --shadow-2: 0 8px 24px -8px rgb(23 28 36 / 22%);
 }
@@ -114,17 +122,21 @@
   --orbital-negative: #56B4E9;
   --accent-materials: #E7909D;
   --accent-quantum: #86B4F4;
+  --fill-materials: #C4405A;
+  --fill-quantum: #3A6DC0;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-2: 0 10px 28px -8px rgb(0 0 0 / 60%);
 }
 
 [data-edition="materials"] {
   --accent: var(--accent-materials);
+  --accent-fill: var(--fill-materials);
   --accent-stage: #E7909D;
 }
 
 [data-edition="quantum"] {
   --accent: var(--accent-quantum);
+  --accent-fill: var(--fill-quantum);
   --accent-stage: #86B4F4;
 }
 

@@ -3,8 +3,8 @@
 .home-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--raised);
   box-shadow: var(--shadow-1); transition: box-shadow var(--medium), border-color var(--medium); }
 .home-card:hover, .home-card:focus-within { border-color: var(--accent); box-shadow: var(--shadow-2); }
-.home-card[data-edition="materials"] { --accent: var(--accent-materials); --accent-stage: #E7909D; }
-.home-card[data-edition="quantum"] { --accent: var(--accent-quantum); --accent-stage: #86B4F4; }
+.home-card[data-edition="materials"] { --accent: var(--accent-materials); --accent-fill: var(--fill-materials); --accent-stage: #E7909D; }
+.home-card[data-edition="quantum"] { --accent: var(--accent-quantum); --accent-fill: var(--fill-quantum); --accent-stage: #86B4F4; }
 .home-preview { display: grid; height: 200px; background: radial-gradient(ellipse at 50% 40%, var(--stage-glow), var(--stage-canvas) 75%); }
 .home-preview > * { min-width: 0; min-height: 0; }
 .home-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4); }

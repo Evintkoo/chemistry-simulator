@@ -1,7 +1,7 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { JobListResponse, ProjectDetail, ProjectListProps } from "@bstudio/contracts";
 import { Button, Link, ProjectList, ProjectTemplate, Spinner } from "@bstudio/ui";
-import { keys, sendOnce, type ApiError } from "@bstudio/web-client";
+import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { useState } from "react";
 import { ActionError } from "../../app/ActionError.tsx";
 import { RouteEmpty, PageError } from "../../app/errors.tsx";
@@ -9,9 +9,8 @@ import { useApi, useCapabilities } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
 import { toQueueRows } from "../../features/jobs/model/viewModels.ts";
-import { projectIntents, projectQuery } from "../../features/projects/api/queries.ts";
-import { actionWords, keyResults, whenWords, type KeyResult } from "../../features/projects/model/runWords.ts";
-import { unwrap } from "../../app/query.ts";
+import { projectIntents, projectQuery, useKeyResults } from "../../features/projects/api/queries.ts";
+import { actionWords, whenWords, type KeyResult } from "../../features/projects/model/runWords.ts";
 import { RunCards } from "./RunCards.tsx";
 import "./projects.css";
 
@@ -84,16 +83,7 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
   const [intents] = useState(() => new Map<string, string>());
   const project = useQuery(projectQuery(api, projectId));
   const jobs = useRunPages(api, { projectId });
-  // The key numbers of the newest finished runs.
-  const finished = (jobs.jobs?.items ?? []).map((j) => j.attempt).filter((a) => a.state === "succeeded").slice(0, 8);
-  const manifests = useQueries({
-    queries: finished.map((a) => ({
-      queryKey: keys.item(a.edition, "keyResults", a.id, 0),
-      queryFn: ({ signal }: { signal: AbortSignal }) => unwrap(api.listArtifacts(a.id, { signal })),
-      staleTime: Infinity,
-    })),
-  });
-  const results = new Map(finished.map((a, i) => [a.id, keyResults(manifests[i]?.data?.manifest ?? null)]));
+  const results = useKeyResults(api, (jobs.jobs?.items ?? []).map((j) => j.attempt));
   const error = (project.error ?? capabilities.error) as ApiError | null;
   if (error) return <PageError heading="Project" error={error} onRetry={action.reload} />;
   if (!project.data || !capabilities.data) return <Spinner label="Loading" />;

@@ -13,6 +13,8 @@ function colorDeclarations(t: Tokens, theme: Theme): string[] {
     `--orbital-negative: ${t.orbital[theme].negative};`,
     `--accent-materials: ${t.accent.materials[theme]};`,
     `--accent-quantum: ${t.accent.quantum[theme]};`,
+    `--fill-materials: ${t.accentFill.materials[theme]};`,
+    `--fill-quantum: ${t.accentFill.quantum[theme]};`,
     `--shadow-1: ${t.shadow[theme]["1"]};`,
     `--shadow-2: ${t.shadow[theme]["2"]};`,
   ];
@@ -27,6 +29,8 @@ export function renderThemeCss(t: Tokens): string {
   const rootLines = [
     ...colorDeclarations(t, "light"),
     "--accent: var(--accent-quantum);",
+    "--accent-fill: var(--fill-quantum);",
+    `--on-accent-fill: ${t.onAccentFill};`,
     `--accent-stage: ${t.accent.quantum.dark};`,
     ...Object.entries(t.stage).map(([name, value]) => `--stage-${kebab(name)}: ${value};`),
     `--fast: ${t.motion.fast}ms;`,
@@ -47,8 +51,8 @@ export function renderThemeCss(t: Tokens): string {
     `@media (prefers-color-scheme: dark) {\n${dark}}\n`,
     block('[data-theme="light"]', colorDeclarations(t, "light")),
     block('[data-theme="dark"]', colorDeclarations(t, "dark")),
-    block('[data-edition="materials"]', ["--accent: var(--accent-materials);", `--accent-stage: ${t.accent.materials.dark};`]),
-    block('[data-edition="quantum"]', ["--accent: var(--accent-quantum);", `--accent-stage: ${t.accent.quantum.dark};`]),
+    block('[data-edition="materials"]', ["--accent: var(--accent-materials);", "--accent-fill: var(--fill-materials);", `--accent-stage: ${t.accent.materials.dark};`]),
+    block('[data-edition="quantum"]', ["--accent: var(--accent-quantum);", "--accent-fill: var(--fill-quantum);", `--accent-stage: ${t.accent.quantum.dark};`]),
     // Everything inside a dark surface takes the stage colours, in both themes.
     block(".ui-dark", [
       "color-scheme: dark;",

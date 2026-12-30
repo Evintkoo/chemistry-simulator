@@ -96,6 +96,7 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
   const nav = (
     <nav className="ui-side" aria-label="Main">
       {p.nav}
+      {wide && <div className="ui-nav-foot">{p.topBar.queueState}</div>}
     </nav>
   );
   const inspector = p.inspector && (
@@ -115,7 +116,7 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
       >
         Skip to content
       </a>
-      <header className="ui-header">
+      <header className="ui-header" hidden={wide && !(p.inspector && !roomy)}>
         {!wide && (
           <Drawer label="Menu" side="left">
             {nav}
@@ -123,7 +124,7 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
         )}
         <div>{p.topBar.breadcrumb}</div>
         <div className="ui-header-end">
-          {p.topBar.queueState}
+          {!wide && p.topBar.queueState}
           {!roomy && p.inspector && (
             <Drawer label={p.inspector.title} side="right">
               {inspector}

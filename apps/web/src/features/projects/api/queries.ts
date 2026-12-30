@@ -1,9 +1,10 @@
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { ProjectSummary, ProjectsQuery } from "@bstudio/contracts";
+import { keepPreviousData, queryOptions, useQueries } from "@tanstack/react-query";
+import type { AttemptSnapshot, ProjectSummary, ProjectsQuery } from "@bstudio/contracts";
 import { keys, type Api } from "@bstudio/web-client";
 import type { Action } from "../../../app/useAction.ts";
 import { unwrap } from "../../../app/query.ts";
 import type { ProjectsSearch } from "../../../app/search.ts";
+import { keyResults, type KeyResult } from "../model/runWords.ts";
 
 export function projectsQuery(api: Api, search: ProjectsSearch) {
   const query: ProjectsQuery = {
@@ -39,4 +40,17 @@ export function projectIntents(api: Api, action: Action, items: readonly Project
     onDelete: (id: string) => void action.run(() => api.deleteProject(id)),
     onRestore: (id: string) => void action.run(() => api.restoreProject(id)),
   };
+}
+
+/** The key numbers of finished runs, by attempt id. A finished run never changes. */
+export function useKeyResults(api: Api, attempts: readonly AttemptSnapshot[]): ReadonlyMap<string, readonly KeyResult[]> {
+  const finished = attempts.filter((a) => a.state === "succeeded").slice(0, 12);
+  const lists = useQueries({
+    queries: finished.map((a) => ({
+      queryKey: keys.item(a.edition, "keyResults", a.id, 0),
+      queryFn: ({ signal }: { signal: AbortSignal }) => unwrap(api.listArtifacts(a.id, { signal })),
+      staleTime: Infinity,
+    })),
+  });
+  return new Map(finished.map((a, i) => [a.id, keyResults(lists[i]?.data?.manifest ?? null)]));
 }

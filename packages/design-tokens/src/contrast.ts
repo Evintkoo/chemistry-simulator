@@ -44,6 +44,7 @@ export function textPairs(t: Tokens): ColorPair[] {
         ...EDITIONS.map((e) => [`accent ${e}`, t.accent[e][theme]] as const),
       ]),
       ...EDITIONS.map((e) => ({ name: `onAccent on accent ${e} (${theme})`, fg: c.onAccent, bg: t.accent[e][theme] })),
+      ...EDITIONS.map((e) => ({ name: `onAccentFill on fill ${e} (${theme})`, fg: t.onAccentFill, bg: t.accentFill[e][theme] })),
     ];
   });
 }

@@ -81,7 +81,7 @@ function Shell({ modules }: { readonly modules: Modules }) {
       <WorkbenchShell edition={edition}
         topBar={{
           breadcrumb: module?.title ?? <span className="ui-crumb-root">B-Studio</span>,
-          queueState: queue ? `${queue.running} running, ${queue.queued} queued` : null,
+          queueState: !queue ? null : queue.running + queue.queued === 0 ? "Nothing running" : `${queue.running} running, ${queue.queued} queued`,
         }}
         nav={<ShellNav edition={edition} items={items}
           onEditionChange={(e) => router.history.push(modules.get(e)?.navItems()[0]?.to ?? `/${e}/compare`)} />}>

@@ -30,10 +30,14 @@ const KEY: readonly (readonly [string, string])[] = [
   ["max", "Largest value"],
 ];
 
+const UNITS: Record<string, string> = {
+  "1": "", epsilon: "ε", sigma: "σ", "epsilon/k_B": "ε/kB", "epsilon/sigma^3": "ε/σ³", "bohr^-3": "per bohr³",
+};
+
 export function keyResults(manifest: ResultManifest | null, limit = 3): KeyResult[] {
   const summary = (manifest?.summary ?? {}) as Record<string, { value: number; units: string } | string[] | undefined>;
   return KEY.flatMap(([key, label]) => {
     const entry = summary[key];
-    return entry && !Array.isArray(entry) ? [{ label, value: entry.value, unit: entry.units }] : [];
+    return entry && !Array.isArray(entry) ? [{ label, value: entry.value, unit: UNITS[entry.units] ?? entry.units }] : [];
   }).slice(0, limit);
 }

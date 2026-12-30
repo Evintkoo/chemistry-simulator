@@ -12,7 +12,7 @@ const props: AnalysisPanelProps = {
 
 it("shows the failure code", async () => {
   renderThemed(<AnalysisPanel {...props} state={{ kind: "failed", code: "non_finite" }} />);
-  await expect.element(page.getByRole("alert")).toHaveTextContent("non_finite");
+  await expect.element(page.getByRole("alert")).toHaveTextContent("The analysis failed: non_finite");
 });
 
 it.each([

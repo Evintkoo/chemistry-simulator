@@ -1,8 +1,9 @@
 // The content the shared compare page shows for two or more materials runs.
 import { useMemo, useState } from "react";
 import type { ComparisonResponse, SeriesTable } from "@bstudio/contracts";
+import { isTerminal } from "@bstudio/domain-core/attempt";
 import { Spinner } from "@bstudio/ui";
-import { sendOnce } from "@bstudio/web-client";
+import { sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
 import { RouteError } from "../../../app/errors.tsx";
@@ -18,6 +19,16 @@ import { saveFigure } from "./figures.ts";
 import { useUrlSearch } from "./urlSearch.ts";
 
 const ROUTE = "/materials/compare";
+const POLL_MS = 1000;
+
+/** The tables exist once the analyses have ended. */
+async function ended(api: Api, attemptId: string) {
+  for (;;) {
+    const r = await api.getAttempt(attemptId);
+    if (!r.ok || isTerminal(r.value.state)) return r;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
 
 export function CompareContent({ comparison }: { readonly comparison: ComparisonResponse }) {
   const api = useApi();
@@ -49,17 +60,21 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
         if (!one.ok) return one;
         ids.push(one.value);
       }
+      for (const id of ids) {
+        const last = await ended(api, id);
+        if (!last.ok) return last;
+      }
       return { ok: true as const, value: ids.join(",") };
     },
     (ids) => setSearch({ rdf: ids }),
   );
-  // An analysis that is still running has no table yet; reading again picks it up.
+  // A URL can name an analysis that is still running (or has failed): it has no table yet.
   const waiting = rdf !== "" && read.value.rdf.some((t) => t === null);
 
   return (
     <>
       <ActionError error={action.error} onReload={action.reload} />
-      {waiting && <p role="status">RDF analyses are not finished. Reload the page to read them.</p>}
+      {waiting && <p role="status">An RDF analysis has no result. Reload the page to read it again.</p>}
       <MaterialsCompareView {...compareModel(comparison, thermo, read.value.rdf)}
         validity={accepted ? "accepted" : "partial"}
         limitations={runs.flatMap((r) => r.list.manifest?.limitations ?? [])}

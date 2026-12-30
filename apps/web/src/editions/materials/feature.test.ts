@@ -35,3 +35,12 @@ describe("composeFeatures", () => {
     expect(buildRegistry({ "../editions/materials/index.ts": { default: module } }).get("materials")).toBe(module);
   });
 });
+
+it("the real module has every workflow and every materials component has a story", () => {
+  const found = import.meta.glob<{ default: Feature }>(["./features/*.tsx", "!./features/*.test.tsx"], { eager: true });
+  expect(composeFeatures(found).missing).toEqual([]);
+  const stories = Object.values(import.meta.glob<string>("./ui/*.stories.tsx", { eager: true, query: "?raw", import: "default" }));
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    expect(stories.some((text) => text.includes(`title: "DS-DM0${n}/`)), `DS-DM0${n}`).toBe(true);
+  }
+});

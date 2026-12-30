@@ -1,0 +1,79 @@
+// M-S14 as a script: the tutorial alone, by keyboard alone, under ten minutes.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { waitForState } from "../../integration/helpers/page.ts";
+import { baseUrl } from "../../integration/helpers/stack.ts";
+import { limits, tutorial } from "../../../apps/web/src/editions/materials/content.ts";
+
+const doc = (name: string): string => readFileSync(new URL(`../../../docs/user/materials/${name}`, import.meta.url), "utf8");
+
+test("T-M-S14 the user docs hold the tutorial steps and the model limits", () => {
+  const headings = doc("tutorial.md").split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3));
+  expect(headings).toEqual(tutorial.map((step) => step.title));
+  const limitsText = doc("model-limits.md");
+  for (const sentence of limits) expect(limitsText).toContain(sentence);
+});
+
+/** Presses Tab until the element is focused. */
+async function tabTo(page: Page, role: "button" | "link" | "slider", name: string | RegExp): Promise<void> {
+  const target = page.getByRole(role, { name, exact: typeof name === "string" }).first();
+  await expect(target).toBeVisible();
+  // WebKit reaches links with Alt+Tab.
+  const tab = page.context().browser()!.browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
+  for (let i = 0; i < 300 && !(await target.evaluate((node) => node === document.activeElement)); i++) await page.keyboard.press(tab);
+  await expect(target).toBeFocused();
+}
+
+async function activate(page: Page, role: "button" | "link", name: string | RegExp): Promise<void> {
+  await tabTo(page, role, name);
+  await page.keyboard.press("Enter");
+}
+
+/** The tabs are one tab stop; the arrow keys move inside it. */
+async function openTab(page: Page, name: string): Promise<void> {
+  const tab = page.getByRole("tab", { name, exact: true });
+  await page.getByRole("tab", { selected: true }).focus();
+  for (let i = 0; i < 8 && (await tab.getAttribute("aria-selected")) !== "true"; i++) await page.keyboard.press("ArrowRight");
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+test("T-M-S14 the tutorial by keyboard alone", async ({ page }) => {
+  const started = Date.now();
+  await page.goto(`${baseUrl}/`);
+  await activate(page, "button", "Start 256-atom Lennard-Jones");
+  await page.waitForURL(/\/experiments\/new/);
+
+  await activate(page, "link", "Start");
+  await activate(page, "button", /^Open/);
+  await activate(page, "link", "Structure");
+  await expect(page.getByTestId("atom-count")).toHaveAttribute("data-value", "256");
+
+  await page.goBack();
+  await activate(page, "link", "New experiment");
+  await activate(page, "button", "Run");
+  await page.waitForURL(/\/materials\/runs\//);
+  await waitForState(page, "succeeded", 600_000);
+
+  await openTab(page, "Trajectory");
+  const step = page.getByTestId("frame_step");
+  const first = await step.getAttribute("data-value");
+  await tabTo(page, "slider", "Frame");
+  await page.keyboard.press("ArrowRight");
+  await expect(step).not.toHaveAttribute("data-value", first!);
+
+  await openTab(page, "Results");
+  await activate(page, "button", "Compute RDF");
+  await expect(page.getByRole("group", { name: "Radial distribution function" })).toBeVisible({ timeout: 300_000 });
+
+  await openTab(page, "Summary");
+  await activate(page, "button", "Export");
+  await activate(page, "button", "Start export");
+  const link = page.getByRole("dialog").getByRole("link", { name: "Download ZIP" });
+  await expect(link).toBeVisible({ timeout: 120_000 });
+  const digest = await page.getByRole("dialog").locator("code").textContent();
+  await tabTo(page, "link", "Download ZIP");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+  expect(createHash("sha256").update(readFileSync(await download.path())).digest("hex")).toBe(digest);
+  expect(Date.now() - started).toBeLessThan(600_000);
+});

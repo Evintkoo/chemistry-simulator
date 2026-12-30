@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { api, newProject, settle, TERMINAL, unwrap } from "../helpers/api.ts";
-import { fcc, h2, mdParameters, scfParameters } from "../helpers/examples.ts";
+import { hydrogens } from "../engines/hydrogens.ts";
+import { fcc, mdParameters, scfParameters } from "../helpers/examples.ts";
 import {
   KILL_TARGETS, killRunValid, killVerdict, type ArtifactRow, type AttemptRow, type ObjectRow, type Trial,
 } from "../helpers/judge.ts";
@@ -31,12 +32,14 @@ type Work = { projectId: string; recipeId: string };
 async function prepare(): Promise<Work[]> {
   const materials = (await newProject("materials", "K01")).id;
   const quantum = (await newProject("quantum", "K01")).id;
-  const make = async (projectId: string, structure: ReturnType<typeof fcc> | ReturnType<typeof h2>, action: "md" | "scf", parameters: Record<string, unknown>) => {
+  const make = async (projectId: string, structure: ReturnType<typeof fcc> | ReturnType<typeof hydrogens>, action: "md" | "scf", parameters: Record<string, unknown>) => {
     const made = await unwrap(api().createStructure(projectId, { source: "inline", structure, parentId: null }));
     const recipe = await unwrap(api().createRecipe(projectId, { structureId: made.id, action, seed: 1, parameters, inputs: [] }));
     return { projectId, recipeId: recipe.id };
   };
-  return [await make(materials, fcc(4), "md", mdParameters(1000)), await make(quantum, h2(), "scf", scfParameters())];
+  // Long enough, some seconds each, that a kill sent by a docker command still finds the run alive.
+  const scf = { ...scfParameters(), basis: { name: "6-31g" } };
+  return [await make(materials, fcc(4), "md", mdParameters(30_000)), await make(quantum, hydrogens(20), "scf", scf)];
 }
 
 /** A submit without a reply is repeated with the same key. */
@@ -79,6 +82,7 @@ test("K01-K03 100 seeded kills never give false success", async () => {
     }
     durations.push(total / 3);
   }
+  console.log(`unkilled durations (ms): ${durations.map(Math.round).join(", ")}`);
 
   const targets = KILL_TARGETS.flatMap((t) => Array<(typeof KILL_TARGETS)[number]>(PER_TARGET).fill(t));
   for (let i = targets.length - 1; i > 0; i--) {
@@ -106,6 +110,7 @@ test("K01-K03 100 seeded kills never give false success", async () => {
     expect(await submitOnce(works[which], key), "one job per key").toBe(attemptId);
     const last = await settle(attemptId, 300_000);
     trials.push({ target, hitLive, state: last.state, attemptId, delayMs });
+    console.log(`trial ${n + 1}: ${target} after ${delayMs} ms, live ${hitLive}, ${last.state}`);
   }
 
   const rows = async <T>(query: string) => JSON.parse(await stack("sql", `select coalesce(json_agg(x), '[]') from (${query}) x`)) as T[];

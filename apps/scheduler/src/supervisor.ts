@@ -4,7 +4,7 @@ import { appendEvent, openVerified } from "@bstudio/server-kit";
 import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { start } from "./claim.ts";
 import type { Checkpoint } from "./crash.ts";
-import { limitArgv, reapSlot, slotId, spawnOptions } from "./limits.ts";
+import { isGone, limitArgv, reapSlot, slotId, spawnOptions } from "./limits.ts";
 import { type Outcome, outcomeOf, runWorker, type TerminalLine, type WorkerEvent, type WorkerRun } from "./run-worker.ts";
 
 export type Claim = {
@@ -54,8 +54,7 @@ export async function readOr(file: string | Deno.FsFile, fallback: string): Prom
     const buffer = new Uint8Array(64 * 1024); // more than a /proc status file holds
     return new TextDecoder().decode(buffer.subarray(0, await file.read(buffer) ?? 0));
   } catch (e) {
-    // ESRCH has no error class and no `code` in Deno: only the message tells it.
-    if (e instanceof Deno.errors.NotFound || (e as Error).message.includes("(os error 3)")) return fallback;
+    if (isGone(e)) return fallback;
     throw e;
   }
 }

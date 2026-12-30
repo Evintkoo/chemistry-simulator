@@ -27,9 +27,13 @@ Deno.test("a second scheduler exits 3 and changes nothing", () =>
     await started(world, first.lines);
     const id = await queueRun(world, { holdMs: 60_000 });
     await inState(world, id, "running");
-    const before = await world.sql`select * from app.attempts`;
+    // What a second scheduler could change: it recovers and claims. The first one's run goes on advancing `seq`.
+    const owned = () =>
+      world.sql`select id, attempt_no, state, validity, error_code, started_at, finished_at, cancel_requested_at, worker_digest
+        from app.attempts`;
+    const before = await owned();
     assert.equal((await world.runScheduler({ env }).status).code, 3);
-    assert.deepEqual(await world.sql`select * from app.attempts`, before);
+    assert.deepEqual(await owned(), before);
   }));
 
 Deno.test("50 queued attempts run once each in 2 slots", () =>

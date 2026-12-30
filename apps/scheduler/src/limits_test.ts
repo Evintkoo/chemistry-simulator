@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { limitArgv, pidsRunningAs, reapSlot, runsAs, secureScratch, slotId, spawnOptions } from "./limits.ts";
+import { isGone, limitArgv, pidsRunningAs, reapSlot, runsAs, secureScratch, slotId, spawnOptions } from "./limits.ts";
 import { PROBE } from "../../../tests/backend/helpers/world.ts";
 
 Deno.test("limitArgv is exactly the prlimit call", () => {
@@ -36,6 +36,13 @@ Deno.test("runsAs counts a zombie only while it has other threads", () => {
   assert.equal(runsAs(status("Z (zombie)", own), 65532), false);
   assert.equal(runsAs(status("X (dead)", own), 65532), false);
   assert.equal(runsAs(status("Z (zombie)", own, 3), 65532), true);
+});
+
+Deno.test("isGone knows a vanished process and no other error", () => {
+  assert.equal(isGone(new Deno.errors.NotFound("x")), true);
+  assert.equal(isGone(new Error("No such process (os error 3): read")), true);
+  assert.equal(isGone(new Error("Permission denied (os error 13)")), false);
+  assert.equal(isGone(new Error("Input/output error (os error 5)")), false);
 });
 
 Deno.test("pidsRunningAs reads every numbered process and nothing else", async () => {

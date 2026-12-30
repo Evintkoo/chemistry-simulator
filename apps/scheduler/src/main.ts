@@ -98,18 +98,27 @@ export async function main(env: Record<string, string>, checkpoint: Checkpoint):
     }
   })();
 
-  /** Budget held by each busy slot; a slot that could not be emptied stays busy. */
+  /** Budget held by each busy slot. */
   const busy = new Map<number, number>();
+  /** Slots that could not be emptied: busy until a later try finds them empty. */
+  const dirty = new Set<number>();
   for (;;) {
+    for (const slot of dirty) {
+      if (await reapSlot(slot, 100).then(() => true, () => false)) {
+        dirty.delete(slot);
+        busy.delete(slot);
+      }
+    }
     for (let slot = 0; slot < config.slots; slot++) {
       if (busy.has(slot)) continue;
-      log({ event: "step", step: "claim" });
       const job = await claim(lock, engines, freeMib(totalMib, [...busy.values()]), totalMib, log).catch(lost);
       if (job === null) break;
+      log({ event: "step", step: "claim", attempt_id: job.attemptId });
       checkpoint("C01");
       busy.set(slot, job.memoryBudgetMib);
       runAttempt(job, { ...deps, slot }).then((usable) => {
         if (usable) busy.delete(slot);
+        else dirty.add(slot);
       });
     }
     await sleep(POLL_MS);

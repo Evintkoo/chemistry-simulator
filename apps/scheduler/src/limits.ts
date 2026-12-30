@@ -51,6 +51,14 @@ export function runsAs(status: string, uid: number): boolean {
   return !dead || Number(/^Threads:\s+([0-9]+)$/m.exec(status)?.[1] ?? 1) > 1;
 }
 
+/**
+ * A file of `/proc` goes with its process: not found before the open, ESRCH when the process is reaped between the
+ * open and the read. ESRCH has no error class and no `code` in Deno: only the message tells it.
+ */
+export function isGone(e: unknown): boolean {
+  return e instanceof Deno.errors.NotFound || (e as Error).message.includes("(os error 3)");
+}
+
 /** Every process under `procDir` that runs as `uid`. */
 export async function pidsRunningAs(uid: number, procDir = "/proc"): Promise<number[]> {
   const pids: number[] = [];
@@ -60,7 +68,7 @@ export async function pidsRunningAs(uid: number, procDir = "/proc"): Promise<num
       if (runsAs(await Deno.readTextFile(`${procDir}/${entry.name}/status`), uid)) pids.push(Number(entry.name));
     } catch (e) {
       // The process ended while we looked. Anything else means we cannot know, and must not say "empty".
-      if (!(e instanceof Deno.errors.NotFound) && (e as { code?: string }).code !== "ESRCH") throw e;
+      if (!isGone(e)) throw e;
     }
   }
   return pids;

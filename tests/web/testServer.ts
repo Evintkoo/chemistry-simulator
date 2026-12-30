@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -44,9 +44,20 @@ function contractCheck(): Check {
   const require = createRequire(new URL("package.json", contracts));
   const { parse } = require("yaml") as { parse(text: string): OpenApi };
   const { Ajv2020 } = require("ajv/dist/2020.js") as { Ajv2020: new (o: object) => Ajv };
+  // openapi.yaml refers to the contract schemas by file; they are registered under their own $id.
+  const base = "https://bstudio.invalid/";
+  const absolute = <T,>(value: T): T =>
+    JSON.parse(
+      JSON.stringify(value)
+        .replaceAll('"./schemas/', `"${base}schemas/`)
+        .replaceAll('"#/components/', `"${base}openapi#/components/`),
+    ) as T;
   const doc = parse(readFileSync(new URL("openapi.yaml", contracts), "utf8"));
   const ajv = new Ajv2020({ strict: false, validateFormats: false });
-  ajv.addSchema({ $id: "openapi", components: doc.components });
+  for (const file of readdirSync(new URL("schemas/", contracts))) {
+    ajv.addSchema(JSON.parse(readFileSync(new URL(`schemas/${file}`, contracts), "utf8")) as object);
+  }
+  ajv.addSchema({ $id: `${base}openapi`, components: absolute(doc.components) });
   const paths = Object.entries(doc.paths).map(([template, operations]) => ({
     pattern: new RegExp(`^${template.replace(/^\/api\/v1/, "").replace(/\{[^}]+\}/g, "[^/]+")}$`),
     literal: !template.includes("{"),
@@ -61,8 +72,7 @@ function contractCheck(): Check {
     const response = operation?.responses[String(status)];
     const schema = response?.content?.["application/json"]?.schema;
     if (schema === undefined) return null;
-    const rebased = JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', '"openapi#/components/')) as object;
-    const validate = ajv.compile(rebased);
+    const validate = ajv.compile(absolute(schema));
     return validate(body) ? null : `${method} ${path} ${status}: ${ajv.errorsText(validate.errors)}`;
   };
 }

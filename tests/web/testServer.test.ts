@@ -1,5 +1,6 @@
 import { request } from "node:http";
 import { expect, test } from "vitest";
+import { artifactListMd } from "./fixtures.ts";
 import { startTestServer } from "./testServer.ts";
 
 test("scripted replies come in order and the last one repeats; requests are recorded", async () => {
@@ -34,6 +35,12 @@ test("openStreams drops to 0 when the client closes", async () => {
   expect(server.openStreams()).toBe(1);
   client.destroy();
   await expect.poll(() => server.openStreams()).toBe(0);
+  await server.close();
+});
+
+test("a fixture checked through an external schema file is served", async () => {
+  const server = await startTestServer({ "GET /api/v1/attempts/a1/artifacts": [{ status: 200, json: artifactListMd }] });
+  expect((await fetch(`${server.url}/api/v1/attempts/a1/artifacts`)).status).toBe(200);
   await server.close();
 });
 

@@ -22,8 +22,15 @@ async function start(seed: number) {
   const project = await newProject("materials", "W06-03");
   const structure = await unwrap(api().createStructure(project.id, { source: "inline", structure: fcc(4), parentId: null }));
   const job = await submit(project.id, { structureId: structure.id, action: "md", seed, parameters: OUTLASTS_THE_TEST, inputs: [] });
+  running = job.attempt.id;
   return { projectId: project.id, attemptId: job.attempt.id };
 }
+
+let running: string | null = null;
+test.afterEach(async () => {
+  if (running !== null) await api().cancelAttempt(running);
+  running = null;
+});
 
 for (const [outage, restore, done] of [["stop", "start", "stopped"], ["pause", "unpause", "paused"]] as const) {
   test(`W06-03 T-M-S21 stale and resume after the server is ${done}`, async ({ page }) => {
@@ -43,7 +50,8 @@ for (const [outage, restore, done] of [["stop", "start", "stopped"], ["pause", "
     } finally {
       await stack(restore, "app");
     }
-    await expect(page.getByText("Live", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    // After three stream errors the page polls and tries the stream again every 60 s (plan 05).
+    await expect(page.getByText("Live", { exact: true }).first()).toBeVisible({ timeout: 90_000 });
     expect(await jobs()).toBe(before);
     await unwrap(api().cancelAttempt(attemptId));
     await settle(attemptId, 30_000);

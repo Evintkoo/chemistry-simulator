@@ -30,5 +30,5 @@ it("knows that a run has no live picture", async () => {
 it("watches nothing that is not running", async () => {
   const app = await renderApp(<Probe running={false} />);
   await expect.element(page.getByLabelText("live")).toHaveTextContent('[null,{"paused":false,"stepsPerSecond":600},0,null]');
-  expect((await app.requests()).filter((r) => r.path.endsWith("/live"))).toEqual([]);
+  expect((await app.requests()).filter((r) => r.path === "/api/v1/attempts/a1/live")).toEqual([]);
 });

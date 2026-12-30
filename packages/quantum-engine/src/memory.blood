@@ -1,0 +1,41 @@
+namespace qc.memory
+
+/// Largest AO matrix length: 64 AOs, squared.
+pub const MAX_LEN: u64 = 4096
+
+priv const BASE: u64 = 67108864
+priv const MAX_AO: u64 = 64
+priv const MIB: u64 = 1048576
+
+priv fn mul(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_mul(a, b)? }
+priv fn add(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_add(a, b)? }
+
+/// Bytes: 64 MiB + ERI storage + 28 AO matrices. The platform uses the same formula at submit.
+pub fn estimate(n_ao: u64, provider: qc.eri.Provider) -> u64 fails { core.errors.SimError } {
+    let n2 = mul(n_ao, n_ao)?
+    let eri = match provider {
+        .Dense => mul(8, mul(n2, n2)?)?,
+        .Packed => {
+            let m = add(n2, n_ao)? / 2
+            mul(8, mul(m, add(m, 1)?)? / 2)?
+        }
+        .Direct => 0u64,
+    }
+    add(BASE, add(eri, mul(8 * 28, n2)?)?)?
+}
+
+pub fn estimate_field(n_ao: u64, provider: qc.eri.Provider, shape: [u64; 3]) -> u64 fails { core.errors.SimError } {
+    let points = mul(shape[0], mul(shape[1], shape[2])?)?
+    add(estimate(n_ao, provider)?, mul(8, points)?)?
+}
+
+pub fn fits(need: u64, budget_bytes: u64) -> bool { need <= budget_bytes }
+
+/// The estimate when it is admitted, else `BudgetExceeded`.
+pub fn preflight(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> u64 fails { core.errors.SimError } {
+    if n_ao > MAX_AO { fail core.errors.SimError.BudgetExceeded { need: n_ao, limit: MAX_AO } }
+    let need = estimate(n_ao, provider)?
+    let budget = mul(budget_mib, MIB)?
+    if !fits(need, budget) { fail core.errors.SimError.BudgetExceeded { need, limit: budget } }
+    need
+}

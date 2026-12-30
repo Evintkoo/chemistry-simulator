@@ -1,0 +1,54 @@
+namespace qc.fock
+
+priv fn product(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let c = core.matrix.Matrix.new(a.rows(), b.cols(), qc.memory.MAX_LEN)?
+    for i in 0..a.rows() {
+        for j in 0..b.cols() {
+            let s = 0.0f64
+            for k in 0..a.cols() { s = s + a.get(i, k) * b.get(k, j) }
+            c.set(i, j, s)
+        }
+    }
+    c
+}
+
+/// Spin-summed density P = 2 C_occ C_occ^T.
+pub fn density(c: core.matrix.Matrix, n_occ: u64) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let n = c.rows()
+    let p = core.matrix.Matrix.new(n, n, qc.memory.MAX_LEN)?
+    for i in 0..n {
+        for j in 0..n {
+            let s = 0.0f64
+            for k in 0..n_occ { s = s + c.get(i, k) * c.get(j, k) }
+            p.set(i, j, 2.0 * s)
+        }
+    }
+    p
+}
+
+/// F = H + J - K/2.
+pub fn fock(h: core.matrix.Matrix, j: core.matrix.Matrix, k: core.matrix.Matrix) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let f = core.matrix.Matrix.new(h.rows(), h.cols(), qc.memory.MAX_LEN)?
+    for i in 0..f.data.len() { f.data[i] = h.data[i] + j.data[i] - 0.5 * k.data[i] }
+    f
+}
+
+pub fn electronic_energy(p: core.matrix.Matrix, h: core.matrix.Matrix, f: core.matrix.Matrix) -> f64 {
+    let s = core.sums.Sum.zero()
+    for i in 0..p.data.len() { s.add(p.data[i] * (h.data[i] + f.data[i])) }
+    0.5 * s.value()
+}
+
+/// X^T (FPS - SPF) X
+pub fn error_vector(f: core.matrix.Matrix, p: core.matrix.Matrix, s: core.matrix.Matrix, x: core.matrix.Matrix) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let fps = product(product(f, p)?, s)?
+    let spf = product(product(s, p)?, f)?
+    for i in 0..fps.data.len() { fps.data[i] = fps.data[i] - spf.data[i] }
+    product(product(x.transpose(), fps)?, x)?
+}
+
+pub fn rms(a: core.matrix.Matrix) -> f64 {
+    let s = 0.0f64
+    for v in a.data { s = s + v * v }
+    (s / a.data.len().to_f64()).sqrt()
+}

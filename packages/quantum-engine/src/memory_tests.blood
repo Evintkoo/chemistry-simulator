@@ -1,0 +1,43 @@
+namespace qc.memory
+
+priv fn rejected(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> bool {
+    try {
+        let _ = preflight(n_ao, provider, budget_mib)?
+        false
+    } catch {
+        core.errors.SimError.BudgetExceeded { .. } => true,
+        _ => false,
+    }
+}
+
+test "max_len_holds_64_ao" { assert MAX_LEN == 64u64 * 64u64 }
+
+test "estimate_dense_64" {
+    assert estimate(64, qc.eri.Provider.Dense)? == 64u64 * 1048576 + 8u64 * 64 * 64 * 64 * 64 + 8u64 * 64 * 64 * 28
+}
+
+test "preflight_rejects_dense_64" { assert rejected(64, qc.eri.Provider.Dense, 128) }
+
+test "preflight_accepts_packed_64" {
+    assert !rejected(64, qc.eri.Provider.Packed, 128)
+    assert estimate(64, qc.eri.Provider.Packed)? == 85340288
+    assert estimate(64, qc.eri.Provider.Direct)? == 68026368
+}
+
+test "fits_boundary" { assert fits(100, 100) && !fits(101, 100) }
+
+test "field_estimate" { assert estimate_field(2, qc.eri.Provider.Dense, [128, 128, 128])? == 83887104 }
+
+test "preflight_rejects_65" { assert rejected(65, qc.eri.Provider.Direct, 100000) }
+
+test "estimate_overflow_fails" {
+    let n: u64 = 1u64 << 40
+    let refused = try {
+        let _ = estimate(n, qc.eri.Provider.Dense)?
+        false
+    } catch {
+        core.errors.SimError.BudgetExceeded { .. } => true,
+        _ => false,
+    }
+    assert refused
+}

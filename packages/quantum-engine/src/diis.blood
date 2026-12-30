@@ -1,0 +1,109 @@
+namespace qc.diis
+
+/// Pulay DIIS history: Fock matrices and their error vectors, oldest first.
+pub struct Diis {
+    cap: u64,
+    max_coefficient: f64,
+    focks: Vec<core.matrix.Matrix>,
+    errors: Vec<core.matrix.Matrix>,
+    drops: u64,
+}
+
+pub fn Diis.new(cap: u64, max_coefficient: f64) -> qc.diis.Diis {
+    Diis { cap, max_coefficient, focks: [], errors: [], drops: 0 }
+}
+
+/// Solves [[B, -1], [-1^T, 0]] [c; lambda] = [0; -1] with B scaled by its largest diagonal entry.
+/// `.None` when B is zero or singular.
+pub fn coefficients(b: core.matrix.Matrix) -> Option<Vec<f64>> {
+    let m = b.rows()
+    let scale = 0.0f64
+    for i in 0..m {
+        if b.get(i, i) > scale { scale = b.get(i, i) }
+    }
+    if scale == 0.0 { return .None }
+    let n = m + 1
+    let w = n + 1
+    let a = Vec.filled(n * w, 0.0f64)
+    for i in 0..m {
+        for j in 0..m { a[i * w + j] = b.get(i, j) / scale }
+        a[i * w + m] = -1.0
+        a[m * w + i] = -1.0
+    }
+    a[m * w + n] = -1.0
+    for col in 0..n {
+        let best = col
+        for row in (col + 1)..n {
+            if a[row * w + col].abs() > a[best * w + col].abs() { best = row }
+        }
+        if !(a[best * w + col].abs() >= 1.0e-14) { return .None }
+        for j in col..w {
+            let t = a[col * w + j]
+            a[col * w + j] = a[best * w + j]
+            a[best * w + j] = t
+        }
+        for row in (col + 1)..n {
+            let factor = a[row * w + col] / a[col * w + col]
+            for j in col..w { a[row * w + j] = a[row * w + j] - factor * a[col * w + j] }
+        }
+    }
+    let x = Vec.filled(n, 0.0f64)
+    for back in 0..n {
+        let row = n - 1 - back
+        let s = a[row * w + n]
+        for j in (row + 1)..n { s = s - a[row * w + j] * x[j] }
+        x[row] = s / a[row * w + row]
+    }
+    let c: Vec<f64> = []
+    for i in 0..m { c.push(x[i]) }
+    .Some(c)
+}
+
+priv fn overlap_b(errors: [core.matrix.Matrix]) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let m = errors.len()
+    let b = core.matrix.Matrix.new(m, m, qc.memory.MAX_LEN)?
+    for i in 0..m {
+        for j in 0..m {
+            let s = 0.0f64
+            for k in 0..errors[i].data.len() { s = s + errors[i].data[k] * errors[j].data[k] }
+            b.set(i, j, s)
+        }
+    }
+    b
+}
+
+priv fn drop_oldest(mut d: qc.diis.Diis) {
+    let _ = d.focks.try_remove(0)
+    let _ = d.errors.try_remove(0)
+}
+
+pub fn Diis.push(mut d: qc.diis.Diis, move f: core.matrix.Matrix, move e: core.matrix.Matrix) {
+    d.focks.push(move f)
+    d.errors.push(move e)
+    if d.focks.len() > d.cap { drop_oldest(mut d) }
+}
+
+/// The extrapolated Fock matrix, dropping the oldest pair while the system is singular or a
+/// coefficient is too large. `.None` with fewer than two pairs.
+pub fn Diis.extrapolate(mut d: qc.diis.Diis) -> Option<core.matrix.Matrix> fails { core.errors.SimError } {
+    while d.focks.len() >= 2 {
+        // Exactly vanishing errors leave nothing to extrapolate and are not a failed solve.
+        if !std.slice.any(d.errors) { e => std.slice.any(e.data) { v => v != 0.0 } } { return .None }
+        if coefficients(overlap_b(d.errors)?) is .Some(c) {
+            let usable = true
+            for v in c {
+                if !(v.abs() <= d.max_coefficient) { usable = false }
+            }
+            if usable {
+                let f = core.matrix.Matrix.new(d.focks[0].rows(), d.focks[0].cols(), qc.memory.MAX_LEN)?
+                for i in 0..c.len() {
+                    for k in 0..f.data.len() { f.data[k] = f.data[k] + c[i] * d.focks[i].data[k] }
+                }
+                return .Some(f)
+            }
+        }
+        drop_oldest(mut d)
+        d.drops = d.drops + 1
+    }
+    .None
+}

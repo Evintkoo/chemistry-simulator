@@ -1,0 +1,110 @@
+namespace qc.grid
+
+priv const MAX_AXIS: u64 = 128
+priv const NEGATIVE_LIMIT: f64 = -1.0e-10
+priv const CHECK_EVERY: u64 = 4096
+
+/// `axes` are the per-step vectors in bohr. Values are row-major [nx, ny, nz].
+pub struct Grid { origin: core.vec3.Vec3, axes: [core.vec3.Vec3; 3], shape: [u64; 3] }
+
+priv fn determinant(g: qc.grid.Grid) -> f64 {
+    let a = g.axes[0]
+    let b = g.axes[1]
+    let c = g.axes[2]
+    a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)
+}
+
+pub fn validate(g: qc.grid.Grid) fails { core.errors.SimError } {
+    for n in g.shape {
+        if n < 1 || n > MAX_AXIS { fail core.errors.SimError.InvalidShape { at: "grid_shape" } }
+    }
+    let det = determinant(g)
+    if !(det.is_finite() && det != 0.0 && g.origin.is_finite()) {
+        fail core.errors.SimError.InvalidShape { at: "grid_axes" }
+    }
+}
+
+priv fn point(g: qc.grid.Grid, index: u64) -> core.vec3.Vec3 {
+    let ny = g.shape[1]
+    let nz = g.shape[2]
+    let i = index / (ny * nz)
+    let j = (index / nz) % ny
+    let k = index % nz
+    g.origin.add(g.axes[0].scale(i.to_f64())).add(g.axes[1].scale(j.to_f64())).add(g.axes[2].scale(k.to_f64()))
+}
+
+priv fn power(x: f64, l: u64) -> f64 {
+    let v = 1.0f64
+    for _ in 0..l { v = v * x }
+    v
+}
+
+/// Every atomic orbital at `r`, written into `out`.
+priv fn basis_values(aos: [qc.basis.Ao], r: core.vec3.Vec3, mut out: [f64]) {
+    for mu in 0..aos.len() {
+        let d = r.sub(aos[mu].center)
+        let r2 = d.norm2()
+        let radial = 0.0f64
+        for p in 0..aos[mu].exps.len() { radial = radial + aos[mu].coefs[p] * (-aos[mu].exps[p] * r2).exp() }
+        out[mu] = power(d.x, aos[mu].powers[0]) * power(d.y, aos[mu].powers[1]) * power(d.z, aos[mu].powers[2]) * radial
+    }
+}
+
+pub fn density(aos: [qc.basis.Ao], p: core.matrix.Matrix, g: qc.grid.Grid, mut ctx: qc.job.Ctx) -> Vec<f64>
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    validate(g)?
+    let total = g.shape[0] * g.shape[1] * g.shape[2]
+    let out = Vec.with_capacity<f64>(total)
+    let chi = Vec.filled(aos.len(), 0.0f64)
+    for index in 0..total {
+        if index % CHECK_EVERY == 0 { ctx.check()? }
+        basis_values(aos, point(g, index), mut chi)
+        let rho = 0.0f64
+        for m in 0..aos.len() {
+            let row = 0.0f64
+            for n in 0..aos.len() { row = row + p.get(m, n) * chi[n] }
+            rho = rho + row * chi[m]
+        }
+        if !rho.is_finite() { fail core.errors.SimError.NonFinite { at: "density", step: index } }
+        if rho < NEGATIVE_LIMIT { fail core.errors.SimError.NonFinite { at: "density_negative", step: index } }
+        out.push(rho)
+    }
+    out
+}
+
+pub fn orbital(aos: [qc.basis.Ao], c: core.matrix.Matrix, index: u64, g: qc.grid.Grid, mut ctx: qc.job.Ctx) -> Vec<f64>
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    validate(g)?
+    if index >= c.cols() { fail core.errors.SimError.InvalidShape { at: "orbital_index" } }
+    let total = g.shape[0] * g.shape[1] * g.shape[2]
+    let out = Vec.with_capacity<f64>(total)
+    let chi = Vec.filled(aos.len(), 0.0f64)
+    for at in 0..total {
+        if at % CHECK_EVERY == 0 { ctx.check()? }
+        basis_values(aos, point(g, at), mut chi)
+        let psi = 0.0f64
+        for m in 0..aos.len() { psi = psi + c.get(m, index) * chi[m] }
+        if !psi.is_finite() { fail core.errors.SimError.NonFinite { at: "orbital", step: at } }
+        out.push(psi)
+    }
+    out
+}
+
+pub fn integral(values: [f64], g: qc.grid.Grid) -> f64 { core.sums.total(values) * determinant(g).abs() }
+
+/// max|s*got - reference| / max|reference| with s the sign of their overlap.
+pub fn aligned_error(got: [f64], reference: [f64]) -> f64 {
+    let dot = 0.0f64
+    for i in 0..got.len() { dot = dot + got[i] * reference[i] }
+    let sign = if dot < 0.0 { -1.0 } else { 1.0 }
+    let worst = 0.0f64
+    let scale = 0.0f64
+    for i in 0..got.len() {
+        let d = (sign * got[i] - reference[i]).abs()
+        if d > worst { worst = d }
+        if reference[i].abs() > scale { scale = reference[i].abs() }
+    }
+    worst / scale
+}

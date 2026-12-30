@@ -1,0 +1,261 @@
+namespace qc.scf
+
+priv const DIIS_CAP: u64 = 8
+priv const GATE_LIMIT: f64 = 1.0e-8
+
+pub struct Options {
+    energy_tol: f64,
+    density_rms_tol: f64,
+    residual_tol: f64,
+    max_iterations: u64,
+    damping: f64,
+    diis: bool,
+    diis_max_coefficient: f64,
+    overlap_threshold: f64,
+    provider: qc.eri.Provider,
+    screening_threshold: f64,
+}
+
+pub struct Checks { trace_error: f64, idempotency_error: f64, commutator_residual: f64, orthogonality_error: f64 }
+
+pub struct Result {
+    converged: bool,
+    iterations: u64,
+    trace: Vec<qc.job.IterationRecord>,
+    e_nuc: f64,
+    e_elec: f64,
+    e_total: f64,
+    overlap: core.matrix.Matrix,
+    density: core.matrix.Matrix,
+    coefficients: core.matrix.Matrix,
+    orbital_energies: Vec<f64>,
+    n_occ: u64,
+    rank: u64,
+    checks: qc.scf.Checks,
+    diis_drops: u64,
+}
+
+/// (1-d) p_raw + d p
+pub fn mix(p_raw: core.matrix.Matrix, p: core.matrix.Matrix, d: f64) -> core.matrix.Matrix {
+    let out = p_raw.clone()
+    for i in 0..out.data.len() { out.data[i] = (1.0 - d) * p_raw.data[i] + d * p.data[i] }
+    out
+}
+
+pub fn converged(delta_e: f64, delta_p: f64, residual: f64, o: qc.scf.Options) -> bool {
+    delta_e < o.energy_tol && delta_p < o.density_rms_tol && residual < o.residual_tol
+}
+
+pub fn final_gates(delta_e: f64, residual: f64, delta_p: f64, trace_error: f64, idempotency_error: f64, o: qc.scf.Options) -> bool {
+    converged(delta_e, delta_p, residual, o) && trace_error <= GATE_LIMIT && idempotency_error <= GATE_LIMIT
+}
+
+pub fn finite_check(iter: u64, e_total: f64, delta_p: f64, residual: f64) fails { core.errors.SimError } {
+    if !(e_total.is_finite() && delta_p.is_finite() && residual.is_finite()) {
+        fail core.errors.SimError.NonFinite { at: "scf", step: iter }
+    }
+}
+
+pub fn report_drops(mut ctx: qc.job.Ctx, before: u64, after: u64, history: u64)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
+{
+    for i in before..after {
+        ctx.warning("diis_drop")?
+        ctx.diagnostic("qc.diis_drop", ["history_size", "drops"], [history.to_f64(), (i + 1).to_f64()])
+    }
+}
+
+pub fn check_options(o: qc.scf.Options) fails { core.errors.SimError } {
+    if !(o.damping >= 0.0 && o.damping < 1.0) { fail core.errors.SimError.InvalidShape { at: "damping" } }
+}
+
+priv fn diff(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix {
+    let out = a.clone()
+    for i in 0..out.data.len() { out.data[i] = a.data[i] - b.data[i] }
+    out
+}
+
+priv fn times(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let c = core.matrix.Matrix.new(a.rows(), b.cols(), qc.memory.MAX_LEN)?
+    for i in 0..a.rows() {
+        for j in 0..b.cols() {
+            let s = 0.0f64
+            for k in 0..a.cols() { s = s + a.get(i, k) * b.get(k, j) }
+            c.set(i, j, s)
+        }
+    }
+    c
+}
+
+priv fn frobenius(a: core.matrix.Matrix) -> f64 {
+    let s = 0.0f64
+    for v in a.data { s = s + v * v }
+    s.sqrt()
+}
+
+/// |Tr(PS) - N_e|, ||PSP - 2P||_F / max(1, ||P||_F) and max|C^T S C - I|.
+priv fn measure(p: core.matrix.Matrix, s: core.matrix.Matrix, c: core.matrix.Matrix, n_electrons: u64, residual: f64)
+    -> qc.scf.Checks fails { core.errors.SimError }
+{
+    let ps = times(p, s)?
+    let trace = 0.0f64
+    for i in 0..ps.rows() { trace = trace + ps.get(i, i) }
+    let psp = times(ps, p)?
+    for i in 0..psp.data.len() { psp.data[i] = psp.data[i] - 2.0 * p.data[i] }
+    let norm = frobenius(p)
+    let gram = times(times(c.transpose(), s)?, c)?
+    let worst = 0.0f64
+    for i in 0..gram.rows() {
+        for j in 0..gram.cols() {
+            let d = (gram.get(i, j) - (if i == j { 1.0 } else { 0.0 })).abs()
+            if d > worst { worst = d }
+        }
+    }
+    qc.scf.Checks {
+        trace_error: (trace - n_electrons.to_f64()).abs(),
+        idempotency_error: frobenius(psp) / (if norm > 1.0 { norm } else { 1.0 }),
+        commutator_residual: residual,
+        orthogonality_error: worst,
+    }
+}
+
+/// The Fock matrix of `p` and the total energy that goes with it.
+priv fn fock_energy(eri: qc.eri.Eri, pairs: qc.oneint.PairTable, p: core.matrix.Matrix, h: core.matrix.Matrix, e_nuc: f64, mut ctx: qc.job.Ctx)
+    -> (core.matrix.Matrix, f64)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let j = core.matrix.Matrix.new(h.rows(), h.cols(), qc.memory.MAX_LEN)?
+    let k = core.matrix.Matrix.new(h.rows(), h.cols(), qc.memory.MAX_LEN)?
+    qc.eri.jk(eri, pairs, p, mut j, mut k, mut ctx)?
+    let f = qc.fock.fock(h, j, k)?
+    let e = qc.fock.electronic_energy(p, h, f) + e_nuc
+    (f, e)
+}
+
+/// Restricted Hartree-Fock from the core guess. A converged result is rebuilt from the returned
+/// density before it is accepted.
+pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, budget_mib: u64, mut ctx: qc.job.Ctx)
+    -> qc.scf.Result
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    check_options(o)?
+    ctx.phase("validate")?
+    let electrons = qc.domain.validate(m)?
+    let zs: Vec<u64> = []
+    for a in m.atoms { zs.push(a.z) }
+    qc.basis.verify(basis, zs)?
+    let n_occ = electrons.n_occ
+
+    ctx.phase("basis_build")?
+    let aos = qc.basis.build(m, basis)?
+    let n = aos.len()
+    ctx.diagnostic("qc.basis_built", ["n_ao", "n_occ"], [n.to_f64(), n_occ.to_f64()])
+    let need = qc.memory.preflight(n, o.provider, budget_mib)?
+    ctx.diagnostic("qc.memory_preflight", ["estimate_bytes", "budget_bytes"], [need.to_f64(), (budget_mib * 1048576).to_f64()])
+
+    ctx.phase("integrals")?
+    let started = std.perf.now_ns()
+    let pairs = qc.oneint.pair_table(aos)
+    let s = qc.oneint.overlap(aos, pairs)?
+    let h = qc.oneint.kinetic(aos, pairs)?
+    let v = qc.oneint.attraction(aos, pairs, m.atoms)?
+    for i in 0..h.data.len() { h.data[i] = h.data[i] + v.data[i] }
+    let eri = qc.eri.build(pairs, o.provider, o.screening_threshold, mut ctx)?
+    ctx.diagnostic("qc.integrals_done", ["unique_quartets", "skipped_quartets", "threshold", "wall_ms"],
+        [eri.unique.to_f64(), eri.skipped.to_f64(), eri.threshold, ((std.perf.now_ns() - started) / 1000000).to_f64()])
+
+    ctx.phase("orthogonalize")?
+    let ortho = qc.orth.canonical(s, o.overlap_threshold, n_occ)?
+    ctx.diagnostic("qc.overlap_rank", ["n_ao", "rank", "smallest_eigenvalue"], [n.to_f64(), ortho.rank.to_f64(), ortho.smallest])
+
+    let e_nuc = qc.domain.nuclear_repulsion(m.atoms)
+    let guess = qc.orth.solve(h, ortho.x)?
+    let p = qc.fock.density(guess.vectors, n_occ)?
+    let coefficients = guess.vectors.clone()
+    let orbital_energies = guess.values.clone()
+    let density = p.clone()
+    let trace: Vec<qc.job.IterationRecord> = []
+    let history = qc.diis.Diis.new(DIIS_CAP, o.diis_max_coefficient)
+    let e_total = std.f64.NAN
+    let e_prev = std.f64.NAN
+    let residual = std.f64.NAN
+    let done = false
+
+    ctx.phase("scf_iterate")?
+    let iter: u64 = 0
+    while !done && iter < o.max_iterations {
+        iter = iter + 1
+        ctx.check()?
+        let (f, e) = fock_energy(eri, pairs, p, h, e_nuc, mut ctx)?
+        let error = qc.fock.error_vector(f, p, s, ortho.x)?
+        residual = qc.fock.rms(error)
+        finite_check(iter, e, 0.0, residual)?
+        e_total = e
+
+        let trial = f
+        let diis_size: u64 = 0
+        if o.diis {
+            history.push(trial.clone(), move error)
+            let before = history.drops
+            if history.extrapolate()? is .Some(x) {
+                trial = x.clone()
+                diis_size = history.focks.len()
+            }
+            report_drops(mut ctx, before, history.drops, history.focks.len())?
+        }
+        let next = qc.orth.solve(trial, ortho.x)?
+        let p_raw = qc.fock.density(next.vectors, n_occ)?
+        let delta_p = qc.fock.rms(diff(p_raw, p))
+        // NaN on the first iteration: there is no previous energy, so it cannot converge.
+        let delta_e = (e - e_prev).abs()
+        finite_check(iter, e, delta_p, residual)?
+        let rec = qc.job.IterationRecord { iter, e_total: e, delta_e, delta_p, residual, diis_size }
+        trace.push(rec.clone())
+        ctx.iteration(move rec)?
+        coefficients = next.vectors.clone()
+        orbital_energies = next.values.clone()
+        density = p_raw.clone()
+
+        if converged(delta_e, delta_p, residual, o) {
+            ctx.phase("final_consistency")?
+            let (f_final, e_final) = fock_energy(eri, pairs, p_raw, h, e_nuc, mut ctx)?
+            let r_final = qc.fock.rms(qc.fock.error_vector(f_final, p_raw, s, ortho.x)?)
+            finite_check(iter, e_final, 0.0, r_final)?
+            let last = qc.orth.solve(f_final, ortho.x)?
+            let dp_final = qc.fock.rms(diff(qc.fock.density(last.vectors, n_occ)?, p_raw))
+            let c = measure(p_raw, s, last.vectors, electrons.n_electrons, r_final)?
+            let passed = final_gates((e_final - e).abs(), r_final, dp_final, c.trace_error, c.idempotency_error, o)
+            ctx.diagnostic("qc.final_check", ["delta_e", "delta_p", "residual", "trace_error", "idempotency_error", "passed"],
+                [(e_final - e).abs(), dp_final, r_final, c.trace_error, c.idempotency_error, if passed { 1.0 } else { 0.0 }])
+            if passed {
+                coefficients = last.vectors.clone()
+                orbital_energies = last.values.clone()
+                e_total = e_final
+                residual = r_final
+                done = true
+            }
+        }
+        if !done {
+            p = if diis_size == 0 { mix(p_raw, p, o.damping) } else { p_raw.clone() }
+            e_prev = e
+        }
+    }
+
+    let checks = measure(density, s, coefficients, electrons.n_electrons, residual)?
+    qc.scf.Result {
+        converged: done,
+        iterations: iter,
+        trace,
+        e_nuc,
+        e_elec: e_total - e_nuc,
+        e_total,
+        overlap: s,
+        density,
+        coefficients,
+        orbital_energies,
+        n_occ,
+        rank: ortho.rank,
+        checks,
+        diis_drops: history.drops,
+    }
+}

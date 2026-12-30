@@ -1,0 +1,51 @@
+namespace qc.diis
+
+priv fn one(v: f64) -> core.matrix.Matrix fails { core.errors.SimError } {
+    core.matrix.Matrix.from_vec(1, 1, [v])?
+}
+
+test "diis_identity_b" {
+    let b = core.matrix.Matrix.from_vec(2, 2, [1.0, 0.0, 0.0, 1.0])?
+    let .Some(c) = coefficients(b) else { assert false; return }
+    assert core.testkit.close(c[0], 0.5, 1.0e-14, 0.0) && core.testkit.close(c[1], 0.5, 1.0e-14, 0.0)
+}
+
+test "diis_extrapolates" {
+    // e = (2, 0) and (1, 0)
+    let b = core.matrix.Matrix.from_vec(2, 2, [4.0, 2.0, 2.0, 1.0])?
+    let .Some(c) = coefficients(b) else { assert false; return }
+    assert core.testkit.close(c[0], -1.0, 1.0e-12, 0.0) && core.testkit.close(c[1], 2.0, 1.0e-12, 0.0)
+}
+
+test "diis_identical_errors_is_singular" {
+    let b = core.matrix.Matrix.from_vec(2, 2, [1.0, 1.0, 1.0, 1.0])?
+    assert coefficients(b).is_none()
+}
+
+test "diis_zero_errors_is_none" {
+    let b = core.matrix.Matrix.from_vec(2, 2, [0.0, 0.0, 0.0, 0.0])?
+    assert coefficients(b).is_none()
+}
+
+test "diis_caps_history" {
+    let d = Diis.new(8, 1.0e4)
+    for i in 0..10u64 { d.push(one(i.to_f64())?, one(1.0)?) }
+    assert d.focks.len() == 8 && d.errors.len() == 8
+    assert d.focks[0].get(0, 0) == 2.0
+}
+
+test "extrapolate_pairs_f_with_c" {
+    let d = Diis.new(8, 1.0e4)
+    d.push(one(1.0)?, one(2.0)?)
+    d.push(one(3.0)?, one(1.0)?)
+    let .Some(f) = d.extrapolate()? else { assert false; return }
+    assert core.testkit.close(f.get(0, 0), 5.0, 1.0e-12, 0.0)
+}
+
+test "large_coefficient_drops" {
+    let d = Diis.new(8, 1.0e4)
+    d.push(one(1.0)?, one(1.0)?)
+    d.push(one(3.0)?, one(1.00001)?)
+    assert d.extrapolate()?.is_none()
+    assert d.drops == 1
+}

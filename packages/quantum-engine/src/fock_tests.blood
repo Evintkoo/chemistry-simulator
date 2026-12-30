@@ -1,0 +1,31 @@
+namespace qc.fock
+
+test "density_trace_counts_electrons" {
+    let c = core.matrix.Matrix.from_vec(3, 3, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])?
+    let p = density(c, 2)?
+    assert p.get(0, 0) + p.get(1, 1) + p.get(2, 2) == 4.0
+}
+
+test "fock_exchange_half" {
+    let h = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+    let j = core.matrix.Matrix.from_vec(1, 1, [2.0])?
+    let k = core.matrix.Matrix.from_vec(1, 1, [2.0])?
+    assert fock(h, j, k)?.get(0, 0) == 2.0
+}
+
+test "energy_one_orbital" {
+    let p = core.matrix.Matrix.from_vec(1, 1, [2.0])?
+    let h = core.matrix.Matrix.from_vec(1, 1, [-1.5])?
+    let f = core.matrix.Matrix.from_vec(1, 1, [-0.5])?
+    assert electronic_energy(p, h, f) == -2.0
+}
+
+test "error_vector_value" {
+    let f = core.matrix.Matrix.from_vec(2, 2, [1.0, 1.0, 1.0, 0.0])?
+    let p = core.matrix.Matrix.from_vec(2, 2, [2.0, 0.0, 0.0, 0.0])?
+    let s = core.matrix.Matrix.from_vec(2, 2, [1.0, 0.0, 0.0, 1.0])?
+    let x = core.matrix.Matrix.from_vec(2, 2, [2.0, 0.0, 0.0, 1.0])?
+    let e = error_vector(f, p, s, x)?
+    assert e.get(0, 0) == 0.0 && e.get(0, 1) == -4.0 && e.get(1, 0) == 4.0 && e.get(1, 1) == 0.0
+    assert core.testkit.close(rms(e), (8.0f64).sqrt(), 1.0e-15, 0.0)
+}

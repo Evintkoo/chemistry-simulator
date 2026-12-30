@@ -1,0 +1,25 @@
+# Lines the gate may miss (program rule 4). Each row says why and, where it can, proves it.
+exclusions:
+  - path: packages/materials-engine/src/msd.blood
+    lines: [29, 76, 84]
+    kind: unreachable
+    reason: >
+      The exit of an inclusive range before its first turn. 0..=max_lag starts at its lower end,
+      and m_lo = (m_hi + 9) / 10 is never above m_hi.
+  - path: packages/materials-engine/src/analyze.blood
+    lines: [66, 164, 166]
+    kind: unreachable
+    reason: >
+      A config without `inputs` is refused by config validation before this point (line 66). An
+      MSD has a lag of at least 1, so a run of one frame is refused before its stride is read
+      (line 164). 0..=max_lag always has a turn (line 166).
+  - path: packages/materials-engine/src/config.blood
+    lines: 164
+    kind: unreachable
+    reason: A config without `inputs` was already refused a few lines above.
+  - path: apps/bmat-cli/src/cli.blood
+    lines: ["105-108", 438]
+    kind: unreachable
+    reason: >
+      A run without an event emitter has no protocol errors (lines 105-108: the arms the types
+      require), and 1..=4 always has a turn (line 438).

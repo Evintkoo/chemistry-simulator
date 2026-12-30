@@ -8,3 +8,13 @@ exclusions:
       package, and every dependent would then need `allow_ffi`: a test must not widen what product
       code may do. The check runs the trap tests in a copy of the package on its own.
     check: [python3, tools/check_traps.py, quantum-engine]
+  - path: packages/quantum-engine/src/oneint.blood
+    lines: 76
+    kind: unreachable
+    reason: >
+      The term for j >= 2 is for d functions and higher. The basis builder refuses any momentum
+      above p.
+  - path: apps/bqchem-cli/src/cli.blood
+    lines: [248, 282]
+    kind: unreachable
+    reason: The CLI polls a cancel source that never cancels, so `Cancelled` cannot be raised.

@@ -1,6 +1,8 @@
 import json
 import os
+import resource
 import shutil
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -9,6 +11,7 @@ import pytest
 
 import check_probe_worker as cw
 import check_probes as cp
+from test_mat_faults import fail_each_line
 
 REPO = Path(__file__).resolve().parents[2]
 BINARY = Path(os.environ.get("BLOOD_PROBE")
@@ -184,3 +187,43 @@ def test_flipped_force_sign_fails(tmp_path):
                     str(mutant), "--release"], cwd=tree, check=True, timeout=600,
                    env={**os.environ, "BLOOD_CPU": "generic"})
     assert cw.main(["--binary", str(mutant)]) == 1
+
+
+@pytest.mark.heavy
+def test_a_hanging_worker_says_no_more_until_it_is_killed(tmp_path):
+    child, _ = start(binary(), tmp_path, cw.config(ON_AXIS, finish="hang"))
+    try:
+        wait_for_compute(child)
+        with pytest.raises(subprocess.TimeoutExpired):
+            child.wait(timeout=1.5)
+    finally:
+        child.kill()
+        out, _ = child.communicate()
+    assert b'"type":"terminal"' not in out
+
+
+@pytest.mark.heavy
+def test_every_line_the_worker_cannot_print_fails_it(tmp_path):
+    def argv(folder: Path) -> list[str]:
+        in_dir, out_dir, _ = cw.prepare(folder, cw.config(ON_AXIS))
+        return cw.worker_argv(binary(), in_dir, out_dir)
+
+    line = cw.prepare(tmp_path / "request", cw.config(ON_AXIS))[2]
+    assert fail_each_line(tmp_path, argv, line.decode()) > 3
+
+
+@pytest.mark.heavy
+def test_artifacts_that_do_not_fit_on_the_disk_fail_the_attempt(tmp_path):
+    """No file may grow past 16 bytes: stdout is a pipe, so only the artifacts are hit."""
+    in_dir, out_dir, line = cw.prepare(tmp_path, cw.config(ON_AXIS))
+
+    def quota() -> None:
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (16, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
+
+    done = subprocess.run(cw.worker_argv(binary(), in_dir, out_dir), input=line, capture_output=True,
+                          preexec_fn=quota, restore_signals=False, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert lines(done)[-1]["outcome"] == "failed"
+    assert lines(done)[-1]["error"]["code"] == "io_error"
+    assert not (out_dir / "manifest.json").exists()

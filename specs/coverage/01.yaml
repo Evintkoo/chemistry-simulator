@@ -8,3 +8,26 @@ exclusions:
       in the package, and every dependent would then need `allow_ffi`: a test must not widen what
       product code may do. The check runs the trap tests in a copy of the package on its own.
     check: [python3, tools/check_traps.py, blood-core]
+  - path: packages/blood-core/src/random.blood
+    lines: 57
+    kind: unreachable
+    reason: >
+      The false side of `q > 0.0` in Stream.normal needs two draws of exactly 0.5 in a row, and no
+      state of the generator gives them. The check tries all 2048 states whose first draw is 0.5.
+    check: [python3, -m, pytest, -q, -p, no:cacheprovider, tools/tests/test_coverage_proofs.py]
+  - path: packages/blood-core/src/arrayio.blood
+    lines: 88
+    kind: unreachable
+    reason: >
+      A BSAR header above 2^32 - 1 bytes needs a name or a unit of 4 GiB. Names and units are
+      literals of the engines.
+  - path: packages/blood-core/src/protocol.blood
+    lines: 169
+    kind: unreachable
+    reason: The keys come from the same map, so the lookup of each one finds it.
+  - path: apps/blood-probe/src/worker.blood
+    lines: [280, 367]
+    kind: unreachable
+    reason: >
+      The shapes handed to the array encoder are literals that match their data (line 280), and
+      the padding is `x` bytes only, so it is always text (line 367).

@@ -1,0 +1,120 @@
+namespace mat.mc
+
+/// Metropolis rule: ln u < min(0, -dU/T).
+pub fn accept(delta_u: f64, temperature: f64, u: f64) -> bool {
+    let bound = -delta_u / temperature
+    if bound > 0.0 { bound = 0.0 }
+    std.f64.ln(u) < bound
+}
+
+/// Change of energy and virial when atom i moves to `trial`.
+pub fn delta(cell: mat.cell.Cell, lj: mat.lj.Lj, pos: [f64], i: u64, trial: core.vec3.Vec3) -> (f64, f64) {
+    let old = core.vec3.Vec3 { x: pos[3 * i], y: pos[3 * i + 1], z: pos[3 * i + 2] }
+    let du = core.sums.Sum.zero()
+    let dw = core.sums.Sum.zero()
+    for j in 0..pos.len() / 3 {
+        if j == i { continue }
+        let other = core.vec3.Vec3 { x: pos[3 * j], y: pos[3 * j + 1], z: pos[3 * j + 2] }
+        let after = cell.min_image(trial.sub(other)).norm2()
+        if after == 0.0 { return (std.f64.INFINITY, 0.0) }
+        let before = cell.min_image(old.sub(other)).norm2()
+        let a = lj.eval(after)
+        let b = lj.eval(before)
+        du.add(a.0)
+        du.add(-b.0)
+        dw.add(a.1 * after)
+        dw.add(-(b.1 * before))
+    }
+    (du.value(), dw.value())
+}
+
+/// New trial half-width from the measured acceptance, aiming at 0.4.
+pub fn tune(step: f64, acceptance: f64, sigma: f64, lmin: f64) -> f64 {
+    let factor = std.f64.min(std.f64.max(acceptance / 0.4, 0.5), 1.5)
+    std.f64.min(std.f64.max(step * factor, 1e-4 * sigma), lmin / 2.0)
+}
+
+pub fn energy_drifted(running: f64, full: f64) -> bool {
+    std.f64.abs(running - full) > 1e-8 * std.f64.abs(full)
+}
+
+pub struct State {
+    pub pos: Vec<f64>,
+    pub images: Vec<i32>,
+    pub step_size: f64,
+    pub energy: f64,
+    pub virial: f64,
+    pub attempted: u64,
+    pub accepted: u64,
+    pub window_accepted: u64,
+    pub move_index: u64,
+    pub rng: core.random.Stream,
+    pub recompute_warnings: u64,
+}
+
+/// A state before the first move, with the MC stream of the config seed.
+pub fn State.new(move pos: Vec<f64>, move images: Vec<i32>, cfg: mat.config.MatConfig) -> State fails { core.errors.SimError } {
+    let .Some(.McNvt { initial_step, .. }) = cfg.sampler else { fail core.errors.SimError.InvalidShape { at: "sampler" } }
+    let full = mat.forces.ForceResult.new(pos.len() / 3)
+    mat.forces.direct(cfg.cell()?, cfg.lj()?, pos, mut full)?
+    State {
+        pos,
+        images,
+        step_size: initial_step,
+        energy: full.potential,
+        virial: full.virial,
+        attempted: 0,
+        accepted: 0,
+        window_accepted: 0,
+        move_index: 0,
+        rng: core.random.Stream.open(cfg.seed, core.random.MC),
+        recompute_warnings: 0,
+    }
+}
+
+/// One trial move. The draws are the atom, three displacements and the acceptance number.
+pub fn move_once(mut s: State, cfg: mat.config.MatConfig) fails { core.errors.SimError } {
+    let .Some(.McNvt { temperature, tune_moves, .. }) = cfg.sampler else {
+        fail core.errors.SimError.InvalidShape { at: "sampler" }
+    }
+    let cell = cfg.cell()?
+    let lj = cfg.lj()?
+    let n = s.pos.len() / 3
+    let i = s.rng.below(n)
+    let ux = s.rng.open_unit()
+    let uy = s.rng.open_unit()
+    let uz = s.rng.open_unit()
+    let u = s.rng.open_unit()
+    let proposed = core.vec3.Vec3 {
+        x: s.pos[3 * i] + (2.0 * ux - 1.0) * s.step_size,
+        y: s.pos[3 * i + 1] + (2.0 * uy - 1.0) * s.step_size,
+        z: s.pos[3 * i + 2] + (2.0 * uz - 1.0) * s.step_size,
+    }
+    let image: [i32; 3] = [s.images[3 * i], s.images[3 * i + 1], s.images[3 * i + 2]]
+    let trial = cell.wrap(proposed, mut image)
+    let change = delta(cell, lj, s.pos, i, trial)
+    if accept(change.0, temperature, u) {
+        s.pos[3 * i] = trial.x
+        s.pos[3 * i + 1] = trial.y
+        s.pos[3 * i + 2] = trial.z
+        for k in 0..3 { s.images[3 * i + k] = image[k] }
+        s.energy = s.energy + change.0
+        s.virial = s.virial + change.1
+        s.accepted = s.accepted + 1
+        s.window_accepted = s.window_accepted + 1
+    }
+    s.attempted = s.attempted + 1
+    s.move_index = s.move_index + 1
+    if tune_moves && s.move_index <= cfg.sampling.warmup_steps && s.move_index % (10 * n) == 0 {
+        let acceptance = s.window_accepted.to_f64() / (10 * n).to_f64()
+        s.step_size = tune(s.step_size, acceptance, lj.sigma, cell.min_length())
+        s.window_accepted = 0
+    }
+    if s.move_index % (1000 * n) == 0 {
+        let full = mat.forces.ForceResult.new(n)
+        mat.forces.direct(cell, lj, s.pos, mut full)?
+        if energy_drifted(s.energy, full.potential) || energy_drifted(s.virial, full.virial) {
+            s.recompute_warnings = s.recompute_warnings + 1
+        }
+    }
+}

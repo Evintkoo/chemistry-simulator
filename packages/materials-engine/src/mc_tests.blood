@@ -1,0 +1,237 @@
+namespace mat.mc
+
+priv fn mc_config(n: u64, l: f64, pos: Vec<f64>, temperature: f64, warmup: u64, tune_moves: bool) -> mat.config.MatConfig {
+    let s = mat.structure.Structure {
+        cell: mat.cell.Cell { lx: l, ly: l, lz: l },
+        mass: 1.0,
+        ids: Vec.filled(n, 0u32),
+        pos,
+        images: Vec.filled(3 * n, 0i32),
+        provenance: mat.structure.Provenance { kind: "test", params: "{}", parent_sha256: .None },
+    }
+    for i in 0..n { s.ids[i] = i.to_u32() + 1 }
+    mat.config.MatConfig {
+        schema_version: "1.0",
+        edition: "materials",
+        action: "mc",
+        units: "lj_reduced",
+        seed: 21,
+        structure: mat.structure.to_doc(s),
+        model: mat.config.Model { kind: "lj_12_6", sigma: 1.0, epsilon: 1.0, cutoff: 2.5, cutoff_mode: mat.lj.Cutoff.ForceShift },
+        neighbors: mat.config.Neighbors.Direct,
+        initial_temperature: temperature,
+        remove_com: false,
+        sampler: .Some(mat.config.Sampler.McNvt { temperature, moves: 100000000, initial_step: 0.5, tune_moves }),
+        definition: .None,
+        inputs: .None,
+        sampling: mat.config.Sampling { warmup_steps: warmup, thermo_stride: 1, trajectory_stride: 1 },
+        execution: mat.config.Execution { backend: "scalar", threads: 1, memory_budget_mib: 2048 },
+    }
+}
+
+priv fn fluid(warmup: u64, tune_moves: bool) -> (mat.config.MatConfig, mat.mc.State) fails { core.errors.SimError } {
+    let s = mat.structure.build(mat.structure.Lattice.Fcc, [3u64, 3u64, 3u64], 0.6, 1.0)?
+    let cfg = mc_config(108, s.cell.lx, s.pos.clone(), 1.2, warmup, tune_moves)
+    let state = mat.mc.State.new(s.pos.clone(), s.images.clone(), cfg)?
+    (move cfg, move state)
+}
+
+priv fn pair_sum(s: mat.mc.State, cfg: mat.config.MatConfig) -> (f64, f64) fails { core.errors.SimError } {
+    let cell = cfg.cell()?
+    let lj = cfg.lj()?
+    let u = 0.0
+    let w = 0.0
+    for i in 0..s.pos.len() / 3 {
+        for j in i + 1..s.pos.len() / 3 {
+            let d = cell.min_image(core.vec3.Vec3 {
+                x: s.pos[3 * i] - s.pos[3 * j],
+                y: s.pos[3 * i + 1] - s.pos[3 * j + 1],
+                z: s.pos[3 * i + 2] - s.pos[3 * j + 2],
+            })
+            let e = lj.eval(d.norm2())
+            u = u + e.0
+            w = w + e.1 * d.norm2()
+        }
+    }
+    (u, w)
+}
+
+test "accept_ratio" {
+    assert mat.mc.accept(1.0, 1.0, 0.367)
+    assert !mat.mc.accept(1.0, 1.0, 0.368)
+    assert mat.mc.accept(1.0, 2.0, 0.606)
+    assert !mat.mc.accept(1.0, 2.0, 0.607)
+    assert mat.mc.accept(-0.5, 1.0, 0.999999)
+}
+
+test "three_state_boltzmann" {
+    let energies: [f64; 3] = [0.0, 0.5, 1.5]
+    let rng = core.random.Stream.open(5, core.random.TEST)
+    let counts: [u64; 3] = [0, 0, 0]
+    let at = 0
+    let steps = 1000000
+    for _ in 0..steps {
+        let other = (at + 1 + rng.below(2)) % 3
+        if mat.mc.accept(energies[other] - energies[at], 1.0, rng.open_unit()) { at = other }
+        counts[at] = counts[at] + 1
+    }
+    let z = std.f64.exp(0.0) + std.f64.exp(-0.5) + std.f64.exp(-1.5)
+    for k in 0..3 {
+        let p = std.f64.exp(-energies[k]) / z
+        let sigma = std.f64.sqrt(p * (1.0 - p) / steps.to_f64())
+        assert std.f64.abs(counts[k].to_f64() / steps.to_f64() - p) < 5.0 * sigma * std.f64.sqrt(10.0)
+    }
+}
+
+// Midpoint rule.
+priv fn quad(lo: f64, hi: f64, n: u64, lj: mat.lj.Lj, t: f64) -> f64 {
+    let h = (hi - lo) / n.to_f64()
+    let sum = 0.0
+    for i in 0..n {
+        let r = lo + h * (i.to_f64() + 0.5)
+        sum = sum + r * r * std.f64.exp(-lj.eval(r * r).0 / t)
+    }
+    sum * h
+}
+
+test "two_atom_radial_distribution" {
+    // L = 6, so every r < 3 is a full spherical shell.
+    let cfg = mc_config(2, 6.0, [1.0, 1.0, 1.0, 2.5, 1.0, 1.0], 1.5, 0, false)
+    let s = mat.mc.State.new([1.0, 1.0, 1.0, 2.5, 1.0, 1.0], Vec.filled(6, 0i32), cfg)?
+    for _ in 0..10000 { mat.mc.move_once(mut s, cfg)? }
+    let cell = cfg.cell()?
+    let counts: Vec<u64> = Vec.filled(20 * 21, 0u64)
+    for block in 0..20 {
+        for _ in 0..100000 {
+            mat.mc.move_once(mut s, cfg)?
+            let d = cell.min_image(core.vec3.Vec3 { x: s.pos[0] - s.pos[3], y: s.pos[1] - s.pos[4], z: s.pos[2] - s.pos[5] })
+            let r = d.norm()
+            if r >= 0.9 && r < 3.0 {
+                let bin = std.f64.floor((r - 0.9) / 0.1).to_u64()
+                let k = if bin > 20 { 20 } else { bin }
+                counts[block * 21 + k] = counts[block * 21 + k] + 1
+            }
+        }
+    }
+    let lj = cfg.lj()?
+    let want: Vec<f64> = Vec.new<f64>()
+    let total = 0.0
+    for k in 0..21 {
+        let lo = 0.9 + 0.1 * k.to_f64()
+        let part = quad(lo, lo + 0.1, 1000, lj, 1.5)
+        want.push(part)
+        total = total + part
+    }
+    for k in 0..21 {
+        let values: Vec<f64> = Vec.new<f64>()
+        for block in 0..20 {
+            let inside = 0
+            for m in 0..21 { inside = inside + counts[block * 21 + m] }
+            values.push(counts[block * 21 + k].to_f64() / inside.to_f64())
+        }
+        let mean = core.stats.mean(values)
+        let sigma = std.f64.sqrt(core.stats.variance(values) / 20.0)
+        assert sigma < 0.05 * mean
+        assert std.f64.abs(mean - want[k] / total) < 5.0 * sigma
+    }
+}
+
+test "proposal_is_symmetric" {
+    // A single atom accepts every move, so its unwrapped displacements are the proposals.
+    let cfg = mc_config(1, 6.0, [3.0, 3.0, 3.0], 1.0, 0, false)
+    let s = mat.mc.State.new([3.0, 3.0, 3.0], Vec.filled(3, 0i32), cfg)?
+    let up = 0
+    let moves = 100000
+    let last = 3.0
+    for _ in 0..moves {
+        mat.mc.move_once(mut s, cfg)?
+        let x = s.pos[0] + 6.0 * s.images[0].to_f64()
+        assert std.f64.abs(x - last) <= 0.5 + 1e-12
+        if x > last { up = up + 1 }
+        last = x
+    }
+    assert std.f64.abs(up.to_f64() - 0.5 * moves.to_f64()) < 5.0 * std.f64.sqrt(0.25 * moves.to_f64())
+}
+
+test "delta_matches_full_energy" {
+    let a = fluid(0, false)?
+    let s = move a.1
+    let cell = a.0.cell()?
+    let lj = a.0.lj()?
+    let before = pair_sum(s, a.0)?
+    let trial = core.vec3.Vec3 { x: s.pos[0] + 0.21, y: s.pos[1] + 0.13, z: s.pos[2] + 0.08 }
+    let change = mat.mc.delta(cell, lj, s.pos, 0, trial)
+    s.pos[0] = trial.x
+    s.pos[1] = trial.y
+    s.pos[2] = trial.z
+    let after = pair_sum(s, a.0)?
+    assert core.testkit.close(change.0, after.0 - before.0, 1e-10, 1e-10)
+    assert core.testkit.close(change.1, after.1 - before.1, 1e-10, 1e-10)
+}
+
+test "step_frozen_after_tuning" {
+    let a = fluid(5400, true)?
+    let s = move a.1
+    for _ in 0..5400 { mat.mc.move_once(mut s, a.0)? }
+    let frozen = s.step_size
+    assert frozen != 0.5
+    for _ in 0..5400 { mat.mc.move_once(mut s, a.0)? }
+    assert s.step_size == frozen
+}
+
+test "untuned_step_unchanged" {
+    let a = fluid(5400, false)?
+    let s = move a.1
+    for _ in 0..5400 { mat.mc.move_once(mut s, a.0)? }
+    assert s.step_size == 0.5
+}
+
+test "tune_values" {
+    assert core.testkit.close(mat.mc.tune(0.1, 0.8, 1.0, 8.0), 0.15, 1e-15, 0.0)
+    assert mat.mc.tune(0.1, 0.04, 1.0, 8.0) == 0.05
+    assert mat.mc.tune(10.0, 0.8, 1.0, 8.0) == 4.0
+    assert mat.mc.tune(1e-4, 0.04, 1.0, 8.0) == 1e-4
+}
+
+test "drift_threshold" {
+    assert mat.mc.energy_drifted(1.0 + 2e-8, 1.0)
+    assert !mat.mc.energy_drifted(1.0 + 5e-9, 1.0)
+}
+
+test "recompute_warns" {
+    let a = fluid(0, false)?
+    let s = move a.1
+    s.energy = s.energy + 1.0
+    s.move_index = 1000 * 108 - 1
+    mat.mc.move_once(mut s, a.0)?
+    assert s.recompute_warnings == 1
+}
+
+test "accepted_move_updates_state" {
+    let a = fluid(0, false)?
+    let s = move a.1
+    for _ in 0..500 { mat.mc.move_once(mut s, a.0)? }
+    assert s.accepted >= 1
+    assert s.attempted == 500 && s.move_index == 500
+    let full = pair_sum(s, a.0)?
+    assert core.testkit.close(s.energy, full.0, 1e-10, 1e-10)
+    assert core.testkit.close(s.virial, full.1, 1e-10, 1e-10)
+}
+
+test "rejected_move_keeps_state" {
+    let a = fluid(0, false)?
+    let s = move a.1
+    let seen = false
+    for _ in 0..500 {
+        let pos = s.pos.clone()
+        let energy = s.energy
+        let accepted = s.accepted
+        mat.mc.move_once(mut s, a.0)?
+        if s.accepted == accepted {
+            seen = true
+            assert s.energy == energy
+            for k in 0..pos.len() { assert s.pos[k] == pos[k] }
+        }
+    }
+    assert seen
+}

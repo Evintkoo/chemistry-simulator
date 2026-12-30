@@ -1,0 +1,101 @@
+namespace mat.msd
+
+pub enum Diffusion {
+    Value { d: f64, stderr: f64, ci_low: f64, ci_high: f64, window_lo: f64, window_hi: f64 },
+    Unavailable(str),
+}
+
+// Positions relative to the centre of mass of their frame.
+priv fn centred(unwrapped: [f64], frames: u64, n: u64) -> Vec<f64> {
+    let out = unwrapped.to_vec()
+    for f in 0..frames {
+        for axis in 0..3 {
+            let sum = core.sums.Sum.zero()
+            for i in 0..n { sum.add(unwrapped[(f * n + i) * 3 + axis]) }
+            let com = sum.value() / n.to_f64()
+            for i in 0..n { out[(f * n + i) * 3 + axis] = out[(f * n + i) * 3 + axis] - com }
+        }
+    }
+    out
+}
+
+/// msd[m] for m = 0..=max_lag over all time origins; `unwrapped` is [F,N,3], max_lag < F.
+pub fn curve(unwrapped: [f64], frames: u64, n: u64, max_lag: u64, mut out: Vec<f64>) {
+    let x = centred(unwrapped, frames, n)
+    out.clear()
+    for m in 0..=max_lag {
+        let sum = core.sums.Sum.zero()
+        for t0 in 0..frames - m {
+            let a = t0 * n * 3
+            let b = (t0 + m) * n * 3
+            for k in 0..3 * n {
+                let d = x[b + k] - x[a + k]
+                sum.add(d * d)
+            }
+        }
+        out.push(sum.value() / ((frames - m).to_f64() * n.to_f64()))
+    }
+}
+
+// Least-squares slope of y against x.
+priv fn slope(x: [f64], y: [f64]) -> f64 {
+    let mx = core.stats.mean(x)
+    let my = core.stats.mean(y)
+    let sxy = 0.0
+    let sxx = 0.0
+    for i in 0..x.len() {
+        sxy = sxy + (x[i] - mx) * (y[i] - my)
+        sxx = sxx + (x[i] - mx) * (x[i] - mx)
+    }
+    sxy / sxx
+}
+
+priv fn unavailable(reason: str) -> Diffusion { Diffusion.Unavailable(reason.clone()) }
+
+/// Fit of msd = c + 6 D t over lags [0.1 t_hi, t_hi], with the error from 5 segments.
+/// MD input only; `frame_times` has one entry per frame.
+pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_lag: u64, sigma: f64) -> Diffusion {
+    let segment = frames / 5
+    let m_hi = if max_lag < segment / 2 { max_lag } else { segment / 2 }
+    if frames < 100 || m_hi < 10 { return unavailable("too_few_frames") }
+    let dt = frame_times[1] - frame_times[0]
+    for f in 1..frames {
+        if !(dt > 0.0 && std.f64.abs(frame_times[f] - frame_times[f - 1] - dt) <= 1e-9 * dt) {
+            return unavailable("non_uniform_times")
+        }
+    }
+    // Smallest lag with m >= 0.1 m_hi.
+    let m_lo = (m_hi + 9) / 10
+    let times: Vec<f64> = Vec.new<f64>()
+    for m in m_lo..=m_hi { times.push(m.to_f64() * dt) }
+
+    let msd: Vec<f64> = Vec.new<f64>()
+    curve(unwrapped, frames, n, m_hi, mut msd)
+    if !(msd[m_lo] >= sigma * sigma) { return unavailable("msd_below_sigma2") }
+    let log_t: Vec<f64> = Vec.new<f64>()
+    let log_msd: Vec<f64> = Vec.new<f64>()
+    for m in m_lo..=m_hi {
+        log_t.push(std.f64.ln(m.to_f64() * dt))
+        log_msd.push(std.f64.ln(msd[m]))
+    }
+    let exponent = slope(log_t, log_msd)
+    if !(exponent >= 0.9 && exponent <= 1.1) { return unavailable("not_diffusive") }
+    let d = slope(times, msd[m_lo..m_hi + 1]) / 6.0
+
+    let parts: Vec<f64> = Vec.new<f64>()
+    let width = segment * n * 3
+    for s in 0..5 {
+        curve(unwrapped[s * width..(s + 1) * width], segment, n, m_hi, mut msd)
+        parts.push(slope(times, msd[m_lo..m_hi + 1]) / 6.0)
+    }
+    let stderr = std.f64.sqrt(core.stats.variance(parts) / 5.0)
+    let half = core.stats.t975(4) * stderr
+    Diffusion.Value {
+        d,
+        stderr,
+        ci_low: d - half,
+        ci_high: d + half,
+        window_lo: m_lo.to_f64() * dt,
+        window_hi: m_hi.to_f64() * dt,
+    }
+}

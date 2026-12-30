@@ -1,0 +1,118 @@
+namespace mat.nve
+
+/// v += dt/2 F/m, x += dt v, then wrap into the cell and count the crossings.
+pub fn half_kick_drift(mut vel: [f64], mut pos: [f64], mut images: [i32], f: [f64], mass: f64, dt: f64, cell: mat.cell.Cell) {
+    let half = 0.5 * dt / mass
+    let image: [i32; 3] = [0, 0, 0]
+    for i in 0..pos.len() / 3 {
+        for k in 0..3 {
+            vel[3 * i + k] = vel[3 * i + k] + half * f[3 * i + k]
+            image[k] = images[3 * i + k]
+        }
+        let x = core.vec3.Vec3 {
+            x: pos[3 * i] + dt * vel[3 * i],
+            y: pos[3 * i + 1] + dt * vel[3 * i + 1],
+            z: pos[3 * i + 2] + dt * vel[3 * i + 2],
+        }
+        let w = cell.wrap(x, mut image)
+        pos[3 * i] = w.x
+        pos[3 * i + 1] = w.y
+        pos[3 * i + 2] = w.z
+        for k in 0..3 { images[3 * i + k] = image[k] }
+    }
+}
+
+/// v += dt/2 F/m with the new forces.
+pub fn half_kick(mut vel: [f64], f_new: [f64], mass: f64, dt: f64) {
+    let half = 0.5 * dt / mass
+    for k in 0..vel.len() { vel[k] = vel[k] + half * f_new[k] }
+}
+
+/// Positions are wrapped; `force` belongs to `pos`. `list` is `.None` for direct evaluation.
+pub struct State {
+    pub pos: Vec<f64>,
+    pub images: Vec<i32>,
+    pub vel: Vec<f64>,
+    pub force: mat.forces.ForceResult,
+    pub list: Option<mat.neighbors.Verlet>,
+    pub step: u64,
+}
+
+priv fn evaluate(cell: mat.cell.Cell, lj: mat.lj.Lj, pos: [f64], list: Option<mat.neighbors.Verlet>, mut out: mat.forces.ForceResult) fails { core.errors.SimError } {
+    if list is .Some(v) {
+        mat.neighbors.forces(cell, lj, pos, v, mut out)?
+    } else {
+        mat.forces.direct(cell, lj, pos, mut out)?
+    }
+}
+
+/// A state at step 0 with its neighbor list and forces.
+pub fn State.new(move pos: Vec<f64>, move images: Vec<i32>, move vel: Vec<f64>, cfg: mat.config.MatConfig) -> State fails { core.errors.SimError } {
+    let cell = cfg.cell()?
+    let lj = cfg.lj()?
+    let list: Option<mat.neighbors.Verlet> = .None
+    if cfg.neighbors is .Verlet { skin } {
+        list = .Some(mat.neighbors.build(cell, lj.rc, skin, pos, images)?)
+    }
+    let force = mat.forces.ForceResult.new(pos.len() / 3)
+    evaluate(cell, lj, pos, list, mut force)?
+    State { pos, images, vel, force, list, step: 0 }
+}
+
+/// Resumes from checkpoint arrays: the list is rebuilt from `ref_pos` and the forces recomputed.
+pub fn State.restore(
+    move pos: Vec<f64>,
+    move images: Vec<i32>,
+    move vel: Vec<f64>,
+    ref_pos: [f64],
+    rebuilds: u64,
+    step: u64,
+    cfg: mat.config.MatConfig,
+) -> State fails { core.errors.SimError } {
+    let cell = cfg.cell()?
+    let lj = cfg.lj()?
+    let list: Option<mat.neighbors.Verlet> = .None
+    if cfg.neighbors is .Verlet { skin } {
+        list = .Some(mat.neighbors.from_ref(cell, lj.rc, skin, ref_pos, rebuilds)?)
+    }
+    let force = mat.forces.ForceResult.new(pos.len() / 3)
+    evaluate(cell, lj, pos, list, mut force)?
+    State { pos, images, vel, force, list, step }
+}
+
+priv fn advance(mut s: State, cell: mat.cell.Cell, lj: mat.lj.Lj, skin: f64, mass: f64, dt: f64) fails { core.errors.SimError } {
+    half_kick_drift(mut s.vel, mut s.pos, mut s.images, s.force.f, mass, dt, cell)
+    let stale: Option<u64> = .None
+    if s.list is .Some(v) {
+        if mat.neighbors.needs_rebuild(v, cell, s.pos, s.images, skin) { stale = .Some(v.rebuilds) }
+    }
+    if stale is .Some(rebuilds) {
+        let fresh = mat.neighbors.build(cell, lj.rc, skin, s.pos, s.images)?
+        fresh.rebuilds = rebuilds + 1
+        s.list = .Some(move fresh)
+    }
+    evaluate(cell, lj, s.pos, s.list, mut s.force)?
+    half_kick(mut s.vel, s.force.f, mass, dt)
+    for k in 0..s.pos.len() {
+        if !(std.f64.is_finite(s.pos[k]) && std.f64.is_finite(s.vel[k])) {
+            fail core.errors.SimError.NonFinite { at: "velocities", step: 0 }
+        }
+    }
+}
+
+/// One velocity-Verlet step; `step` grows only when the new state is finite.
+pub fn step(mut s: State, cfg: mat.config.MatConfig) fails { core.errors.SimError } {
+    let .Some(.Nve { dt, .. }) = cfg.sampler else { fail core.errors.SimError.InvalidShape { at: "sampler" } }
+    let cell = cfg.cell()?
+    let lj = cfg.lj()?
+    let next = s.step + 1
+    try {
+        advance(mut s, cell, lj, cfg.skin(), cfg.structure.mass, dt)?
+    } catch {
+        e => match e {
+            .NonFinite { at, .. } => fail core.errors.SimError.NonFinite { at, step: next },
+            _ => fail e,
+        }
+    }
+    s.step = next
+}

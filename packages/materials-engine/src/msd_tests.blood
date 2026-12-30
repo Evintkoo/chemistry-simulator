@@ -1,0 +1,137 @@
+namespace mat.msd
+
+// Independent Gaussian walks, step standard deviation s per axis.
+priv fn walk_frames(seed: u64, n: u64, frames: u64, s: f64) -> Vec<f64> {
+    let rng = core.random.Stream.open(seed, core.random.TEST)
+    let out: Vec<f64> = Vec.filled(3 * n * frames, 0.0)
+    for f in 1..frames {
+        for k in 0..3 * n { out[f * 3 * n + k] = out[(f - 1) * 3 * n + k] + s * rng.normal() }
+    }
+    out
+}
+
+// Two atoms moving oppositely along x with speed v.
+priv fn ballistic_frames(frames: u64, v: f64, dt: f64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.filled(6 * frames, 0.0)
+    for f in 0..frames {
+        out[6 * f] = v * f.to_f64() * dt
+        out[6 * f + 3] = -v * f.to_f64() * dt
+    }
+    out
+}
+
+priv fn times(frames: u64, dt: f64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new<f64>()
+    for f in 0..frames { out.push(f.to_f64() * dt) }
+    out
+}
+
+priv fn reason(d: mat.msd.Diffusion) -> str {
+    match d {
+        .Value { .. } => "value",
+        .Unavailable(r) => r.clone(),
+    }
+}
+
+test "msd_all_origins" {
+    let pos: Vec<f64> = Vec.filled(30, 0.0)
+    for t in 0..5 {
+        let x = (t * t).to_f64()
+        pos[6 * t] = x
+        pos[6 * t + 3] = -x
+    }
+    let msd: Vec<f64> = Vec.new<f64>()
+    mat.msd.curve(pos, 5, 2, 4, mut msd)
+    assert msd.len() == 5
+    assert msd[0] == 0.0
+    assert msd[1] == 21.0
+}
+
+test "ballistic" {
+    let msd: Vec<f64> = Vec.new<f64>()
+    mat.msd.curve(ballistic_frames(50, 2.0, 0.1), 50, 2, 20, mut msd)
+    for m in 0..=20 {
+        let d = 2.0 * m.to_f64() * 0.1
+        assert core.testkit.close(msd[m], d * d, 1e-12, 1e-12)
+    }
+}
+
+test "random_walk" {
+    let s = 0.5
+    let dt = 0.1
+    let pos = walk_frames(17, 200, 500, s)
+    let d = mat.msd.diffusion(pos, 500, 200, times(500, dt), 250, 1.0)
+    match d {
+        .Value { d, ci_low, ci_high, .. } => {
+            assert core.testkit.close(d, s * s / (2.0 * dt), 0.0, 0.1)
+            assert ci_low < d && d < ci_high
+        },
+        .Unavailable(_) => assert false,
+    }
+}
+
+test "com_drift_removed" {
+    let still = walk_frames(4, 10, 30, 0.3)
+    let moving = still.clone()
+    for f in 0..30 {
+        for i in 0..10 { moving[(f * 10 + i) * 3] = moving[(f * 10 + i) * 3] + 5.0 * f.to_f64() }
+    }
+    let a: Vec<f64> = Vec.new<f64>()
+    let b: Vec<f64> = Vec.new<f64>()
+    mat.msd.curve(still, 30, 10, 10, mut a)
+    mat.msd.curve(moving, 30, 10, 10, mut b)
+    assert core.testkit.close_scaled(b, a, 1e-9, 1e-9)
+}
+
+// The test's own segment fit: least squares over lags 1..=10 of 20 frames.
+priv fn segment_d(pos: [f64], n: u64, dt: f64) -> f64 {
+    let msd: Vec<f64> = Vec.new<f64>()
+    mat.msd.curve(pos, 20, n, 10, mut msd)
+    let sx = 0.0
+    let sy = 0.0
+    let sxy = 0.0
+    let sxx = 0.0
+    for m in 1..=10 {
+        let t = m.to_f64() * dt
+        sx = sx + t
+        sy = sy + msd[m]
+        sxy = sxy + t * msd[m]
+        sxx = sxx + t * t
+    }
+    (10.0 * sxy - sx * sy) / (10.0 * sxx - sx * sx) / 6.0
+}
+
+test "diffusion_stderr_value" {
+    // F = 100: m_hi is 10, so every segment of 20 frames is fitted over lags 1..=10.
+    let pos = walk_frames(29, 50, 100, 1.0)
+    let parts: Vec<f64> = Vec.new<f64>()
+    for s in 0..5 { parts.push(segment_d(pos[s * 3000..(s + 1) * 3000], 50, 0.5)) }
+    let mean = 0.0
+    for p in parts { mean = mean + p / 5.0 }
+    let ss = 0.0
+    for p in parts { ss = ss + (p - mean) * (p - mean) }
+    let want = std.f64.sqrt(ss / 4.0) / std.f64.sqrt(5.0)
+    match mat.msd.diffusion(pos, 100, 50, times(100, 0.5), 99, 1.0) {
+        .Value { d, stderr, ci_low, ci_high, window_lo, window_hi } => {
+            assert core.testkit.close(stderr, want, 0.0, 1e-12)
+            assert window_lo == 0.5 && window_hi == 5.0
+            assert core.testkit.close(ci_high - d, core.stats.t975(4) * stderr, 0.0, 1e-12)
+            assert core.testkit.close(d - ci_low, core.stats.t975(4) * stderr, 0.0, 1e-12)
+        },
+        .Unavailable(_) => assert false,
+    }
+}
+
+test "diffusion_unavailable_reasons" {
+    let few = walk_frames(1, 10, 99, 1.0)
+    assert reason(mat.msd.diffusion(few, 99, 10, times(99, 0.1), 49, 1.0)) == "too_few_frames"
+    let walk = walk_frames(1, 10, 100, 1.0)
+    assert reason(mat.msd.diffusion(walk, 100, 10, times(100, 0.1), 9, 1.0)) == "too_few_frames"
+    let uneven = times(100, 0.1)
+    uneven[50] = uneven[50] + 0.01
+    assert reason(mat.msd.diffusion(walk, 100, 10, uneven, 50, 1.0)) == "non_uniform_times"
+    let tiny = walk_frames(1, 10, 100, 0.001)
+    assert reason(mat.msd.diffusion(tiny, 100, 10, times(100, 0.1), 50, 1.0)) == "msd_below_sigma2"
+    let flying = ballistic_frames(100, 20.0, 0.1)
+    assert reason(mat.msd.diffusion(flying, 100, 2, times(100, 0.1), 50, 1.0)) == "not_diffusive"
+}

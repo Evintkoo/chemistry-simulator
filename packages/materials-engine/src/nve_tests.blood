@@ -1,0 +1,178 @@
+namespace mat.nve
+
+priv fn md_config(s: mat.structure.Structure, neighbors: mat.config.Neighbors, dt: f64) -> mat.config.MatConfig {
+    mat.config.MatConfig {
+        schema_version: "1.0",
+        edition: "materials",
+        action: "md",
+        units: "lj_reduced",
+        seed: 11,
+        structure: mat.structure.to_doc(s),
+        model: mat.config.Model { kind: "lj_12_6", sigma: 1.0, epsilon: 1.0, cutoff: 2.5, cutoff_mode: mat.lj.Cutoff.ForceShift },
+        neighbors,
+        initial_temperature: 1.2,
+        remove_com: true,
+        sampler: .Some(mat.config.Sampler.Nve { dt, steps: 100000 }),
+        definition: .None,
+        inputs: .None,
+        sampling: mat.config.Sampling { warmup_steps: 0, thermo_stride: 1, trajectory_stride: 1 },
+        execution: mat.config.Execution { backend: "scalar", threads: 1, memory_budget_mib: 2048 },
+    }
+}
+
+priv fn start(replicas: u64, neighbors: mat.config.Neighbors, dt: f64) -> (mat.config.MatConfig, mat.nve.State) fails { core.errors.SimError } {
+    let s = mat.structure.build(mat.structure.Lattice.Fcc, [replicas, replicas, replicas], 0.8, 1.0)?
+    let cfg = md_config(s, neighbors, dt)
+    let rng = core.random.Stream.open(cfg.seed, core.random.VELOCITY)
+    let vel = mat.velocity.initialize(s.n(), 1.0, 1.2, true, mut rng)?
+    let state = mat.nve.State.new(s.pos.clone(), s.images.clone(), move vel, cfg)?
+    (move cfg, move state)
+}
+
+priv fn total_energy(s: mat.nve.State) -> f64 {
+    s.force.potential + mat.observables.kinetic(s.vel, 1.0)
+}
+
+priv fn unwrapped(s: mat.nve.State, cell: mat.cell.Cell) -> Vec<f64> {
+    let l: [f64; 3] = [cell.lx, cell.ly, cell.lz]
+    let out: Vec<f64> = Vec.with_capacity(s.pos.len())
+    for k in 0..s.pos.len() { out.push(s.pos[k] + s.images[k].to_f64() * l[k % 3]) }
+    out
+}
+
+test "half_kick_uses_mass" {
+    let cell = mat.cell.Cell { lx: 10.0, ly: 10.0, lz: 10.0 }
+    let pos: [f64; 3] = [1.0, 1.0, 1.0]
+    let vel: [f64; 3] = [0.0, 0.0, 0.0]
+    let images: [i32; 3] = [0, 0, 0]
+    let f: [f64; 3] = [8.0, 0.0, 0.0]
+    mat.nve.half_kick_drift(mut vel, mut pos, mut images, f, 4.0, 0.5, cell)
+    assert vel[0] == 0.5
+    assert pos[0] == 1.25
+    mat.nve.half_kick(mut vel, f, 4.0, 0.5)
+    assert vel[0] == 1.0
+}
+
+test "verlet_trajectory_matches_direct" {
+    let a = start(4, mat.config.Neighbors.Verlet { skin: 0.3 }, 0.002)?
+    let b = start(4, mat.config.Neighbors.Direct, 0.002)?
+    let listed = move a.1
+    let direct = move b.1
+    for _ in 0..200 {
+        mat.nve.step(mut listed, a.0)?
+        mat.nve.step(mut direct, b.0)?
+    }
+    let rebuilds = 0
+    if listed.list is .Some(v) { rebuilds = v.rebuilds }
+    assert rebuilds >= 2
+    assert listed.step == 200
+    let cell = a.0.cell()?
+    assert core.testkit.close_scaled(unwrapped(listed, cell), unwrapped(direct, cell), 1e-9, 0.0)
+}
+
+test "free_particle" {
+    let cell = mat.cell.Cell { lx: 7.0, ly: 7.0, lz: 7.0 }
+    let pos: [f64; 3] = [1.0, 2.0, 3.0]
+    let vel: [f64; 3] = [1.3, -0.7, 0.2]
+    let images: [i32; 3] = [0, 0, 0]
+    let f: [f64; 3] = [0.0, 0.0, 0.0]
+    let dt = 0.01
+    for _ in 0..1000 {
+        mat.nve.half_kick_drift(mut vel, mut pos, mut images, f, 1.0, dt, cell)
+        mat.nve.half_kick(mut vel, f, 1.0, dt)
+    }
+    let want: [f64; 3] = [1.0 + 1.3 * 10.0, 2.0 - 0.7 * 10.0, 3.0 + 0.2 * 10.0]
+    for k in 0..3 {
+        assert core.testkit.close(pos[k] + images[k].to_f64() * 7.0, want[k], 1e-12, 0.0)
+    }
+}
+
+// Unit oscillator around x = 5, started at displacement 1 with v = 0: x(t) = 5 + cos t.
+priv fn oscillator_error(dt: f64, steps: u64) -> f64 {
+    let cell = mat.cell.Cell { lx: 10.0, ly: 10.0, lz: 10.0 }
+    let pos: [f64; 3] = [6.0, 5.0, 5.0]
+    let vel: [f64; 3] = [0.0, 0.0, 0.0]
+    let images: [i32; 3] = [0, 0, 0]
+    let f: [f64; 3] = [-1.0, 0.0, 0.0]
+    for _ in 0..steps {
+        mat.nve.half_kick_drift(mut vel, mut pos, mut images, f, 1.0, dt, cell)
+        f[0] = -(pos[0] - 5.0)
+        mat.nve.half_kick(mut vel, f, 1.0, dt)
+    }
+    std.f64.abs(pos[0] - 5.0 - std.f64.cos(dt * steps.to_f64()))
+}
+
+test "harmonic_order" {
+    let order = std.f64.ln(oscillator_error(0.02, 500) / oscillator_error(0.01, 1000)) / std.f64.ln(2.0)
+    assert order >= 1.8 && order <= 2.2
+}
+
+test "time_reversal" {
+    let a = start(3, mat.config.Neighbors.Verlet { skin: 0.3 }, 0.002)?
+    let s = move a.1
+    let cell = a.0.cell()?
+    let before = unwrapped(s, cell)
+    for _ in 0..100 { mat.nve.step(mut s, a.0)? }
+    for k in 0..s.vel.len() { s.vel[k] = -s.vel[k] }
+    for _ in 0..100 { mat.nve.step(mut s, a.0)? }
+    assert core.testkit.close_scaled(unwrapped(s, cell), before, 1e-10, 0.0)
+}
+
+// (max relative deviation, rms fluctuation, |slope| * window, |momentum|) over `steps` steps.
+priv fn drift(dt: f64, steps: u64) -> (f64, f64, f64, f64) fails { core.errors.SimError } {
+    let a = start(4, mat.config.Neighbors.Verlet { skin: 0.3 }, dt)?
+    let s = move a.1
+    let e0 = total_energy(s)
+    let scale = std.f64.max(std.f64.abs(e0), mat.observables.kinetic(s.vel, 1.0))
+    let energies: Vec<f64> = Vec.with_capacity(steps)
+    let worst = 0.0
+    for _ in 0..steps {
+        mat.nve.step(mut s, a.0)?
+        let e = total_energy(s)
+        energies.push(e)
+        worst = std.f64.max(worst, std.f64.abs(e - e0) / scale)
+    }
+    // Least-squares line of energy against step index.
+    let mean = core.stats.mean(energies)
+    let mid = (steps.to_f64() - 1.0) / 2.0
+    let sxy = 0.0
+    let sxx = 0.0
+    let syy = 0.0
+    for i in 0..steps {
+        let x = i.to_f64() - mid
+        let y = energies[i] - mean
+        sxy = sxy + x * y
+        sxx = sxx + x * x
+        syy = syy + y * y
+    }
+    let rms = std.f64.sqrt(syy / steps.to_f64())
+    let span = std.f64.abs(sxy / sxx) * steps.to_f64()
+    (worst, rms, span, mat.observables.momentum(s.vel, 1.0).norm())
+}
+
+@tag("science")
+test "nve_fixture_stable" {
+    let coarse = drift(0.002, 10000)?
+    let fine = drift(0.001, 20000)?
+    assert coarse.0 <= 1e-3 && fine.0 <= 1e-3
+    assert coarse.1 / fine.1 >= 3.0
+    assert coarse.2 <= coarse.1 && fine.2 <= fine.1
+    assert coarse.3 < 1e-9 && fine.3 < 1e-9
+}
+
+test "nonfinite_step_is_not_counted" {
+    let a = start(4, mat.config.Neighbors.Direct, 1.0e3)?
+    let s = move a.1
+    let failed = false
+    let done = 0
+    for _ in 0..20 {
+        let r = try mat.nve.step(mut s, a.0)
+        if r is .Err(_) {
+            failed = true
+            break
+        }
+        done = done + 1
+    }
+    assert failed
+    assert s.step == done
+}

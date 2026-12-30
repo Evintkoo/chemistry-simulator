@@ -1,0 +1,148 @@
+namespace mat.relax
+
+pub struct Outcome {
+    pub converged: bool,
+    pub cancelled: bool,
+    pub steps: u64,
+    pub energy: f64,
+    pub max_force: f64,
+    pub last_delta_e: f64,
+}
+
+/// Both tolerances must hold; `energy_tol` is per atom (P4).
+pub fn converged(max_force: f64, force_tol: f64, e: f64, e_prev: f64, n: u64, energy_tol: f64) -> bool {
+    max_force <= force_tol && std.f64.abs(e - e_prev) / n.to_f64() <= energy_tol
+}
+
+priv const DT0: f64 = 0.002
+priv const DT_MAX: f64 = 10.0 * DT0
+priv const N_MIN: u64 = 5
+priv const F_INC: f64 = 1.1
+priv const F_DEC: f64 = 0.5
+priv const ALPHA0: f64 = 0.1
+priv const F_ALPHA: f64 = 0.99
+// Skin of the internal neighbor list; it changes cost, not one bit of the result.
+priv const SKIN: f64 = 0.3
+
+priv fn max_force(f: [f64]) -> f64 {
+    let worst = 0.0
+    for i in 0..f.len() / 3 {
+        let norm = std.f64.sqrt(f[3 * i] * f[3 * i] + f[3 * i + 1] * f[3 * i + 1] + f[3 * i + 2] * f[3 * i + 2])
+        if norm > worst { worst = norm }
+    }
+    worst
+}
+
+priv fn dot(a: [f64], b: [f64]) -> f64 {
+    let sum = core.sums.Sum.zero()
+    for k in 0..a.len() { sum.add(a[k] * b[k]) }
+    sum.value()
+}
+
+priv fn evaluate(
+    cell: mat.cell.Cell,
+    lj: mat.lj.Lj,
+    pos: [f64],
+    images: [i32],
+    skin: f64,
+    mut list: Option<mat.neighbors.Verlet>,
+    mut out: mat.forces.ForceResult,
+) fails { core.errors.SimError } {
+    if skin > 0.0 {
+        let stale = true
+        if list is .Some(v) { stale = mat.neighbors.needs_rebuild(v, cell, pos, images, skin) }
+        if stale { list = .Some(mat.neighbors.build(cell, lj.rc, skin, pos, images)?) }
+    }
+    if list is .Some(v) {
+        mat.neighbors.forces(cell, lj, pos, v, mut out)?
+    } else {
+        mat.forces.direct(cell, lj, pos, mut out)?
+    }
+}
+
+/// FIRE with a fixed cell and mass 1. Each step appends (step, energy, max_force) to `trace`.
+pub fn minimize(
+    mut pos: [f64],
+    mut images: [i32],
+    cell: mat.cell.Cell,
+    lj: mat.lj.Lj,
+    force_tol: f64,
+    energy_tol: f64,
+    max_steps: u64,
+    mut cancel: core.cancel.Poll,
+    mut trace: Vec<f64>,
+) -> Outcome needs { std.sys.Fs } fails { core.errors.SimError } {
+    let n = pos.len() / 3
+    let room = cell.min_length() / 2.0 - lj.rc
+    let skin = if room > 0.0 { std.f64.min(SKIN, room) } else { 0.0 }
+    let list: Option<mat.neighbors.Verlet> = .None
+    let force = mat.forces.ForceResult.new(n)
+    evaluate(cell, lj, pos, images, skin, mut list, mut force)?
+    let vel: Vec<f64> = Vec.filled(3 * n, 0.0)
+    let image: [i32; 3] = [0, 0, 0]
+    let dt = DT0
+    let alpha = ALPHA0
+    let downhill = 0
+    let out = Outcome {
+        converged: false,
+        cancelled: false,
+        steps: 0,
+        energy: force.potential,
+        max_force: max_force(force.f),
+        last_delta_e: 0.0,
+    }
+    let cap = 0.1 * lj.sigma
+    for step in 1..=max_steps {
+        let power = dot(force.f, vel)
+        let f_norm = std.f64.sqrt(dot(force.f, force.f))
+        if f_norm > 0.0 {
+            let v_norm = std.f64.sqrt(dot(vel, vel))
+            for k in 0..3 * n { vel[k] = (1.0 - alpha) * vel[k] + alpha * v_norm * force.f[k] / f_norm }
+        }
+        if power > 0.0 {
+            downhill = downhill + 1
+            if downhill > N_MIN {
+                dt = std.f64.min(dt * F_INC, DT_MAX)
+                alpha = alpha * F_ALPHA
+            }
+        } else {
+            for k in 0..3 * n { vel[k] = 0.0 }
+            dt = dt * F_DEC
+            alpha = ALPHA0
+            downhill = 0
+        }
+        for i in 0..n {
+            for k in 0..3 { vel[3 * i + k] = vel[3 * i + k] + dt * force.f[3 * i + k] }
+            let d = core.vec3.Vec3 { x: dt * vel[3 * i], y: dt * vel[3 * i + 1], z: dt * vel[3 * i + 2] }
+            let length = d.norm()
+            if length > cap { d = d.scale(cap / length) }
+            for k in 0..3 { image[k] = images[3 * i + k] }
+            let w = cell.wrap(core.vec3.Vec3 { x: pos[3 * i] + d.x, y: pos[3 * i + 1] + d.y, z: pos[3 * i + 2] + d.z }, mut image)
+            pos[3 * i] = w.x
+            pos[3 * i + 1] = w.y
+            pos[3 * i + 2] = w.z
+            for k in 0..3 { images[3 * i + k] = image[k] }
+        }
+        let previous = out.energy
+        evaluate(cell, lj, pos, images, skin, mut list, mut force)?
+        out.steps = step
+        out.energy = force.potential
+        out.max_force = max_force(force.f)
+        out.last_delta_e = out.energy - previous
+        if !(std.f64.is_finite(out.energy) && std.f64.is_finite(out.max_force)) {
+            fail core.errors.SimError.NonFinite { at: "energy", step }
+        }
+        trace.push(step.to_f64())
+        trace.push(out.energy)
+        trace.push(out.max_force)
+        if converged(out.max_force, force_tol, out.energy, previous, n, energy_tol) {
+            out.converged = true
+            break
+        }
+        if cancel.requested() {
+            out.cancelled = true
+            break
+        }
+    }
+    out
+}

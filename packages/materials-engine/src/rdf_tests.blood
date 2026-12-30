@@ -1,0 +1,50 @@
+namespace mat.rdf
+
+priv fn cube(l: f64) -> mat.cell.Cell { mat.cell.Cell { lx: l, ly: l, lz: l } }
+
+priv fn uniform_frames(seed: u64, n: u64, frames: u64, l: f64) -> Vec<f64> {
+    let rng = core.random.Stream.open(seed, core.random.TEST)
+    let out: Vec<f64> = Vec.with_capacity(3 * n * frames)
+    for _ in 0..3 * n * frames { out.push(l * rng.open_unit()) }
+    out
+}
+
+test "ideal_gas_is_one" {
+    let all = uniform_frames(3, 500, 200, 10.0)
+    let counts: Vec<u64> = Vec.filled(20, 0u64)
+    for f in 0..200 {
+        let before = 0
+        for c in counts { before = before + c }
+        mat.rdf.histogram(cube(10.0), all[1500 * f..1500 * (f + 1)], 5.0, mut counts)
+        let after = 0
+        for c in counts { after = after + c }
+        assert after - before <= 500 * 499 / 2
+    }
+    let g = mat.rdf.normalize(counts, 200, 500, 1000.0, 5.0)
+    for k in 2..20 { assert std.f64.abs(g[k] - 1.0) < 0.05 }
+}
+
+test "two_atom_bin" {
+    let pos: [f64; 6] = [0.0, 0.0, 0.0, 1.5, 0.0, 0.0]
+    let counts: [u64; 4] = [0, 0, 0, 0]
+    mat.rdf.histogram(cube(10.0), pos, 4.0, mut counts)
+    assert counts[0] == 0 && counts[1] == 1 && counts[2] == 0 && counts[3] == 0
+    // g[1] = 2 * 1 * 1000 / (1 * 2 * 1 * 4 pi/3 * (8 - 1))
+    let g = mat.rdf.normalize(counts, 1, 2, 1000.0, 4.0)
+    assert core.testkit.close(g[1], 1000.0 / (4.0 * std.f64.PI / 3.0 * 7.0), 0.0, 1e-14)
+}
+
+test "pair_just_below_rmax" {
+    let below = std.f64.from_bits((4.0).to_bits() - 1)
+    let pos: [f64; 6] = [0.0, 0.0, 0.0, below, 0.0, 0.0]
+    let counts: [u64; 3] = [0, 0, 0]
+    mat.rdf.histogram(cube(10.0), pos, 4.0, mut counts)
+    assert counts[0] == 0 && counts[1] == 0 && counts[2] == 1
+}
+
+test "pair_at_rmax_excluded" {
+    let pos: [f64; 6] = [0.0, 0.0, 0.0, 4.0, 0.0, 0.0]
+    let counts: [u64; 3] = [0, 0, 0]
+    mat.rdf.histogram(cube(10.0), pos, 4.0, mut counts)
+    assert counts[0] == 0 && counts[1] == 0 && counts[2] == 0
+}

@@ -1,0 +1,38 @@
+namespace mat.rdf
+
+/// Adds the unordered pairs of one frame with d < r_max to equal-width bins.
+pub fn histogram(cell: mat.cell.Cell, pos_frame: [f64], r_max: f64, mut bins: [u64]) {
+    let count = bins.len()
+    if count == 0 { return }
+    let dr = r_max / count.to_f64()
+    let n = pos_frame.len() / 3
+    for i in 0..n {
+        for j in i + 1..n {
+            let d = cell.min_image(core.vec3.Vec3 {
+                x: pos_frame[3 * i] - pos_frame[3 * j],
+                y: pos_frame[3 * i + 1] - pos_frame[3 * j + 1],
+                z: pos_frame[3 * i + 2] - pos_frame[3 * j + 2],
+            }).norm()
+            if d < r_max {
+                // Rounding can give `count` for d just below r_max.
+                let k = std.f64.floor(d / dr).to_u64()
+                let at = if k >= count { count - 1 } else { k }
+                bins[at] = bins[at] + 1
+            }
+        }
+    }
+}
+
+/// g[k] = 2 h[k] V / (F N (N-1) shell_k), 1 in expectation for an ideal gas.
+pub fn normalize(counts: [u64], frames: u64, n: u64, volume: f64, r_max: f64) -> Vec<f64> {
+    let dr = r_max / counts.len().to_f64()
+    let pairs = frames.to_f64() * n.to_f64() * (n.to_f64() - 1.0)
+    let g: Vec<f64> = Vec.with_capacity(counts.len())
+    for k in 0..counts.len() {
+        let lo = k.to_f64()
+        let hi = lo + 1.0
+        let shell = (4.0 * std.f64.PI / 3.0) * (hi * hi * hi - lo * lo * lo) * dr * dr * dr
+        g.push(if pairs > 0.0 { 2.0 * counts[k].to_f64() * volume / (pairs * shell) } else { 0.0 })
+    }
+    g
+}

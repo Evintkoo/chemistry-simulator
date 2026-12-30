@@ -18,7 +18,7 @@ const view = (action: string, id: string) => quantum.views({ ...run, action }, l
 // A page the router shows alone owns the h1; a view inside a run or compare template starts at h2.
 const cases: [string, ReactNode, 1 | 2][] = [
   ["Molecule", <Structure projectId="p" />, 1],
-  ["Method and basis", <Experiment projectId="p" />, 1],
+  ["New calculation", <Experiment projectId="p" />, 1],
   ["Bond scan study", <Study studyId="s" />, 1],
   ["Reference results", <Reference />, 1],
   ["SCF", view("scf", "scf"), 2],

@@ -10,6 +10,8 @@ const catalog = JSON.parse(readFileSync(new URL("../../../packages/domain-core/d
 async function open(page: Page, projectId: string, basis: string): Promise<void> {
   await page.goto(`/quantum/projects/${projectId}/experiments/new`);
   await page.getByLabel("Basis", { exact: true }).selectOption(basis);
+  // The method and the catalog entry are under Details.
+  await page.getByText("Details", { exact: true }).click();
 }
 
 const value = (page: Page, section: string, label: string) =>

@@ -8,7 +8,11 @@ import { keeping, runFlow, perform, type Flow } from "../../../app/flow.ts";
 import type { QcDraft } from "./starter.ts";
 
 /** `recipeBase` is the newest committed recipe: what a draft of the form is based on. */
-export type DesignerData = { structure: StructureRevision | null; draft: QcDraft | null; recipeBase: string | null };
+export type DesignerData = {
+  structure: StructureRevision | null; draft: QcDraft | null; recipeBase: string | null;
+  /** The project's name, for the heading. */
+  name: string;
+};
 
 export function designerFlow(projectId: string): Flow<DesignerData> {
   return (replies) => {
@@ -17,7 +21,7 @@ export function designerFlow(projectId: string): Flow<DesignerData> {
     const [project, draft, structure] = replies.map((r) => (r.ok ? r.value : null));
     if (project === undefined) return { effect: { call: "getProject", args: [projectId] } };
     if (draft === undefined) return { effect: { call: "getDraft", args: [projectId] } };
-    const { structures, recipes } = project as ProjectDetail;
+    const { structures, recipes, name } = project as ProjectDetail;
     const newest = <T extends { createdAt: string }>(items: readonly T[]) =>
       [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
     // A draft based on an older recipe is not applied.
@@ -25,9 +29,9 @@ export function designerFlow(projectId: string): Flow<DesignerData> {
     const recipeBase = newest(recipes as ProjectDetail["recipes"])?.id ?? null;
     const applied = section && section.baseRevisionId === recipeBase ? section.value : null;
     const chosen = structures.find((s) => s.id === applied?.structureId) ?? newest(structures);
-    if (!chosen) return { done: { structure: null, draft: applied, recipeBase } };
+    if (!chosen) return { done: { structure: null, draft: applied, recipeBase, name } };
     if (structure === undefined) return { effect: { call: "getStructure", args: [chosen.id] } };
-    return { done: { structure: structure as StructureRevision, draft: applied, recipeBase } };
+    return { done: { structure: structure as StructureRevision, draft: applied, recipeBase, name } };
   };
 }
 

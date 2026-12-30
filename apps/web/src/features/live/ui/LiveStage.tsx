@@ -1,6 +1,7 @@
 // A run while it is calculating: the newest frame, its numbers over it, live charts beside it and the transport.
 import { useMemo } from "react";
 import { Button, Panel, StatTile, TransportBar } from "@bstudio/ui";
+import type { StageData } from "@bstudio/ui-science";
 import type { AttemptSnapshot } from "@bstudio/contracts";
 import type { Scale } from "../model/charts.ts";
 import { driftWords, seeing } from "../model/explain.ts";
@@ -45,10 +46,12 @@ type Props = {
   readonly phase: StagePhase;
   readonly live: LiveRun;
   readonly monitor: MonitorProps;
+  /** The starting structure, shown until the first picture arrives. */
+  readonly start?: StageData | null;
   onCancel(): void;
 };
 
-export function LiveStage({ label, snapshot, phase, live, monitor, onCancel }: Props) {
+export function LiveStage({ label, snapshot, phase, live, monitor, start = null, onCancel }: Props) {
   const { frame, history, control } = live;
   const newest = history.frames.at(-1);
   const paced = live.pictured === true;
@@ -63,7 +66,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, onCancel }: P
     : snapshot.progress?.total ? snapshot.progress.step / snapshot.progress.total : null;
   const charts = (CHARTS[snapshot.action] ?? []).map((c) => ({ ...c, series: historyTable(history, c.ids).y }));
   const unreachable = live.watch === "failed" && !frame;
-  const data = useMemo(() => (frame ? { kind: "frame" as const, frame } : null), [frame]);
+  const data = useMemo(() => (frame ? { kind: "frame" as const, frame } : start), [frame, start]);
   const word = live.watch === "reconnecting" ? "Reconnecting…" : live.watch === "ended" ? BADGE.ending : BADGE[phase];
   return (
     <RunStage label={label} parts={{

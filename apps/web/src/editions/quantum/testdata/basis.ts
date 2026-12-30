@@ -30,7 +30,7 @@ export const quantumCapabilities = {
 
 export const designerProps: DesignerViewProps = {
   projectId: "p",
-  data: { state: "ready", value: { structure: { ...structureRevision, id: "s", structure: h2Structure }, draft: null, recipeBase: null } },
+  data: { state: "ready", value: { structure: { ...structureRevision, id: "s", structure: h2Structure }, draft: null, recipeBase: null, name: "Water" } },
   capabilities: quantumCapabilities,
   capabilitiesError: null,
   connectivity: { status: "live", lastConfirmedAt: null },

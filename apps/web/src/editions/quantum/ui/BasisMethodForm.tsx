@@ -5,6 +5,9 @@ import { Button, Checkbox, DomainInspector, FormField, NumericInput, Select, Pan
 import { limits } from "../content.ts";
 import type { QcRaw } from "../model/starter.ts";
 
+// Plain words first; the name of the basis set stays beside them.
+const BASIS_WORDS: Record<string, string> = { "sto-3g": "Quick (STO-3G)", "6-31g": "Better (6-31G)" };
+
 export type BasisMethodFormProps = {
   readonly raw: QcRaw;
   readonly basisNames: readonly string[];
@@ -53,9 +56,8 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
         panelLabel="Settings"
         panel={(
           <Panel title="Settings"><form className="ui-stack" noValidate onSubmit={(e) => e.preventDefault()}>
-      <p>Method: RHF</p>
-      <FormField id="/basis" label="Basis" help="How finely the electrons are described. A larger basis is slower." {...withError("/basis")}>
-        {(a) => <Select {...a} value={p.raw.basis} onChange={(basis) => set({ basis })} options={p.basisNames.map((n) => ({ value: n, label: n }))} />}
+      <FormField id="/basis" label="Basis" help="How finely the electrons are described. A finer description is slower." {...withError("/basis")}>
+        {(a) => <Select {...a} value={p.raw.basis} onChange={(basis) => set({ basis })} options={p.basisNames.map((n) => ({ value: n, label: BASIS_WORDS[n] ?? n }))} />}
       </FormField>
             <details>
               <summary>Advanced</summary>
@@ -78,14 +80,19 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
         <ul aria-label="Problems">{p.issues.map((i) => <li key={`${i.path} ${i.code}`}>{i.message}</li>)}</ul>
       )}
       {p.validated && <p role="status">{p.validated}</p>}
-      <Button variant="secondary" busy={p.busy} onPress={p.onValidate}>Validate</Button>
-      <Button variant="primary" busy={p.busy} disabled={p.blockedReason !== null}
-        {...(p.blockedReason === null ? {} : { disabledReason: p.blockedReason })} onPress={p.onSubmit}>
-        Run live
-      </Button>
+      <div className="ui-run-bar">
+        <Button variant="primary" busy={p.busy} disabled={p.blockedReason !== null}
+          {...(p.blockedReason === null ? {} : { disabledReason: p.blockedReason })} onPress={p.onSubmit}>
+          Run live
+        </Button>
+        <Button variant="secondary" busy={p.busy} onPress={p.onValidate}>Validate</Button>
+      </div>
           </form></Panel>
         )}
       />
+      <details className="ui-details">
+        <summary>Details</summary>
+        <p>Method: RHF</p>
       <DomainInspector title="Model" limits={limits}
         sections={[
           {
@@ -103,6 +110,7 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
           { id: "eri", title: "Two-electron integrals", rows: rows(p.eri, "bytes") },
           { id: "memory", title: "Estimated memory", rows: rows(p.memoryMib, "MiB") },
         ]} />
+      </details>
     </div>
   );
 }

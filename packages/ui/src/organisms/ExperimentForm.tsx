@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ExperimentFormProps } from "@bstudio/contracts";
 import { Button } from "../atoms/Button.tsx";
 import { Heading } from "../atoms/Heading.tsx";
@@ -11,7 +12,10 @@ function focusField(path: string): void {
   field?.focus();
 }
 
-export function ExperimentForm(p: ExperimentFormProps) {
+export function ExperimentForm(p: ExperimentFormProps & {
+  /** Minor actions beside Run, and what they answered. */
+  readonly secondary?: ReactNode;
+}) {
   const reason = p.blockedReason ?? (p.issues.length > 0 ? "Fix the listed problems first" : null);
   return (
     <form className="ui-panel" noValidate onSubmit={(e) => e.preventDefault()}>
@@ -39,10 +43,11 @@ export function ExperimentForm(p: ExperimentFormProps) {
           ))}
         </ul>
       )}
-      <div className="ui-row">
+      <div className="ui-run-bar">
         <Button variant="primary" busy={p.submitting} disabled={reason !== null} disabledReason={reason ?? undefined} onPress={p.onSubmit}>
           Run live
         </Button>
+        {p.secondary}
       </div>
       {/* After the button, so that running does not need a scroll. */}
       <ResourceEstimateCard {...p.estimate} />

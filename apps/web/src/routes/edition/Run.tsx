@@ -17,6 +17,7 @@ import { artifactsQuery, attemptQuery, useAttemptStream } from "../../features/r
 import { artifactWindows } from "../../features/results/model/artifactDownload.ts";
 import { arrangeSummary } from "../../features/results/model/summary.ts";
 import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
+import { useStartStructure } from "../../features/live/application/useStartStructure.ts";
 import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
 import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
 import { REDUCED_UNITS } from "../../features/live/model/units.ts";
@@ -191,6 +192,7 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
   });
   const state = stream?.snapshot.state;
   const live = useLiveRun(api, attemptId, stream?.snapshot.action ?? "md", state !== undefined && RUNNING.has(state));
+  const start = useStartStructure(api, stream?.snapshot ?? null, state !== undefined && RUNNING.has(state) && live.frame === null);
   // A later read that fails leaves the last values and the stale badge on screen, under the error.
   if (attempt.error && !attempt.data) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
   if (!stream) return <Spinner label="Loading" />;
@@ -239,7 +241,7 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
     ? (phase === "replay" && module?.replay?.(snapshot, { autoPlay: replayStartsItself(live.seen), last: live.frame, show: ended }))
       || ended({ data: live.frame ? { kind: "frame", frame: live.frame } : null,
         empty: phase === "failed" ? "The run failed, so there is no picture." : "This run has no picture. Its results are below." })
-    : <LiveStage label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} onCancel={actions.onCancel} />;
+    : <LiveStage label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} start={start} onCancel={actions.onCancel} />;
   return (
     <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView} stage={stage}
       artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}

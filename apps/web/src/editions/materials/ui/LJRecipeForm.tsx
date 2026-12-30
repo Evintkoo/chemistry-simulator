@@ -72,10 +72,6 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
           {number("steps", "Steps", "How long to run.")}
           {number("moves", "Moves", "How long to run.")}
           {number("maxSteps", "Maximum steps", "It stops sooner once the forces are small enough.")}
-          <div className="ui-row">
-            <Button variant="secondary" onPress={p.onValidate}>Validate</Button>
-            {p.validated ? <span role="status">{p.validated}</span> : null}
-          </div>
         </div>
       ),
     },
@@ -111,6 +107,12 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
 
   return (
     <ExperimentForm sections={sections} issues={p.issues} estimate={p.estimate} submitting={p.submitting}
-      blockedReason={p.blockedReason} onSubmit={p.onSubmit} />
+      blockedReason={p.blockedReason} onSubmit={p.onSubmit}
+      secondary={(
+        <>
+          <Button variant="secondary" onPress={p.onValidate}>Validate</Button>
+          {p.validated ? <span role="status">{p.validated}</span> : null}
+        </>
+      )} />
   );
 }

@@ -20,7 +20,7 @@ export function MaterialsDesignerView(p: MaterialsDesignerViewProps) {
     <ExperimentTemplate heading="New experiment">
       {p.notice}
       {p.staleDraft ? (
-        <div className="ui-card ui-notice ui-row" role="status">
+        <div className="ui-card ui-row" role="status">
           <span>There are settings saved for an older structure.</span>
           <Button variant="secondary" onPress={p.onApplyDraft}>Apply the older settings</Button>
         </div>

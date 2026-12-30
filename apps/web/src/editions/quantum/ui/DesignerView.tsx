@@ -107,7 +107,7 @@ export function DesignerView(p: DesignerViewProps) {
   const error = data.state === "error" ? data.error : p.capabilitiesError;
   return (
     <>
-      <Heading level={1}>Method and basis</Heading>
+      <Heading level={1}>{data.state === "ready" ? `New calculation: ${data.value.name}` : "New calculation"}</Heading>
       <ActionError error={p.action.error} onReload={p.action.reload} />
       {error && <RouteError error={error} onRetry={p.action.reload} />}
       {!error && (data.state === "loading" || !capabilities) && <Spinner label="Loading" />}

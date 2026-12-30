@@ -39,3 +39,10 @@ it("sets the temperature from a preset in plain words", async () => {
   await page.getByRole("radio", { name: "Hot" }).click({ force: true });
   expect(changes).toEqual(["2.5"]);
 });
+
+it("keeps Run live and Validate together at the end of the panel, always in view", () => {
+  const view = renderThemed(<LJRecipeForm {...props} />);
+  const bar = view.container.querySelector(".ui-run-bar")!;
+  expect([...bar.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Run live", "Validate"]);
+  expect(getComputedStyle(bar).position).toBe("sticky");
+});

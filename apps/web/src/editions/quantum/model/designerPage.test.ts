@@ -15,18 +15,18 @@ const input = { structureId: "s", action: "scf" as const, seed: 1, parameters: {
 
 it("loads the project, the draft and the structure", () => {
   const flow = designerFlow("p");
-  const project = ok({ structures: [{ id: "s1", createdAt: "1" }, { id: "s2", createdAt: "2" }], recipes: [] });
+  const project = ok({ name: "Water", structures: [{ id: "s1", createdAt: "1" }, { id: "s2", createdAt: "2" }], recipes: [] });
   const draft = ok({ recipe: { baseRevisionId: null, value: { structureId: "s1", basis: "sto-3g" } } });
   expect(flow([])).toEqual({ effect: { call: "getProject", args: ["p"] } });
   expect(flow([project])).toEqual({ effect: { call: "getDraft", args: ["p"] } });
   expect(flow([project, draft])).toEqual({ effect: { call: "getStructure", args: ["s1"] } });
   expect(flow([project, draft, ok({ id: "s1" })])).toEqual({
-    done: { structure: { id: "s1" }, draft: { structureId: "s1", basis: "sto-3g" }, recipeBase: null },
+    done: { structure: { id: "s1" }, draft: { structureId: "s1", basis: "sto-3g" }, recipeBase: null, name: "Water" },
   });
   expect(flow([project, ok({ recipe: null })])).toEqual({ effect: { call: "getStructure", args: ["s2"] } });
-  expect(flow([ok({ structures: [], recipes: [] }), ok({ recipe: null })])).toEqual({ done: { structure: null, draft: null, recipeBase: null } });
-  const stale = ok({ structures: [], recipes: [{ id: "r", createdAt: "1" }] });
-  expect(flow([stale, draft])).toEqual({ done: { structure: null, draft: null, recipeBase: "r" } });
+  expect(flow([ok({ name: "Water", structures: [], recipes: [] }), ok({ recipe: null })])).toEqual({ done: { structure: null, draft: null, recipeBase: null, name: "Water" } });
+  const stale = ok({ name: "Water", structures: [], recipes: [{ id: "r", createdAt: "1" }] });
+  expect(flow([stale, draft])).toEqual({ done: { structure: null, draft: null, recipeBase: "r", name: "Water" } });
   expect(flow([project, err(networkError())])).toEqual({ error: networkError() });
 });
 

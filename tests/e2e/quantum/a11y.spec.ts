@@ -27,7 +27,8 @@ test.beforeAll(async () => {
   const view = (id: string, name: string) => ({ name: id, path: `/quantum/runs/${run.attemptId}?view=${id}`, ready: heading(name, 2) });
   pages = [
     { name: "molecule", path: `/quantum/projects/${run.projectId}/structure`, ready: heading("Molecule") },
-    { name: "designer", path: `/quantum/projects/${run.projectId}/experiments/new`, ready: heading("Method and basis") },
+    { name: "designer", path: `/quantum/projects/${run.projectId}/experiments/new`,
+      ready: async (page) => expect(page.getByRole("heading", { level: 1, name: /^New calculation: / })).toBeVisible() },
     view("scf", "SCF"), view("energy", "Energy"), view("scan", "Bond scan"),
     { name: "field", path: `/quantum/runs/${run.attemptId}?view=fields&field=${field}`, async ready(page) {
       await expect(page.locator("[data-mesh]")).toHaveCount(1);

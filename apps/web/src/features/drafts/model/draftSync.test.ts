@@ -1,7 +1,8 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { ProjectDraft } from "@bstudio/contracts";
 import { createApi, createClientLog } from "@bstudio/web-client";
+import { startTestServer, type Routes, type TestServer } from "../../../../../../tests/web/testServer.ts";
 import { frozen } from "../../../app/testModules.ts";
 import { createDraftSync, draftSyncStep, hasUnsent, initialSync, loadDraft, type SyncEffect, type SyncEvent, type SyncState, type SyncStatus } from "./draftSync.ts";
 
@@ -168,5 +169,96 @@ describe("createDraftSync", () => {
     const after = new Event("beforeunload", { cancelable: true });
     target.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
+  });
+});
+
+describe("createDraftSync against a server", () => {
+  let server: TestServer | undefined;
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+
+  const route = "/api/v1/projects/p/draft";
+  const stored = (rowVersion: number): ProjectDraft => ({ projectId: "p", rowVersion, updatedAt: null, structure: null, recipe: null });
+  const reply = (status: number, code: string) => ({ status, json: {
+    type: "about:blank", title: "t", status, code, detail: "d", traceId: "tr", recoverable: true, issues: [] } });
+
+  async function started(routes: Routes) {
+    server = await startTestServer(routes);
+    const log = createClientLog({ level: "info", now: () => 0 });
+    const api = createApi({ baseUrl: server.url, fetchImpl: fetch, log, onServerVersion: () => {}, sleep: async () => {} });
+    const target = new EventTarget();
+    const states: SyncState[] = [];
+    const scheduled: (() => void)[] = [];
+    const sync = createDraftSync({
+      api, projectId: "p", target, onState: (s) => states.push(s),
+      timers: { set: (fn) => scheduled.push(fn), clear: () => {} },
+    });
+    const sent = (method: string) => server!.requests.filter((r) => r.method === method);
+    const logged = () => log.entries().filter((e) => e.event === "client_draft_state").map((e) => (e as { status?: string }).status);
+    return { sync, target, states, scheduled, sent, logged };
+  }
+
+  it("saves when the autosave delay passes, and resolves once nothing is on its way", async () => {
+    const t = await started({ [`GET ${route}`]: [{ status: 200, json: stored(0) }], [`PUT ${route}`]: [{ status: 200, json: stored(1) }] });
+    await expect.poll(() => t.states.at(-1)?.server?.rowVersion).toBe(0);
+    expect(await t.sync.settled()).toBe("saved");
+    t.sync.edit("structure", { a: 1 });
+    t.scheduled.at(-1)!();
+    // Edited while the put is in flight: sent at once, because somebody is waiting.
+    t.sync.edit("structure", { a: 2 });
+    expect(await t.sync.settled()).toBe("saved");
+    expect(t.sent("PUT")).toHaveLength(2);
+    t.sync.edit("recipe", { r: 1 });
+    expect(await t.sync.settled()).toBe("saved");
+    expect(t.sent("PUT")).toHaveLength(3);
+    t.sync.close();
+  });
+
+  it("reads the server draft after a refusal, takes either side, and logs the change", async () => {
+    const t = await started({
+      [`GET ${route}`]: [{ status: 200, json: stored(0) }, { status: 200, json: stored(5) }],
+      [`PUT ${route}`]: [reply(409, "conflict"), { status: 200, json: stored(6) }, reply(409, "conflict")],
+    });
+    await expect.poll(() => t.states.at(-1)?.server?.rowVersion).toBe(0);
+    t.sync.edit("structure", { a: 1 });
+    expect(await t.sync.settled()).toBe("conflict");
+    t.sync.keepMine();
+    await expect.poll(() => t.states.at(-1)?.status).toBe("saved");
+    t.sync.edit("structure", { a: 2 });
+    t.sync.flush();
+    await expect.poll(() => t.states.at(-1)?.status).toBe("conflict");
+    t.sync.useServer();
+    expect(t.states.at(-1)?.status).toBe("saved");
+    expect(t.logged()).toEqual(["conflict", "saved", "conflict", "saved"]);
+    t.sync.close();
+  });
+
+  it("fails when the draft that refused it cannot be read, and loads it again when back online", async () => {
+    const t = await started({
+      [`GET ${route}`]: [reply(500, "internal"), reply(500, "internal"), { status: 200, json: stored(3) }],
+      [`PUT ${route}`]: [reply(409, "conflict"), { status: 200, json: stored(4) }],
+    });
+    await expect.poll(() => t.sent("GET").length).toBe(1);
+    t.sync.edit("structure", { a: 1 });
+    expect(await t.sync.settled()).toBe("failed");
+    t.target.dispatchEvent(new Event("online"));
+    await expect.poll(() => t.states.at(-1)?.status).toBe("saved");
+    expect(t.sent("PUT")).toHaveLength(2);
+    t.sync.close();
+  });
+
+  it("sends the last edit when it is closed, and one made in flight after that", async () => {
+    const t = await started({
+      [`GET ${route}`]: [{ status: 200, json: stored(0) }],
+      [`PUT ${route}`]: [{ status: 200, json: stored(1) }, { status: 200, json: stored(2) }],
+    });
+    await expect.poll(() => t.states.at(-1)?.server?.rowVersion).toBe(0);
+    t.sync.edit("structure", { a: 1 });
+    t.sync.close();
+    t.sync.edit("structure", { a: 2 });
+    await expect.poll(() => t.sent("PUT").length).toBe(2);
+    expect(t.sent("PUT")[1]!.body).toEqual({ structure: { a: 2 }, recipe: null });
   });
 });

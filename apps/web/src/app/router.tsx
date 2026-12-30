@@ -80,7 +80,7 @@ function Shell({ modules }: { readonly modules: Modules }) {
     <div onClick={follow}>
       <WorkbenchShell edition={edition}
         topBar={{
-          breadcrumb: module?.title ?? "B-Studio",
+          breadcrumb: module?.title ?? <span className="ui-crumb-root">B-Studio</span>,
           queueState: queue ? `${queue.running} running, ${queue.queued} queued` : null,
         }}
         nav={<ShellNav edition={edition} items={items}

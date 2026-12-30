@@ -138,7 +138,7 @@ export const EXAMPLES: readonly Example[] = [
   {
     id: "h2",
     edition: "quantum",
-    title: "The hydrogen bond pair",
+    title: "A hydrogen molecule",
     summary: "Two electrons hold two protons together.",
     facts: "Hartree-Fock, STO-3G basis, 2 electrons",
     ...molecule([[1, 0, 0, -0.6992], [1, 0, 0, 0.6992]]),

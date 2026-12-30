@@ -21,7 +21,9 @@ const nothing = { frame: null, history: emptyHistory, watch: null, seen: { first
 
 export function useLiveRun(api: Api, attemptId: string, action: string, running: boolean): LiveRun {
   const [got, setGot] = useState<Pick<LiveRun, "frame" | "history" | "watch" | "seen">>(nothing);
-  const [control, setControl] = useState<Control>(() => startControl(action));
+  // Null until the viewer changes something: the action, and so the default speed, is not known at first.
+  const [chosen, setControl] = useState<Control | null>(null);
+  const control = chosen ?? startControl(action);
   const [error, setError] = useState<ApiError | null>(null);
   const attempt = useRef(attemptId);
 
@@ -30,7 +32,7 @@ export function useLiveRun(api: Api, attemptId: string, action: string, running:
     if (attempt.current !== attemptId) {
       attempt.current = attemptId;
       setGot(nothing);
-      setControl(startControl(action));
+      setControl(null);
       setError(null);
     }
     if (!running) return;

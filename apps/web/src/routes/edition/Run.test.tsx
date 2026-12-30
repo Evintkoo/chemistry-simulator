@@ -26,9 +26,11 @@ it("shows the summary values and a module's view, and closes the stream on unmou
   );
   const summary = Object.keys(artifactListMd.manifest?.summary ?? {}).filter((k) => !k.endsWith("_columns"));
   expect(summary.length).toBeGreaterThan(0);
-  for (const name of summary) await expect.element(page.getByRole("group", { name: summaryLabel(name), includeHidden: true, exact: true })).toBeInTheDocument();
+  // The key numbers beside the stage repeat some of them, so each is looked for in Details.
+  const details = page.getByRole("region", { name: "Details" });
+  for (const name of summary) await expect.element(details.getByRole("group", { name: summaryLabel(name), includeHidden: true, exact: true })).toBeInTheDocument();
   await expect.element(page.getByText("Bookkeeping values")).toBeVisible();
-  const hidden = page.getByRole("group", { name: "Potential energy blocks", includeHidden: true });
+  const hidden = details.getByRole("group", { name: "Potential energy blocks", includeHidden: true });
   await expect.element(hidden).not.toBeVisible();
   await userEvent.click(page.getByText("Bookkeeping values"));
   await expect.element(hidden).toBeVisible();
@@ -87,4 +89,30 @@ it("follows a retry and a resume to the new attempt", async () => {
     await expect.poll(() => went).toEqual([`/${run.edition}/runs/${jobResponse.attempt.id}`]);
     await cleanupApp();
   }
+});
+
+it("shows the live frames with their numbers and sends pause, speed and cancel", async () => {
+  const running = { ...attemptSucceeded, edition: "quantum" as const, action: "scf" as const, state: "running" as const, validity: null };
+  const frames = [1, 2, 3, 4, 5].map((n) => `fixtures/analytic/live/h2o-631g/frame-00${n}.bin`);
+  const app = await renderApp(
+    <RunRoute edition="quantum" attemptId={running.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: running }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`GET ${base}/live`]: [{ status: 200, live: { files: frames, everyMs: 20 } }],
+      [`PUT ${base}/live-control`]: [{ status: 204 }],
+      [`POST ${base}/cancel`]: [{ status: 202, json: running }],
+    },
+  );
+  await expect.element(page.getByText("Live preview", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("group", { name: "Iteration" })).toHaveTextContent("Iteration4");
+  await expect.element(page.getByRole("img", { name: /^Total energy so far/ })).toBeVisible();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("radio", { name: "Full speed" }).click({ force: true });
+  await expect.poll(async () => (await sent(app, "PUT", `${base}/live-control`)).length).toBe(2);
+  const controls = (await app.requests()).filter((r) => r.method === "PUT").map((r) => r.body);
+  expect(controls).toEqual([{ paused: true, stepsPerSecond: 1.5 }, { paused: true, stepsPerSecond: 0 }]);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect.poll(async () => (await sent(app, "POST", `${base}/cancel`)).length).toBe(1);
 });

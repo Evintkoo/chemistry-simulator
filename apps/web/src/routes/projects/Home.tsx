@@ -49,6 +49,7 @@ export function HomeView(p: HomeViewProps) {
   return (
     <HomeTemplate heading="Examples and projects" actions={<NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} />}>
       <p className="home-lead">Pick an example and watch it being calculated, atom by atom. No settings needed.</p>
+      {offline !== null ? <p className="home-offline" role="alert">The server is not reachable. Start B-Studio on this computer; this page reconnects by itself.</p> : null}
       {p.examples && p.examples.length > 0 ? (
         <section className="home-section" aria-label="Examples">
           <ExampleGallery examples={p.examples} offline={offline} busy={p.busy === true} onRun={(e) => p.onRun?.(e)} />

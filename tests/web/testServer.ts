@@ -12,6 +12,8 @@ export type Reply = {
   bytes?: Uint8Array | readonly number[];
   sse?: readonly StreamEvent[];
   hang?: true;
+  /** The live preview: these frame files (from the repository root), one every `everyMs`, then the stream stays open. */
+  live?: { files: readonly string[]; everyMs: number };
 };
 /** Keyed by "METHOD /path" (the literal path, no query). Replies are used in order; the last one repeats. */
 export type Routes = Record<string, readonly Reply[]>;
@@ -142,6 +144,21 @@ export async function startTestServer(routes: Routes): Promise<TestServer> {
       res.flushHeaders();
       for (const event of reply.sse) {
         res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      }
+      return;
+    }
+    if (reply.live !== undefined) {
+      streams.add(res);
+      res.on("close", () => streams.delete(res));
+      res.writeHead(reply.status, { "Content-Type": "application/octet-stream", ...headers });
+      res.flushHeaders();
+      for (const file of reply.live.files) {
+        if (res.destroyed) return;
+        const frame = readFileSync(new URL(`../../${file}`, import.meta.url));
+        const length = Buffer.alloc(4);
+        length.writeUInt32LE(frame.length);
+        res.write(Buffer.concat([length, frame]));
+        await new Promise((resolve) => setTimeout(resolve, reply.live!.everyMs));
       }
       return;
     }

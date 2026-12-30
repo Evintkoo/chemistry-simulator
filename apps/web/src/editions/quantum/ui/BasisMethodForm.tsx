@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 // DS-DQ03: the method is fixed; the basis comes from the worker's catalog and is submitted by name.
 import type { BasisSet, Issue } from "@bstudio/contracts";
-import { Button, Checkbox, DomainInspector, FormField, NumericInput, Select } from "@bstudio/ui";
+import { Button, Checkbox, DomainInspector, FormField, NumericInput, Select, StageLayout } from "@bstudio/ui";
 import { limits } from "../content.ts";
 import type { QcRaw } from "../model/starter.ts";
 
@@ -17,6 +18,8 @@ export type BasisMethodFormProps = {
   readonly blockedReason: string | null;
   readonly busy: boolean;
   readonly validated: string | null;
+  /** The molecule, drawn large beside the settings. */
+  readonly stage?: ReactNode;
   onChange(raw: QcRaw): void;
   onValidate(): void;
   onSubmit(): void;
@@ -44,10 +47,19 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
     PROVIDERS.map((provider) => ({ label: provider, value: values ? String(values[provider]) : "—", unit }));
   return (
     <form noValidate onSubmit={(e) => e.preventDefault()}>
+      <StageLayout
+        label="Molecule"
+        stage={p.stage}
+        panelLabel="Settings"
+        panel={(
+          <div className="ui-panel ui-stack">
       <p>Method: RHF</p>
-      <FormField id="/basis" label="Basis" {...withError("/basis")}>
+      <FormField id="/basis" label="Basis" help="How finely the electrons are described. A larger basis is slower." {...withError("/basis")}>
         {(a) => <Select {...a} value={p.raw.basis} onChange={(basis) => set({ basis })} options={p.basisNames.map((n) => ({ value: n, label: n }))} />}
       </FormField>
+            <details>
+              <summary>Advanced</summary>
+              <div className="ui-stack">
       <FormField id="/integrals/provider" label="Integral provider">
         {(a) => (
           <Select {...a} value={p.raw.provider} onChange={(v) => set({ provider: v as QcRaw["provider"] })}
@@ -60,6 +72,20 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
         </FormField>
       ))}
       <Checkbox id="diis" label="DIIS" checked={p.raw.diis} onChange={(diis) => set({ diis })} />
+              </div>
+            </details>
+      {p.issues.length > 0 && (
+        <ul aria-label="Problems">{p.issues.map((i) => <li key={`${i.path} ${i.code}`}>{i.message}</li>)}</ul>
+      )}
+      {p.validated && <p role="status">{p.validated}</p>}
+      <Button variant="secondary" busy={p.busy} onPress={p.onValidate}>Validate</Button>
+      <Button variant="primary" busy={p.busy} disabled={p.blockedReason !== null}
+        {...(p.blockedReason === null ? {} : { disabledReason: p.blockedReason })} onPress={p.onSubmit}>
+        Run live
+      </Button>
+          </div>
+        )}
+      />
       <DomainInspector title="Model" limits={limits}
         sections={[
           {
@@ -77,15 +103,6 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
           { id: "eri", title: "Two-electron integrals", rows: rows(p.eri, "bytes") },
           { id: "memory", title: "Estimated memory", rows: rows(p.memoryMib, "MiB") },
         ]} />
-      {p.issues.length > 0 && (
-        <ul aria-label="Problems">{p.issues.map((i) => <li key={`${i.path} ${i.code}`}>{i.message}</li>)}</ul>
-      )}
-      {p.validated && <p role="status">{p.validated}</p>}
-      <Button variant="secondary" busy={p.busy} onPress={p.onValidate}>Validate</Button>
-      <Button variant="primary" busy={p.busy} disabled={p.blockedReason !== null}
-        {...(p.blockedReason === null ? {} : { disabledReason: p.blockedReason })} onPress={p.onSubmit}>
-        Run live
-      </Button>
     </form>
   );
 }

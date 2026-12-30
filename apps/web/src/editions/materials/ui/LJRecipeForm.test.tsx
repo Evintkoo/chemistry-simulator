@@ -24,3 +24,18 @@ it("shows an issue at its field and blocks Run", async () => {
   await expect.element(page.getByLabelText("Cutoff (σ)")).toHaveAttribute("aria-invalid", "true");
   await expect.element(page.getByRole("button", { name: "Run live" })).toHaveAttribute("aria-disabled", "true");
 });
+
+it("shows what matters and folds the rest under Advanced", async () => {
+  renderThemed(<LJRecipeForm {...props} />);
+  for (const label of ["Template", "Temperature (ε/kB)", "Steps"]) await expect.element(page.getByLabelText(label, { exact: true })).toBeVisible();
+  for (const label of ["Cutoff (σ)", "Seed", "Timestep (τ)"]) await expect.element(page.getByLabelText(label, { exact: true })).not.toBeVisible();
+  await page.getByText("Advanced", { exact: true }).click();
+  await expect.element(page.getByLabelText("Cutoff (σ)")).toBeVisible();
+});
+
+it("sets the temperature from a preset in plain words", async () => {
+  const changes: string[] = [];
+  renderThemed(<LJRecipeForm {...props} onChange={(v) => changes.push(v.temperature)} />);
+  await page.getByRole("radio", { name: "Hot" }).click({ force: true });
+  expect(changes).toEqual(["2.5"]);
+});

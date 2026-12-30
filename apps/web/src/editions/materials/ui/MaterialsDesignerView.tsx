@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import type { DomainInspectorProps } from "@bstudio/contracts";
-import { Button, DomainInspector, ExperimentTemplate } from "@bstudio/ui";
+import { Button, DomainInspector, ExperimentTemplate, StageLayout } from "@bstudio/ui";
+import { SimulationStage, type StageData } from "@bstudio/ui-science";
 
 export type MaterialsDesignerViewProps = {
+  /** The starting structure, drawn on the stage; null without one. */
+  readonly structure: StageData | null;
   readonly form: ReactNode;
   readonly panels: ReactNode;
   readonly inspector: DomainInspectorProps;
@@ -22,7 +25,12 @@ export function MaterialsDesignerView(p: MaterialsDesignerViewProps) {
           <Button variant="secondary" onPress={p.onApplyDraft}>Apply the older settings</Button>
         </div>
       ) : null}
-      {p.form}
+      <StageLayout
+        label="Starting structure"
+        stage={<SimulationStage label="Starting structure" data={p.structure} empty="Create a structure first." height="100%" />}
+        panel={p.form}
+        panelLabel="Settings"
+      />
       {p.panels}
       <DomainInspector {...p.inspector} />
     </ExperimentTemplate>

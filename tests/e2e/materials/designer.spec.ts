@@ -49,6 +49,7 @@ test("T-M-D02 T-M-S03 the NVE and MC templates submit the stated configs", async
 
 test("T-M-D02 the form and the API refuse the same cutoff and potential", async ({ page, request }) => {
   const { pid, structureId } = await designer(page);
+  await page.getByText("Advanced", { exact: true }).click();
   await page.getByLabel("Cutoff (σ)").fill("3.3");
   await expect(page.getByLabel("Cutoff (σ)")).toHaveAttribute("aria-invalid", "true");
   await expect(run(page)).toHaveAttribute("aria-disabled", "true");
@@ -61,6 +62,7 @@ test("T-M-D02 the form and the API refuse the same cutoff and potential", async 
   expect(refused.status()).toBe(422);
   expect(((await refused.json()) as { issues: { path: string }[] }).issues.map((i) => i.path)).toContain("/model/cutoff");
 
+  // The model sits under Advanced, which the lines above opened.
   await expect(page.getByRole("group", { name: "Method" }).getByRole("radio")).toHaveCount(1);
   const recipes = (await unwrap(api().getProject(pid))).recipes.length;
   const eam = await request.post(`${baseUrl}/api/v1/projects/${pid}/recipes`, {

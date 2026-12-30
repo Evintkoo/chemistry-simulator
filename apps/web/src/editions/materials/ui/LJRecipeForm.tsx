@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Issue, ResourceEstimateCardProps } from "@bstudio/contracts";
-import { Button, Checkbox, ExperimentForm, FormField, ModelCapabilityPicker, NumericInput, Select } from "@bstudio/ui";
+import { Button, Checkbox, ExperimentForm, FormField, ModelCapabilityPicker, NumericInput, SegmentedControl, Select } from "@bstudio/ui";
 import { PATHS, visibleFields, type LjRaw } from "../model/ljForm.ts";
 
 export type LJRecipeFormProps = {
@@ -20,10 +20,11 @@ export type LJRecipeFormProps = {
 type TextField = { [K in keyof LjRaw]: LjRaw[K] extends string ? K : never }[keyof LjRaw];
 
 const TEMPLATES = [
-  { value: "nve", label: "Molecular dynamics, NVE" },
-  { value: "mc", label: "Monte Carlo, NVT" },
-  { value: "relax", label: "Relaxation" },
+  { value: "nve", label: "Watch atoms move (molecular dynamics)" },
+  { value: "mc", label: "Sample by random moves (Monte Carlo)" },
+  { value: "relax", label: "Let the atoms settle (relaxation)" },
 ];
+const TEMPERATURES = [{ value: "0.7", label: "Cool" }, { value: "1.2", label: "Warm" }, { value: "2.5", label: "Hot" }];
 const CUTOFF_MODES = [
   { value: "force_shift", label: "Force shift" },
   { value: "energy_shift", label: "Energy shift" },
@@ -39,13 +40,13 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
   const errorAt = (path: string) => p.issues.filter((i) => i.path === path).map((i) => i.message).join("; ");
   const set = <K extends keyof LjRaw>(key: K, value: LjRaw[K]) => p.onChange({ ...raw, [key]: value });
 
-  const number = (key: TextField, label: string): ReactNode => {
+  const number = (key: TextField, label: string, help?: string): ReactNode => {
     if (!shown.has(key)) return null;
     const path = PATHS[key]!;
     // The server names the MC temperature by its sampler path.
     const error = errorAt(path) || (key === "temperature" && mc ? errorAt("/sampler/temperature") : "");
     return (
-      <FormField id={path} label={label} {...(error ? { error } : {})}>
+      <FormField id={path} label={label} {...(help ? { help } : {})} {...(error ? { error } : {})}>
         {(field) => <NumericInput {...field} rawValue={raw[key] as string} onChange={(text) => set(key, text)} />}
       </FormField>
     );
@@ -58,57 +59,51 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
 
   const sections = [
     {
-      id: "model", title: "Model", content: (
+      id: "settings", title: "Settings", content: (
         <div className="ui-stack">
-          <FormField id="template" label="Template">
+          <FormField id="template" label="Template" help="What to simulate.">
             {(field) => <Select {...field} value={raw.ensemble} options={TEMPLATES} onChange={(v) => p.onTemplate(v as LjRaw["ensemble"])} />}
           </FormField>
-          <ModelCapabilityPicker options={[{ value: "lj_12_6", label: "Lennard-Jones 12-6" }]} value="lj_12_6" onChange={() => {}} />
-          {number("sigma", "Atom width σ")}
-          {number("epsilon", "Attraction strength ε")}
-          {number("cutoff", "Cutoff (σ)")}
-          {choice("cutoffMode", "cutoff-mode", "Cutoff treatment", CUTOFF_MODES)}
-        </div>
-      ),
-    },
-    {
-      id: "sampling", title: "Sampling", content: (
-        <div className="ui-stack">
-          {number("temperature", "Temperature (ε/kB)")}
-          {number("seed", "Seed")}
-          {number("dt", "Timestep (τ)")}
-          {number("steps", "Steps")}
-          {number("moves", "Moves")}
-          {number("initialStep", "Initial move size (σ)")}
-          {shown.has("tuneMoves") ? (
-            <Checkbox id="tune-moves" label="Tune the move size during warmup" checked={raw.tuneMoves} onChange={(v) => set("tuneMoves", v)} />
-          ) : null}
-          {number("forceTol", "Force tolerance (ε/σ)")}
-          {number("energyTol", "Energy tolerance (ε)")}
-          {number("maxSteps", "Maximum steps")}
-          {number("warmup", `Warmup ${unit}`)}
-          {number("thermoStride", `Thermodynamics stride (${unit})`)}
-          {number("trajectoryStride", `Trajectory stride (${unit})`)}
+          {shown.has("temperature") && (
+            <SegmentedControl label="Temperature preset" value={raw.temperature} options={TEMPERATURES}
+              onChange={(v) => set("temperature", v)} />
+          )}
+          {number("temperature", "Temperature (ε/kB)", "Higher is hotter: the atoms start out faster.")}
+          {number("steps", "Steps", "How long to run.")}
+          {number("moves", "Moves", "How long to run.")}
+          {number("maxSteps", "Maximum steps", "It stops sooner once the forces are small enough.")}
+          <div className="ui-row">
+            <Button variant="secondary" onPress={p.onValidate}>Validate</Button>
+            {p.validated ? <span role="status">{p.validated}</span> : null}
+          </div>
         </div>
       ),
     },
     {
       id: "advanced", title: "Advanced", advanced: true, content: (
         <div className="ui-stack">
+          <ModelCapabilityPicker options={[{ value: "lj_12_6", label: "Lennard-Jones 12-6" }]} value="lj_12_6" onChange={() => {}} />
+          {number("sigma", "Atom width σ")}
+          {number("epsilon", "Attraction strength ε")}
+          {number("cutoff", "Cutoff (σ)")}
+          {choice("cutoffMode", "cutoff-mode", "Cutoff treatment", CUTOFF_MODES)}
+          {number("seed", "Seed")}
+          {number("dt", "Timestep (τ)")}
+          {number("initialStep", "Initial move size (σ)")}
+          {shown.has("tuneMoves") ? (
+            <Checkbox id="tune-moves" label="Tune the move size during warmup" checked={raw.tuneMoves} onChange={(v) => set("tuneMoves", v)} />
+          ) : null}
+          {number("forceTol", "Force tolerance (ε/σ)")}
+          {number("energyTol", "Energy tolerance (ε)")}
+          {number("warmup", `Warmup ${unit}`)}
+          {number("thermoStride", `Thermodynamics stride (${unit})`)}
+          {number("trajectoryStride", `Trajectory stride (${unit})`)}
           {mc ? <p>Monte Carlo uses direct pairs</p> : choice("neighbors", "neighbors", "Neighbor search", NEIGHBORS)}
           {raw.neighbors === "verlet" ? number("skin", "Verlet skin (σ)") : null}
           {shown.has("removeCom") ? (
             <Checkbox id="remove-com" label="Remove centre of mass motion" checked={raw.removeCom} onChange={(v) => set("removeCom", v)} />
           ) : null}
           {number("memoryMib", "Memory budget (MiB)")}
-        </div>
-      ),
-    },
-    {
-      id: "check", title: "Check", content: (
-        <div className="ui-row">
-          <Button variant="secondary" onPress={p.onValidate}>Validate</Button>
-          {p.validated ? <span role="status">{p.validated}</span> : null}
         </div>
       ),
     },

@@ -6,7 +6,7 @@ const meta = {
   title: "DS-DM08/MaterialsDesignerView",
   component: MaterialsDesignerView,
   args: {
-    form: <p>Form</p>, panels: null, notice: null, staleDraft: false, onApplyDraft: () => {},
+    structure: null, form: <p>Form</p>, panels: null, notice: null, staleDraft: false, onApplyDraft: () => {},
     inspector: { title: "Structure and model", limits, sections: [] },
   },
 } satisfies Meta<typeof MaterialsDesignerView>;

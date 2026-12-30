@@ -20,3 +20,12 @@ it("does not submit while blocked", async () => {
   await page.getByRole("button", { name: "Run live" }).click({ force: true });
   expect(submits).toBe(0);
 });
+
+it("asks only for the basis and folds the numerics under Advanced", async () => {
+  render(<BasisMethodForm {...formProps} stage={<p>the molecule</p>} />);
+  await expect.element(page.getByText("the molecule")).toBeVisible();
+  await expect.element(page.getByLabelText("Basis", { exact: true })).toBeVisible();
+  await expect.element(page.getByLabelText("Integral provider")).not.toBeVisible();
+  await page.getByText("Advanced", { exact: true }).click();
+  await expect.element(page.getByLabelText("Integral provider")).toBeVisible();
+});

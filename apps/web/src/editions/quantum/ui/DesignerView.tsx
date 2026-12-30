@@ -1,5 +1,6 @@
 // The experiment designer without its data access.
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { SimulationStage } from "@bstudio/ui-science";
 import type { CapabilitiesResponse, QuantumStructure, RecipeValidation, StructureRevision } from "@bstudio/contracts";
 import { EmptyState, Heading, Link, Spinner } from "@bstudio/ui";
 import type { ApiError, Connectivity } from "@bstudio/web-client";
@@ -9,6 +10,7 @@ import { RouteError } from "../../../app/errors.tsx";
 import type { Action } from "../../../app/useAction.ts";
 import type { FlowState } from "../../../app/useFlow.ts";
 import type { ServerDraft } from "../../../features/drafts/application/useServerDraft.ts";
+import { structureData } from "../../../features/projects/model/examples.ts";
 import { DraftStatus } from "../../../features/drafts/ui/DraftStatus.tsx";
 import { eriBytes, providerMemory, recipeIssues, toRecipeInput } from "../model/basisForm.ts";
 import type { DesignerData, designerIntents } from "../model/designerPage.ts";
@@ -61,6 +63,7 @@ function Form(p: FormProps) {
     const own = set?.shells.filter((s) => s.z === z) ?? [];
     return { symbol: symbolOf(z), shells: own.map((s) => (s.l === 0 ? "s" : "p")).join(" ") || "none" };
   });
+  const molecule = useMemo(() => structureData(structure), [structure]);
   const change = (next: QcRaw) => {
     setRaw(next);
     p.setValidation(null);
@@ -77,6 +80,7 @@ function Form(p: FormProps) {
       <DraftStatus sync={p.sync} onUseServer={takeServer} />
       <BasisMethodForm
         raw={raw}
+        stage={<SimulationStage label="Molecule" height="100%" data={molecule} />}
         basisNames={sets.map((s) => s.name)}
         set={set}
         shellsPerElement={shells}

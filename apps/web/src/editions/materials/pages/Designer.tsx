@@ -14,6 +14,7 @@ import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
 import { useServerDraft } from "../../../features/drafts/application/useServerDraft.ts";
 import { loadDraft } from "../../../features/drafts/model/draftSync.ts";
+import { structureData } from "../../../features/projects/model/examples.ts";
 import { DraftStatus } from "../../../features/drafts/ui/DraftStatus.tsx";
 import { limits } from "../content.ts";
 import { DesignerPanels } from "../feature.ts";
@@ -67,6 +68,7 @@ function Editor({ projectId, loaded, navigate }: Props) {
   const [intents] = useState(() => new Map<string, string>());
   const sending = useRef(false);
 
+  const picture = useMemo(() => (structure ? structureData(structure) : null), [structure]);
   const change = (next: LjRaw) => {
     setRaw(next);
     setStale(null);
@@ -126,6 +128,7 @@ function Editor({ projectId, loaded, navigate }: Props) {
 
   return (
     <MaterialsDesignerView
+      structure={picture}
       form={(
         <LJRecipeForm
           value={raw}

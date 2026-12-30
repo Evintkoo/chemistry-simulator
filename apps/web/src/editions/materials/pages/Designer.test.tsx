@@ -73,6 +73,7 @@ async function edited(over: Routes) {
     [`GET ${DRAFT}`]: [{ status: 200, json: clean }],
     ...over,
   });
+  await page.getByText("Advanced", { exact: true }).click();
   await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "7");
   return { ...app, history: routed.history };
 }

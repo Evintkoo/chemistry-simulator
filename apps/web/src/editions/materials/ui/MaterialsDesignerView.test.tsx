@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 it("shows the model limits and offers an older draft", async () => {
   let applied = 0;
-  renderThemed(<MaterialsDesignerView form={null} panels={null} notice={null} staleDraft onApplyDraft={() => { applied += 1; }}
+  renderThemed(<MaterialsDesignerView structure={null} form={null} panels={null} notice={null} staleDraft onApplyDraft={() => { applied += 1; }}
     inspector={{ title: "Model", limits, sections: [] }} />);
   for (const limit of limits) await expect.element(page.getByText(limit)).toBeVisible();
   await page.getByRole("button", { name: "Apply the older settings" }).click();

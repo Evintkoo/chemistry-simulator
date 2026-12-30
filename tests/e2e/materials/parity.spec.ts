@@ -72,6 +72,7 @@ const CASES: { name: string; field: string; value: string; path: string; code: s
 for (const c of CASES) {
   test(`parity: ${c.name}`, async ({ page }) => {
     const made = await designer(page);
+    await page.getByText("Advanced", { exact: true }).click();
     await page.getByLabel(c.field, { exact: true }).fill(c.value);
     await expect(run(page)).toHaveAttribute("aria-disabled", "true");
     const error = await refused(made, "md", c.parameters);

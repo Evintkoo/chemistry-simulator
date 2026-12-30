@@ -174,8 +174,10 @@ export const projectName = (example: Example, at: Date): string =>
   `${example.title}, ${at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
 
 /** The still picture of a card until its recorded frame has loaded: the structure the run starts with. */
-export function previewData(example: Example): StageData {
-  const s = example.structure();
+export const previewData = (example: Example): StageData => structureData(example.structure());
+
+/** A structure as the stage draws it. */
+export function structureData(s: CanonicalStructure | QuantumStructure): StageData {
   if (s.schema === "structure.quantum/1") {
     return { kind: "molecule", unit: "bohr", atoms: s.atoms.map((a) => ({ z: a.z, position: a.xyz_bohr })) };
   }

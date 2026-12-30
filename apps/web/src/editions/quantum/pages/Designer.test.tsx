@@ -26,6 +26,7 @@ const loaded = (recipe: object | null) => ({
 
 it("autosaves the recipe form as the recipe section of the draft", async () => {
   const app = await renderPage(<Designer projectId={P} />, loaded(null));
+  await page.getByText("Advanced", { exact: true }).click();
   await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "7");
   await expect.poll(async () => (await sent(app, "PUT", DRAFT)).length, { timeout: 8000 }).toBe(1);
   const [put] = (await app.requests()).filter((r) => r.method === "PUT");

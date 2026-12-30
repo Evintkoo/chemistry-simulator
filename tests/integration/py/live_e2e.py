@@ -235,6 +235,21 @@ def hashes(api: Api, attempt_id: str) -> dict[str, str]:
     return {a["name"]: a["sha256"] for a in api.call("GET", f"/attempts/{attempt_id}/artifacts")["artifacts"]}
 
 
+def timeless(api: Api, attempt_id: str, name: str) -> object:
+    """A file that carries clock readings (the SCF diagnostics log), and the manifest that hashes it, without them."""
+    listed = api.call("GET", f"/attempts/{attempt_id}/artifacts")["artifacts"]
+    artifact = next(a for a in listed if a["name"] == name)
+    with api.request("GET", f"/artifacts/{artifact['id']}/data") as reply:
+        text = reply.read().decode()
+    if name == "manifest.json":
+        manifest = json.loads(text)
+        for entry in manifest["artifacts"]:
+            if entry["path"] == "diagnostics.jsonl":
+                del entry["sha256"], entry["bytes"]
+        return manifest
+    return [{k: v for k, v in json.loads(line).items() if k not in ("ts", "wall_ms")} for line in text.splitlines()]
+
+
 def cancel(api: Api, attempt_id: str) -> float:
     began = time.monotonic()
     api.call("POST", f"/attempts/{attempt_id}/cancel")
@@ -393,8 +408,13 @@ def identical(api: Api) -> None:
         watcher.join(timeout=15)
         a, b = hashes(api, ordinary), hashes(api, watched)
         differ = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-        report(f"identical {name}", artifacts=len(a), differ=differ, state=final["state"], frames=len(watcher.frames))
-        check(bool(a) and not differ, f"{name}: watched and ordinary artifacts differ: {differ}")
+        # Only clock readings may differ, and only the SCF log has them.
+        clocked = [n for n in differ if name == "scf" and n in ("diagnostics.jsonl", "manifest.json")
+                   and timeless(api, ordinary, n) == timeless(api, watched, n)]
+        wrong = [n for n in differ if n not in clocked]
+        report(f"identical {name}", artifacts=len(a), differ=wrong, differ_only_in_clock_readings=clocked,
+               state=final["state"], frames=len(watcher.frames))
+        check(bool(a) and not wrong, f"{name}: watched and ordinary artifacts differ: {wrong}")
 
 
 def restarts(api: Api) -> None:
@@ -420,7 +440,7 @@ def restarts(api: Api) -> None:
 
 
 def clean(api: Api) -> None:
-    time.sleep(4)
+    time.sleep(17)  # the scheduler sweeps live files every 10 s, 5 s after a run has ended
     left = live_files(api)
     report("files left in /data/live", files=left)
     check(not left, f"files left in /data/live: {left}")

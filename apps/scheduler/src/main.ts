@@ -2,6 +2,7 @@
 import { fingerprint } from "@bstudio/domain-core/base";
 import { connect, loadConfig, type Log, makeLog, migrationsPresent, removeLive } from "@bstudio/server-kit";
 import { claim, freeMib, recover } from "./claim.ts";
+import { cleanLive } from "./live.ts";
 import { abandon, commit } from "./commit.ts";
 import type { Checkpoint } from "./crash.ts";
 import { engineMemoryMib, registerEngines } from "./engines.ts";
@@ -16,6 +17,7 @@ const MIGRATIONS = new URL("../../../database/migrations", import.meta.url).path
 const RESERVED_MIB = 512;
 const MAINTENANCE_MS = 60 * 60 * 1000;
 const LIVE_LINGER_MS = 2000;
+const LIVE_CLEAN_MS = 10_000;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -89,6 +91,7 @@ export async function main(env: Record<string, string>, checkpoint: Checkpoint):
   const maintain = () => runOnce(deps).catch((e) => logFailure(log, e));
   await maintain();
   setInterval(maintain, MAINTENANCE_MS);
+  setInterval(() => cleanLive(sql, config.dataDir).catch((e) => logFailure(log, e)), LIVE_CLEAN_MS);
 
   // One export at a time, beside the runs.
   (async () => {

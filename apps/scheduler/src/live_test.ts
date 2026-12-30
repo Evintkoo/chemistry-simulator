@@ -117,6 +117,8 @@ Deno.test("cleanLive keeps the files of runs that are queued or going, and remov
       await writeLiveControl(world.dataDir, id, full);
     }
     await Deno.writeTextFile(liveWatchedPath(world.dataDir, ended.id), "");
+    // What a scheduler killed between writing and renaming a frame leaves behind.
+    await Deno.writeTextFile(`${liveFramePath(world.dataDir, ended.id)}.x.tmp`, "");
     await cleanLive(world.sql, world.dataDir);
     const left = () => [...Deno.readDirSync(liveDir(world.dataDir))].map((e) => e.name).sort();
     const named = (ids: string[]) => ids.map((id) => liveControlPath(world.dataDir, id).split("/").pop()!).sort();

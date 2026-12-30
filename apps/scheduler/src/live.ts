@@ -11,7 +11,6 @@ import {
   liveWatchedPath,
   makeStoreDir,
   parseControl,
-  removeLive,
   replaceFile,
   type Sql,
 } from "@bstudio/server-kit";
@@ -134,13 +133,16 @@ export async function startLive(run: LiveRun): Promise<Live> {
 }
 
 /**
- * Removes the live files nothing will use: those of attempts that have ended, and, after a minute, those whose
- * attempt never appeared. A queued run keeps its control file.
+ * Removes the live files nothing will use: those of attempts that ended more than 5 s ago (an open stream may still
+ * be reading the last frame before that), and, after a minute, those whose attempt never appeared. A queued run keeps
+ * its control file. Run again and again: a stream can write its `watched` file just after a run was recovered.
  */
 export async function cleanLive(sql: Sql, dataDir: string, now = new Date()): Promise<void> {
   const files = new Map<string, number>(); // attempt id -> newest change
+  const names: string[] = [];
   try {
     for await (const entry of Deno.readDir(liveDir(dataDir))) {
+      names.push(entry.name);
       const id = entry.name.split(".")[0];
       const info = await Deno.stat(`${liveDir(dataDir)}/${entry.name}`).catch(() => null);
       files.set(id, Math.max(files.get(id) ?? 0, info?.mtime?.getTime() ?? 0));
@@ -150,10 +152,16 @@ export async function cleanLive(sql: Sql, dataDir: string, now = new Date()): Pr
     throw e;
   }
   const rows = await sql<{ id: string; ended: boolean }[]>`
-    select id::text, state not in ('queued','starting','running','cancelling','finalizing') as ended
+    select id::text, state not in ('queued','starting','running','cancelling','finalizing')
+           and coalesce(finished_at < clock_timestamp() - interval '5 seconds', true) as ended
       from app.attempts where id::text = any(${[...files.keys()]}::text[])`;
   const ended = new Map(rows.map((r) => [r.id, r.ended]));
-  for (const [id, changedAt] of files) {
-    if (ended.get(id) ?? now.getTime() - changedAt > 60_000) await removeLive(dataDir, id);
+  // By name, so that a temporary file left by a killed process goes too.
+  for (const name of names) {
+    const id = name.split(".")[0];
+    if (!(ended.get(id) ?? now.getTime() - files.get(id)! > 60_000)) continue;
+    await Deno.remove(`${liveDir(dataDir)}/${name}`).catch((e) => {
+      if (!(e instanceof Deno.errors.NotFound)) throw e;
+    });
   }
 }

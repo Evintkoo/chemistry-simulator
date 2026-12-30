@@ -49,30 +49,38 @@ export function TrajectoryViewport(p: TrajectoryViewportProps) {
     <section aria-label="Frame" className="ui-stack">
       <ValidityBadge status={p.validity} />
       <Checkbox id="trajectory-unwrap" label="Unwrap positions" checked={p.unwrapped} onChange={p.onUnwrap} />
-      <Viewport label="Trajectory frame" scene={p.scene} selectedIds={p.selectedIds} onSelect={pick}
-        {...(p.captureRef ? { captureRef: p.captureRef } : {})} />
-      <div className="ui-row">
-        {([0, 1] as const).map((at) => (
-          <span key={at} className="ui-field">
-            <Label htmlFor={`measure-atom-${at}`}>{at === 0 ? "First atom" : "Second atom"}</Label>
-            <NumericInput id={`measure-atom-${at}`} rawValue={raw[at]} onChange={(v) => type(at, v)} />
-          </span>
-        ))}
-        <span className="ui-field">
-          <Label htmlFor="measure-mode">Distance mode</Label>
-          <Select id="measure-mode" value={p.mode}
-            options={[{ value: "euclidean", label: "Euclidean" }, { value: "minimum_image", label: "Minimum image" }]}
-            onChange={(v) => p.onMode(v as MeasureMode)} />
-        </span>
-      </div>
-      <SelectionMeasurement selectedIds={p.selectedIds} distance={p.distance === null ? null : { value: p.distance, unit: "sigma" }} />
-      {p.distance !== null && (
-        <Scalar name="distance" label="Measured distance" value={p.distance} unit="sigma" status={p.validity} />
-      )}
-      <ResultsTable caption="Positions" table={p.positions} validity={p.validity} onDownloadCsv={p.onExportTable} />
-      <div className="ui-row">
-        <Button variant="secondary" onPress={p.onExportCsv}>Export frame CSV</Button>
-        <Button variant="secondary" onPress={p.onExportPng}>Export frame PNG</Button>
+      <div className="ui-split-box">
+        <div className="ui-split">
+          <div>
+            <Viewport label="Trajectory frame" scene={p.scene} selectedIds={p.selectedIds} onSelect={pick}
+              {...(p.captureRef ? { captureRef: p.captureRef } : {})} />
+          </div>
+          <div className="ui-stack">
+            <div className="ui-row">
+              {([0, 1] as const).map((at) => (
+                <span key={at} className="ui-field">
+                  <Label htmlFor={`measure-atom-${at}`}>{at === 0 ? "First atom" : "Second atom"}</Label>
+                  <NumericInput id={`measure-atom-${at}`} rawValue={raw[at]} onChange={(v) => type(at, v)} />
+                </span>
+              ))}
+              <span className="ui-field">
+                <Label htmlFor="measure-mode">Distance mode</Label>
+                <Select id="measure-mode" value={p.mode}
+                  options={[{ value: "euclidean", label: "Euclidean" }, { value: "minimum_image", label: "Minimum image" }]}
+                  onChange={(v) => p.onMode(v as MeasureMode)} />
+              </span>
+            </div>
+            <SelectionMeasurement selectedIds={p.selectedIds} distance={p.distance === null ? null : { value: p.distance, unit: "sigma" }} />
+            {p.distance !== null && (
+              <Scalar name="distance" label="Measured distance" value={p.distance} unit="sigma" status={p.validity} />
+            )}
+            <ResultsTable caption="Positions" table={p.positions} validity={p.validity} onDownloadCsv={p.onExportTable} />
+            <div className="ui-row">
+              <Button variant="secondary" onPress={p.onExportCsv}>Export frame CSV</Button>
+              <Button variant="secondary" onPress={p.onExportPng}>Export frame PNG</Button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

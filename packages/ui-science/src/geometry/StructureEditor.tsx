@@ -31,27 +31,31 @@ export function StructureEditor(p: StructureEditorProps) {
         <Button variant="primary" onPress={p.onSave}>Save</Button>
         <SaveState state={p.saveState} onReload={p.onReload} />
       </div>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 360px", minWidth: 0 }}>
-          <Viewport
-            label={p.label}
-            scene={p.scene}
-            selectedIds={p.selectedIds}
-            onSelect={p.onSelect}
-            {...(p.onRendered === undefined ? {} : { onRendered: p.onRendered })}
-            {...(p.captureRef === undefined ? {} : { captureRef: p.captureRef })}
-          />
-          <GeometryTable
-            rows={p.rows}
-            unit={p.unit}
-            readOnly={p.readOnly}
-            errors={p.errors}
-            selectedIds={p.selectedIds}
-            onSelect={p.onSelect}
-            onEdit={p.onEdit}
-          />
+      <div className="ui-split-box">
+        <div className="ui-split">
+          <div>
+            <Viewport
+              label={p.label}
+              scene={p.scene}
+              selectedIds={p.selectedIds}
+              onSelect={p.onSelect}
+              {...(p.onRendered === undefined ? {} : { onRendered: p.onRendered })}
+              {...(p.captureRef === undefined ? {} : { captureRef: p.captureRef })}
+            />
+          </div>
+          <div>
+            <GeometryTable
+              rows={p.rows}
+              unit={p.unit}
+              readOnly={p.readOnly}
+              errors={p.errors}
+              selectedIds={p.selectedIds}
+              onSelect={p.onSelect}
+              onEdit={p.onEdit}
+            />
+            {p.inspector}
+          </div>
         </div>
-        {p.inspector}
       </div>
     </div>
   );

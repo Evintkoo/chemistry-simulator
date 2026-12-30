@@ -86,7 +86,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
   const slicePng = () => canvas.current?.toBlob((blob) => blob && p.onFigure("slice.png", blob), "image/png");
 
   return (
-    <div className="ui-stack">
+    <div className="ui-split-box"><div className="ui-split">
       <section className="ui-panel" aria-label="Surfaces">
         {p.surfaces.kind === "loading" && <Spinner label="Computing the surface" />}
         {p.surfaces.kind === "error" && (
@@ -132,6 +132,6 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
           <Button variant="secondary" disabled={!painted} disabledReason="No slice picture" onPress={slicePng}>Download slice PNG</Button>
         </div>
       </section>
-    </div>
+    </div></div>
   );
 }

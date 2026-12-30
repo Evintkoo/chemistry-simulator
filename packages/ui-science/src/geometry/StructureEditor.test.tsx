@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, renderThemed } from "../../../ui/src/testdata/render.tsx";
 import { atom, scene } from "../viewer/testdata/atoms.ts";
 import { StructureEditor } from "./StructureEditor.tsx";
@@ -74,4 +74,18 @@ it("does nothing when there is nothing to undo or redo", async () => {
   await userEvent.keyboard("{Control>}z{/Control}");
   await userEvent.keyboard("{Control>}y{/Control}");
   expect(calls).toEqual([]);
+});
+
+it.each([[1280, true], [390, false]])("at %s px the table stands beside the view: %s", async (width, beside) => {
+  await page.viewport(width, 800);
+  const rendered = renderThemed(
+    <StructureEditor label="Structure" scene={scene([atom(1)])} selectedIds={[]} onSelect={() => {}}
+      rows={[{ id: 1, species: "Ar", raw: ["0", "0", "0"] }]} unit="sigma" readOnly={false} errors={{}} onEdit={() => {}}
+      saveState="saved" canUndo={false} canRedo={false} onUndo={() => {}} onRedo={() => {}} onSave={() => {}} onReload={() => {}} />,
+  );
+  await expect.poll(() => rendered.container.querySelector("canvas")?.getBoundingClientRect().width ?? 0).toBeGreaterThan(300);
+  const canvas = rendered.container.querySelector("canvas")!.getBoundingClientRect();
+  const table = rendered.container.querySelector("table")!.getBoundingClientRect();
+  expect(table.left >= canvas.right).toBe(beside);
+  expect(table.top >= canvas.bottom).toBe(!beside);
 });

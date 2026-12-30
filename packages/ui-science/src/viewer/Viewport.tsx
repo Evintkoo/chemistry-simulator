@@ -70,7 +70,7 @@ export function Viewport(p: ViewportProps & { hasWebgl2?(): boolean }) {
       {total > budget && <p role="status">{`${count(budget)} of ${count(total)} shown`}</p>}
       {/* The lost canvas stays mounted, hidden, so that the restore can still be reported. */}
       {available && (
-        <div style={{ height: 400, display: lost ? "none" : "block" }}>
+        <div style={{ height: "clamp(320px, 65vh, 720px)", display: lost ? "none" : "block" }}>
           <Scene3D
             key={generation}
             label={p.label}

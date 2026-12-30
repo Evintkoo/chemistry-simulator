@@ -5,6 +5,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, type InstancedMesh, Matrix4, Spherical, Vector3, type WebGLRenderer } from "three";
 import { decimate } from "./decimate.ts";
+import { fitDistance } from "./fit.ts";
 import { pickId } from "./picking.ts";
 
 export const BUDGET_3D = 10_000;
@@ -20,21 +21,32 @@ export function selectedIndices(atoms: readonly Atom[], selectedIds: readonly nu
   return indices;
 }
 
-/** Center and radius of a sphere around all atoms. */
-function bounds(scene: ViewScene): { center: [number, number, number]; radius: number } {
+const FOV = 45;
+const MARGIN = 1.1;
+
+/** Centre and half edge lengths of the box around the cell, the atoms and the surfaces. */
+function bounds(scene: ViewScene): { center: [number, number, number]; half: [number, number, number] } {
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
+  const include = (d: number, from: number, to: number) => {
+    low[d] = Math.min(low[d]!, from);
+    high[d] = Math.max(high[d]!, to);
+  };
   for (const a of scene.atoms) {
+    for (let d = 0; d < 3; d += 1) include(d, a.position[d]! - a.radius, a.position[d]! + a.radius);
+  }
+  for (const { mesh } of scene.meshes ?? []) {
+    mesh.positions.forEach((v, i) => include(i % 3, v, v));
+  }
+  if (scene.cell !== null) {
     for (let d = 0; d < 3; d += 1) {
-      low[d] = Math.min(low[d]!, a.position[d]! - a.radius);
-      high[d] = Math.max(high[d]!, a.position[d]! + a.radius);
+      const edges = scene.cell.map((vector) => vector[d]!);
+      include(d, edges.reduce((sum, v) => sum + Math.min(v, 0), 0), edges.reduce((sum, v) => sum + Math.max(v, 0), 0));
     }
   }
-  if (scene.atoms.length === 0) return { center: [0, 0, 0], radius: 1 };
-  return {
-    center: [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2, (low[2]! + high[2]!) / 2],
-    radius: Math.hypot(high[0]! - low[0]!, high[1]! - low[1]!, high[2]! - low[2]!) / 2,
-  };
+  if (low[0] === Infinity) return { center: [0, 0, 0], half: [1, 1, 1] };
+  const center = [0, 1, 2].map((d) => (low[d]! + high[d]!) / 2) as [number, number, number];
+  return { center, half: [0, 1, 2].map((d) => Math.max((high[d]! - low[d]!) / 2, 0.5)) as [number, number, number] };
 }
 
 function Atoms(p: { atoms: readonly Atom[]; selectedIds: readonly number[]; onSelect(ids: readonly number[]): void }) {
@@ -119,18 +131,21 @@ function Surface({ entry }: { entry: NonNullable<ViewScene["meshes"]>[number] })
 function Rig(p: ViewportProps & { element: HTMLDivElement | null }) {
   const { gl, scene, camera, invalidate } = useThree();
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
-  const [{ center, radius }] = useState(() => bounds(p.scene));
+  const [{ center, half }] = useState(() => bounds(p.scene));
+  const aspect = useThree((s) => s.size.width / s.size.height);
   const latest = useRef(p);
   latest.current = p;
 
   useLayoutEffect(() => {
-    camera.position.set(center[0], center[1], center[2] + radius * 3.2);
+    const radius = Math.hypot(...half);
+    const distance = fitDistance([half[0] * MARGIN, half[1] * MARGIN, half[2]], FOV, aspect);
+    camera.position.set(center[0], center[1], center[2] + distance);
     camera.near = radius / 100;
-    camera.far = radius * 100;
+    camera.far = distance + radius * 100;
     camera.lookAt(...center);
     camera.updateProjectionMatrix();
     invalidate();
-  }, [camera, center, radius, invalidate]);
+  }, [camera, center, half, aspect, invalidate]);
 
   useEffect(() => {
     scene.onAfterRender = () => latest.current.onRendered?.();
@@ -211,7 +226,7 @@ export function Scene3D(p: ViewportProps & { onGl?(gl: WebGLRenderer): void }) {
       <Canvas
         frameloop="demand"
         dpr={[1, 2]}
-        camera={{ fov: 45 }}
+        camera={{ fov: FOV }}
         onPointerMissed={() => p.onSelect([])}
         onCreated={({ gl }) => {
           gl.domElement.tabIndex = 0;

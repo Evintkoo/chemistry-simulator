@@ -17,3 +17,10 @@ test.each([360, 768, 1024, 1440])("at %s px: one h1, actions, content and no sid
   expect(container.querySelector("main")).toBeNull();
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 });
+
+test("a page uses the whole width of a wide screen", async () => {
+  await page.viewport(1920, 900);
+  const { container } = renderThemed(<Page heading="Title">Body</Page>);
+  const box = container.querySelector(".ui-page")!.getBoundingClientRect();
+  expect(box.width).toBeGreaterThan(window.innerWidth - 32);
+});

@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, renderThemed } from "../../../ui/src/testdata/render.tsx";
 import { atom, scene } from "./testdata/atoms.ts";
 import { Viewport } from "./Viewport.tsx";
@@ -77,4 +77,12 @@ it("survives a lost context and returns on retry", async () => {
   await userEvent.click([...container.querySelectorAll("button")].find((b) => b.textContent === "Retry 3D")!);
   await expect.poll(() => container.querySelector("table")).toBeNull();
   expect(container.querySelector("canvas")).not.toBeNull();
+});
+
+it("takes its height from the window", async () => {
+  const before = [window.innerWidth, window.innerHeight] as const;
+  await page.viewport(1280, 1000);
+  const { container } = renderThemed(<Viewport label="Atoms" scene={two} selectedIds={[]} onSelect={() => {}} />);
+  await expect.poll(() => container.querySelector("canvas")?.getBoundingClientRect().height).toBeCloseTo(650, 0);
+  await page.viewport(...before);
 });

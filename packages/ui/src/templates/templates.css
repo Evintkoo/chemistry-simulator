@@ -19,10 +19,15 @@ aside.ui-side { width: var(--inspector-width); border-left: 1px solid var(--bord
 .ui-bottom { border-top: 1px solid var(--border); background: var(--raised); }
 .ui-separator { height: 8px; cursor: row-resize; background: var(--border); touch-action: none; }
 .ui-bottom-body { overflow: auto; padding: var(--space-3) var(--space-4); }
-.ui-page { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; max-width: 1280px; }
+.ui-page { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .ui-page > * { min-width: 0; }
 .ui-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.ui-docs { max-width: 72ch; }
+.ui-docs { width: 100%; max-width: 72ch; margin-inline: auto; }
+/* A view with its side panel: beside it where there is room for both, below it otherwise. */
+.ui-split-box { container-type: inline-size; width: 100%; min-width: 0; }
+.ui-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.ui-split > * { min-width: 0; }
+@container (min-width: 720px) { .ui-split { grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); } }
 .ui-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 @media (min-width: 1280px) { .ui-editor { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 .ui-viewport-slot { width: 100%; min-width: 0; background: var(--canvas); }

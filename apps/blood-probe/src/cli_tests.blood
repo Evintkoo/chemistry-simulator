@@ -1,7 +1,9 @@
 namespace probe.cli
 
 test "no command exits 2" {
-    provide { std.sys.Env.Test, std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Clock.Test } {
-        assert main() == 2
+    provide { std.sys.Host } {
+        provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.Clock.Test } {
+            assert main() == 2
+        }
     }
 }

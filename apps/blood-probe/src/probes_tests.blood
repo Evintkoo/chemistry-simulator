@@ -1,7 +1,7 @@
 namespace probe.probes
 
 test "unknown probe exits 2" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.Host } {
         provide { std.sys.Stdio.Capture } {
             assert run("nope", []) == 2
         }
@@ -9,14 +9,15 @@ test "unknown probe exits 2" {
 }
 
 test "files probe replaces target" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("probe")?
+        defer t.close() ?? ()
+        std.sys.write_text("${t.path()}/target", "old")?
         provide { std.sys.Stdio.Capture } {
-            std.sys.Fs.make_dir_all("/d")?
-            std.sys.write_text("/d/target", "old")?
             std.sys.Stdio.Capture.feed_text("new bytes")
-            assert run("files", ["--dir", "/d"]) == 0
-            assert std.sys.Fs.read_text("/d/target")? == "new bytes"
-            assert !std.sys.Fs.exists("/d/target.tmp")?
+            assert run("files", ["--dir", t.path()]) == 0
         }
+        assert std.sys.Fs.read_text("${t.path()}/target")? == "new bytes"
+        assert !std.sys.Fs.exists("${t.path()}/target.tmp")?
     }
 }

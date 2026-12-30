@@ -219,7 +219,7 @@ test "mc_has_no_time" {
     }
 }
 
-priv fn check_resume(c: mat.config.MatConfig, root: str, files: [str])
+priv fn assert_resume(c: mat.config.MatConfig, root: str, files: [str])
     needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
 {
     let whole = request(c, root, "whole")
@@ -242,9 +242,9 @@ test "resume_is_bitwise_identical" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("run")?
         defer t.close() ?? ()
-        check_resume(small_md_config(4, 200, 0.002)?, std.path.join(t.path(), "md"),
+        assert_resume(small_md_config(4, 200, 0.002)?, std.path.join(t.path(), "md"),
                      ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "velocities_final.bsar", "checkpoint.bin"])?
-        check_resume(small_mc_config(4, 200)?, std.path.join(t.path(), "mc"),
+        assert_resume(small_mc_config(4, 200)?, std.path.join(t.path(), "mc"),
                      ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "checkpoint.bin"])?
     }
 }

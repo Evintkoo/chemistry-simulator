@@ -16,7 +16,7 @@ function materials(text: Uint8Array, options: ImportOptions) {
   return { structure: got.value.structure as MaterialsStructure, warnings: got.value.warnings };
 }
 
-function refused(text: Uint8Array, options: ImportOptions, code: string, path: string, reason: string) {
+function expectRefused(text: Uint8Array, options: ImportOptions, code: string, path: string, reason: string) {
   expect(parseStructure(text, options)).toMatchObject({ ok: false, error: { code, issues: [{ path, code: reason }] } });
 }
 
@@ -37,39 +37,39 @@ it("extended XYZ reads an orthorhombic lattice and warns about other keys", () =
 });
 
 it("refuses each bad file with its line (F9)", () => {
-  refused(file(["A 1 1 1"], "", 2), XYZ, "scientific_validation", "/line/4", "count_mismatch");
-  refused(file(["A 1 1 1", "A 2 2 2"], "", 1), XYZ, "scientific_validation", "/line/4", "extra_lines");
-  refused(bytes("x\n\nA 1 1 1\n"), XYZ, "scientific_validation", "/line/1", "atom_count");
-  refused(file(["A 1 1"]), XYZ, "scientific_validation", "/line/3", "bad_row");
-  refused(file(["A 1 1 1", "A 1 NaN 1"]), XYZ, "scientific_validation", "/line/4", "non_finite");
-  refused(file(["A 1 1e999 1"]), XYZ, "scientific_validation", "/line/3", "non_finite");
-  refused(file(["Ar 1 1 1", "Kr 2 2 2"]), XYZ, "scientific_validation", "/line/4", "multiple_species");
-  refused(file(["A 1 1 1"], 'Lattice="4 1 0 0 5 0 0 0 6"'), EXT, "unsupported", "/line/2", "non_orthorhombic");
-  refused(file(["A 1 1 1"], "Properties=species:S:1:pos:R:3:vel:R:3"), EXT, "unsupported", "/line/2", "properties");
-  refused(file(["A 1 1 1"]), { format: "xyz", units: "lj_reduced" }, "scientific_validation", "/cell", "cell_required");
-  refused(file(["Xx 0 0 0"]), MOL, "scientific_validation", "/line/3", "unknown_element");
-  refused(new Uint8Array([49, 10, 0xff, 10]), XYZ, "scientific_validation", "/file", "invalid_utf8");
+  expectRefused(file(["A 1 1 1"], "", 2), XYZ, "scientific_validation", "/line/4", "count_mismatch");
+  expectRefused(file(["A 1 1 1", "A 2 2 2"], "", 1), XYZ, "scientific_validation", "/line/4", "extra_lines");
+  expectRefused(bytes("x\n\nA 1 1 1\n"), XYZ, "scientific_validation", "/line/1", "atom_count");
+  expectRefused(file(["A 1 1"]), XYZ, "scientific_validation", "/line/3", "bad_row");
+  expectRefused(file(["A 1 1 1", "A 1 NaN 1"]), XYZ, "scientific_validation", "/line/4", "non_finite");
+  expectRefused(file(["A 1 1e999 1"]), XYZ, "scientific_validation", "/line/3", "non_finite");
+  expectRefused(file(["Ar 1 1 1", "Kr 2 2 2"]), XYZ, "scientific_validation", "/line/4", "multiple_species");
+  expectRefused(file(["A 1 1 1"], 'Lattice="4 1 0 0 5 0 0 0 6"'), EXT, "unsupported", "/line/2", "non_orthorhombic");
+  expectRefused(file(["A 1 1 1"], "Properties=species:S:1:pos:R:3:vel:R:3"), EXT, "unsupported", "/line/2", "properties");
+  expectRefused(file(["A 1 1 1"]), { format: "xyz", units: "lj_reduced" }, "scientific_validation", "/cell", "cell_required");
+  expectRefused(file(["Xx 0 0 0"]), MOL, "scientific_validation", "/line/3", "unknown_element");
+  expectRefused(new Uint8Array([49, 10, 0xff, 10]), XYZ, "scientific_validation", "/file", "invalid_utf8");
 });
 
 it("limits the line length to 4096 bytes and the file to 64 MiB", () => {
   expect(parseStructure(file(["A 1 1 1"], "c".repeat(4096)), XYZ).ok).toBe(true);
-  refused(file(["A 1 1 1"], "c".repeat(4097)), XYZ, "scientific_validation", "/line/2", "line_too_long");
+  expectRefused(file(["A 1 1 1"], "c".repeat(4097)), XYZ, "scientific_validation", "/line/2", "line_too_long");
   // Padded with blank lines of legal length.
   const big = new Uint8Array(MAX_FILE_BYTES + 1).fill(32);
   for (let i = 0; i < big.length; i += 4000) big[i] = 10;
   big.set(file(["A 1 1 1"]));
   expect(parseStructure(big.subarray(0, MAX_FILE_BYTES), XYZ).ok).toBe(true);
-  refused(big, XYZ, "payload_too_large", "/file", "file_too_large");
+  expectRefused(big, XYZ, "payload_too_large", "/file", "file_too_large");
 });
 
 it("limits materials to 32768 atoms and molecules to 64", () => {
   const grid = (n: number) => Array.from({ length: n }, (_, i) => `A ${i % 33} ${Math.floor(i / 33) % 33} ${Math.floor(i / 1089)}`);
   const big: ImportOptions = { format: "xyz", units: "lj_reduced", cell: [40, 40, 40] };
   expect(parseStructure(file(grid(32768)), big).ok).toBe(true);
-  refused(file(grid(32769)), big, "scientific_validation", "/line/1", "atom_count");
+  expectRefused(file(grid(32769)), big, "scientific_validation", "/line/1", "atom_count");
   const chain = (n: number) => Array.from({ length: n }, (_, i) => `He ${i} 0 0`);
   expect(parseStructure(file(chain(64)), MOL).ok).toBe(true);
-  refused(file(chain(65)), MOL, "scientific_validation", "/line/1", "atom_count");
+  expectRefused(file(chain(65)), MOL, "scientific_validation", "/line/1", "atom_count");
 });
 
 it("converts a molecule to bohr", () => {

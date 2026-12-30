@@ -55,7 +55,7 @@ function parseExtxyz(path: string): number[][] {
   }));
 }
 
-async function journey(page: Page): Promise<void> {
+async function expectJourney(page: Page): Promise<void> {
   const pid = (await newProject("materials")).id;
   await open(page, pid);
 
@@ -159,14 +159,14 @@ async function journey(page: Page): Promise<void> {
 }
 
 test("T-M-D01 T-M-S02 structure lab: lattices, vacancy, import and draft", async ({ page }) => {
-  await journey(page);
+  await expectJourney(page);
 });
 
 test("T-M-D01 structure lab with WebGL disabled", async () => {
   const browser = await chromium.launch(webglOff);
   try {
     const page = await browser.newPage();
-    await journey(page);
+    await expectJourney(page);
     await expect(page.getByText("3D view is not available in this browser.")).toBeVisible();
   } finally {
     await browser.close();

@@ -9,14 +9,14 @@ async function run(mode: string, env: Record<string, string>): Promise<number> {
   return code;
 }
 
-async function withServer(status: number, test: (port: number, hosts: string[]) => Promise<void>) {
+async function withServer(status: number, check: (port: number, hosts: string[]) => Promise<void>) {
   const hosts: string[] = [];
   const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
     hosts.push(`${new URL(req.url).pathname} ${req.headers.get("host")}`);
     return new Response("{}", { status });
   });
   try {
-    await test(server.addr.port, hosts);
+    await check(server.addr.port, hosts);
   } finally {
     await server.shutdown();
   }

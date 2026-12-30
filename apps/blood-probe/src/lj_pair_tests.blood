@@ -24,18 +24,18 @@ fn config(second: [f64; 3], mode: CutoffMode) -> ProbeConfig {
 
 fn near(got: f64, want: f64) -> bool { core.testkit.close(got, want, 0.0, T_PAIR_RTOL) }
 
-fn on_axis(mode: CutoffMode, energy: f64, fx: f64) fails { core.errors.SimError } {
+fn expect_on_axis(mode: CutoffMode, energy: f64, fx: f64) fails { core.errors.SimError } {
     let p = pair(config([1.5, 0.0, 0.0], mode))?
     assert near(p.energy, energy)
     assert near(p.force_on_0[0], fx)
     assert p.force_on_0[1] == 0.0 && p.force_on_0[2] == 0.0
 }
 
-test "force_shift pair at 1.5" { on_axis(CutoffMode.ForceShift, -0.26502022568977457, 1.1190293535933555)? }
+test "force_shift pair at 1.5" { expect_on_axis(CutoffMode.ForceShift, -0.26502022568977457, 1.1190293535933555)? }
 
-test "energy_shift pair at 1.5" { on_axis(CutoffMode.EnergyShift, -0.3040197031425746, 1.1580288310461555)? }
+test "energy_shift pair at 1.5" { expect_on_axis(CutoffMode.EnergyShift, -0.3040197031425746, 1.1580288310461555)? }
 
-test "truncate pair at 1.5" { on_axis(CutoffMode.Truncate, -0.3203365942785746, 1.1580288310461555)? }
+test "truncate pair at 1.5" { expect_on_axis(CutoffMode.Truncate, -0.3203365942785746, 1.1580288310461555)? }
 
 test "off_axis_pair" {
     let p = pair(config([0.9, -0.8, 0.6], CutoffMode.ForceShift))?

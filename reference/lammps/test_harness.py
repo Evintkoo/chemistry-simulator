@@ -15,7 +15,7 @@ import fetch_nist  # noqa: E402
 import gen_fixtures  # noqa: E402
 import time_snapshots  # noqa: E402
 
-lammps = pytest.importorskip("lammps", reason="runs in the harness container only")
+import lammps  # noqa: E402  (the harness container has it; anywhere else these tests must fail)
 
 pytestmark = pytest.mark.heavy
 

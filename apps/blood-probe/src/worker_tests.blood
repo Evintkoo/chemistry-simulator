@@ -38,118 +38,159 @@ fn drive(in_dir: str, out_dir: str, stdin: str) -> Ran
 fn count(text: str, part: str) -> u64 { text.split(part).len() - 1 }
 
 /// Runs `config` with its own digest and returns what was printed.
-fn run_config(config: str) -> Ran fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let (in_dir, out_dir) = case_dir("/case", config)?
+fn run_config(config: str) -> Ran needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+        let t = std.r#test.TempDir.with_prefix("worker")?
+        defer t.close() ?? ()
+        let (in_dir, out_dir) = case_dir(t.path(), config)?
         drive(in_dir, out_dir, request_for(config))?
     }
 }
 
-fn refused(config: str, code: str) -> bool {
+fn refused(config: str, code: str) -> bool needs { std.sys.Fs, std.sys.Env } {
     let ran = run_config(config) ?? Ran { code: 9, stdout: "" }
     ran.code == 0 && ran.stdout.contains("\"outcome\":\"failed\"") && ran.stdout.contains("\"code\":\"$code\"")
 }
 
 test "writes_artifacts_and_terminal" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let (in_dir, out_dir) = case_dir("/case", GOOD)?
-        let ran = drive(in_dir, out_dir, request_for(GOOD))?
-        assert ran.code == 0
-        assert count(ran.stdout, "\"kind\":\"metrics\"") == 1
-        assert ran.stdout.contains("\"outcome\":\"succeeded\"")
-        assert ran.stdout.contains("\"manifest_ref\":\"manifest.json\"")
-        for name in ["positions.bsar", "forces.bsar", "checkpoint.bin", "diagnostics.jsonl", "manifest.json"] {
-            assert std.sys.Fs.exists("$out_dir/$name")?
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let (in_dir, out_dir) = case_dir(t.path(), GOOD)?
+            let ran = drive(in_dir, out_dir, request_for(GOOD))?
+            assert ran.code == 0
+            assert count(ran.stdout, "\"kind\":\"metrics\"") == 1
+            assert ran.stdout.contains("\"outcome\":\"succeeded\"")
+            assert ran.stdout.contains("\"manifest_ref\":\"manifest.json\"")
+            for name in ["positions.bsar", "forces.bsar", "checkpoint.bin", "diagnostics.jsonl", "manifest.json"] {
+                assert std.sys.Fs.exists("$out_dir/$name")?
+            }
+            assert !std.sys.Fs.exists("$out_dir/extra.bin")?
+            let manifest = std.sys.Fs.read_text("$out_dir/manifest.json")?
+            assert manifest.contains("\"validity\":\"accepted\"")
+            assert manifest.contains("two-particle probe, not a simulation")
+            assert ran.stdout.contains(core.protocol.sha256_hex(std.bytes.of_str(manifest)))
         }
-        assert !std.sys.Fs.exists("$out_dir/extra.bin")?
-        let manifest = std.sys.Fs.read_text("$out_dir/manifest.json")?
-        assert manifest.contains("\"validity\":\"accepted\"")
-        assert manifest.contains("two-particle probe, not a simulation")
-        assert ran.stdout.contains(core.protocol.sha256_hex(std.bytes.of_str(manifest)))
     }
 }
 
 test "digest_mismatch_fails" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let (in_dir, out_dir) = case_dir("/case", GOOD)?
-        std.sys.write_text("$in_dir/config.json", GOOD.replace("\"seed\":1", "\"seed\":2"))?
-        let ran = drive(in_dir, out_dir, request_for(GOOD))?
-        assert ran.code == 0
-        assert ran.stdout.contains("\"code\":\"config_digest_mismatch\"")
-        assert !std.sys.Fs.exists("$out_dir/manifest.json")?
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let (in_dir, out_dir) = case_dir(t.path(), GOOD)?
+            std.sys.write_text("$in_dir/config.json", GOOD.replace("\"seed\":1", "\"seed\":2"))?
+            let ran = drive(in_dir, out_dir, request_for(GOOD))?
+            assert ran.code == 0
+            assert ran.stdout.contains("\"code\":\"config_digest_mismatch\"")
+            assert !std.sys.Fs.exists("$out_dir/manifest.json")?
+        }
     }
 }
 
 test "cancel_during_hold" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let config = GOOD.replace("\"hold_ms\":0", "\"hold_ms\":10000")
-        let (in_dir, out_dir) = case_dir("/case", config)?
-        std.sys.write_text("$in_dir/cancel", "")?
-        let ran = drive(in_dir, out_dir, request_for(config))?
-        assert ran.stdout.contains("\"outcome\":\"cancelled\"")
-        assert std.sys.Fs.read_text("$out_dir/manifest.json")?.contains("\"validity\":\"partial\"")
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let config = GOOD.replace("\"hold_ms\":0", "\"hold_ms\":10000")
+            let (in_dir, out_dir) = case_dir(t.path(), config)?
+            std.sys.write_text("$in_dir/cancel", "")?
+            let ran = drive(in_dir, out_dir, request_for(config))?
+            assert ran.stdout.contains("\"outcome\":\"cancelled\"")
+            assert std.sys.Fs.read_text("$out_dir/manifest.json")?.contains("\"validity\":\"partial\"")
+        }
     }
 }
 
 test "config_ref_outside_in_refused" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let (in_dir, out_dir) = case_dir("/case", GOOD)?
-        std.sys.write_text("/case/config.json", GOOD)?
-        let digest = core.protocol.sha256_hex(std.bytes.of_str(GOOD))
-        for config_ref in ["../config.json", "/case/config.json"] {
-            let ran = drive(in_dir, out_dir, request(config_ref, digest, "[]"))?
-            assert ran.stdout.contains("\"code\":\"input_integrity\"")
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let root = t.path()
+            let (in_dir, out_dir) = case_dir(t.path(), GOOD)?
+            std.sys.write_text("$root/config.json", GOOD)?
+            let digest = core.protocol.sha256_hex(std.bytes.of_str(GOOD))
+            for config_ref in ["../config.json", "$root/config.json"] {
+                let ran = drive(in_dir, out_dir, request(config_ref, digest, "[]"))?
+                assert ran.stdout.contains("\"code\":\"input_integrity\"")
+            }
+            assert !std.sys.Fs.exists("$out_dir/manifest.json")?
         }
-        assert !std.sys.Fs.exists("$out_dir/manifest.json")?
     }
 }
 
 test "failed_writes_no_manifest" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let config = finish("failed")
-        let (in_dir, out_dir) = case_dir("/case", config)?
-        let ran = drive(in_dir, out_dir, request_for(config))?
-        assert ran.stdout.contains("\"code\":\"non_finite\"")
-        assert ran.stdout.contains("\"manifest_sha256\":null")
-        assert !std.sys.Fs.exists("$out_dir/manifest.json")?
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let config = finish("failed")
+            let (in_dir, out_dir) = case_dir(t.path(), config)?
+            let ran = drive(in_dir, out_dir, request_for(config))?
+            assert ran.stdout.contains("\"code\":\"non_finite\"")
+            assert ran.stdout.contains("\"manifest_sha256\":null")
+            assert !std.sys.Fs.exists("$out_dir/manifest.json")?
+        }
     }
 }
 
-fn partial_outcome(name: str) fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
+fn expect_partial_outcome(name: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+        let t = std.r#test.TempDir.with_prefix("worker")?
+        defer t.close() ?? ()
         let config = finish(name)
-        let (in_dir, out_dir) = case_dir("/case", config)?
+        let (in_dir, out_dir) = case_dir(t.path(), config)?
         let ran = drive(in_dir, out_dir, request_for(config))?
         assert ran.stdout.contains("\"outcome\":\"$name\"")
         assert std.sys.Fs.read_text("$out_dir/manifest.json")?.contains("\"validity\":\"partial\"")
     }
 }
 
-test "nonconverged_is_partial" { partial_outcome("nonconverged")? }
+test "nonconverged_is_partial" {
+    provide { std.sys.Host } {
+        expect_partial_outcome("nonconverged")?
+    }
+}
 
-test "finish_cancelled_is_partial" { partial_outcome("cancelled")? }
+test "finish_cancelled_is_partial" {
+    provide { std.sys.Host } {
+        expect_partial_outcome("cancelled")?
+    }
+}
 
 test "hold_1000_emits_steps_1_to_5_total_5" {
-    let ran = run_config(GOOD.replace("\"hold_ms\":0", "\"hold_ms\":1000"))?
-    assert count(ran.stdout, "\"kind\":\"metrics\"") == 5
-    for step in ["1", "2", "3", "4", "5"] {
-        assert ran.stdout.contains("\"step\":$step,\"total\":5")
+    provide { std.sys.Host } {
+        let ran = run_config(GOOD.replace("\"hold_ms\":0", "\"hold_ms\":1000"))?
+        assert count(ran.stdout, "\"kind\":\"metrics\"") == 5
+        for step in ["1", "2", "3", "4", "5"] {
+            assert ran.stdout.contains("\"step\":$step,\"total\":5")
+        }
     }
 }
 
 test "unknown_key_refused" {
-    assert refused(GOOD.replace("\"seed\":1", "\"seed\":1,\"extra\":1"), "invalid_shape")
+    provide { std.sys.Host } {
+        assert refused(GOOD.replace("\"seed\":1", "\"seed\":1,\"extra\":1"), "invalid_shape")
+    }
 }
 
 test "hold_ms_600001_refused" {
-    assert refused(GOOD.replace("\"hold_ms\":0", "\"hold_ms\":600001"), "invalid_shape")
-    let limit = GOOD.replace("\"hold_ms\":0", "\"hold_ms\":600000")
-    assert decode_config(std.bytes.of_str(limit))?.hold_ms == 600000
+    provide { std.sys.Host } {
+        assert refused(GOOD.replace("\"hold_ms\":0", "\"hold_ms\":600001"), "invalid_shape")
+        let limit = GOOD.replace("\"hold_ms\":0", "\"hold_ms\":600000")
+        assert decode_config(std.bytes.of_str(limit))?.hold_ms == 600000
+    }
 }
 
-fn input_case(artifact: str, stored: str, name: str) -> str fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let (in_dir, out_dir) = case_dir("/case", GOOD)?
+fn input_case(artifact: str, stored: str, name: str) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+        let t = std.r#test.TempDir.with_prefix("worker")?
+        defer t.close() ?? ()
+        let (in_dir, out_dir) = case_dir(t.path(), GOOD)?
         let dir = "$in_dir/inputs/$name"
         std.sys.Fs.make_dir_all(dir)?
         std.sys.write_text("$dir/$artifact", stored)?
@@ -166,43 +207,57 @@ fn input_case(artifact: str, stored: str, name: str) -> str fails { std.sys.IoEr
 }
 
 test "valid_input_accepted" {
-    assert input_case("a.bin", "abc", "scf")?.contains("\"outcome\":\"succeeded\"")
+    provide { std.sys.Host } {
+        assert input_case("a.bin", "abc", "scf")?.contains("\"outcome\":\"succeeded\"")
+    }
 }
 
 test "tampered_input_is_input_integrity" {
-    assert input_case("a.bin", "abd", "scf")?.contains("\"code\":\"input_integrity\"")
+    provide { std.sys.Host } {
+        assert input_case("a.bin", "abd", "scf")?.contains("\"code\":\"input_integrity\"")
+    }
 }
 
 test "previous_without_checkpoint_refused" {
-    assert input_case("a.bin", "abc", "previous")?.contains("\"code\":\"incompatible_checkpoint\"")
-    assert input_case("checkpoint.bin", "abc", "previous")?.contains("\"outcome\":\"succeeded\"")
+    provide { std.sys.Host } {
+        assert input_case("a.bin", "abc", "previous")?.contains("\"code\":\"incompatible_checkpoint\"")
+        assert input_case("checkpoint.bin", "abc", "previous")?.contains("\"outcome\":\"succeeded\"")
+    }
 }
 
 test "extra_artifact_has_requested_bytes" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let config = GOOD.replace("\"extra_artifact_bytes\":0", "\"extra_artifact_bytes\":1000")
-        let (in_dir, out_dir) = case_dir("/case", config)?
-        let ran = drive(in_dir, out_dir, request_for(config))?
-        assert ran.stdout.contains("\"outcome\":\"succeeded\"")
-        let extra = std.sys.Fs.read("$out_dir/extra.bin")?
-        assert extra.len() == 1000
-        assert extra[250] == 250 && extra[251] == 0 && extra[999] == 246
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let config = GOOD.replace("\"extra_artifact_bytes\":0", "\"extra_artifact_bytes\":1000")
+            let (in_dir, out_dir) = case_dir(t.path(), config)?
+            let ran = drive(in_dir, out_dir, request_for(config))?
+            assert ran.stdout.contains("\"outcome\":\"succeeded\"")
+            let extra = std.sys.Fs.read("$out_dir/extra.bin")?
+            assert extra.len() == 1000
+            assert extra[250] == 250 && extra[251] == 0 && extra[999] == 246
+        }
     }
 }
 
 test "extra_over_budget_refused" {
-    // The request budget is 64 MiB.
-    let config = GOOD.replace("\"extra_artifact_bytes\":0", "\"extra_artifact_bytes\":67108865")
-    assert refused(config, "budget_exceeded")
+    provide { std.sys.Host } {
+        // The request budget is 64 MiB.
+        let config = GOOD.replace("\"extra_artifact_bytes\":0", "\"extra_artifact_bytes\":67108865")
+        assert refused(config, "budget_exceeded")
+    }
 }
 
 test "capabilities_reply" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
-        let line = r#"{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities"}"#
-        let ran = drive("/nowhere", "/nowhere", "$line\n")?
-        assert ran.code == 0
-        let head = r#"{"protocol":"1.0","type":"capabilities","request_id":"r1","engine_version":"0.1.0","#
-        let tail = r#""features":["md","mc","relax","analyze","resume","scf","field"],"schema_versions":["1.0"]}"#
-        assert ran.stdout == "$head$tail\n"
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let line = r#"{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities"}"#
+            let ran = drive("/nowhere", "/nowhere", "$line\n")?
+            assert ran.code == 0
+            let head = r#"{"protocol":"1.0","type":"capabilities","request_id":"r1","engine_version":"0.1.0","#
+            let tail = r#""features":["md","mc","relax","analyze","resume","scf","field"],"schema_versions":["1.0"]}"#
+            assert ran.stdout == "$head$tail\n"
+        }
     }
 }

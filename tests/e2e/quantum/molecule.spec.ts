@@ -36,7 +36,7 @@ async function revisions(projectId: string) {
 
 const atomsOf = (revision: { structure: unknown }) => (revision.structure as { atoms: { id: number; xyz_bohr: number[] }[] }).atoms;
 
-async function importsH2(page: Page): Promise<void> {
+async function expectImportsH2(page: Page): Promise<void> {
   const project = await unwrap(api().createProject({ name: "molecule H2", edition: "quantum" }));
   await open(page, project.id);
   const text = example("h2.xyz");
@@ -56,14 +56,14 @@ async function importsH2(page: Page): Promise<void> {
 
 test("T-Q-D01 T-Q-S02 molecule import, distance and original file", async ({ page }) => {
   const watched = watchPage(page);
-  await importsH2(page);
+  await expectImportsH2(page);
   watched.assertClean();
 });
 
 test("T-Q-D01 T-Q-S02 molecule without WebGL and without a mouse", async () => {
   const off = await webglOff();
   try {
-    await importsH2(off.page);
+    await expectImportsH2(off.page);
   } finally {
     await off.close();
   }

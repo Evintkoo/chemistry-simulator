@@ -61,23 +61,23 @@ def test_missing_case_fails():
     assert [r["case"] for r in parity.compare(a, b) if not r["ok"]] == ["scf-h2"]
 
 
-def refused(a, b, word):
+def assert_refused(a, b, word):
     with pytest.raises(parity.Refused, match=word):
         parity.compare(a, b)
 
 
 def test_same_arch_refused():
-    refused(record(), record("arm64", "b"), "same_arch")
+    assert_refused(record(), record("arm64", "b"), "same_arch")
 
 
 def test_same_digest_refused():
-    refused(record(), record("amd64", "a"), "same_digest")
+    assert_refused(record(), record("amd64", "a"), "same_digest")
 
 
 def test_git_differs_refused():
     a, b = pair()
     b["git"] = "c2"
-    refused(a, b, "git_differs")
+    assert_refused(a, b, "git_differs")
 
 
 def test_compare_command_exits_1_on_the_same_record(tmp_path):

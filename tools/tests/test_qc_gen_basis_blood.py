@@ -2,6 +2,8 @@ import hashlib
 import json
 import shutil
 
+import pytest
+
 import qc_gen_basis_blood as gen
 
 
@@ -43,8 +45,5 @@ def test_source_digest_mismatch_fails(tmp_path, capsys):
 
 
 def test_raw_string_terminator_is_refused():
-    try:
+    with pytest.raises(gen.BasisDataError):
         gen._raw('a"#b')
-    except gen.BasisDataError:
-        return
-    raise AssertionError("accepted a raw string terminator")

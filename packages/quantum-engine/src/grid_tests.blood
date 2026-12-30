@@ -247,7 +247,7 @@ priv fn reference_options() -> qc.scf.Options {
 }
 
 /// Density from the reference matrix and every orbital of our own SCF, on the reference grid.
-priv fn compare_field(field_name: str, density_tol: f64)
+priv fn assert_field_matches(field_name: str, density_tol: f64)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
     fails { core.errors.SimError, qc.job.Cancelled, std.sys.IoError, std.Malformed, std.json.Bad, std.NotFound }
 {
@@ -274,9 +274,9 @@ priv fn compare_field(field_name: str, density_tol: f64)
 }
 
 test "field_matches_pyscf" {
-    provide { std.sys.Host } { compare_field("field-h2", 1.0e-6)? }
+    provide { std.sys.Host } { assert_field_matches("field-h2", 1.0e-6)? }
 }
 
 test "field_h2o_matches_pyscf" {
-    provide { std.sys.Host } { compare_field("field-h2o", 1.0e-6)? }
+    provide { std.sys.Host } { assert_field_matches("field-h2o", 1.0e-6)? }
 }

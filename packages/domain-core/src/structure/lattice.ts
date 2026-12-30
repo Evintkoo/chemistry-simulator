@@ -10,7 +10,7 @@ export type LatticeSpec = { kind: LatticeKind; cells: [number, number, number]; 
 const BASIS: Record<LatticeKind, readonly (readonly [number, number, number])[]> = {
   sc: [[0, 0, 0]],
   bcc: [[0, 0, 0], [0.5, 0.5, 0.5]],
-  fcc: [[0, 0, 0], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]],
+  fcc: [[0, 0, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]],
 };
 
 function refuse(path: string, code: string, message: string): Result<never, DomainError> {

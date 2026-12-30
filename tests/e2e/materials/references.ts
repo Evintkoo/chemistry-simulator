@@ -18,7 +18,7 @@ export function referenceRows(verifyStdout: string): ReferenceRow[] {
       if (line.status === "not_applicable") return [];
       if (line.tolerance === null) throw new Error(`${line.gate}: a row without a tolerance`);
       return [{
-        gate: line.gate, datasetVersion: line.reference_version, measured: line.measured, tolerance: line.tolerance,
+        gate: line.gate, datasetVersion: `${line.reference_version}/${line.case}`, measured: line.measured, tolerance: line.tolerance,
         status: line.status, inputSha256: line.input_sha256, engineDigest: line.workerDigests.bmat, citation: line.reference_version,
       }];
     });

@@ -37,7 +37,7 @@ export function ReferencePanel(p: ReferencePanelProps) {
           </thead>
           <tbody>
             {p.entries.map((e) => (
-              <tr key={`${e.gate} ${e.datasetVersion}`}>
+              <tr key={`${e.gate} ${e.datasetVersion} ${e.inputSha256}`}>
                 <td>{e.gate}</td>
                 <td>{e.datasetVersion}</td>
                 <td>

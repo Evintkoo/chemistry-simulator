@@ -45,7 +45,7 @@ def materials_rows(bmat: Path, fixtures: Path, citations: dict) -> list[dict]:
     for r in cases:
         if r["tolerance"] is None:
             raise Refused(f"{r['case']} has no tolerance")
-        rows.append({"gate": r["gate"], "datasetVersion": r["reference_version"],
+        rows.append({"gate": r["gate"], "datasetVersion": f"{r['reference_version']}/{r['case']}",
                      "measured": r["measured"], "tolerance": r["tolerance"], "status": "pass",
                      "inputSha256": r["input_sha256"], "engineDigest": digest,
                      "citation": citation(citations, r["reference_version"])})

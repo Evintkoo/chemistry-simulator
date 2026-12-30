@@ -50,6 +50,7 @@ def test_both_editions_have_rows(tree):
     analytic = list((tree / "fixtures" / "analytic" / "quantum").glob("*sto3g.json"))
     assert len(quantum) == len(analytic) >= 2
     assert len(materials) > 0
+    assert len({r["datasetVersion"] for r in materials}) == len(materials)
     assert len(rows) == len(quantum) + len(materials)
     assert all(set(r) == ROW_KEYS and r["status"] == "pass" for r in rows)
     assert {r["engineDigest"] for r in quantum} == {release_references.digest_of(BQCHEM)}
@@ -111,3 +112,13 @@ def test_duplicate_key_exits_1(tree, capsys):
     shutil.copy(quantum / "h2-sto3g.json", quantum / "again-sto3g.json")
     assert run(tree)[0] == 1
     assert "duplicate row" in capsys.readouterr().err
+
+
+def test_materials_rows_name_their_case(tmp_path):
+    rows = [{"gate": "M-G05", "status": "pass", "case": case, "tolerance": 1, "measured": 0,
+             "reference_version": "v1", "input_sha256": case} for case in ("cubic", "slab")]
+    fake = tmp_path / "bmat"
+    fake.write_text("#!/usr/bin/env python3\n" + "".join(f"print({json.dumps(r)!r})\n" for r in rows))
+    fake.chmod(0o755)
+    named = release_references.materials_rows(fake, tmp_path, {"v1": "c"})
+    assert [r["datasetVersion"] for r in named] == ["v1/cubic", "v1/slab"]

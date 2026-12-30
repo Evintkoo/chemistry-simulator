@@ -1,0 +1,1752 @@
+[
+ {
+  "angstrom": 0.5,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.9448630623128851
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.50"
+ },
+ {
+  "angstrom": 0.6,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.133835674775462
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.60"
+ },
+ {
+  "angstrom": 0.7,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3228082872380391
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.70"
+ },
+ {
+  "angstrom": 0.71,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3417055484842968
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.71"
+ },
+ {
+  "angstrom": 0.72,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3606028097305545
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.72"
+ },
+ {
+  "angstrom": 0.73,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3795000709768122
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.73"
+ },
+ {
+  "angstrom": 0.74,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.39839733222307
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.74"
+ },
+ {
+  "angstrom": 0.75,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4172945934693277
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.75"
+ },
+ {
+  "angstrom": 0.76,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4361918547155854
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.76"
+ },
+ {
+  "angstrom": 0.77,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.455089115961843
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.77"
+ },
+ {
+  "angstrom": 0.78,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4739863772081008
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.78"
+ },
+ {
+  "angstrom": 0.79,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4928836384543585
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.79"
+ },
+ {
+  "angstrom": 0.8,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.5117808997006164
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.80"
+ },
+ {
+  "angstrom": 0.9,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.7007535121631931
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-0.90"
+ },
+ {
+  "angstrom": 1.0,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.8897261246257702
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.00"
+ },
+ {
+  "angstrom": 1.1,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.0786987370883474
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.10"
+ },
+ {
+  "angstrom": 1.2,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.267671349550924
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.20"
+ },
+ {
+  "angstrom": 1.3,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.4566439620135014
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.30"
+ },
+ {
+  "angstrom": 1.4,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.6456165744760782
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.40"
+ },
+ {
+  "angstrom": 1.5,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.8345891869386555
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.50"
+ },
+ {
+  "angstrom": 1.6,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.0235617994012327
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.60"
+ },
+ {
+  "angstrom": 1.7,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.2125344118638095
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.70"
+ },
+ {
+  "angstrom": 1.8,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.4015070243263863
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.80"
+ },
+ {
+  "angstrom": 1.9,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.590479636788963
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-1.90"
+ },
+ {
+  "angstrom": 2.0,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.7794522492515403
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.00"
+ },
+ {
+  "angstrom": 2.1,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.9684248617141176
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.10"
+ },
+ {
+  "angstrom": 2.2,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.157397474176695
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.20"
+ },
+ {
+  "angstrom": 2.3,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.346370086639271
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.30"
+ },
+ {
+  "angstrom": 2.4,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.535342699101848
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.40"
+ },
+ {
+  "angstrom": 2.5,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.724315311564426
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.50"
+ },
+ {
+  "angstrom": 2.6,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.913287924027003
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.60"
+ },
+ {
+  "angstrom": 2.7,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.10226053648958
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.70"
+ },
+ {
+  "angstrom": 2.8,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.2912331489521565
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.80"
+ },
+ {
+  "angstrom": 2.9,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.480205761414734
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-2.90"
+ },
+ {
+  "angstrom": 3.0,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.669178373877311
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "sto-3g",
+  "basis_sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+  "charge": 0,
+  "name": "h2-sto-3g-3.00"
+ },
+ {
+  "angstrom": 0.5,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.9448630623128851
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.50"
+ },
+ {
+  "angstrom": 0.6,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.133835674775462
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.60"
+ },
+ {
+  "angstrom": 0.7,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3228082872380391
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.70"
+ },
+ {
+  "angstrom": 0.71,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3417055484842968
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.71"
+ },
+ {
+  "angstrom": 0.72,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3606028097305545
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.72"
+ },
+ {
+  "angstrom": 0.73,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.3795000709768122
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.73"
+ },
+ {
+  "angstrom": 0.74,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.39839733222307
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.74"
+ },
+ {
+  "angstrom": 0.75,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4172945934693277
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.75"
+ },
+ {
+  "angstrom": 0.76,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4361918547155854
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.76"
+ },
+ {
+  "angstrom": 0.77,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.455089115961843
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.77"
+ },
+ {
+  "angstrom": 0.78,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4739863772081008
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.78"
+ },
+ {
+  "angstrom": 0.79,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.4928836384543585
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.79"
+ },
+ {
+  "angstrom": 0.8,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.5117808997006164
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.80"
+ },
+ {
+  "angstrom": 0.9,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.7007535121631931
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-0.90"
+ },
+ {
+  "angstrom": 1.0,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     1.8897261246257702
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.00"
+ },
+ {
+  "angstrom": 1.1,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.0786987370883474
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.10"
+ },
+ {
+  "angstrom": 1.2,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.267671349550924
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.20"
+ },
+ {
+  "angstrom": 1.3,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.4566439620135014
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.30"
+ },
+ {
+  "angstrom": 1.4,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.6456165744760782
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.40"
+ },
+ {
+  "angstrom": 1.5,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     2.8345891869386555
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.50"
+ },
+ {
+  "angstrom": 1.6,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.0235617994012327
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.60"
+ },
+ {
+  "angstrom": 1.7,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.2125344118638095
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.70"
+ },
+ {
+  "angstrom": 1.8,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.4015070243263863
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.80"
+ },
+ {
+  "angstrom": 1.9,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.590479636788963
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-1.90"
+ },
+ {
+  "angstrom": 2.0,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.7794522492515403
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.00"
+ },
+ {
+  "angstrom": 2.1,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     3.9684248617141176
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.10"
+ },
+ {
+  "angstrom": 2.2,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.157397474176695
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.20"
+ },
+ {
+  "angstrom": 2.3,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.346370086639271
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.30"
+ },
+ {
+  "angstrom": 2.4,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.535342699101848
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.40"
+ },
+ {
+  "angstrom": 2.5,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.724315311564426
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.50"
+ },
+ {
+  "angstrom": 2.6,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     4.913287924027003
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.60"
+ },
+ {
+  "angstrom": 2.7,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.10226053648958
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.70"
+ },
+ {
+  "angstrom": 2.8,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.2912331489521565
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.80"
+ },
+ {
+  "angstrom": 2.9,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.480205761414734
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-2.90"
+ },
+ {
+  "angstrom": 3.0,
+  "atoms": [
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "z": 1
+   },
+   {
+    "xyz_bohr": [
+     0.0,
+     0.0,
+     5.669178373877311
+    ],
+    "z": 1
+   }
+  ],
+  "basis": "6-31g",
+  "basis_sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+  "charge": 0,
+  "name": "h2-6-31g-3.00"
+ }
+]

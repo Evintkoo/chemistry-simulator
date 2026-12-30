@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { jobList, projectDetail } from "../../../../../tests/web/fixtures.ts";
+import { jobList, jobResponse, projectDetail } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { ProjectRoute } from "./Project.tsx";
 
@@ -20,4 +20,37 @@ it("shows the project and duplicates it from the header", async () => {
   expect((await sent(app, "POST", "/api/v1/projects"))[0]).toMatchObject({
     body: { name: `${projectDetail.name} copy`, edition: projectDetail.edition, duplicateOf: projectDetail.id },
   });
+});
+
+it("cancels, retries and resumes runs, opens one, and leaves after deleting", async () => {
+  const base = jobList.items[0]!;
+  const run = (id: string, state: "running" | "failed" | "cancelled") =>
+    ({ ...base, attempt: { ...base.attempt, id: `0190f000-0000-7000-8000-0000000000${id}`, state, action: "md" } });
+  const running = run("aa", "running");
+  const failed = run("bb", "failed");
+  const cancelled = run("cc", "cancelled");
+  const reply = { status: 202, json: jobResponse };
+  const went: string[] = [];
+  const app = await renderApp(<ProjectRoute projectId={projectDetail.id} hasEditionPages={false} onNavigate={(to) => went.push(to)} />, {
+    [`GET ${path}`]: [{ status: 200, json: projectDetail }],
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [running, failed, cancelled], nextCursor: null } }],
+    [`POST /api/v1/attempts/${running.attempt.id}/cancel`]: [{ status: 202, json: running.attempt }],
+    [`POST /api/v1/attempts/${failed.attempt.id}/retry`]: [reply],
+    [`POST /api/v1/attempts/${cancelled.attempt.id}/resume`]: [reply],
+    [`DELETE ${path}`]: [{ status: 204 }],
+  });
+  const posted = (aid: string, what: string) => expect.poll(async () => (await sent(app, "POST", `/api/v1/attempts/${aid}/${what}`)).length).toBe(1);
+  await userEvent.click(page.getByRole("button", { name: "Open" }).first());
+  await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+  await posted(running.attempt.id, "cancel");
+  await userEvent.click(page.getByRole("button", { name: "Retry" }).first());
+  await posted(failed.attempt.id, "retry");
+  await userEvent.click(page.getByRole("button", { name: "Resume" }));
+  await posted(cancelled.attempt.id, "resume");
+  await userEvent.click(page.getByRole("button", { name: projectDetail.name, exact: true }));
+  await userEvent.click(page.getByRole("button", { name: "Delete" }));
+  await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Delete" }));
+  await expect.poll(() => went).toEqual([
+    `/${projectDetail.edition}/runs/${running.attempt.id}`, `/${projectDetail.edition}/projects/${projectDetail.id}`, "/",
+  ]);
 });

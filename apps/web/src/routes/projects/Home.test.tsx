@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { ok } from "@bstudio/domain-core";
-import { projectList } from "../../../../../tests/web/fixtures.ts";
+import { projectDetail, projectList } from "../../../../../tests/web/fixtures.ts";
 import { cleanup, render } from "../../../../../packages/ui/src/testdata/render.tsx";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { moduleWith } from "../../app/testModules.ts";
@@ -81,4 +81,32 @@ it("starts one project however often the starter is pressed", async () => {
   await button.click();
   await button.click({ force: true });
   expect(started).toBe(1);
+});
+
+it("creates, opens, filters and pages the projects", async () => {
+  const live = projectList.items.find((p) => p.deletedAt === null && p.archivedAt === null)!;
+  const created = projectDetail;
+  const visited: string[] = [];
+  const searches: object[] = [];
+  const app = await renderApp(
+    <HomeRoute search={{ ...search, cursor: "c1" }} modules={modules} onSearch={(s) => searches.push(s)} onNavigate={(to) => visited.push(to)} />,
+    {
+      "GET /api/v1/projects": [{ status: 200, json: { ...projectList, nextCursor: "c2" } }],
+      "POST /api/v1/projects": [{ status: 201, json: created }],
+    },
+  );
+  await userEvent.click(page.getByRole("button", { name: live.name }));
+  await userEvent.click(page.getByRole("button", { name: "Create project" }));
+  await userEvent.fill(page.getByRole("textbox", { name: "Name", exact: true }), "  Argon  ");
+  await userEvent.click(page.getByRole("button", { name: "Create project" }));
+  await expect.poll(() => visited).toEqual([`/${live.edition}/projects/${live.id}`, `/${created.edition}/projects/${created.id}`]);
+  expect((await sent(app, "POST", "/api/v1/projects"))).toHaveLength(1);
+  await userEvent.click(page.getByRole("button", { name: "Previous" }));
+  await userEvent.click(page.getByRole("button", { name: "Next" }));
+  await userEvent.click(page.getByRole("checkbox", { name: "Archived" }));
+  await userEvent.click(page.getByRole("checkbox", { name: "Deleted" }));
+  await userEvent.fill(page.getByRole("textbox", { name: "Search" }), "a");
+  expect(searches).toEqual([
+    search, { ...search, cursor: "c2" }, { ...search, archived: true }, { ...search, deleted: true }, { ...search, q: "a" },
+  ]);
 });

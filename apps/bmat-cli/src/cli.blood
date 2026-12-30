@@ -184,13 +184,22 @@ priv fn open_run(dir: str) -> (core.protocol.Manifest, str) needs { std.sys.Fs }
     (move manifest, digest)
 }
 
+priv fn file_exists(path: str) -> bool needs { std.sys.Fs } fails { Failure } {
+    try { std.sys.Fs.exists(path)? } catch { _ => fail io_failure() }
+}
+
 priv fn input_ref(name: str, digest: str) -> core.protocol.InputRef {
     core.protocol.InputRef { name: name.clone(), path: "inputs/$name/manifest.json", sha256: digest.clone() }
 }
 
 priv fn resume_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
     let opts = options(args, ["--checkpoint", "--config", "--out"], [])?
-    let previous = parent_dir(required(opts, "--checkpoint")?)
+    let checkpoint = required(opts, "--checkpoint")?
+    if checkpoint != "checkpoint.bin" && !checkpoint.ends_with("/checkpoint.bin") {
+        fail engine_failure(core.errors.SimError.IncompatibleCheckpoint { at: "checkpoint" })
+    }
+    if !file_exists(checkpoint)? { fail io_failure() }
+    let previous = parent_dir(checkpoint)
     let config = required(opts, "--config")?
     let out = required(opts, "--out")?
     let found = open_run(previous)?

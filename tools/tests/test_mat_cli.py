@@ -125,3 +125,14 @@ def test_coincident_atoms_are_refused_without_all_pairs_memory(tmp_path):
     code, peak = peak_rss_bytes([str(bmat_path()), "validate", "--config", str(path)])
     assert code == 1
     assert peak < 256 * 1024 * 1024
+
+
+def test_resume_takes_only_a_checkpoint_file(tmp_path):
+    config = md_config(steps=40)
+    first = run_config(tmp_path, config, "first", "--stop-after", "20")
+    assert first.returncode == 0
+    path = str(tmp_path / "first.json")
+    wrong = str(tmp_path / "first" / "nosuchfile.xyz")
+    done = bmat("resume", "--checkpoint", wrong, "--config", path, "--out", str(tmp_path / "second"))
+    assert done.returncode == 1
+    assert json.loads(done.stdout)["code"] == "incompatible_checkpoint"

@@ -1,0 +1,43 @@
+namespace core.units
+
+const SCALE: LjScale = LjScale { sigma_m: 3e-10, epsilon_j: 2e-21, mass_kg: 6e-26 }
+
+test "si_round_trip" {
+    let all: [Quantity; 5] = [Quantity.Length, Quantity.Energy, Quantity.Time, Quantity.Temperature, Quantity.Pressure]
+    for i in 0..5 {
+        assert core.testkit.close(SCALE.from_si(all[i], SCALE.to_si(all[i], 1.7)), 1.7, 0.0, 1e-14)
+    }
+}
+
+test "lj_formulas_all_quantities" {
+    assert core.testkit.close(SCALE.to_si(Quantity.Length, 2.0), 2.0 * 3e-10, 0.0, 1e-14)
+    assert core.testkit.close(SCALE.to_si(Quantity.Energy, 2.0), 2.0 * 2e-21, 0.0, 1e-14)
+    assert core.testkit.close(SCALE.to_si(Quantity.Time, 2.0), 2.0 * 3e-10 * (6e-26f64 / 2e-21).sqrt(), 0.0, 1e-14)
+    assert core.testkit.close(SCALE.to_si(Quantity.Temperature, 2.0), 2.0 * 2e-21 / 1.380649e-23, 0.0, 1e-14)
+    assert core.testkit.close(SCALE.to_si(Quantity.Pressure, 2.0), 2.0 * 2e-21 / (3e-10 * 3e-10 * 3e-10), 0.0, 1e-14)
+}
+
+fn parsed(s: str) -> str {
+    try {
+        match parse(s)? {
+            UnitSystem.LjReduced => "LjReduced",
+            UnitSystem.Atomic => "Atomic",
+        }
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "parse_both_names" {
+    assert parsed("lj_reduced") == "LjReduced"
+    assert parsed("atomic") == "Atomic"
+}
+
+test "unknown_unit_rejected" {
+    assert parsed("angstrom") == "\"invalid_units\""
+}
+
+test "bohr_conversions_have_direction" {
+    assert angstrom_to_bohr(0.529177210903) == 1.0
+    assert bohr_to_angstrom(1.0) == 0.529177210903
+}

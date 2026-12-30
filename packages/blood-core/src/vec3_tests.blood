@@ -1,0 +1,18 @@
+namespace core.vec3
+
+test "vec3_ops" {
+    let a = Vec3 { x: 1.0, y: 2.0, z: 2.0 }
+    let b = Vec3 { x: 4.0, y: -5.0, z: 6.0 }
+    let s = a.add(b)
+    assert s.x == 5.0 && s.y == -3.0 && s.z == 8.0
+    let d = a.sub(b)
+    assert d.x == -3.0 && d.y == 7.0 && d.z == -4.0
+    let k = a.scale(-2.0)
+    assert k.x == -2.0 && k.y == -4.0 && k.z == -4.0
+    assert a.dot(b) == 6.0
+    assert a.norm2() == 9.0
+    assert a.norm() == 3.0
+    assert a.is_finite()
+    assert !Vec3 { x: 0.0, y: std.f64.NAN, z: 0.0 }.is_finite()
+    assert !Vec3 { x: 0.0, y: 0.0, z: std.f64.INFINITY }.is_finite()
+}

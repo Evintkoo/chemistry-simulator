@@ -1,0 +1,22 @@
+namespace core.vec3
+
+@derive(Copy)
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+pub fn Vec3.add(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+
+pub fn Vec3.sub(a: Vec3, b: Vec3) -> Vec3 { Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+pub fn Vec3.scale(a: Vec3, k: f64) -> Vec3 { Vec3 { x: a.x * k, y: a.y * k, z: a.z * k } }
+
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+pub fn Vec3.norm2(a: Vec3) -> f64 { a.x * a.x + a.y * a.y + a.z * a.z }
+
+pub fn Vec3.norm(a: Vec3) -> f64 { a.norm2().sqrt() }
+
+pub fn Vec3.is_finite(a: Vec3) -> bool { a.x.is_finite() && a.y.is_finite() && a.z.is_finite() }

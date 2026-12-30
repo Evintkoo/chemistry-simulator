@@ -1,0 +1,51 @@
+namespace core.units
+
+@derive(Copy, std.Eq, std.Show)
+pub enum UnitSystem { LjReduced, Atomic }
+
+/// SI values of the three Lennard-Jones reference quantities.
+@derive(Copy)
+pub struct LjScale {
+    pub sigma_m: f64,
+    pub epsilon_j: f64,
+    pub mass_kg: f64,
+}
+
+@derive(Copy, std.Eq, std.Show)
+pub enum Quantity { Length, Energy, Time, Temperature, Pressure }
+
+/// Exact by the SI definition of the kelvin.
+pub const BOLTZMANN_J_PER_K: f64 = 1.380649e-23
+/// CODATA 2018 (D18); also in packages/contracts/constants.json.
+pub const BOHR_IN_ANGSTROM: f64 = 0.529177210903
+/// CODATA 2018 Hartree energy; also in packages/contracts/constants.json.
+pub const HARTREE_J: f64 = 4.3597447222071e-18
+
+pub fn parse(s: str) -> UnitSystem fails { core.errors.SimError } {
+    if s == "lj_reduced" { return UnitSystem.LjReduced }
+    if s == "atomic" { return UnitSystem.Atomic }
+    fail core.errors.SimError.InvalidUnits { at: "units" }
+}
+
+/// The SI size of one reduced unit of `q`.
+priv fn unit_of(s: LjScale, q: Quantity) -> f64 {
+    match q {
+        Quantity.Length => s.sigma_m,
+        Quantity.Energy => s.epsilon_j,
+        Quantity.Time => s.sigma_m * (s.mass_kg / s.epsilon_j).sqrt(),
+        Quantity.Temperature => s.epsilon_j / BOLTZMANN_J_PER_K,
+        Quantity.Pressure => s.epsilon_j / (s.sigma_m * s.sigma_m * s.sigma_m),
+    }
+}
+
+pub fn LjScale.to_si(s: LjScale, q: Quantity, reduced: f64) -> f64 {
+    reduced * unit_of(s, q)
+}
+
+pub fn LjScale.from_si(s: LjScale, q: Quantity, si: f64) -> f64 {
+    si / unit_of(s, q)
+}
+
+pub fn angstrom_to_bohr(x: f64) -> f64 { x / BOHR_IN_ANGSTROM }
+
+pub fn bohr_to_angstrom(x: f64) -> f64 { x * BOHR_IN_ANGSTROM }

@@ -21,10 +21,18 @@ test "control_file_values" {
     let c = parse_control(text("{\"v\":1,\"paused\":true,\"steps_per_second\":600}"))
     assert c.paused && c.steps_per_second == 600.0
     for bad in ["", "{", "{\"v\":2,\"paused\":true,\"steps_per_second\":1}",
-                "{\"v\":1,\"paused\":true,\"steps_per_second\":-1}", "{\"v\":1,\"paused\":true}"] {
+                "{\"v\":1,\"paused\":true,\"steps_per_second\":-1}", "{\"v\":1,\"paused\":true}",
+                // So slow that the interval would not fit a u64 of nanoseconds.
+                "{\"v\":1,\"paused\":true,\"steps_per_second\":1e-12}",
+                "{\"v\":1,\"paused\":true,\"steps_per_second\":0.009}"] {
         let d = parse_control(text(bad))
         assert !d.paused && d.steps_per_second == 0.0
     }
+}
+
+test "the slowest rate is taken and waiting for it can be cancelled" {
+    let c = parse_control(text("{\"v\":1,\"paused\":false,\"steps_per_second\":0.01}"))
+    assert c.steps_per_second == 0.01
 }
 
 test "frame_layout" {

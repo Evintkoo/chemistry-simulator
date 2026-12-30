@@ -19,6 +19,8 @@ const PAUSED_READ_NS: u64 = 50_000_000
 const SLICE_NS: u64 = 20_000_000
 const MAX_FRAME_BYTES: u64 = 2097152
 const MAX_CONTROL_BYTES: u64 = 4096
+/// Below this (and above 0) the interval between steps would grow without bound.
+const MIN_STEPS_PER_SECOND: f64 = 0.01
 const MAX_STEPS_PER_SECOND: f64 = 1000000.0
 
 /// What `<in>/live.json` asks for. A rate of 0 means full speed.
@@ -38,7 +40,7 @@ pub fn parse_control(bytes: [u8]) -> Control {
     try {
         let file: ControlFile = std.json.decode<ControlFile>(std.text.from_utf8_slice(bytes)?)?
         let rate = file.steps_per_second
-        if file.v == 1 && rate >= 0.0 && rate <= MAX_STEPS_PER_SECOND {
+        if file.v == 1 && (rate == 0.0 || (rate >= MIN_STEPS_PER_SECOND && rate <= MAX_STEPS_PER_SECOND)) {
             Control { paused: file.paused, steps_per_second: rate }
         } else {
             full_speed()

@@ -53,3 +53,15 @@ form.ui-panel > details[open] > summary { margin-bottom: var(--space-4); }
 .ui-reference td:last-child { min-width: 16rem; color: var(--ink-muted); }
 .ui-reference td:last-child .ui-code { display: inline-block; max-width: 14ch; overflow: hidden; vertical-align: bottom; text-overflow: ellipsis; white-space: nowrap; }
 .ui-reference td:nth-child(2) { overflow-wrap: anywhere; }
+/* On a phone a wide table becomes one block per row. */
+@media (max-width: 700px) {
+  .ui-queue, .ui-queue tbody, .ui-reference, .ui-reference tbody { display: block; }
+  .ui-queue thead, .ui-reference thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-queue tr, .ui-reference tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--raised); }
+  .ui-queue td, .ui-reference td { min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .ui-queue td:first-child { flex: 1 1 100%; font-size: var(--type-2); font-weight: 650; }
+  .ui-queue td:last-child { flex: 1 1 100%; margin-top: var(--space-2); }
+  .ui-reference td:nth-child(2), .ui-reference td:last-child { flex: 1 1 100%; min-width: 0; }
+  .ui-reference td[data-label]::before { content: attr(data-label) " "; color: var(--ink-muted); }
+}

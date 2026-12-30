@@ -18,7 +18,7 @@ const base = {
 test("submits when nothing blocks it", async () => {
   let submits = 0;
   const { container } = renderThemed(<ExperimentForm {...base} onSubmit={() => (submits += 1)} />);
-  await userEvent.click(button(container, "Run")!);
+  await userEvent.click(button(container, "Run live")!);
   expect(submits).toBe(1);
 });
 
@@ -29,7 +29,7 @@ test.each([
 ])("blocked by %o", (change, reason) => {
   let submits = 0;
   const { container } = renderThemed(<ExperimentForm {...base} {...change} onSubmit={() => (submits += 1)} />);
-  const run = button(container, "Run")!;
+  const run = button(container, "Run live")!;
   expect(run.getAttribute("aria-disabled")).toBe("true");
   run.click();
   expect(submits).toBe(0);

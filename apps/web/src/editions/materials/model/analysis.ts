@@ -27,7 +27,7 @@ export function analysisDefinition(kind: "rdf" | "msd", cell: readonly [number, 
 const REASONS: Record<string, string> = {
   too_few_frames: "fewer than 100 frames or a fit window under 10 lags",
   non_uniform_times: "the frames are not evenly spaced in time",
-  msd_below_sigma2: "the mean squared displacement is below sigma^2 where the fit starts",
+  msd_below_sigma2: "the mean squared displacement is below σ² where the fit starts",
   not_diffusive: "the mean squared displacement does not grow linearly with time",
 };
 const PREFIX = "diffusion_unavailable: ";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unitLabel } from "./units.ts";
+import { engineUnit, unitLabel } from "./units.ts";
 
 // A literal copy of plan 02 "Output units" (summary and column rows).
 const ENGINE: readonly (readonly [string, readonly string[]])[] = [
@@ -30,13 +30,17 @@ describe("unit labels", () => {
   it("has every engine name with the engine's text", () => {
     expect(ENGINE.flatMap(([, names]) => names)).toHaveLength(46);
     for (const [unit, names] of ENGINE) {
-      for (const name of names) expect([name, unitLabel(name)]).toEqual([name, unit]);
+      for (const name of names) expect([name, engineUnit(name)]).toEqual([name, unit]);
     }
   });
 
   it("has the browser-only names", () => {
-    expect(["distance", "displacement"].map(unitLabel)).toEqual(["sigma", "sigma"]);
-    expect(["pressure_tau_int", "potential_blocks", "temperature_stderr"].map(unitLabel)).toEqual(["1", "1", "epsilon/k_B"]);
+    expect(["distance", "displacement"].map(engineUnit)).toEqual(["sigma", "sigma"]);
+    expect(["pressure_tau_int", "potential_blocks", "temperature_stderr"].map(engineUnit)).toEqual(["1", "1", "epsilon/k_B"]);
+  });
+
+  it("shows the engine's words as symbols", () => {
+    expect(["temperature", "msd", "px"].map(unitLabel)).toEqual(["ε/kB", "σ²", "m·σ/τ"]);
   });
 
   it("refuses an unknown name", () => {

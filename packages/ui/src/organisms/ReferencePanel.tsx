@@ -24,28 +24,28 @@ export function ReferencePanel(p: ReferencePanelProps) {
         {p.replay !== null && <Link href={p.replay.href}>{p.replay.label}</Link>}
       </div>
       <div className="ui-table-wrap" tabIndex={0}>
-        <table className="ui-table ui-reference">
+        <table className="ui-table ui-reference" role="table">
           <caption className="sr-only">Reference checks</caption>
-          <thead>
-            <tr>
+          <thead role="rowgroup">
+            <tr role="row">
               {["Gate", "Dataset", "Status", "Measured", "Tolerance", "Source"].map((h) => (
-                <th key={h} scope="col">
+                <th key={h} scope="col" role="columnheader">
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {p.entries.map((e) => (
               <tr key={`${e.gate} ${e.datasetVersion} ${e.inputSha256}`}>
-                <td>{e.gate}</td>
-                <td>{e.datasetVersion}</td>
-                <td>
+                <td role="cell">{e.gate}</td>
+                <td role="cell">{e.datasetVersion}</td>
+                <td role="cell">
                   <Status entry={e} />
                 </td>
-                <td className="num">{e.current && e.measured !== null ? e.measured : "—"}</td>
-                <td className="num">{e.tolerance}</td>
-                <td>
+                <td className="num" role="cell" data-label="Measured">{e.current && e.measured !== null ? e.measured : "—"}</td>
+                <td className="num" role="cell" data-label="Tolerance">{e.tolerance}</td>
+                <td role="cell">
                   {e.citation}{" "}
                   <span title={e.inputSha256}>
                     <Code>{e.inputSha256}</Code>

@@ -13,7 +13,7 @@ const view = (o: Partial<AttemptSnapshot>, connectivity: Connectivity["status"] 
 describe("toMetricRows", () => {
   it("takes values from the summary and labels their status", () => {
     expect(toMetricRows(snapshot({ state: "nonconverged", validity: "partial" }), manifest))
-      .toEqual([{ label: "e_pot", value: -5.5, unit: "epsilon", status: "nonconverged" }]);
+      .toEqual([{ label: "e_pot", value: -5.5, unit: "ε", status: "nonconverged" }]);
     expect(toMetricRows(snapshot({ state: "succeeded", validity: "partial" }), manifest)[0]?.status).toBe("partial");
     expect(toMetricRows(snapshot({ state: "succeeded", validity: "accepted" }), manifest)[0]?.status).toBe("accepted");
     expect(toMetricRows(snapshot({ state: "failed" }), manifest)[0]?.status).toBe("unavailable");

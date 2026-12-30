@@ -10,7 +10,7 @@ async function runFromTheUi(page: Page, template: "nve" | "mc") {
   const s = await seed();
   await page.goto(`${baseUrl}/materials/projects/${s.pid}/experiments/new`);
   await page.getByLabel("Template").selectOption(template);
-  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByRole("button", { name: "Run live", exact: true }).click();
   await page.waitForURL(/\/materials\/runs\//);
   const aid = new URL(page.url()).pathname.split("/").at(-1)!;
   await page.getByRole("tab", { name: "Data" }).click();
@@ -59,7 +59,7 @@ test("T-M-D03 T-M-S05 the NVE results are the stored ones", async ({ page }) => 
   expect(drift).toBe(summary.nve_max_energy_dev_over_max_e0_k0!.value);
   expect(drift).toBeLessThanOrEqual(1e-3);
   await summaryMatches(page, aid);
-  for (const header of ["potential (epsilon)", "temperature (epsilon/k_B)", "pressure (epsilon/sigma^3)", "px (m*sigma/tau)"]) {
+  for (const header of ["potential (ε)", "temperature (ε/kB)", "pressure (ε/σ³)", "px (m·σ/τ)"]) {
     await expect(table(page).getByRole("columnheader", { name: header })).toBeVisible();
   }
 });

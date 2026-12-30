@@ -35,12 +35,12 @@ async function project(structure: MaterialsStructure): Promise<{ pid: string; st
 async function designer(page: Page, structure = lattice()) {
   const made = await project(structure);
   await page.goto(`${baseUrl}/materials/projects/${made.pid}/experiments/new`);
-  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run live", exact: true })).toBeVisible();
   await page.getByText("Advanced", { exact: true }).click();
   return made;
 }
 
-const run = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
+const run = (page: Page) => page.getByRole("button", { name: "Run live", exact: true });
 const problems = (page: Page) => page.getByRole("list", { name: "Problems" });
 
 async function refused(made: { pid: string; structureId: string }, action: "md" | "mc", parameters: Parameters) {
@@ -57,9 +57,9 @@ test("parity: the starter is accepted by all three", async ({ page }) => {
 });
 
 const CASES: { name: string; field: string; value: string; path: string; code: string; parameters: Parameters }[] = [
-  { name: "cutoff over half the box", field: "Cutoff (sigma)", value: "3.3", path: "/model/cutoff", code: "invalid_cell",
+  { name: "cutoff over half the box", field: "Cutoff (σ)", value: "3.3", path: "/model/cutoff", code: "invalid_cell",
     parameters: { ...NVE, model: { ...MODEL, cutoff: 3.3 } } },
-  { name: "dt of 0", field: "Timestep (tau)", value: "0", path: "/sampler/dt", code: "invalid_shape",
+  { name: "dt of 0", field: "Timestep (τ)", value: "0", path: "/sampler/dt", code: "invalid_shape",
     parameters: { ...NVE, sampler: { kind: "nve", dt: 0, steps: 10000 } } },
   { name: "stride of 0", field: "Thermodynamics stride (steps)", value: "0", path: "/sampling/thermo_stride", code: "invalid_shape",
     parameters: { ...NVE, sampling: { ...NVE.sampling, thermo_stride: 0 } } },

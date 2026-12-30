@@ -22,7 +22,7 @@ it("applies a number, keeps a text that is no number and counts it", async () =>
   const seen: MaterialsStructure[] = [];
   const invalid: number[] = [];
   renderThemed(<Probe seen={seen} invalid={invalid} />);
-  const field = page.getByLabelText("Cell x (sigma)");
+  const field = page.getByLabelText("Cell x (σ)");
   await field.fill("7");
   expect(seen.at(-1)!.cell[0]).toBe(7);
   await field.fill("-");
@@ -50,7 +50,7 @@ it("stops counting a bad field when an undo puts a number back", async () => {
       onChange={none} onInvalid={(n) => invalid.push(n)} onDelete={none} onUndo={none} onRedo={none} onSave={none} onReload={none} />
   );
   const view = renderThemed(editor(lattice()));
-  await userEvent.fill(page.getByRole("textbox", { name: "Cell x (sigma)" }), "abc");
+  await userEvent.fill(page.getByRole("textbox", { name: "Cell x (σ)" }), "abc");
   await expect.poll(() => invalid.at(-1)).toBe(1);
   view.rerender(editor(lattice()));
   await expect.poll(() => invalid.at(-1)).toBe(0);

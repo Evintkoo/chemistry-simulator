@@ -25,6 +25,6 @@ it("reads the trace, the ids and the positions", () => {
 
 it("gives the units of the columns", () => {
   const table = traceTable(["step", "energy", "max_force"], Float64Array.from([3, -4, 0.5]));
-  expect([table.x, ...table.y].map((c) => c.unit)).toEqual(["1", "epsilon", "epsilon/sigma"]);
+  expect([table.x, ...table.y].map((c) => c.unit)).toEqual(["1", "ε", "ε/σ"]);
   expect(geometryTable({ ids: Uint32Array.from([7]), positions: Float64Array.from([1, 2, 3]) }).y.map((c) => c.values)).toEqual([[1], [2], [3]]);
 });

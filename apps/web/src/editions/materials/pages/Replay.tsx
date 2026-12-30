@@ -71,7 +71,7 @@ export function FramesReplay({ run, autoPlay, last, show }: Props) {
       readouts: (
         <div className="live-readouts">
           <StatTile size="sm" label={sampler === "nve" ? "Step" : "Move"} value={shown.step} />
-          {sampler === "nve" && dt !== null && <StatTile size="sm" label="Time" value={shown.step * dt} unit="tau" />}
+          {sampler === "nve" && dt !== null && <StatTile size="sm" label="Time" value={shown.step * dt} unit="τ" />}
         </div>
       ),
       transport: (
@@ -84,7 +84,7 @@ export function FramesReplay({ run, autoPlay, last, show }: Props) {
           scrubber={{ value: index, max: Math.max(0, count - 1), valueText: words, onChange: (at) => { setPlaying(false); setChosen(at); } }}
           speed={{ value: interval, options: SPEEDS, onChange: setInterval }}>
           <PngButton run={run} figure={`frame-${index}`} validity={validity} capture={capture}
-            lines={[words, `Cell ${cell.map((edge) => Number(edge.toPrecision(6))).join(" × ")} sigma`]} />
+            lines={[words, `Cell ${cell.map((edge) => Number(edge.toPrecision(6))).join(" × ")} σ`]} />
         </TransportBar>
       ),
     } : {}),

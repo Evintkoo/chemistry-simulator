@@ -84,7 +84,8 @@ export function submitFlow(projectId: string, input: RecipeInput, intentKey: str
     if (!recipe) return { effect: { call: "createRecipe", args: [projectId, input] } };
     if (!recipe.ok) return { error: recipe.error };
     if (!job) {
-      const body = { recipeId: (recipe.value as RecipeRevision).id };
+      // A run a person starts is watched; an analysis has nothing to show while it runs.
+      const body = { recipeId: (recipe.value as RecipeRevision).id, ...(input.action === "analyze" ? {} : { live: true }) };
       return { effect: { call: "submitJob", args: [projectId, body, { idempotencyKey: intentKey }] } };
     }
     if (!job.ok) return { error: job.error };

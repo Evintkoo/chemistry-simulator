@@ -34,7 +34,7 @@ it("stores the recipe and then submits it", () => {
   const flow = submitFlow("p", input, "key-0001");
   expect(flow([])).toEqual({ effect: { call: "createRecipe", args: ["p", input] } });
   expect(flow([ok({ id: "r" })])).toEqual({
-    effect: { call: "submitJob", args: ["p", { recipeId: "r" }, { idempotencyKey: "key-0001" }] },
+    effect: { call: "submitJob", args: ["p", { recipeId: "r", live: true }, { idempotencyKey: "key-0001" }] },
   });
   expect(flow([ok({ id: "r" }), ok({ attempt: { id: "a" } })])).toEqual({ done: { to: "/quantum/runs/a" } });
   expect(flow([err(networkError())])).toEqual({ error: networkError() });
@@ -95,7 +95,7 @@ it("retries a submit whose reply was lost with the same recipe and key, so the j
   await made.submit(input);
   await made.submit(input);
   const jobs = server.requests.filter((r) => r.path === "/api/v1/projects/p/jobs");
-  expect(jobs.map((r) => r.body)).toEqual([{ recipeId: recipeRevision.id }, { recipeId: recipeRevision.id }]);
+  expect(jobs.map((r) => r.body)).toEqual([{ recipeId: recipeRevision.id, live: true }, { recipeId: recipeRevision.id, live: true }]);
   expect(jobs[1]!.headers["idempotency-key"]).toBe(jobs[0]!.headers["idempotency-key"]);
   expect(server.requests.filter((r) => r.path === "/api/v1/projects/p/recipes")).toHaveLength(1);
   expect(seen.to).toHaveLength(1);

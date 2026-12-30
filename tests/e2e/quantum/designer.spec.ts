@@ -16,7 +16,7 @@ const value = (page: Page, section: string, label: string) =>
   page.locator(".ui-stack").filter({ has: page.getByRole("heading", { level: 3, name: section }) })
     .locator("dt", { hasText: new RegExp(`^${label.replace(/[()]/g, "\\$&")}$`) }).locator("xpath=following-sibling::dd[1]");
 
-const submit = (page: Page) => page.getByRole("button", { name: "Submit", exact: true });
+const submit = (page: Page) => page.getByRole("button", { name: "Run live", exact: true });
 const recipes = async (projectId: string) => (await unwrap(api().getProject(projectId))).recipes.length;
 
 test("T-Q-D02 T-Q-S03 designer shows catalog data and submits the basis by name", async ({ page }) => {

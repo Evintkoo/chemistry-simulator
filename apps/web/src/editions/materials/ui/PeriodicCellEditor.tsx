@@ -40,7 +40,7 @@ export function PeriodicCellEditor(p: PeriodicCellEditorProps) {
   const scene = useMemo<ViewScene>(() => ({
     atoms: s ? s.atoms.ids.map((id, i) => ({ id, position: s.atoms.positions[i]!, species: s.species[0]!, colorIndex: 0, radius: 0.5 })) : [],
     cell: s ? [[s.cell[0], 0, 0], [0, s.cell[1], 0], [0, 0, s.cell[2]]] : null,
-    unit: "sigma",
+    unit: "σ",
   }), [s]);
 
   const errors: Record<string, string> = {};
@@ -96,7 +96,7 @@ export function PeriodicCellEditor(p: PeriodicCellEditorProps) {
       <fieldset className="ui-row">
         <legend>Cell edges</legend>
         {cell.map((c, a) => (
-          <FormField key={c.axis} id={`cell-${c.axis}`} label={`Cell ${c.axis} (sigma)`} {...(c.error ? { error: c.error } : {})}>
+          <FormField key={c.axis} id={`cell-${c.axis}`} label={`Cell ${c.axis} (σ)`} {...(c.error ? { error: c.error } : {})}>
             {(field) => <NumericInput {...field} rawValue={c.raw} onChange={(raw) => editCell(a, raw)} />}
           </FormField>
         ))}
@@ -112,7 +112,7 @@ export function PeriodicCellEditor(p: PeriodicCellEditorProps) {
         onSelect={setSelected}
         {...(p.captureRef ? { captureRef: p.captureRef } : {})}
         rows={rows}
-        unit="sigma"
+        unit="σ"
         readOnly={false}
         errors={errors}
         onEdit={editAtom}

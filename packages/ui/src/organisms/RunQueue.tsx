@@ -8,31 +8,32 @@ export function RunQueue(p: RunQueueProps) {
   if (p.rows.length === 0) return <EmptyState title="No runs" body="Submitted runs appear here." />;
   return (
     <div className="ui-table-wrap" tabIndex={0}>
-      <table className="ui-table">
+      {/* Explicit roles: on narrow screens the rows are laid out as blocks, which would drop the table semantics. */}
+      <table className="ui-table ui-queue" role="table">
         <caption className="sr-only">Runs</caption>
-        <thead>
-          <tr>
+        <thead role="rowgroup">
+          <tr role="row">
             {["Project", "Action", "Status", "Created", "Controls"].map((h) => (
-              <th key={h} scope="col">
+              <th key={h} scope="col" role="columnheader">
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {p.rows.map((r) => (
-            <tr key={r.attemptId}>
-              <td>{r.projectName}</td>
-              <td>
+            <tr key={r.attemptId} role="row">
+              <td role="cell">{r.projectName}</td>
+              <td role="cell">
                 {r.edition} {r.action}
               </td>
-              <td>
+              <td role="cell">
                 <RunStatus state={r.state} phase={null} progress={r.progress} />
               </td>
-              <td>
+              <td role="cell">
                 <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString()}</time>
               </td>
-              <td>
+              <td role="cell">
                 <div className="ui-row">
                   <Button variant="secondary" size="sm" onPress={() => p.onOpen(r.attemptId)}>
                     Open

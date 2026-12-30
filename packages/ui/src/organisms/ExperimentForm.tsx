@@ -42,7 +42,7 @@ export function ExperimentForm(p: ExperimentFormProps) {
       <ResourceEstimateCard {...p.estimate} />
       <div className="ui-row">
         <Button variant="primary" busy={p.submitting} disabled={reason !== null} disabledReason={reason ?? undefined} onPress={p.onSubmit}>
-          Run
+          Run live
         </Button>
       </div>
     </form>

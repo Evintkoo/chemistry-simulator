@@ -51,7 +51,7 @@ export function geometryTable(frame: RelaxFrame): SeriesTable {
   return {
     x: { id: "id", label: "atom id", unit: "", values: Array.from(frame.ids) },
     y: ["x", "y", "z"].map((axis, a) => ({
-      id: axis, label: axis, unit: "sigma", values: Array.from(frame.ids, (_, row) => frame.positions[3 * row + a]!),
+      id: axis, label: axis, unit: "σ", values: Array.from(frame.ids, (_, row) => frame.positions[3 * row + a]!),
     })),
   };
 }

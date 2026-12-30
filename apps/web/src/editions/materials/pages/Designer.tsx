@@ -160,7 +160,7 @@ function Editor({ projectId, loaded, navigate }: Props) {
         sections: structure ? [{
           id: "structure", title: "Structure", rows: [
             { label: "Atoms", value: String(structure.atoms.ids.length) },
-            { label: "Cell", value: structure.cell.map(String).join(" x "), unit: "sigma" },
+            { label: "Cell", value: structure.cell.map(String).join(" x "), unit: "σ" },
           ],
         }] : [],
       }}

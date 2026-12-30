@@ -4,14 +4,18 @@ import type { Result } from "@bstudio/domain-core";
 import { buildLattice } from "@bstudio/domain-core/structure";
 import type { Api, ApiError } from "@bstudio/web-client";
 import { perform, runFlow, type Flow } from "../../app/flow.ts";
+import { EXAMPLES, projectName } from "../../features/projects/model/examples.ts";
 import { starterNve } from "./model/templates.ts";
+
+/** The gallery card the tutorial is the same calculation as: its title names the project. */
+const crystal = EXAMPLES.find((e) => e.starterId === "lj-256")!;
 
 export function tutorialFlow(): Flow<{ to: string }> {
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
     const [project, structure, draft] = replies.map((r) => (r.ok ? r.value : undefined));
-    if (!project) return { effect: { call: "createProject", args: [{ name: "Lennard-Jones starter", edition: "materials" }] } };
+    if (!project) return { effect: { call: "createProject", args: [{ name: projectName(crystal, new Date()), edition: "materials" }] } };
     const pid = (project as ProjectDetail).id;
     if (!structure) {
       const built = buildLattice({ kind: "fcc", cells: [4, 4, 4], density: 0.8 });

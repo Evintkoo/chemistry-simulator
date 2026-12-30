@@ -16,12 +16,12 @@ export function RelaxViewport({ label, frame, cell, validity, onPng }: {
       position: [frame.positions[3 * row]!, frame.positions[3 * row + 1]!, frame.positions[3 * row + 2]!],
     })),
     cell: [[cell.x, 0, 0], [0, cell.y, 0], [0, 0, cell.z]],
-    unit: "sigma",
+    unit: "σ",
   }), [frame, cell]);
   const download = async () => {
     const view = await capture.current?.();
     if (view) {
-      onPng(await captionPng(view, [label, `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} sigma`, `Validity: ${VALIDITY_WORDS[validity]}`]));
+      onPng(await captionPng(view, [label, `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} σ`, `Validity: ${VALIDITY_WORDS[validity]}`]));
     }
   };
   return (

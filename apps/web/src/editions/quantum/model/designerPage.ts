@@ -38,7 +38,7 @@ export function submitFlow(projectId: string, input: RecipeInput, idempotencyKey
     const [recipe, job] = replies.map((r) => (r.ok ? r.value : null));
     if (recipe === undefined) return { effect: { call: "createRecipe", args: [projectId, input] } };
     if (job === undefined) {
-      const body = { recipeId: (recipe as RecipeRevision).id };
+      const body = { recipeId: (recipe as RecipeRevision).id, live: true };
       return { effect: { call: "submitJob", args: [projectId, body, { idempotencyKey }] } };
     }
     return { done: { to: `/quantum/runs/${(job as { attempt: { id: string } }).attempt.id}` } };

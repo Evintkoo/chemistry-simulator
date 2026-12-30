@@ -110,7 +110,7 @@ for (const row of DESIGNER) {
     const field = page.locator(`[id="${row.path}"]`);
     await field.fill(row.value);
     await expect(page.locator(`[id="${row.path}-error"]`)).not.toBeEmpty();
-    await expect(page.getByRole("button", { name: "Submit" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("button", { name: "Run live" })).toHaveAttribute("aria-disabled", "true");
     expect(await cli(row.edit(example("h2-starter.config.json")))).toEqual({ code: 1, error: row.cli });
   });
 }
@@ -160,7 +160,7 @@ for (const row of GRIDS) {
 test("parity: one valid input of each kind is accepted by all three", async ({ page }) => {
   const made = await seedMolecule(example("h2.xyz"), "angstrom");
   await page.goto(`/quantum/projects/${made.projectId}/experiments/new`);
-  await page.getByRole("button", { name: "Submit" }).click();
+  await page.getByRole("button", { name: "Run live" }).click();
   await expect(page).toHaveURL(/\/quantum\/runs\//);
   const run = await scfRun(H2, {} as Partial<QcRaw>);
   const field = await api().createRecipe(run.projectId, fieldInput(run, { quantity: "density", orbital: 1, grid: GRID }));

@@ -18,10 +18,10 @@ const chart = (title: string, unit: string, scale: Scale, ...ids: string[]): Cha
 
 // The energies of one run share an axis, so that a level total is seen as level while its parts move.
 const CHARTS: Record<string, readonly Chart[]> = {
-  md: [chart("Energy", "epsilon", "shared", "total", "potential", "kinetic"), chart("Temperature", "epsilon/k_B", "zero", "temperature")],
-  mc: [chart("Potential energy", "epsilon", "shared", "potential"), chart("Temperature", "epsilon/k_B", "zero", "temperature"),
+  md: [chart("Energy", "ε", "shared", "total", "potential", "kinetic"), chart("Temperature", "ε/kB", "zero", "temperature")],
+  mc: [chart("Potential energy", "ε", "shared", "potential"), chart("Temperature", "ε/kB", "zero", "temperature"),
     chart("Share of moves accepted", "", "zero", "acceptance")],
-  relax: [chart("Potential energy", "epsilon", "shared", "potential"), chart("Largest force", "epsilon/sigma", "log", "max_force")],
+  relax: [chart("Potential energy", "ε", "shared", "potential"), chart("Largest force", "ε/σ", "log", "max_force")],
   scf: [chart("Total energy", "hartree", "shared", "e_total"), chart("Distance from a settled answer", "", "log", "delta_e", "residual")],
 };
 

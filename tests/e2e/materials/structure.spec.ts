@@ -37,7 +37,7 @@ async function open(page: Page, pid: string): Promise<void> {
 async function generate(page: Page, kind: "sc" | "bcc" | "fcc", cells: number): Promise<void> {
   await page.getByLabel("Lattice", { exact: true }).selectOption(kind);
   for (const axis of ["x", "y", "z"]) await page.getByLabel(`Replicas ${axis}`).fill(String(cells));
-  await page.getByLabel("Density (atoms per sigma^3)").fill("0.8");
+  await page.getByLabel("Density (atoms per σ³)").fill("0.8");
   await button(page, "Generate").click();
 }
 

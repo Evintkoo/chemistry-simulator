@@ -12,7 +12,7 @@ export type SweepFormProps = {
 };
 
 const FIELDS = [
-  ["temperatures", "Temperatures (epsilon/k_B)"], ["densities", "Densities (atoms per sigma^3)"], ["seeds", "Seeds"],
+  ["temperatures", "Temperatures (ε/kB)"], ["densities", "Densities (atoms per σ³)"], ["seeds", "Seeds"],
 ] as const;
 
 export function SweepForm(p: SweepFormProps) {
@@ -27,7 +27,7 @@ export function SweepForm(p: SweepFormProps) {
       {p.rows.length > 0 ? (
         <table className="num" aria-label="Points of the sweep">
           <thead>
-            <tr><th>Temperature</th><th>Density</th><th>Seed</th><th>Cell edges (sigma)</th><th>Cutoff check</th><th>Estimate</th></tr>
+            <tr><th>Temperature</th><th>Density</th><th>Seed</th><th>Cell edges (σ)</th><th>Cutoff check</th><th>Estimate</th></tr>
           </thead>
           <tbody>
             {p.rows.map((r) => (

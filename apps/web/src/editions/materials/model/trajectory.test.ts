@@ -26,7 +26,7 @@ it("wrapping an unwrapped position returns it", () => {
 });
 
 it("labels time for MD only", () => {
-  expect(frameLabel("nve", 2500, 0.002).time).toBe("5 tau");
+  expect(frameLabel("nve", 2500, 0.002).time).toBe("5 τ");
   expect(frameLabel("nve", 2500, 0.002).step).toBe("Step 2500");
   expect(frameLabel("mc_nvt", 2560, null)).toEqual({ step: "Move 2560", time: null });
 });

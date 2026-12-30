@@ -1,4 +1,5 @@
 // The one table of unit texts: plan 02 "Output units" plus the names only the browser derives.
+import { unitText } from "../../../app/units.ts";
 
 const TABLE: Readonly<Record<string, string>> = {
   step: "1", move: "moves", time: "tau", lag_time: "tau",
@@ -15,7 +16,11 @@ const TABLE: Readonly<Record<string, string>> = {
 
 const lookup = (name: string): string | undefined => (Object.hasOwn(TABLE, name) ? TABLE[name] : undefined);
 
-export function unitLabel(name: string): string {
+/** The unit of a column as it is shown. */
+export const unitLabel = (name: string): string => unitText(engineUnit(name));
+
+/** The unit of a column in the engine's words, as plan 02 lists them. */
+export function engineUnit(name: string): string {
   const exact = lookup(name);
   if (exact !== undefined) return exact;
   const match = /^(.+)_(mean|stderr|tau_int|blocks)$/.exec(name);

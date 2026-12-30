@@ -21,6 +21,6 @@ it("shows moves and no timestep for Monte Carlo", async () => {
 it("shows an issue at its field and blocks Run", async () => {
   const message = "cutoff + skin exceeds half the shortest box side";
   renderThemed(<LJRecipeForm {...props} issues={[{ path: "/model/cutoff", code: "invalid_value", message }]} />);
-  await expect.element(page.getByLabelText("Cutoff (sigma)")).toHaveAttribute("aria-invalid", "true");
-  await expect.element(page.getByRole("button", { name: "Run" })).toHaveAttribute("aria-disabled", "true");
+  await expect.element(page.getByLabelText("Cutoff (σ)")).toHaveAttribute("aria-invalid", "true");
+  await expect.element(page.getByRole("button", { name: "Run live" })).toHaveAttribute("aria-disabled", "true");
 });

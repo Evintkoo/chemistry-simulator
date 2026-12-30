@@ -4,26 +4,26 @@ The tutorial takes under ten minutes and needs no command line. Every step can b
 
 ## Create the starter project
 
-On the Start page, choose the 256-atom starter. It creates a project with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.
+On the Start page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a project with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.
 
 ## Check the structure
 
-Open the structure page of the project (Start, Open, Structure). The cell and the positions of all 256 atoms are listed in units of sigma.
+Open the structure page of the project (Start, Open, Structure). The cell and the positions of all 256 atoms are listed in units of σ.
 
 ## Run the simulation
 
-On the designer page (the project's New experiment link) keep the NVE values and choose Run. The run page shows the state and the live metrics until the run has succeeded.
+On the designer page (the project's New experiment link) keep the values and choose Run live. The atoms move while the engine calculates; you can pause or change the speed.
 
 ## Scrub the trajectory
 
-Open the Trajectory view and move the frame slider. Each frame is one stored frame; nothing is interpolated.
+When the run ends, drag the slider under the picture. Each position is one stored frame; nothing is interpolated.
 
-To measure a distance, give two atom ids and choose Euclidean or minimum image. "Unwrap positions" adds the periodic image counts back to the positions.
+The Trajectory view under Details adds measurements. To measure a distance, give two atom ids and choose Euclidean or minimum image. "Unwrap positions" adds the periodic image counts back to the positions.
 
 ## Compute the radial distribution function
 
-Open the Results view and choose Compute RDF.
+Under Details, open the Results view and choose Compute RDF.
 
 ## Export the run
 
-Choose Export on the run page. The ZIP file holds the input, the results and the instructions to replay the run.
+Under Details, choose Export in the Summary view. The ZIP file holds the input, the results and the instructions to replay the run.

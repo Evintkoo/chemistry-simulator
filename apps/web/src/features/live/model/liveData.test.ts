@@ -28,8 +28,8 @@ describe("live history", () => {
     expect(historyTable(history, ["total", "temperature"])).toEqual({
       x: { id: "step", label: "Step", unit: "", values: [0, 10] },
       y: [
-        { id: "total", label: "Total energy", unit: "epsilon", values: [-3, -2] },
-        { id: "temperature", label: "Temperature", unit: "epsilon/k_B", values: [1.2, null] },
+        { id: "total", label: "Total energy", unit: "ε", values: [-3, -2] },
+        { id: "temperature", label: "Temperature", unit: "ε/kB", values: [1.2, null] },
       ],
     });
   });
@@ -39,9 +39,9 @@ describe("tiles", () => {
   it("shows step, time, temperature and energy of a molecular dynamics frame", () => {
     expect(tiles(md(1, 500))).toEqual([
       { id: "step", label: "Step", value: 500, unit: "of 1000" },
-      { id: "time", label: "Time", value: 1, unit: "tau" },
-      { id: "temperature", label: "Temperature", value: 1.2, unit: "epsilon/k_B" },
-      { id: "total", label: "Total energy", value: -3, unit: "epsilon" },
+      { id: "time", label: "Time", value: 1, unit: "τ" },
+      { id: "temperature", label: "Temperature", value: 1.2, unit: "ε/kB" },
+      { id: "total", label: "Total energy", value: -3, unit: "ε" },
     ]);
   });
 

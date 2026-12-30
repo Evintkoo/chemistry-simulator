@@ -13,13 +13,13 @@ export type FrameFacts = {
 };
 
 const QUANTITIES: Record<string, { label: string; unit: string }> = {
-  temperature: { label: "Temperature", unit: "epsilon/k_B" },
-  total: { label: "Total energy", unit: "epsilon" },
-  potential: { label: "Potential energy", unit: "epsilon" },
-  kinetic: { label: "Kinetic energy", unit: "epsilon" },
-  pressure: { label: "Pressure", unit: "epsilon/sigma^3" },
+  temperature: { label: "Temperature", unit: "ε/kB" },
+  total: { label: "Total energy", unit: "ε" },
+  potential: { label: "Potential energy", unit: "ε" },
+  kinetic: { label: "Kinetic energy", unit: "ε" },
+  pressure: { label: "Pressure", unit: "ε/σ³" },
   acceptance: { label: "Moves accepted", unit: "" },
-  max_force: { label: "Largest force", unit: "epsilon/sigma" },
+  max_force: { label: "Largest force", unit: "ε/σ" },
   e_total: { label: "Total energy", unit: "hartree" },
   delta_e: { label: "Change from the last", unit: "hartree" },
   residual: { label: "Residual", unit: "" },
@@ -40,7 +40,7 @@ export function tiles(frame: FrameFacts): Tile[] {
   const step: Tile = { id: "step", label: STEP_NAME[frame.action] ?? "Step", value: frame.step,
     unit: frame.action === "scf" || frame.total === null ? "" : `of ${frame.total}` };
   const time: Tile[] = frame.action === "md" && frame.time !== undefined
-    ? [{ id: "time", label: "Time", value: frame.time, unit: "tau" }] : [];
+    ? [{ id: "time", label: "Time", value: frame.time, unit: "τ" }] : [];
   const values = (SHOWN[frame.action] ?? []).flatMap((id): Tile[] => {
     const value = frame.values[id];
     return value === undefined ? [] : [{ id, value, ...QUANTITIES[id]! }];

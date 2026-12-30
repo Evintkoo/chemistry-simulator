@@ -19,10 +19,10 @@ export const interpretation: readonly string[] = [
 ];
 
 export const tutorial: readonly { title: string; body: string }[] = [
-  { title: "Start", body: "The H2 starter creates a project with two hydrogen nuclei 0.74 angstrom apart and a filled-in recipe." },
-  { title: "Submit", body: "Check the method and basis, then submit the run." },
-  { title: "Read the result", body: "Follow the SCF iterations, then read the energies and the orbital table." },
-  { title: "Look at the density", body: "Submit a density field from the finished run and view its surface and slices." },
+  { title: "Start", body: "On the Start page, press Set up on “The hydrogen molecule”. It creates a project with two hydrogen nuclei 0.74 angstrom apart and a filled-in recipe." },
+  { title: "Run", body: "Check the method and basis, then choose Run live." },
+  { title: "Read the result", body: "Watch the energy settle, then read the energies and, under Details, the orbital table." },
+  { title: "Look at the density", body: "Choose Electron density under the picture." },
 ];
 
 /** The engine's short limitation phrases that a sentence of `limits` already says. */

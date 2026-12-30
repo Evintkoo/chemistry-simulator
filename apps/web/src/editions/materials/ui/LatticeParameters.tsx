@@ -22,7 +22,7 @@ export function LatticeParameters({ value, issues, onChange, onGenerate }: Latti
           )}
         </FormField>
       ))}
-      <FormField id="lattice-density" label="Density (atoms per sigma^3)" {...(at("/density") ? { error: at("/density")! } : {})}>
+      <FormField id="lattice-density" label="Density (atoms per σ³)" {...(at("/density") ? { error: at("/density")! } : {})}>
         {(field) => <NumericInput {...field} rawValue={value.density} onChange={(density) => onChange({ ...value, density })} />}
       </FormField>
       <Button variant="secondary" onPress={onGenerate}>Generate</Button>

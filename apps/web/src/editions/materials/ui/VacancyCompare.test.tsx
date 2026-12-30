@@ -21,7 +21,7 @@ it("shows the engine's energy at full precision in epsilon", () => {
   const view = renderThemed(<VacancyCompare {...props} formation={{ kind: "ready", energy: 0.1 + 0.2, maxDisplacement: 0.01 }} />);
   const element = view.container.querySelector("[data-testid=vacancy_formation_energy]")!;
   expect(element.getAttribute("data-value")).toBe("0.30000000000000004");
-  expect(element.textContent).toContain("epsilon");
+  expect(element.textContent).toContain("ε");
 });
 
 it("gives displacements the worst validity of the two relaxations, with the reason", async () => {

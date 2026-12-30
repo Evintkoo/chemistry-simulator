@@ -70,9 +70,9 @@ export function TrajectoryViewport(p: TrajectoryViewportProps) {
                   onChange={(v) => p.onMode(v as MeasureMode)} />
               </span>
             </div>
-            <SelectionMeasurement selectedIds={p.selectedIds} distance={p.distance === null ? null : { value: p.distance, unit: "sigma" }} />
+            <SelectionMeasurement selectedIds={p.selectedIds} distance={p.distance === null ? null : { value: p.distance, unit: "σ" }} />
             {p.distance !== null && (
-              <Scalar name="distance" label="Measured distance" value={p.distance} unit="sigma" status={p.validity} />
+              <Scalar name="distance" label="Measured distance" value={p.distance} unit="σ" status={p.validity} />
             )}
             <ResultsTable caption="Positions" table={p.positions} validity={p.validity} onDownloadCsv={p.onExportTable} />
             <div className="ui-row">

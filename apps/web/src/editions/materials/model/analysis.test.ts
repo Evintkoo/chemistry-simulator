@@ -3,7 +3,7 @@ import type { AttemptSnapshot, ResultManifest, SeriesTable } from "@bstudio/cont
 import { attemptRunning, attemptSucceeded } from "../../../../../../tests/web/fixtures.ts";
 import { analysisDefinition, analysisState, diffusionText } from "./analysis.ts";
 
-const table: SeriesTable = { x: { id: "r", label: "r", unit: "sigma", values: [1] }, y: [] };
+const table: SeriesTable = { x: { id: "r", label: "r", unit: "σ", values: [1] }, y: [] };
 const scalar = (value: number) => ({ value, units: "sigma^2/tau" });
 
 it("panel state: none, running, failed with its code, ready", () => {

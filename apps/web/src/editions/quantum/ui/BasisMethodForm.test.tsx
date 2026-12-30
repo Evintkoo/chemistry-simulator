@@ -17,6 +17,6 @@ it("does not submit while blocked", async () => {
   let submits = 0;
   render(<BasisMethodForm {...formProps} blockedReason="68 basis functions; at most 64" onSubmit={() => { submits += 1; }} />);
   await expect.element(page.getByText("68 basis functions; at most 64")).toBeVisible();
-  await page.getByRole("button", { name: "Submit" }).click({ force: true });
+  await page.getByRole("button", { name: "Run live" }).click({ force: true });
   expect(submits).toBe(0);
 });

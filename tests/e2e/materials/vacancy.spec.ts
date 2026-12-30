@@ -95,7 +95,7 @@ test("T-M-D06 T-M-A19 the formation energy is the engine's and matches the formu
   });
 
   await test.step("a vacancy relaxed with another cutoff cannot be paired", async () => {
-    const other = await start(page, async (p) => { await p.getByLabel("Cutoff (sigma)").fill("3.0"); }, s.pid);
+    const other = await start(page, async (p) => { await p.getByLabel("Cutoff (σ)").fill("3.0"); }, s.pid);
     const refused = await analyze(s.pid, s.pristine, other.vacancy);
     expect(refused.ok ? "ok" : refused.error.status).toBe(422);
   });

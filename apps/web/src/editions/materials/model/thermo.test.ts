@@ -10,15 +10,15 @@ const units = (columns: string[]) => {
 
 it("thermo units of an MD run", () => {
   expect(units(MD)).toEqual({
-    step: "1", time: "tau", potential: "epsilon", kinetic: "epsilon", total: "epsilon", temperature: "epsilon/k_B",
-    pressure: "epsilon/sigma^3", px: "m*sigma/tau", py: "m*sigma/tau", pz: "m*sigma/tau",
+    step: "1", time: "τ", potential: "ε", kinetic: "ε", total: "ε", temperature: "ε/kB",
+    pressure: "ε/σ³", px: "m·σ/τ", py: "m·σ/τ", pz: "m·σ/τ",
   });
 });
 
 it("thermo units of an MC run: moves on the x axis and no time", () => {
   expect(units(MC)).toEqual({
-    move: "moves", potential: "epsilon", temperature: "epsilon/k_B", pressure: "epsilon/sigma^3",
-    acceptance: "1", step_size: "sigma",
+    move: "moves", potential: "ε", temperature: "ε/kB", pressure: "ε/σ³",
+    acceptance: "1", step_size: "σ",
   });
   const t = thermoTable(MC, Float64Array.from([10, -1, 1.2, 3, 0.5, 0.1]));
   expect(t.x.id).toBe("move");

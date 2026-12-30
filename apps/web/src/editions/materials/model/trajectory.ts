@@ -32,5 +32,5 @@ export function frameCsv(ids: Uint32Array, positions: Float64Array): string {
 /** A Monte Carlo move has no time. The shown time has 6 significant digits. */
 export function frameLabel(sampler: "nve" | "mc_nvt", step: number, dt: number | null): { step: string; time: string | null } {
   if (sampler === "mc_nvt") return { step: `Move ${step}`, time: null };
-  return { step: `Step ${step}`, time: dt === null ? null : `${Number((step * dt).toPrecision(6))} tau` };
+  return { step: `Step ${step}`, time: dt === null ? null : `${Number((step * dt).toPrecision(6))} τ` };
 }

@@ -1,4 +1,5 @@
 import type { ComparisonResponse, SeriesTable, ValidityState } from "@bstudio/contracts";
+import { unitText } from "../../../app/units.ts";
 import { worstValidity } from "../../../features/results/model/viewModels.ts";
 
 /** `attemptId` is the run the figure is filed under: its own run, or the first of an overlay. */
@@ -54,7 +55,7 @@ export function compareModel(
     runs,
     summary: names.map((name) => ({
       name,
-      unit: c.series.map((s) => s.summary[name]?.units).find((u) => u !== undefined) ?? "",
+      unit: unitText(c.series.map((s) => s.summary[name]?.units).find((u) => u !== undefined) ?? ""),
       values: c.series.map((s) => s.summary[name]?.value ?? null),
     })),
     differences: c.differences.map((d) => ({ path: d.path, values: d.values.map((v) => JSON.stringify(v)) })),

@@ -46,7 +46,7 @@ test("T-M-D05 T-M-A18 RDF and MSD equal the stored rows and the Python oracle", 
   expect(curve).toHaveLength(81);
   expect(curve[0]![1]).toBe(0);
   expect(await tableCsv(page, "Mean squared displacement")).toEqual(curve);
-  for (const header of ["r (sigma)", "msd (sigma^2)", "lag_time (tau)"]) {
+  for (const header of ["r (σ)", "msd (σ²)", "lag_time (τ)"]) {
     await expect(page.getByRole("columnheader", { name: header })).toBeVisible();
   }
   const summary = await summaryOf(msd);

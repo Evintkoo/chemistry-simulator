@@ -73,3 +73,16 @@ aside.ui-side { width: var(--inspector-width); border-left: 1px solid var(--bord
 /* Controls placed straight on a page keep their own width, close to their label. */
 .ui-page > label, .ui-page > .ui-input, .ui-page > .ui-btn, .ui-page > .ui-badge, .ui-page > .ui-check { align-self: flex-start; }
 .ui-page > label + .ui-input { min-width: 14rem; margin-top: calc(var(--space-2) - var(--space-5)); }
+/* Forms that bring no layout of their own: fields in columns, everything else across. */
+.ui-main form[novalidate]:not([class]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); align-items: start; justify-items: start; gap: var(--space-4); }
+.ui-main form[novalidate]:not([class]) > :is(p, section, ul, [role="status"]) { box-sizing: border-box; width: 100%; grid-column: 1 / -1; }
+.ui-main form[novalidate]:not([class]) > section { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-3); background: var(--raised); }
+.ui-main dd { margin: 0; overflow-wrap: anywhere; }
+.ui-docs dl { display: grid; grid-template-columns: minmax(10rem, max-content) 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
+.ui-docs dl > div { display: contents; }
+.ui-docs dt { font-weight: 600; }
+@media (max-width: 600px) {
+  .ui-docs dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .ui-docs dd { margin-bottom: var(--space-2); }
+  .ui-main table:not(.ui-table) { display: block; max-width: 100%; overflow-x: auto; }
+}

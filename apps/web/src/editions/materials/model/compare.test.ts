@@ -5,7 +5,7 @@ import { compareModel, type RunRdf } from "./compare.ts";
 
 const [a, b] = comparison.series.map((s) => s.attemptId) as [string, string];
 const rdf = (r: number[], g: number[]): SeriesTable =>
-  ({ x: { id: "r", label: "r", unit: "sigma", values: r }, y: [{ id: "g", label: "g", unit: "1", values: g }] });
+  ({ x: { id: "r", label: "r", unit: "σ", values: r }, y: [{ id: "g", label: "g", unit: "1", values: g }] });
 const analyses = (...tables: (SeriesTable | null)[]) => new Map<string, RunRdf>(tables.flatMap((table, i) =>
   (table ? [[[a, b][i]!, { table, validity: "accepted" }] as [string, RunRdf]] : [])).reverse());
 const thermo = (x: "step" | "move"): SeriesTable =>

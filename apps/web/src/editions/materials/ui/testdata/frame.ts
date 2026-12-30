@@ -6,10 +6,10 @@ export const scene: ViewScene = {
     { id: 2, position: [1, 1, 0], species: "A", colorIndex: 0, radius: 0.4 },
   ],
   cell: [[4, 0, 0], [0, 4, 0], [0, 0, 4]],
-  unit: "sigma",
+  unit: "σ",
 };
 
 export const positions: SeriesTable = {
   x: { id: "id", label: "id", unit: "", values: [1, 2] },
-  y: ["x", "y", "z"].map((id, axis) => ({ id, label: id, unit: "sigma", values: scene.atoms.map((a) => a.position[axis]!) })),
+  y: ["x", "y", "z"].map((id, axis) => ({ id, label: id, unit: "σ", values: scene.atoms.map((a) => a.position[axis]!) })),
 };

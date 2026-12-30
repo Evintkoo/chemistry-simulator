@@ -97,7 +97,7 @@ export const raw = {
   },
 };
 
-const UNIT = /epsilon|sigma|\btau\b|\bmoves\b|\(1\)/;
+const UNIT = /ε|σ|τ|\bmoves\b|\(1\)/;
 const VALIDITY = /Accepted|Partial|Invalid|Not converged/;
 
 /**

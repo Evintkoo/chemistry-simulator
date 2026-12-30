@@ -36,7 +36,7 @@ it("validates and submits, then navigates to the run", async () => {
     expect((await actions.submit("p", input, "key-1")).ok).toBe(true);
     expect(went).toEqual([`/materials/runs/${jobResponse.attempt.id}`]);
     const requests = (await commands.serverRequests(server.id)).filter((r) => r.method === "POST");
-    expect(requests.map((r) => r.body)).toEqual([input, input, { recipeId: recipeRevision.id }]);
+    expect(requests.map((r) => r.body)).toEqual([input, input, { recipeId: recipeRevision.id, live: true }]);
     expect(requests[2]!.headers["idempotency-key"]).toBe("key-1");
   } finally {
     await commands.stopServer(server.id);

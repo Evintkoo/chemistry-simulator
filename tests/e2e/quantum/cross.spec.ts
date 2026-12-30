@@ -17,7 +17,7 @@ test("T-Q-D07 cross: a failed reference disables Submit @dev-stack", async ({ pa
   try {
     await loadReferences(await referenceRows({ alter: "h2-sto3g" }));
     await page.goto(`/quantum/projects/${made.projectId}/experiments/new`);
-    const submit = page.getByRole("button", { name: "Submit" });
+    const submit = page.getByRole("button", { name: "Run live" });
     await expect(submit).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("Reference check failed for this worker")).toBeVisible();
     await loadReferences(await referenceRows({}));

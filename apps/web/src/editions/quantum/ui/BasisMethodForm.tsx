@@ -84,7 +84,7 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
       <Button variant="secondary" busy={p.busy} onPress={p.onValidate}>Validate</Button>
       <Button variant="primary" busy={p.busy} disabled={p.blockedReason !== null}
         {...(p.blockedReason === null ? {} : { disabledReason: p.blockedReason })} onPress={p.onSubmit}>
-        Submit
+        Run live
       </Button>
     </form>
   );

@@ -9,13 +9,13 @@ async function designer(page: Page) {
   const project = await newProject("materials");
   const structureId = await seedStructure(project.id);
   await page.goto(`${baseUrl}/materials/projects/${project.id}/experiments/new`);
-  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run live", exact: true })).toBeVisible();
   return { pid: project.id, structureId };
 }
 
 async function grid(page: Page, temperatures: string, densities: string, seeds: string): Promise<void> {
-  await page.getByLabel("Temperatures (epsilon/k_B)").fill(temperatures);
-  await page.getByLabel("Densities (atoms per sigma^3)").fill(densities);
+  await page.getByLabel("Temperatures (ε/kB)").fill(temperatures);
+  await page.getByLabel("Densities (atoms per σ³)").fill(densities);
   await page.getByLabel("Seeds").fill(seeds);
 }
 

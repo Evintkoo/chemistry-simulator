@@ -6,7 +6,7 @@ No claim is made about argon, ruby or any real material.
 
 ## What this means
 
-- Lengths are in sigma, energies in epsilon, temperatures in epsilon/k_B, pressures in epsilon/sigma^3 and times in tau.
+- Lengths are in σ, energies in ε, temperatures in ε/kB, pressures in ε/σ³ and times in τ.
 - One species only. No covalent bonds are computed or drawn.
 - A Monte Carlo run has moves, not time. It shows no velocity, momentum, kinetic energy, mean squared displacement or diffusion coefficient.
 - With the truncate cutoff, the pressure omits the cutoff impulse term. The run lists this limitation.

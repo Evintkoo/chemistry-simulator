@@ -4,7 +4,7 @@ import { Scalar } from "./Scalar.tsx";
 const meta = {
   title: "DS-DM06/Scalar",
   component: Scalar,
-  args: { name: "potential_mean", label: "Potential energy", value: -1386.25, unit: "epsilon", status: "accepted" },
+  args: { name: "potential_mean", label: "Potential energy", value: -1386.25, unit: "ε", status: "accepted" },
 } satisfies Meta<typeof Scalar>;
 
 export default meta;

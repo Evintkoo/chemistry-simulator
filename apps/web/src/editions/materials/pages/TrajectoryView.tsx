@@ -143,11 +143,11 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
   const scene: ViewScene = {
     atoms: ids.map((id, i) => ({ id, position: [at(i).x, at(i).y, at(i).z], species: "A", colorIndex: 0, radius })),
     cell: [[cell.x, 0, 0], [0, cell.y, 0], [0, 0, cell.z]],
-    unit: "sigma",
+    unit: "σ",
   };
   const table: SeriesTable = {
     x: { id: "id", label: "id", unit: "", values: ids },
-    y: (["x", "y", "z"] as const).map((axis) => ({ id: axis, label: axis, unit: "sigma", values: ids.map((_, i) => at(i)[axis]) })),
+    y: (["x", "y", "z"] as const).map((axis) => ({ id: axis, label: axis, unit: "σ", values: ids.map((_, i) => at(i)[axis]) })),
   };
   const sampler = run.action === "mc" ? "mc_nvt" : "nve";
   const dt = summaryValue(list, "dt") ?? null;
@@ -163,7 +163,7 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
         onSeek={(i) => { setPlaying(false); seek(i); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
       <Scalar name="frame_step" label={sampler === "nve" ? "Step (1)" : "Move"} value={shown.frame.step}
         unit={sampler === "nve" ? "1" : "moves"} status={validity} />
-      {sampler === "nve" && dt !== null && <Scalar name="frame_time" label="Time" value={shown.frame.step * dt} unit="tau" status={validity} />}
+      {sampler === "nve" && dt !== null && <Scalar name="frame_time" label="Time" value={shown.frame.step * dt} unit="τ" status={validity} />}
       <TrajectoryViewport scene={scene} positions={table} validity={validity} selectedIds={selected} unwrapped={unwrapped}
         mode={mode} distance={measured} captureRef={capture} onSelect={setSelected}
         onUnwrap={(v) => setSearch({ unwrap: v ? true : undefined })} onMode={(m) => setSearch({ mode: m })}
@@ -171,7 +171,7 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
         onExportTable={(csv) => saveFigure(api, run.id, figure, csv)}
         onExportPng={() => void capture.current?.()
           .then((view) => captionPng(view, [
-            Object.values(frameLabel(sampler, shown.frame.step, dt)).filter(Boolean).join(", "), `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} sigma`,
+            Object.values(frameLabel(sampler, shown.frame.step, dt)).filter(Boolean).join(", "), `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} σ`,
             `Validity: ${VALIDITY_WORDS[validity]}`,
           ]))
           .then((png) => saveFigure(api, run.id, figure, png))} />

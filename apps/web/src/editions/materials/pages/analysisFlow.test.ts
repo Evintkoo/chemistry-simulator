@@ -40,7 +40,7 @@ it("reads the rows of the analysis artifact", () => {
   expect(flow([])).toEqual({ effect: { call: "listArtifacts", args: ["a1"] } });
   expect(flow([ok(list)])).toEqual({ effect: { call: "rows", args: [rdf, 0, 2] } });
   const done = flow([ok(list), ok(Float64Array.from([0.5, 1, 1.5, 2]))]) as unknown as { done: { table: { x: { unit: string }; y: { id: string }[] } } };
-  expect(done.done.table.x.unit).toBe("sigma");
+  expect(done.done.table.x.unit).toBe("σ");
   expect(done.done.table.y.map((c) => c.id)).toEqual(["g"]);
   expect(analysisFlow("a1", "msd")([ok(list)])).toEqual({ done: { table: null, list } });
 });

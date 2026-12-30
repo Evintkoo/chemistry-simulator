@@ -17,7 +17,7 @@ const MC = {
   sampling: { warmup_steps: 50000, thermo_stride: 256, trajectory_stride: 2560 },
 };
 
-const run = (page: Page) => page.getByRole("button", { name: "Run", exact: true });
+const run = (page: Page) => page.getByRole("button", { name: "Run live", exact: true });
 
 async function designer(page: Page) {
   const project = await newProject("materials");
@@ -49,8 +49,8 @@ test("T-M-D02 T-M-S03 the NVE and MC templates submit the stated configs", async
 
 test("T-M-D02 the form and the API refuse the same cutoff and potential", async ({ page, request }) => {
   const { pid, structureId } = await designer(page);
-  await page.getByLabel("Cutoff (sigma)").fill("3.3");
-  await expect(page.getByLabel("Cutoff (sigma)")).toHaveAttribute("aria-invalid", "true");
+  await page.getByLabel("Cutoff (σ)").fill("3.3");
+  await expect(page.getByLabel("Cutoff (σ)")).toHaveAttribute("aria-invalid", "true");
   await expect(run(page)).toHaveAttribute("aria-disabled", "true");
 
   const head = ["schema_version", "edition", "action", "units", "seed"];
@@ -87,7 +87,7 @@ test("T-M-S03 the starter card creates the 256-atom project and opens the design
   expect(project.structures.map((s) => s.atomCount)).toEqual([256]);
   await expect(page.getByLabel("Template")).toHaveValue("nve");
   for (const [label, value] of [
-    ["Cutoff (sigma)", "2.5"], ["Temperature (epsilon/k_B)", "1.2"], ["Timestep (tau)", "0.002"], ["Steps", "10000"],
+    ["Cutoff (σ)", "2.5"], ["Temperature (ε/kB)", "1.2"], ["Timestep (τ)", "0.002"], ["Steps", "10000"],
     ["Warmup steps", "2000"], ["Thermodynamics stride (steps)", "10"], ["Trajectory stride (steps)", "50"], ["Seed", "1"],
   ] as const) {
     await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);

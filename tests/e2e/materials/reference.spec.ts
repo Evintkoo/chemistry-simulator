@@ -105,7 +105,7 @@ test("T-M-D08 T-M-S17 loaded rows are shown, and a failed one blocks submitting 
     await open(page);
     await expect(page.getByRole("table", { name: "Reference checks" }).getByText("Failed").first()).toBeVisible();
     await page.goto(`${baseUrl}/materials/projects/${s.pid}/experiments/new`);
-    const run = page.getByRole("button", { name: "Run", exact: true });
+    const run = page.getByRole("button", { name: "Run live", exact: true });
     await expect(run).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("Reference check failed for this worker")).toBeVisible();
     const refused = await send();

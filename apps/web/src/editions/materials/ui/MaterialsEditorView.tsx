@@ -80,7 +80,7 @@ export function MaterialsEditorView(p: MaterialsEditorViewProps) {
           <section className="ui-stack" aria-label="Import">
             <h2>Import a file</h2>
             <fieldset className="ui-row">
-              <legend>Cell for a plain XYZ file (sigma)</legend>
+              <legend>Cell for a plain XYZ file (σ)</legend>
               {AXES.map((axis, a) => (
                 <FormField key={axis} id={`import-cell-${axis}`} label={`Import cell ${axis}`}>
                   {(field) => (

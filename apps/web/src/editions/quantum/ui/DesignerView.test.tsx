@@ -17,7 +17,7 @@ it("keeps its heading while loading and without a structure", async () => {
 it("submits the request by basis name", async () => {
   const sent: unknown[] = [];
   render(<DesignerView {...designerProps} intents={{ ...designerProps.intents, submit: async (input) => { sent.push(input); } }} />);
-  await page.getByRole("button", { name: "Submit" }).click();
+  await page.getByRole("button", { name: "Run live" }).click();
   expect(sent).toMatchObject([{ structureId: "s", parameters: { basis: { name: "sto-3g" }, method: "rhf" } }]);
 });
 

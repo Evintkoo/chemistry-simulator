@@ -109,7 +109,7 @@ describe("submitFlow", () => {
   it("creates the recipe, then the job, and ends at the run", () => {
     expect(flow([])).toEqual({ effect: { call: "createRecipe", args: ["p", body] } });
     expect(flow([ok(recipeRevision)])).toEqual({
-      effect: { call: "submitJob", args: ["p", { recipeId: recipeRevision.id }, { idempotencyKey: "key" }] },
+      effect: { call: "submitJob", args: ["p", { recipeId: recipeRevision.id, live: true }, { idempotencyKey: "key" }] },
     });
     expect(flow([ok(recipeRevision), ok(jobResponse)])).toEqual({ done: { to: `/materials/runs/${jobResponse.attempt.id}` } });
   });

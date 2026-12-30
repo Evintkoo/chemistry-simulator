@@ -64,9 +64,9 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
             {(field) => <Select {...field} value={raw.ensemble} options={TEMPLATES} onChange={(v) => p.onTemplate(v as LjRaw["ensemble"])} />}
           </FormField>
           <ModelCapabilityPicker options={[{ value: "lj_12_6", label: "Lennard-Jones 12-6" }]} value="lj_12_6" onChange={() => {}} />
-          {number("sigma", "Sigma")}
-          {number("epsilon", "Epsilon")}
-          {number("cutoff", "Cutoff (sigma)")}
+          {number("sigma", "Atom width σ")}
+          {number("epsilon", "Attraction strength ε")}
+          {number("cutoff", "Cutoff (σ)")}
           {choice("cutoffMode", "cutoff-mode", "Cutoff treatment", CUTOFF_MODES)}
         </div>
       ),
@@ -74,17 +74,17 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
     {
       id: "sampling", title: "Sampling", content: (
         <div className="ui-stack">
-          {number("temperature", "Temperature (epsilon/k_B)")}
+          {number("temperature", "Temperature (ε/kB)")}
           {number("seed", "Seed")}
-          {number("dt", "Timestep (tau)")}
+          {number("dt", "Timestep (τ)")}
           {number("steps", "Steps")}
           {number("moves", "Moves")}
-          {number("initialStep", "Initial move size (sigma)")}
+          {number("initialStep", "Initial move size (σ)")}
           {shown.has("tuneMoves") ? (
             <Checkbox id="tune-moves" label="Tune the move size during warmup" checked={raw.tuneMoves} onChange={(v) => set("tuneMoves", v)} />
           ) : null}
-          {number("forceTol", "Force tolerance (epsilon/sigma)")}
-          {number("energyTol", "Energy tolerance (epsilon)")}
+          {number("forceTol", "Force tolerance (ε/σ)")}
+          {number("energyTol", "Energy tolerance (ε)")}
           {number("maxSteps", "Maximum steps")}
           {number("warmup", `Warmup ${unit}`)}
           {number("thermoStride", `Thermodynamics stride (${unit})`)}
@@ -96,7 +96,7 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
       id: "advanced", title: "Advanced", advanced: true, content: (
         <div className="ui-stack">
           {mc ? <p>Monte Carlo uses direct pairs</p> : choice("neighbors", "neighbors", "Neighbor search", NEIGHBORS)}
-          {raw.neighbors === "verlet" ? number("skin", "Verlet skin (sigma)") : null}
+          {raw.neighbors === "verlet" ? number("skin", "Verlet skin (σ)") : null}
           {shown.has("removeCom") ? (
             <Checkbox id="remove-com" label="Remove centre of mass motion" checked={raw.removeCom} onChange={(v) => set("removeCom", v)} />
           ) : null}

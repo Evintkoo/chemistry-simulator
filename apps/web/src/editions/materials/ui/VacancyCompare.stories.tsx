@@ -3,7 +3,7 @@ import { VacancyCompare } from "./VacancyCompare.tsx";
 
 const trace = {
   x: { id: "step", label: "step", unit: "1", values: [0, 1, 2] },
-  y: [{ id: "energy", label: "energy", unit: "epsilon", values: [-10, -11, -11.2] }],
+  y: [{ id: "energy", label: "energy", unit: "ε", values: [-10, -11, -11.2] }],
 };
 const run = { title: "Pristine", attemptId: "a", validity: "accepted" as const, limitations: [], trace, geometry: null, viewport: null };
 const meta = {

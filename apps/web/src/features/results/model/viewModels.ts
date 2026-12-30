@@ -1,6 +1,7 @@
 import type { AttemptSnapshot, ExecutionMonitorProps, MetricValueProps, ResultManifest, SeriesTable, ValidityState } from "@bstudio/contracts";
 import type { MetricsSample, StreamView } from "@bstudio/web-client";
 import { canSubmit } from "@bstudio/web-client";
+import { unitText } from "../../../app/units.ts";
 import { allowedActions, canResume } from "../../../app/attemptActions.ts";
 import { summaryLabel } from "./summary.ts";
 import { progressFraction } from "../../jobs/model/viewModels.ts";
@@ -39,7 +40,7 @@ export function toMetricRows(snapshot: AttemptSnapshot, manifest: ResultManifest
   const summary = manifest.summary as Record<string, unknown>;
   return Object.entries(summary).filter(([name]) => !COLUMN_NAMES.has(name)).map(([label, entry]) => {
     const { value, units } = entry as { value: number; units: string };
-    return { label, value, unit: units, status };
+    return { label, value, unit: unitText(units), status };
   });
 }
 

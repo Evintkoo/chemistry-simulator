@@ -576,3 +576,45 @@ test "every_part_of_the_model_and_cell_must_match_the_run" {
         assert code_of(other) == "invalid_shape"
     }
 }
+
+// The run's manifest with the scalar `name` left out of its summary.
+priv fn without(dir: str, digest: str, name: str) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError, std.sys.IoError }
+{
+    let m = core.manifest.read_verified(dir, digest)?
+    let changed = m.summary_json.replace("\"$name\":{", "\"gone_$name\":{")
+    assert changed != m.summary_json
+    m.summary_json = changed
+    commit_manifest(dir, m)?
+}
+
+test "an_analysis_is_refused_when_a_value_or_an_array_of_its_input_is_missing" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = single()?
+        let values = ["cell_x", "cell_y", "cell_z", "lj_sigma", "lj_epsilon", "lj_cutoff", "lj_cutoff_mode", "dt"]
+        for i in 0..values.len() {
+            let root = std.path.join(t.path(), "value-$i")
+            let dir = std.path.join(root, "inputs/run")
+            let digest = write_run(dir, s, walk(10), 1, 0.002)?
+            let changed = without(dir, digest, values[i])?
+            // Without a time step the run has no lag times: the analysis cannot be done on it at all.
+            let want: str = if values[i] == "dt" { "unsupported_model" } else { "invalid_shape" }
+            assert code_of(one_input(msd_of(s, changed, 2), root, "out", changed)) == want
+        }
+        for (i, name) in [(0u64, "positions"), (1u64, "images"), (2u64, "steps")] {
+            let root = std.path.join(t.path(), "array-$i")
+            let dir = std.path.join(root, "inputs/run")
+            let digest = write_run(dir, s, walk(10), 1, 0.002)?
+            let m = core.manifest.read_verified(dir, digest)?
+            let kept: Vec<core.protocol.Artifact> = []
+            for a in m.artifacts { if a.name != name { kept.push(a.clone()) } }
+            m.artifacts = kept
+            let changed = commit_manifest(dir, m)?
+            assert code_of(one_input(msd_of(s, changed, 2), root, "out", changed)) == "input_integrity"
+            std.sys.Fs.remove(std.path.join(dir, "$name.bsar"))?
+            assert code_of(one_input(msd_of(s, digest, 2), root, "again", digest)) != "accepted"
+        }
+    }
+}

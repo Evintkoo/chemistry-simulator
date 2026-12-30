@@ -739,3 +739,33 @@ test "mc_and_relax_stop_on_a_cancel_request_and_are_partial" {
         assert b.0 == core.protocol.Outcome.Cancelled && b.1 == "partial"
     }
 }
+
+// Every file and value a resume reads, taken away in turn.
+test "a_resume_is_refused_when_any_file_it_reads_is_gone_or_not_an_array" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 40, 0.002)?
+        for (i, name) in [(0u64, "thermo"), (1u64, "steps"), (2u64, "positions"), (3u64, "images"), (4u64, "checkpoint")] {
+            let file: str = if name == "checkpoint" { "checkpoint.bin" } else { "$name.bsar" }
+            let root = std.path.join(t.path(), "gone-$i")
+            let (dir, m) = stopped_run(c, root, 20)?
+            std.sys.Fs.remove(std.path.join(dir, file))?
+            assert resume_code(c, root, "out", commit_manifest(dir, m)?) != "accepted"
+
+            let other = std.path.join(t.path(), "text-$i")
+            let (dir2, m2) = stopped_run(c, other, 20)?
+            let digest = replaced(dir2, mut m2, name, file, std.bytes.of_str("x"))?
+            assert resume_code(c, other, "out", digest) != "accepted"
+
+            // Listed nowhere in the manifest.
+            let third = std.path.join(t.path(), "unlisted-$i")
+            let (dir3, m3) = stopped_run(c, third, 20)?
+            let kept: Vec<core.protocol.Artifact> = []
+            for a in m3.artifacts { if a.name != name { kept.push(a.clone()) } }
+            m3.artifacts = kept
+            assert resume_code(c, third, "out", commit_manifest(dir3, m3)?) != "accepted"
+        }
+        assert resume_code(c, std.path.join(t.path(), "nothing"), "out", "ab") != "accepted"
+    }
+}

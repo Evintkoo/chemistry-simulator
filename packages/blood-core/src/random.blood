@@ -1,0 +1,61 @@
+namespace core.random
+
+pub const VELOCITY: u64 = 1
+pub const MC: u64 = 2
+pub const BOOTSTRAP: u64 = 3
+pub const TEST: u64 = 100
+
+/// The seed of stream number `stream` of a run.
+@overflow(wrap)
+pub fn stream_seed(seed: u64, stream: u64) -> u64 {
+    std.rand.splitmix_mix(seed + stream * std.rand.SPLITMIX_GAMMA)
+}
+
+/// The draws of `std.rand.Rng`, with the one-word state readable for checkpoints (std keeps the
+/// state of its own `Rng` private, so it is held here).
+pub struct Stream {
+    priv word: u64,
+}
+
+pub fn Stream.open(seed: u64, stream: u64) -> Stream { Stream { word: stream_seed(seed, stream) } }
+
+pub fn Stream.from_state(state: u64) -> Stream { Stream { word: state } }
+
+pub fn Stream.state(s: Stream) -> u64 { s.word }
+
+@overflow(wrap)
+pub fn Stream.next(mut s: Stream) -> u64 {
+    s.word = s.word + std.rand.SPLITMIX_GAMMA
+    std.rand.splitmix_mix(s.word)
+}
+
+/// A number in `0..n`, each equally likely: draws below `2^64 mod n` are thrown away.
+pub fn Stream.below(mut s: Stream, n: u64) -> u64 requires n > 0 {
+    let skip = (std.u64.MAX - n + 1) % n
+    loop {
+        let x = s.next()
+        if x >= skip { break x % n }
+    }
+}
+
+/// A float strictly inside (0, 1).
+pub fn Stream.open_unit(mut s: Stream) -> f64 {
+    ((s.next() >> 12).to_f64() + 0.5) * 0.0000000000000002220446049250313
+}
+
+/// A float in [0, 1), as `std.rand.Rng.unit`.
+priv fn Stream.unit(mut s: Stream) -> f64 {
+    (s.next() >> 11).to_f64() * 0.00000000000000011102230246251565
+}
+
+/// A standard normal variate, bit for bit that of `std.rand.Rng.normal` (Marsaglia polar).
+pub fn Stream.normal(mut s: Stream) -> f64 {
+    loop {
+        let u = 2.0 * s.unit() - 1.0
+        let v = 2.0 * s.unit() - 1.0
+        let q = u * u + v * v
+        if q > 0.0 && q < 1.0 {
+            break u * (-2.0 * std.f64.ln(q) / q).sqrt()
+        }
+    }
+}

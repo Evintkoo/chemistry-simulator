@@ -1,0 +1,105 @@
+namespace core.random
+
+@overflow(wrap)
+fn expected_seed(seed: u64, stream: u64) -> u64 {
+    std.rand.splitmix_mix(stream * std.rand.SPLITMIX_GAMMA + seed)
+}
+
+test "stream_seed_formula" {
+    let seeds: [u64; 3] = [0, 1, std.u64.MAX]
+    for i in 0..3 {
+        assert stream_seed(seeds[i], 0) == expected_seed(seeds[i], 0)
+        assert stream_seed(seeds[i], 3) == expected_seed(seeds[i], 3)
+    }
+}
+
+test "state_round_trip" {
+    let s = Stream.open(7, TEST)
+    for _i in 0..5 {
+        let _ = s.next()
+    }
+    let saved = s.state()
+    let first: Vec<u64> = Vec.new<u64>()
+    for _i in 0..10 {
+        first.push(s.next())
+    }
+    let again = Stream.from_state(saved)
+    for i in 0..10 {
+        assert again.next() == first[i]
+    }
+}
+
+test "open_unit_bounds" {
+    let s = Stream.open(1, TEST)
+    for _i in 0..100000 {
+        let x = s.open_unit()
+        assert x > 0.0 && x < 1.0
+    }
+}
+
+@overflow(wrap)
+fn splitmix_by_hand(k: u64) -> u64 {
+    let z0: u64 = k * 11400714819323198485
+    let z1 = (z0 ^ (z0 >> 30)) * 13787848793156543929
+    let z2 = (z1 ^ (z1 >> 27)) * 10723151780598845931
+    z2 ^ (z2 >> 31)
+}
+
+test "splitmix_known_answer" {
+    let s = Stream.from_state(0)
+    assert s.next() == splitmix_by_hand(1)
+    assert s.next() == splitmix_by_hand(2)
+    assert s.next() == splitmix_by_hand(3)
+}
+
+test "open_1_2_state_equals_stream_seed_1_2" {
+    let a = Stream.open(1, 2)
+    assert a.state() == stream_seed(1, 2)
+    let b = Stream.open(1, 3)
+    assert a.state() != b.state()
+}
+
+test "open_unit_mean_near_half" {
+    let s = Stream.open(2, TEST)
+    let sum: f64 = 0.0
+    for _i in 0..100000 {
+        sum = sum + s.open_unit()
+    }
+    assert core.testkit.close(sum / 100000.0, 0.5, 0.005, 0.0)
+}
+
+test "below_7_covers_0_to_6_only" {
+    let s = Stream.open(3, TEST)
+    let seen: [u64; 7] = [0u64; 7]
+    for _i in 0..10000 {
+        let x = s.below(7)
+        assert x < 7
+        seen[x] = seen[x] + 1
+    }
+    for i in 0..7 {
+        assert seen[i] > 0
+    }
+}
+
+test "normal_and_below_match_std" {
+    let s = Stream.from_state(42)
+    let r = std.rand.seeded(42)
+    for _i in 0..1000 {
+        assert s.normal().to_bits() == r.normal().to_bits()
+        assert s.below(1000003) == r.below(1000003)
+    }
+}
+
+test "normal_moments" {
+    let s = Stream.open(4, TEST)
+    let sum: f64 = 0.0
+    let squares: f64 = 0.0
+    for _i in 0..100000 {
+        let x = s.normal()
+        sum = sum + x
+        squares = squares + x * x
+    }
+    let mean = sum / 100000.0
+    assert core.testkit.close(mean, 0.0, 0.02, 0.0)
+    assert core.testkit.close(squares / 100000.0 - mean * mean, 1.0, 0.03, 0.0)
+}

@@ -171,7 +171,7 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
         onExportTable={(csv) => saveFigure(api, run.id, figure, csv)}
         onExportPng={() => void capture.current?.()
           .then((view) => captionPng(view, [
-            Object.values(frameLabel(sampler, shown.frame.step, dt)).filter(Boolean).join(", "), `Cell ${cell.x} × ${cell.y} × ${cell.z} sigma`,
+            Object.values(frameLabel(sampler, shown.frame.step, dt)).filter(Boolean).join(", "), `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} sigma`,
             `Validity: ${VALIDITY_WORDS[validity]}`,
           ]))
           .then((png) => saveFigure(api, run.id, figure, png))} />

@@ -15,6 +15,9 @@ export type ChartOption = {
 type Axis = {
   type: "value";
   name: string;
+  nameLocation: "middle";
+  nameGap: number;
+  nameRotate?: number;
   scale: boolean;
   offset?: number;
   axisLine: { lineStyle: { color: string } };
@@ -22,6 +25,9 @@ type Axis = {
 };
 
 const SYMBOL_LIMIT = 100;
+// Room for the tick labels of an axis and the name that runs along it.
+const AXIS_WIDTH = 72;
+const NAME_ROOM = 24;
 
 const finite = (v: number | null | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -52,9 +58,12 @@ export function buildChartOption(
   const colors = tokens.color[o.theme];
   const shown = t.y.map((column, index) => ({ column, index })).filter(({ column }) => !o.hidden.has(column.id));
   const units = [...new Set(shown.map(({ column }) => column.unit))];
-  const axis = (name: string): Axis => ({
+  // Names run along their axis: at its end, the names of neighbouring axes overlap and a long x name is cut off.
+  const axis = (name: string, nameGap: number): Axis => ({
     type: "value",
     name,
+    nameLocation: "middle",
+    nameGap,
     scale: true,
     axisLine: { lineStyle: { color: colors.borderStrong } },
     splitLine: { lineStyle: { color: colors.border } },
@@ -65,10 +74,14 @@ export function buildChartOption(
     animation: o.reducedMotion !== true,
     color: shown.map(({ index }) => color(index)),
     textStyle: { color: colors.ink, fontFamily: tokens.font },
-    grid: { left: 16, right: 16 + Math.max(0, units.length - 2) * 56, top: 56, bottom: 16, containLabel: true },
+    grid: {
+      left: 16 + NAME_ROOM, right: 16 + (units.length > 1 ? NAME_ROOM : 0) + Math.max(0, units.length - 2) * AXIS_WIDTH,
+      top: 56, bottom: 16 + NAME_ROOM, containLabel: true,
+    },
     tooltip: { trigger: "axis", renderMode: "richText" },
-    xAxis: axis(columnHeader(t.x)),
-    yAxis: (units.length === 0 ? [""] : units).map((unit, i) => ({ ...axis(unit), ...(i > 1 ? { offset: (i - 1) * 56 } : {}) })),
+    xAxis: axis(columnHeader(t.x), 28),
+    yAxis: (units.length === 0 ? [""] : units).map((unit, i) =>
+      ({ ...axis(unit, 52), nameRotate: 90, ...(i > 1 ? { offset: (i - 1) * AXIS_WIDTH } : {}) })),
     series: shown.map(({ column }) => ({
       type: "line",
       id: column.id,
@@ -95,6 +108,7 @@ const PLOT_HEIGHT = 320;
 const ROW = 20;
 const CHARACTER = 7;
 const NAMED_AXIS = 40;
+const MIN_WIDTH = 640;
 
 /** The option of the exported PNG: the chart with its title, validity, legend, named axes and model limits. */
 export function pngExport(
@@ -106,15 +120,17 @@ export function pngExport(
   const shown = t.y.filter((column) => !o.hidden.has(column.id));
   const units = [...new Set(shown.map((column) => column.unit))];
   const axisName = (unit: string) => {
-    const labels = shown.filter((column) => column.unit === unit).map((column) => column.label).join(", ");
+    // "g, run …" for each of many runs is one quantity: name it once; the legend tells the runs apart.
+    const labels = [...new Set(shown.filter((column) => column.unit === unit).map((column) => column.label.split(", ")[0]))].join(", ");
     return columnHeader({ label: labels.length <= NAMED_AXIS ? labels : "", unit } as SeriesTable["x"]).trim();
   };
-  const perLine = Math.max(1, Math.floor((o.width - 32) / CHARACTER));
+  const width = Math.max(o.width, MIN_WIDTH);
+  const perLine = Math.floor((width - 32) / CHARACTER);
   const lines = o.limitations.reduce((n, limit) => n + Math.ceil(limit.length / perLine), 0);
   const limitsHeight = lines === 0 ? 0 : lines * ROW + 8;
   const legendHeight = shown.length * ROW + 8;
   return {
-    width: o.width,
+    width,
     height: PLOT_HEIGHT + legendHeight + limitsHeight,
     option: {
       ...chart,
@@ -124,7 +140,7 @@ export function pngExport(
         { text: o.title, left: 8, top: 8, textStyle: { color: colors.ink, fontSize: 16 } },
         ...(lines === 0 ? [] : [{
           subtext: o.limitations.join("\n"), left: 8, bottom: 0,
-          subtextStyle: { color: colors.ink, fontSize: 12, lineHeight: ROW, width: o.width - 32, overflow: "break" },
+          subtextStyle: { color: colors.ink, fontSize: 12, lineHeight: ROW, width: width - 32, overflow: "break" },
         }]),
       ],
       legend: {

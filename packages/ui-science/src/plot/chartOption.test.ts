@@ -49,6 +49,9 @@ describe("pngExport", () => {
     expect(out.option.title[0]?.text).toBe("Energy (Partial)");
     expect(out.option.legend).toMatchObject({ show: true, data: ["E", "T"] });
     expect(out.option.yAxis.map((a) => a.name)).toEqual(["E (epsilon)", "T (K)"]);
+    // Along the axis, so that neighbouring names cannot run into each other and none is cut off at an edge.
+    expect(out.option.yAxis.map((a) => [a.nameLocation, a.nameRotate])).toEqual([["middle", 90], ["middle", 90]]);
+    expect(out.option.xAxis.nameLocation).toBe("middle");
     expect(out.option.xAxis.name).toBe("step (1)");
     expect(out.option.animation).toBe(false);
   });
@@ -64,7 +67,11 @@ describe("pngExport", () => {
   it("names a crowded axis by its unit and wraps long limits", () => {
     const many = { x: two.x, y: ["a", "b", "c", "d"].map((id) => ({ id, label: `g, run 00000000-0000-4000-8000-${id}`, unit: "1", values: [1, 2] })) };
     const crowded = pngExport(many, { ...opts, title: "g(r)", limitations: ["x".repeat(400)], width: 600 });
-    expect(crowded.option.yAxis[0]?.name).toBe("(1)");
+    expect(crowded.option.yAxis[0]?.name).toBe("g (1)");
     expect(crowded.height).toBeGreaterThan(pngExport(many, { ...opts, title: "g(r)", limitations: ["x"], width: 600 }).height);
   });
+});
+
+it("is never drawn narrower than its axes need", () => {
+  expect(pngExport(two, { ...opts, title: "Energy", limitations: [], width: 250 }).width).toBe(640);
 });

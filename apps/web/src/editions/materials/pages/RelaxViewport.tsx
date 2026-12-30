@@ -21,7 +21,7 @@ export function RelaxViewport({ label, frame, cell, validity, onPng }: {
   const download = async () => {
     const view = await capture.current?.();
     if (view) {
-      onPng(await captionPng(view, [label, `Cell ${cell.x} × ${cell.y} × ${cell.z} sigma`, `Validity: ${VALIDITY_WORDS[validity]}`]));
+      onPng(await captionPng(view, [label, `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} sigma`, `Validity: ${VALIDITY_WORDS[validity]}`]));
     }
   };
   return (

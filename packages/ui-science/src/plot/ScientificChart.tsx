@@ -76,9 +76,8 @@ export function ScientificChart(p: ScientificChartProps) {
 
   // Drawn apart from the page's chart, which has its legend and limits in HTML.
   const downloadPng = () => {
-    const width = host.current?.clientWidth || 640;
-    const image = pngExport(p.table, { ...look, hidden, title, limitations: p.limitations, width });
-    const instance = echarts.init(document.createElement("div"), undefined, { width, height: image.height });
+    const image = pngExport(p.table, { ...look, hidden, title, limitations: p.limitations, width: host.current?.clientWidth ?? 0 });
+    const instance = echarts.init(document.createElement("div"), undefined, { width: image.width, height: image.height });
     instance.setOption(image.option);
     const url = instance.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: tokens.color[look.theme].canvas });
     instance.dispose();

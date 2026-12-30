@@ -58,3 +58,8 @@ it("makes the PNG taller than the chart on screen, for its legend and limits", a
   // Drawn at twice the pixels of the 320 px chart.
   expect(image.height).toBeGreaterThan(640);
 });
+
+it("takes the width of the stack it stands in", async () => {
+  const { container } = renderThemed(<div className="ui-stack" style={{ width: 900 }}><ScientificChart {...base} /></div>);
+  await expect.poll(() => container.querySelector("figure")!.getBoundingClientRect().width).toBe(900);
+});

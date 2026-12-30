@@ -1,8 +1,8 @@
 // One field: its surfaces in 3D, its slices on a 2D canvas and the value under the cursor.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Atom, ValidityState } from "@bstudio/contracts";
-import { Button, ErrorNotice, Label, Select, Slider, Spinner, Text, ValidityBadge } from "@bstudio/ui";
-import { Viewport, type Grid } from "@bstudio/ui-science";
+import { Button, ErrorNotice, Label, Select, Slider, Spinner, Text, ValidityBadge, VALIDITY_WORDS } from "@bstudio/ui";
+import { captionPng, Viewport, type Grid } from "@bstudio/ui-science";
 import { meshBounds, type SurfaceState } from "../model/meshes.ts";
 import {
   AXIS_NAMES, planeAxes, pointPosition, sliceColors, sliceCsv, sliceIndex, sliceValues, type Axis,
@@ -83,7 +83,28 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
     () => ({ atoms: p.atoms, cell: null, unit: "bohr", meshes: meshes.map((m) => ({ ...m })) }),
     [p.atoms, p.surfaces],
   );
-  const slicePng = () => canvas.current?.toBlob((blob) => blob && p.onFigure("slice.png", blob), "image/png");
+  // A picture leaves the page, so it says itself what it shows, on which axes and scale, and how far to trust it.
+  const validity = `Validity: ${VALIDITY_WORDS[p.validity]}`;
+  const extent = (axis: Axis) => [0, 1]
+    .map((end) => pointPosition(p.grid, sliceIndex(p.axis, p.slice, end * (plane.height - 1), end * (plane.width - 1)))[axis].toFixed(3))
+    .join(" to ");
+  const slicePng = async () => {
+    if (canvas.current === null) return;
+    p.onFigure("slice.png", await captionPng(canvas.current, [
+      `Field slice normal to ${AXIS_NAMES[p.axis]}, ${p.slice + 1} of ${p.grid.shape[p.axis]}`,
+      `Columns: ${AXIS_NAMES[columns]} from ${extent(columns)} bohr`,
+      `Rows, from the top: ${AXIS_NAMES[rows]} from ${extent(rows)} bohr`,
+      `Colour scale: ${p.signed ? -largest : 0} to ${largest} ${p.units}`,
+      validity,
+    ]));
+  };
+  const surfacePng = async () => {
+    const view = await capture.current?.();
+    if (!view) return;
+    p.onFigure("surface.png", await captionPng(view, [
+      ...meshes.map((m) => `Surface: ${m.label} (${p.units})`), "Lengths in bohr", validity,
+    ]));
+  };
 
   return (
     <div className="ui-split-box"><div className="ui-split">
@@ -103,7 +124,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
                 </li>
               ))}
             </ul>
-            <Button variant="secondary" onPress={() => void capture.current?.().then((blob) => p.onFigure("surface.png", blob))}>
+            <Button variant="secondary" onPress={() => void surfacePng()}>
               Download view PNG
             </Button>
           </>
@@ -129,7 +150,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
             onPress={() => p.onFigure("slice.csv", new Blob([sliceCsv(p.field, p.grid, p.axis, p.slice, p.units)], { type: "text/csv" }))}>
             Download slice CSV
           </Button>
-          <Button variant="secondary" disabled={!painted} disabledReason="No slice picture" onPress={slicePng}>Download slice PNG</Button>
+          <Button variant="secondary" disabled={!painted} disabledReason="No slice picture" onPress={() => void slicePng()}>Download slice PNG</Button>
         </div>
       </section>
     </div></div>

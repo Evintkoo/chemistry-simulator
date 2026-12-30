@@ -1,8 +1,9 @@
 // The stored frames of an md or mc run. One frame is one row of positions, images and steps.
+import { captionPng } from "@bstudio/ui-science";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ArtifactInfo, ArtifactListResponse, AttemptSnapshot, RunConfig, SeriesTable, ViewScene } from "@bstudio/contracts";
-import { ErrorNotice, Spinner } from "@bstudio/ui";
+import { ErrorNotice, Spinner, VALIDITY_WORDS } from "@bstudio/ui";
 import type { Api, ApiError } from "@bstudio/web-client";
 import { RouteEmpty } from "../../../app/errors.tsx";
 import { perform, runFlow, type Flow } from "../../../app/flow.ts";
@@ -166,7 +167,12 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
         onUnwrap={(v) => setSearch({ unwrap: v ? true : undefined })} onMode={(m) => setSearch({ mode: m })}
         onExportCsv={() => saveFigure(api, run.id, figure, frameCsv(Uint32Array.from(ids), positions))}
         onExportTable={(csv) => saveFigure(api, run.id, figure, csv)}
-        onExportPng={() => void capture.current?.().then((png) => saveFigure(api, run.id, figure, png))} />
+        onExportPng={() => void capture.current?.()
+          .then((view) => captionPng(view, [
+            Object.values(frameLabel(sampler, shown.frame.step, dt)).filter(Boolean).join(", "), `Cell ${cell.x} × ${cell.y} × ${cell.z} sigma`,
+            `Validity: ${VALIDITY_WORDS[validity]}`,
+          ]))
+          .then((png) => saveFigure(api, run.id, figure, png))} />
     </div>
   );
 }

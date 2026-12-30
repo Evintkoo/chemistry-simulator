@@ -12,7 +12,7 @@ afterEach(cleanup);
 const mesh = isosurface(density.values, density.grid, 0.05);
 if (!mesh.ok) throw new Error(mesh.error);
 
-const view = (onFigure = () => {}) => render(
+const view = (onFigure: (figure: string, data: Blob) => void = () => {}) => render(
   <ElectronicFieldViewport atoms={atomsOf(density.nuclei)} surfaces={surfaceState({ kind: "density", mesh: mesh.value }, false, "light")}
     field={density.values} grid={density.grid} units={density.units} signed={false} validity="accepted" axis={2} slice={4} theme="light"
     onAxis={() => {}} onSlice={() => {}} onFigure={onFigure} />,
@@ -33,4 +33,14 @@ it("hands the slice CSV to the caller", async () => {
   view(onFigure);
   await userEvent.click(page.getByRole("button", { name: "Download slice CSV" }));
   expect(onFigure).toHaveBeenCalledWith("slice.csv", expect.any(Blob));
+});
+
+it("hands out a slice picture with room for its scale, axes and validity", async () => {
+  const figures: Blob[] = [];
+  view((_, data: Blob) => { figures.push(data); });
+  await userEvent.click(page.getByRole("button", { name: "Download slice PNG" }));
+  await expect.poll(() => figures.length).toBe(1);
+  const image = await createImageBitmap(figures[0]!);
+  expect(image.width).toBeGreaterThanOrEqual(480);
+  expect(image.height).toBeGreaterThan(image.width);
 });

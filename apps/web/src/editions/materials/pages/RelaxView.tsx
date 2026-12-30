@@ -27,7 +27,7 @@ export function relaxModel(title: string, attemptId: string, validity: ValidityS
     trace: data.trace,
     geometry: data.frame ? geometryTable(data.frame) : null,
     viewport: data.frame ? (
-      <RelaxViewport label={`${title} final geometry`} frame={data.frame} cell={cellOf(data.list.config)}
+      <RelaxViewport label={`${title} final geometry`} frame={data.frame} cell={cellOf(data.list.config)} validity={validity}
         onPng={(png) => out.onPng(attemptId, "geometry", png)} />
     ) : null,
   };

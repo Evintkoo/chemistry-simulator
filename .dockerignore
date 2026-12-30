@@ -1,0 +1,14 @@
+# Only untracked paths: excluding a tracked file would make the build tree "-dirty".
+.dev
+.claude/worktrees
+.venv
+.vitest
+.pytest_cache
+.coverage
+.coverage.*
+**/node_modules
+**/dist
+**/__pycache__
+**/test-results
+**/playwright-report
+**/.DS_Store

@@ -1,0 +1,203 @@
+# B-Studio on one laptop: `docker compose up -d`, then http://localhost:8080.
+# `down` keeps the data; `down -v` erases the data and the backups.
+name: bstudio
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# Built once by `init`; `preflight` and `ops` run the same image.
+x-ops: &ops
+  <<: *hardened
+  image: localhost/bstudio-ops:${BSTUDIO_VERSION:-0.1.0}
+
+services:
+  init:
+    <<: *ops
+    build:
+      context: .
+      dockerfile: images/ops.Dockerfile
+    user: "999:1000"
+    entrypoint: ["python3", "/app/tools/release_start.py"]
+    command: ["init-secret"]
+    network_mode: none
+    volumes:
+      - secrets:/secrets
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql
+    mem_limit: 64m
+    memswap_limit: 64m
+    restart: "no"
+
+  postgres:
+    <<: *hardened
+    image: postgres@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    user: "999:999"
+    group_add: ["1000"]
+    environment:
+      POSTGRES_USER: bstudio
+      POSTGRES_DB: bstudio
+      POSTGRES_PASSWORD_FILE: /secrets/password
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - secrets:/secrets:ro
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    networks: [appdb, enginedb]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      # Over TCP: the temporary server of the first initialisation only listens on the socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bstudio", "-d", "bstudio"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    mem_limit: 384m
+    memswap_limit: 384m
+    restart: unless-stopped
+
+  preflight:
+    <<: *ops
+    user: "1000:1000"
+    entrypoint: ["python3", "/app/tools/release_start.py"]
+    environment:
+      APP_VERSION: ${BSTUDIO_VERSION:-0.1.0}
+    volumes:
+      - artifacts:/data
+      - backups:/backups
+      - secrets:/secrets:ro
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql
+    networks: [appdb]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    memswap_limit: 256m
+    restart: "no"
+
+  app:
+    <<: *hardened
+    image: localhost/bstudio-app:${BSTUDIO_VERSION:-0.1.0}
+    build:
+      context: .
+      dockerfile: images/app.Dockerfile
+      args:
+        APP_VERSION: ${BSTUDIO_VERSION:-0.1.0}
+      additional_contexts:
+        workers: "service:engine"
+    user: "1000:1000"
+    environment:
+      BSTUDIO_PORT: ${BSTUDIO_PORT:-8080}
+      BSTUDIO_LISTEN: 0.0.0.0:8080
+      BSTUDIO_DATA_DIR: /data
+      BSTUDIO_WEB_DIR: /app/web
+      BSTUDIO_REFERENCES_FILE: /app/references.json
+      APP_VERSION: ${BSTUDIO_VERSION:-0.1.0}
+      LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:${BSTUDIO_PORT:-8080}:8080"
+    volumes:
+      - artifacts:/data
+      - backups:/backups:ro
+      - secrets:/secrets:ro
+    tmpfs:
+      - /tmp
+    networks: [appdb, front]
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "deno", "run", "--cached-only", "-A", "/app/healthcheck.ts", "app"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: 512m
+    memswap_limit: 512m
+    restart: unless-stopped
+
+  engine:
+    <<: *hardened
+    image: localhost/bstudio-engine:${BSTUDIO_VERSION:-0.1.0}
+    build:
+      context: .
+      dockerfile: images/engine.Dockerfile
+      target: runtime
+    user: "0:1000"
+    init: true
+    cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]
+    environment:
+      BSTUDIO_DATA_DIR: /data
+      BSTUDIO_WORK_DIR: /work
+      BSTUDIO_WORKERS_FILE: /app/workers.json
+      APP_VERSION: ${BSTUDIO_VERSION:-0.1.0}
+      LOG_LEVEL: info
+    volumes:
+      - artifacts:/data
+      # Disk, not tmpfs: worker output must not use memory.
+      - work:/work
+      - secrets:/secrets:ro
+    tmpfs:
+      - /tmp:mode=0700
+    networks: [enginedb]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "deno", "run", "--cached-only", "--env-file=/secrets/db.env", "-A", "/app/healthcheck.ts", "engine"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: ${BSTUDIO_ENGINE_MEMORY:-2304m}
+    memswap_limit: ${BSTUDIO_ENGINE_MEMORY:-2304m}
+    restart: unless-stopped
+
+  # docker compose run --rm ops backup|list|verify <name>|restore <name>|delete <name>
+  ops:
+    <<: *ops
+    profiles: [ops]
+    user: "1000:1000"
+    environment:
+      APP_VERSION: ${BSTUDIO_VERSION:-0.1.0}
+    volumes:
+      - artifacts:/data
+      - backups:/backups
+      - secrets:/secrets:ro
+    tmpfs:
+      - /tmp
+      - /var/lib/postgresql
+    networks: [appdb]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    memswap_limit: 256m
+
+networks:
+  appdb:
+    internal: true
+  enginedb:
+    internal: true
+  front: {}
+
+volumes:
+  secrets:
+  pgdata:
+  artifacts:
+  backups:
+  work:

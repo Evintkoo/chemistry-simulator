@@ -1,0 +1,6 @@
+[
+  {"stage": "unit", "name": "healthcheck", "heavy": true, "stack": true,
+   "argv": ["python3", "-c", "import subprocess, sys; sys.path.insert(0, 'tools'); import devstack; s = devstack.Stack(devstack.ROOT, '09', None, None); code = devstack.up(s); sys.exit(code or subprocess.run(['deno', 'test', '-A', 'images/healthcheck_test.ts'], env={**__import__('os').environ, **s.read_env()}).returncode)"]},
+  {"stage": "coverage", "name": "healthcheck", "heavy": true, "stack": true,
+   "argv": ["python3", "-c", "import os, subprocess, sys; sys.path.insert(0, 'tools'); import devstack; s = devstack.Stack(devstack.ROOT, '09', None, None); code = devstack.up(s); out = os.path.join(os.environ['BSTUDIO_COVERAGE_DIR'], 'healthcheck'); env = {**os.environ, **s.read_env()}; sys.exit(code or subprocess.run(['deno', 'test', '-A', '--coverage=' + out + '/raw', 'images/healthcheck_test.ts'], env=env).returncode or subprocess.run(['deno', 'coverage', '--lcov', '--output=' + out + '/lcov.info', out + '/raw']).returncode)"]}
+]

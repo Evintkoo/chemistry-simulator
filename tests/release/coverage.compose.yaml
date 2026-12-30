@@ -1,0 +1,47 @@
+# The tests of backup, restore, release_start and release_verify, inside the ops image plus
+# coverage and pytest, against a throwaway Postgres. Never shipped.
+name: bstudio-09ops
+
+services:
+  postgres:
+    image: postgres@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_USER: bstudio
+      POSTGRES_PASSWORD: test-only
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bstudio"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  ops-image:
+    image: localhost/bstudio-ops:test
+    build:
+      context: ../..
+      dockerfile: images/ops.Dockerfile
+    profiles: [build-only]
+
+  release-ops:
+    image: localhost/bstudio-ops-test:test
+    build:
+      context: ../..
+      additional_contexts:
+        ops: "service:ops-image"
+      dockerfile_inline: |
+        FROM ops
+        RUN /opt/venv/bin/pip install --no-cache-dir coverage==7.18.1 pytest==9.2.0 pytest-cov==7.1.0
+        COPY tests/release/unit /app/tests/release/unit
+        COPY architecture/versions.json /app/architecture/versions.json
+    environment:
+      DATABASE_URL: postgres://bstudio:test-only@postgres:5432/postgres
+      COVERAGE_FILE: /tmp/.coverage
+    entrypoint: ["python3", "-m", "pytest", "-p", "no:cacheprovider", "--cov=/app/tools", "--cov-branch",
+                 "--cov-report=term-missing", "--cov-report=json:/cov/coverage.json", "tests/release/unit"]
+    volumes:
+      # A test file may use a host folder; shipped files never do.
+      - ${BSTUDIO_COVERAGE_DIR:-../../.dev/coverage}/release-ops:/cov
+    depends_on:
+      postgres:
+        condition: service_healthy

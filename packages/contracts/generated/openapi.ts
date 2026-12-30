@@ -1004,6 +1004,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attempts/{aid}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    aid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description a stream of messages, each a u32 length and one live frame; length 0 is a heartbeat */
+                200: {
+                    headers: {
+                        "x-app-version": components["headers"]["AppVersion"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description error */
+                default: {
+                    headers: {
+                        "x-app-version": components["headers"]["AppVersion"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attempts/{aid}/live-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    aid: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LiveControl"];
+                };
+            };
+            responses: {
+                /** @description success */
+                204: {
+                    headers: {
+                        "x-app-version": components["headers"]["AppVersion"];
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description error */
+                default: {
+                    headers: {
+                        "x-app-version": components["headers"]["AppVersion"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attempts/{aid}/artifacts": {
         parameters: {
             query?: never;
@@ -1964,6 +2062,11 @@ export interface components {
         };
         SubmitJobRequest: {
             recipeId: string;
+            live?: boolean;
+        };
+        LiveControl: {
+            paused: boolean;
+            stepsPerSecond: number;
         };
         AttemptSnapshot: {
             id: string;

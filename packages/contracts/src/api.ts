@@ -41,7 +41,20 @@ export interface ResourceEstimate { memoryMib: number; outputBytes: number; wall
 export interface RecipeValidation { ok: boolean; issues: Issue[]; estimate: ResourceEstimate | null }
 export interface RecipeSummary { id: string; structureId: string; action: string; configSha256: string; createdAt: string }
 export interface RecipeRevision extends RecipeSummary { projectId: string; config: Record<string, unknown>; estimate: ResourceEstimate }
-export interface SubmitJobRequest { recipeId: string }
+export interface SubmitJobRequest { recipeId: string; live?: boolean }
+// Live preview (docs/specs/2026-12-30-live-simulation.md, L2 and L3). Nothing here is a stored result.
+/** PUT /attempts/:aid/live-control; `stepsPerSecond` 0 is full speed, at most LIVE_MAX_STEPS_PER_SECOND. */
+export interface LiveControl { paused: boolean; stepsPerSecond: number }
+interface LiveHeaderBase { seq: number; step: number; total: number | null; values: Record<string, number>;
+  arrays: { name: string; shape: number[] }[] }
+/** `positions` [N,3] wrapped in the cell and `scalar` [N]. `values` are per run, not per atom. */
+export interface LiveAtomsHeader extends LiveHeaderBase { kind: "atoms"; action: "md" | "mc" | "relax"; time?: number;
+  cell: [number, number, number]; scalar_name: "speed" | "energy" | "force" }
+/** `density` [nx,ny,nz]; `step` is the SCF iteration; lengths in bohr. */
+export interface LiveDensityHeader extends LiveHeaderBase { kind: "density"; action: "scf";
+  atoms: { z: number; xyz_bohr: [number, number, number] }[]; origin: [number, number, number]; spacing: number }
+/** The JSON header of one frame. The frame is "BSLV", u32 version 1, u32 header length, header, f32 arrays. */
+export type LiveHeader = LiveAtomsHeader | LiveDensityHeader;
 export interface AttemptSnapshot { id: string; jobId: string; projectId: string; projectName: string; recipeId: string; edition: Edition; action: string; attemptNo: number;
   state: AttemptState; validity: Validity | null; errorCode: string | null; seq: number; progress: { step: number; total: number | null } | null;
   phase: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; resumeOf: string | null; studyId: string | null }
@@ -76,6 +89,11 @@ export const IDEMPOTENCY_HEADER = "Idempotency-Key";     // jobs, studies, expor
 export const IF_MATCH_HEADER = "If-Match";                 // and ETag: the decimal rowVersion, unquoted; 0 = no draft yet
 export const ARTIFACT_HEADERS = { dtype: "x-bsim-dtype", shape: "x-bsim-shape", offset: "x-bsim-offset" } as const;
 export const MAX_ARTIFACT_CHUNK_BYTES = 8388608;
+export const LIVE_MAGIC = "BSLV";
+export const LIVE_MAX_FRAME_BYTES = 2097152;
+export const LIVE_MAX_STEPS_PER_SECOND = 1000000;
+/** Speed of a run submitted with `live: true`, in steps (md), sweeps (mc), minimiser steps or iterations per second. */
+export const LIVE_DEFAULT_SPEED = { md: 600, mc: 30, relax: 20, scf: 1.5 } as const;
 /** Every route, without API_PREFIX. */
 export const ROUTES: readonly { method: "GET"|"POST"|"PUT"|"PATCH"|"DELETE"; path: string; status: number }[] = [
   { method: "GET", path: "/capabilities", status: 200 },
@@ -99,6 +117,8 @@ export const ROUTES: readonly { method: "GET"|"POST"|"PUT"|"PATCH"|"DELETE"; pat
   { method: "POST", path: "/attempts/:aid/retry", status: 202 },
   { method: "POST", path: "/attempts/:aid/resume", status: 202 },
   { method: "GET", path: "/attempts/:aid/events", status: 200 },
+  { method: "GET", path: "/attempts/:aid/live", status: 200 },
+  { method: "PUT", path: "/attempts/:aid/live-control", status: 204 },
   { method: "GET", path: "/attempts/:aid/artifacts", status: 200 },
   { method: "GET", path: "/artifacts/:id/data", status: 200 },
   { method: "POST", path: "/comparisons", status: 201 },

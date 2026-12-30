@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-live-control.schema.json",
+  "title": "LiveControlBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "paused",
+    "stepsPerSecond"
+  ],
+  "properties": {
+    "paused": {
+      "type": "boolean"
+    },
+    "stepsPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000
+    }
+  }
+}

@@ -5,7 +5,7 @@ import constantsFile from "../constants.json" with { type: "json" };
 export type ContractName = "config" | "structure-materials" | "structure-quantum" | "protocol" | "bsar-header" | "manifest"
   | "probe-config" | "create-project" | "update-project" | "put-draft" | "import-options" | "create-structure"
   | "recipe-input" | "submit-job" | "comparison-request" | "study-request" | "export-request"
-  | "update-preferences" | "diagnostics-request";
+  | "update-preferences" | "diagnostics-request" | "live-control";
 export type ContractIssue = { readonly path: string; readonly code: string; readonly message: string };
 
 export const constants: { readonly bohr_in_angstrom: number; readonly hartree_in_joule: number } = constantsFile;
@@ -30,6 +30,7 @@ const BY_NAME: Readonly<Record<ContractName, validators.Validator>> = {
   "export-request": validators.export_request,
   "update-preferences": validators.update_preferences,
   "diagnostics-request": validators.diagnostics_request,
+  "live-control": validators.live_control,
 };
 
 export function validateContract(name: ContractName, data: unknown): { ok: true } | { ok: false; issues: readonly ContractIssue[] } {

@@ -8,6 +8,7 @@ export const create_structure: Validator;
 export const diagnostics_request: Validator;
 export const export_request: Validator;
 export const import_options: Validator;
+export const live_control: Validator;
 export const put_draft: Validator;
 export const recipe_input: Validator;
 export const study_request: Validator;

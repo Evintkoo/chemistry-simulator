@@ -54,3 +54,18 @@ it("keeps the run on screen when reading it again fails", async () => {
   expect((await sent(app, "GET", base)).length).toBeGreaterThan(1);
   await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 });
+
+it("downloads an artifact too large for one request in parts, not through a link the server refuses", async () => {
+  const big = { ...artifactListMd.artifacts[0]!, name: "positions.bsar", dtype: "f64" as const, shape: [2_000_000, 3], bytes: 48_000_000 };
+  await renderApp(
+    <RunRoute edition={attemptSucceeded.edition} attemptId={attemptSucceeded.id} view="provenance" module={undefined}
+      onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: attemptSucceeded }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, artifacts: [big] } }],
+    },
+  );
+  await expect.element(page.getByRole("button", { name: "Download positions.bsar" })).toBeVisible();
+  expect(page.getByRole("link", { name: "positions.bsar" }).query()).toBeNull();
+});

@@ -12,13 +12,15 @@ import { useApi } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useExport } from "../../features/export/api/queries.ts";
 import { artifactsQuery, attemptQuery, useAttemptStream } from "../../features/results/api/queries.ts";
+import { artifactWindows } from "../../features/results/model/artifactDownload.ts";
 import { arrangeSummary } from "../../features/results/model/summary.ts";
+import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
 import { seriesToTable, toMetricRows, toMonitorProps, validityOf } from "../../features/results/model/viewModels.ts";
 
 export type RunViewProps = {
   readonly stream: StreamView;
   readonly artifacts: ArtifactListResponse | null;
-  readonly artifactHref: (id: string, count: number) => string;
+  readonly artifactHref: (id: string, offset: number, count: number) => string;
   readonly extraViews: RunTemplateProps["views"];
   readonly view: string;
   readonly actionError: ApiError | null;
@@ -68,6 +70,8 @@ export function RunView(p: RunViewProps) {
   const rows: MetricValueProps[] = toMetricRows(snapshot, manifest);
   const table = seriesToTable(series);
   const limitations = manifest?.limitations ?? [];
+  // One request serves only so much: a larger artifact is downloaded in parts instead of linked.
+  const files = (p.artifacts?.artifacts ?? []).map((a) => ({ info: a, windows: artifactWindows(a) }));
   const csv = (figure: string) => (text: string) => download(new Blob([text], { type: "text/csv" }), figureName(snapshot.id, figure, "csv"));
 
   const summary = (
@@ -99,10 +103,14 @@ export function RunView(p: RunViewProps) {
       <DiagnosticsPanel warnings={warnings.map((code) => ({ code, message: code }))} errorCode={snapshot.errorCode} limitations={limitations} />
     ) },
     { id: "provenance", label: "Provenance", content: (
-      <ProvenancePanel entries={provenance(snapshot, manifest)}
-        artifacts={(p.artifacts?.artifacts ?? []).map((a) => ({
-          name: a.name, bytes: a.bytes, sha256: a.sha256, href: p.artifactHref(a.id, a.shape?.[0] ?? a.bytes),
-        }))} />
+      <>
+        <ProvenancePanel entries={provenance(snapshot, manifest)}
+          artifacts={files.filter((f) => f.windows.length === 1).map(({ info: a, windows }) => ({
+            name: a.name, bytes: a.bytes, sha256: a.sha256, href: p.artifactHref(a.id, 0, windows[0]!.count),
+          }))} />
+        <LargeArtifacts artifacts={files.filter((f) => f.windows.length > 1).map((f) => f.info)}
+          url={(id, w) => p.artifactHref(id, w.offset, w.count)} />
+      </>
     ) },
   ];
   return (
@@ -143,7 +151,7 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate 
   const { series, warnings, connectivity } = stream;
   return (
     <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
-      artifactHref={(id, count) => api.artifactDataUrl(id, 0, count)}
+      artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}
       extraViews={module?.views(stream.snapshot, { series, warnings, connectivity }) ?? []}
       actionError={action.error ?? ((attempt.error ?? artifacts.error) as ApiError | null)} exportState={exporter}
       onCancel={() => void action.run(() => api.cancelAttempt(attemptId))} onRetry={() => follow("retryAttempt")}

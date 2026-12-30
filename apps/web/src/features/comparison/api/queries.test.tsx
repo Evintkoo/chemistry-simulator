@@ -21,3 +21,12 @@ it("posts the ids and the choice, and clears", async () => {
   held.clear();
   await expect.element(page.getByText("none")).toBeVisible();
 });
+
+it("ignores a reply for a selection that was changed meanwhile", async () => {
+  await renderApp(<Probe />, { "POST /api/v1/comparisons": [{ status: 201, json: comparison }] });
+  const late = held.compare(["a", "b"], false);
+  held.clear();
+  await late;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await expect.element(page.getByText("none")).toBeVisible();
+});

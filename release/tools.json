@@ -1,0 +1,30 @@
+{
+  "schema": "release-tools/1",
+  "recorded": "2026-12-30",
+  "images": {
+    "syft": {
+      "version": "v1.58.0",
+      "image": "anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
+    },
+    "grype": {
+      "version": "v0.124.0",
+      "image": "anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
+    },
+    "gitleaks": {
+      "version": "v8.30.1",
+      "image": "zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+    },
+    "tcpdump": {
+      "version": "v0.17",
+      "image": "nicolaka/netshoot@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a"
+    },
+    "dind": {
+      "version": "29.10.2-dind",
+      "image": "docker@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c"
+    },
+    "node": {
+      "version": "22.21.1",
+      "image": "node@sha256:25b3eb23a00590b7499f2a2ce939322727fcce1b15fdd69754fcd09536a3ae2c"
+    }
+  }
+}

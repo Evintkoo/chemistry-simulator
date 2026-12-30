@@ -1,5 +1,47 @@
-import { Heading } from "@bstudio/ui";
+import { useState } from "react";
+import type { Issue } from "@bstudio/contracts";
+import { Button, ErrorText, Heading, Input, Label, Select, Text } from "@bstudio/ui";
+import type { ApiError } from "@bstudio/web-client";
+import { ActionError } from "../../../app/ActionError.tsx";
+import type { Gate } from "../../../app/editionKit.ts";
+import { RouteError } from "../../../app/errors.tsx";
+import type { LengthUnit } from "../model/elements.ts";
+import { parseDistances } from "../model/scan.ts";
 
-export function ScanStartView() {
-  return <Heading level={1}>Bond scan</Heading>;
+export type ScanStartViewProps = {
+  readonly error: ApiError | null;
+  readonly actionError: ApiError | null;
+  readonly gate: Gate;
+  readonly busy: boolean;
+  onSubmit(distancesBohr: number[]): void;
+  onReload(): void;
+};
+
+export function ScanStartView(p: ScanStartViewProps) {
+  const [raw, setRaw] = useState("0.5, 0.6, 0.74, 0.9, 1.5");
+  const [unit, setUnit] = useState<LengthUnit>("angstrom");
+  const [issues, setIssues] = useState<readonly Issue[]>([]);
+  const submit = () => {
+    const distances = parseDistances(raw, unit);
+    setIssues(distances.ok ? [] : distances.error);
+    if (distances.ok) p.onSubmit(distances.value);
+  };
+  return (
+    <div className="ui-stack">
+      <Heading level={1}>Bond scan</Heading>
+      {p.error && <RouteError error={p.error} onRetry={p.onReload} />}
+      <Text>Runs this recipe once for each H-H distance.</Text>
+      <Label htmlFor="quantum-distances">Distances</Label>
+      <Input id="quantum-distances" value={raw} onChange={setRaw} invalid={issues.length > 0} />
+      <Label htmlFor="quantum-distance-unit">Distance unit</Label>
+      <Select id="quantum-distance-unit" value={unit} onChange={(v) => setUnit(v as LengthUnit)}
+        options={[{ value: "angstrom", label: "angstrom" }, { value: "bohr", label: "bohr" }]} />
+      {issues.map((i) => <ErrorText key={i.path} id="quantum-distances-error">{i.message}</ErrorText>)}
+      <ActionError error={p.actionError} onReload={p.onReload} />
+      <Button variant="primary" busy={p.busy} disabled={!p.gate.enabled} disabledReason={p.gate.enabled ? undefined : p.gate.reason}
+        onPress={submit}>
+        Start bond scan
+      </Button>
+    </div>
+  );
 }

@@ -1,5 +1,45 @@
-import { Heading } from "@bstudio/ui";
+import { useState } from "react";
+import type { AttemptState } from "@bstudio/contracts";
+import { Heading, ScientificStudyPanel, Spinner } from "@bstudio/ui";
+import type { ApiError } from "@bstudio/web-client";
+import { ActionError } from "../../../app/ActionError.tsx";
+import { RouteError } from "../../../app/errors.tsx";
+import type { ViewState } from "../model/result.ts";
+import { scanSeries, type RelativeTo } from "../model/scan.ts";
+import { scanRows, type StudyData } from "../model/scanPage.ts";
+import { BondScan } from "./BondScan.tsx";
 
-export function StudyView() {
-  return <Heading level={1}>Bond scan study</Heading>;
+export type StudyViewProps = {
+  readonly data: ViewState<StudyData>;
+  readonly actionError: ApiError | null;
+  onRetry(attemptId: string): void;
+  onDownload(data: Blob, ext: "csv" | "png"): void;
+  onReload(): void;
+};
+
+function Study(p: StudyViewProps & StudyData) {
+  const [filter, setFilter] = useState<AttemptState | "all">("all");
+  const [relativeTo, setRelativeTo] = useState<RelativeTo>("none");
+  const rows = scanRows(p);
+  return (
+    <ScientificStudyPanel title="H2 bond scan" excluded={scanSeries(p.study, p.summaries, "none").excluded} filter={filter}
+      onFilter={setFilter} canRetry onRetry={(index) => p.onRetry(rows.find((r) => r.index === index)!.attemptId)}
+      points={rows.map((r) => ({
+        index: r.index, label: `Point ${r.index + 1}: ${r.distanceBohr} bohr`, state: r.state, validity: r.validity, href: r.href,
+      }))}>
+      <BondScan study={p.study} summaries={p.summaries} relativeTo={relativeTo} onRelativeTo={setRelativeTo} onDownload={p.onDownload} />
+    </ScientificStudyPanel>
+  );
+}
+
+export function StudyView(p: StudyViewProps) {
+  return (
+    <div className="ui-stack">
+      <Heading level={1}>Bond scan study</Heading>
+      <ActionError error={p.actionError} onReload={p.onReload} />
+      {p.data.state === "loading" && <Spinner label="Loading" />}
+      {p.data.state === "error" && <RouteError error={p.data.error} onRetry={p.onReload} />}
+      {p.data.state === "ready" && <Study {...p} {...p.data.value} />}
+    </div>
+  );
 }

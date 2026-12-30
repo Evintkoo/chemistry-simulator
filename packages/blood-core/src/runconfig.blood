@@ -1,0 +1,44 @@
+namespace core.runconfig
+
+/// The bytes of `path`, refused above `max_bytes` or when their SHA-256 differs from
+/// `expected_hex`.
+pub fn read_verified(path: str, expected_hex: Option<str>, max_bytes: u64) -> Vec<u8>
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    let size = try {
+        std.sys.Fs.stat(path)?.len
+    } catch {
+        e => fail core.errors.from_io(e),
+    }
+    if size > max_bytes { fail core.errors.SimError.BudgetExceeded { need: size, limit: max_bytes } }
+    let bytes: Vec<u8> = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        e => fail core.errors.from_io(e),
+    }
+    if expected_hex is .Some(want) {
+        if core.protocol.sha256_hex(bytes) != want { fail core.errors.SimError.ConfigDigestMismatch }
+    }
+    bytes
+}
+
+/// The fields every run config starts with; the engines decode the rest.
+@derive(std.Json)
+pub struct Header {
+    pub schema_version: str,
+    pub edition: str,
+    pub action: str,
+    pub units: str,
+    pub seed: u64,
+}
+
+pub fn header(bytes: [u8]) -> Header fails { core.errors.SimError } {
+    let h: Header = try {
+        let text = std.text.from_utf8_slice(bytes)?
+        std.json.decode<Header>(text)?
+    } catch {
+        std.Malformed { .. } => fail core.errors.SimError.InvalidShape { at: "config" },
+        std.json.Bad { .. } => fail core.errors.SimError.InvalidShape { at: "config" },
+    }
+    if h.schema_version != "1.0" { fail core.errors.SimError.UnsupportedModel { at: "schema_version" } }
+    h
+}

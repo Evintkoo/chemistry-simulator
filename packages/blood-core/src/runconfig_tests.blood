@@ -1,0 +1,81 @@
+namespace core.runconfig
+
+const CONFIG: str = r#"{"schema_version":"1.0","edition":"materials","action":"md","units":"lj_reduced","seed":123456,"structure":{"cell":[1,1,1]}}"#
+
+fn read_outcome(path: str, expected: Option<str>, max_bytes: u64) -> str needs { std.sys.Fs } {
+    try {
+        let bytes = read_verified(path, expected, max_bytes)?
+        "ok ${bytes.len()}"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+fn header_outcome(text: str) -> str {
+    try {
+        let _ = header(std.bytes.of_str(text))?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "matching_digest_returns_bytes" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("runconfig")?
+        defer t.close() ?? ()
+        let path = std.path.join(t.path(), "config.json")
+        std.sys.write_text(path, "abc")?
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        let bytes = read_verified(path, .Some(digest), 3)?
+        assert bytes.len() == 3 && bytes[0] == 'a' && bytes[2] == 'c'
+        assert read_outcome(path, .None, 3) == "ok 3"
+    }
+}
+
+test "one_byte_change_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("runconfig")?
+        defer t.close() ?? ()
+        let path = std.path.join(t.path(), "config.json")
+        std.sys.write_text(path, "abd")?
+        assert read_outcome(path, .Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), 100) == "\"config_digest_mismatch\""
+    }
+}
+
+test "oversize_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("runconfig")?
+        defer t.close() ?? ()
+        let path = std.path.join(t.path(), "config.json")
+        std.sys.write_text(path, "abc")?
+        assert read_outcome(path, .None, 2) == "\"budget_exceeded\""
+    }
+}
+
+test "missing_file" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("runconfig")?
+        defer t.close() ?? ()
+        assert read_outcome(std.path.join(t.path(), "none"), .None, 100) == "\"io_error\""
+    }
+}
+
+test "header_reads_fields_ignoring_unknown" {
+    let h = header(std.bytes.of_str(CONFIG))?
+    assert h.schema_version == "1.0"
+    assert h.edition == "materials"
+    assert h.action == "md"
+    assert h.units == "lj_reduced"
+    assert h.seed == 123456
+}
+
+test "schema_2_0_unsupported" {
+    assert header_outcome(CONFIG) == "ok"
+    assert header_outcome(CONFIG.replace("\"1.0\"", "\"2.0\"")) == "\"unsupported_model\""
+}
+
+test "missing_seed_fails" {
+    assert header_outcome(CONFIG.replace("\"seed\"", "\"other\"")) == "\"invalid_shape\""
+    assert header_outcome("{") == "\"invalid_shape\""
+}

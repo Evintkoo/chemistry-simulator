@@ -140,3 +140,24 @@ test "bytes_that_are_not_text_are_refused" {
 test "an_overflowing_number_inside_the_sampler_is_refused_too" {
     assert code_of(edit(base(), r#""dt":0.002"#, r#""dt":1e400"#)) == r#""non_finite""#
 }
+
+priv fn checked(c: MatConfig) -> str {
+    try { check(c)?; "" } catch { core.errors.SimError.InvalidShape { at } => at.clone(), _ => "other" }
+}
+
+// Values that JSON cannot spell, set on the decoded config itself.
+test "a_value_that_is_not_finite_or_is_negative_is_refused_after_decoding_too" {
+    for x in [std.f64.NAN, std.f64.INFINITY, -1.0] {
+        let skin = decode(std.bytes.of_str(base()))?
+        skin.neighbors = Neighbors.Verlet { skin: x }
+        assert checked(skin) == "skin"
+    }
+    let hot = decode(std.bytes.of_str(base()))?
+    hot.initial_temperature = std.f64.NAN
+    assert checked(hot) == "initial_temperature"
+    for x in [std.f64.NAN, -1.0] {
+        let tol = decode(std.bytes.of_str(relax()))?
+        tol.sampler = .Some(Sampler.Relax { force_tol: 1.0, energy_tol: x, max_steps: 1 })
+        assert checked(tol) == "energy_tol"
+    }
+}

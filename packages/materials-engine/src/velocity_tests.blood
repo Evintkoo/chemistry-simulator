@@ -39,3 +39,11 @@ test "one_atom_without_degrees_of_freedom_rejected" {
     let r = try mat.velocity.initialize(1, 1.0, 1.0, true, mut rng)
     assert r is .Err(.InvalidShape { .. })
 }
+
+test "no_velocities_without_atoms_freedom_mass_or_temperature" {
+    let rng = core.random.Stream.open(1, core.random.TEST)
+    for (n, mass, temperature, com) in [(0u64, 1.0f64, 1.0f64, false), (1, 1.0, 1.0, true), (0, 1.0, 1.0, true),
+                                        (4, 0.0, 1.0, false), (4, 1.0, 0.0, false), (4, std.f64.NAN, 1.0, false)] {
+        assert (try initialize(n, mass, temperature, com, mut rng)) is .Err(.InvalidShape { .. })
+    }
+}

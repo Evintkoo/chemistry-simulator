@@ -122,3 +122,35 @@ test "steps_above_u32_are_refused" {
     let r = try mat.estimate.estimate(over, 0)
     assert r is .Err(.BudgetExceeded { .. })
 }
+
+priv fn refusal(c: mat.config.MatConfig) -> str {
+    try {
+        let _ = estimate(c, 0)?
+        ""
+    } catch {
+        core.errors.SimError.InvalidShape { at } => at.clone(),
+        core.errors.SimError.InvalidCell { at } => at.clone(),
+        core.errors.SimError.BudgetExceeded { .. } => "budget",
+        _ => "other",
+    }
+}
+
+test "an_estimate_of_what_cannot_be_run_is_refused" {
+    let md: Option<mat.config.Sampler> = .Some(mat.config.Sampler.Nve { dt: 0.002, steps: 100 })
+    let none = config(64, md, 2048)?
+    none.structure.atoms.ids = []
+    assert refusal(none) == "atoms"
+    let many = config(64, md, 2048)?
+    many.structure.atoms.ids = Vec.filled(mat.structure.MAX_ATOMS + 1, 1u32)
+    assert refusal(many) == "budget"
+    for which in 0..2u64 {
+        let c = config(64, md, 2048)?
+        if which == 0 { c.sampling.thermo_stride = 0 } else { c.sampling.trajectory_stride = 0 }
+        assert refusal(c) == "sampling"
+    }
+    for cutoff in [1.0e6f64, std.f64.NAN] {
+        let c = config(64, md, 2048)?
+        c.model.cutoff = cutoff
+        assert refusal(c) == "cutoff"
+    }
+}

@@ -48,3 +48,9 @@ test "pair_at_rmax_excluded" {
     mat.rdf.histogram(cube(10.0), pos, 4.0, mut counts)
     assert counts[0] == 0 && counts[1] == 0 && counts[2] == 0
 }
+
+test "no_bins_take_no_pairs" {
+    let bins: Vec<u64> = []
+    histogram(mat.cell.Cell { lx: 8.0, ly: 8.0, lz: 8.0 }, [0.0f64, 0.0, 0.0, 1.0, 0.0, 0.0], 2.0, mut bins)
+    assert bins.len() == 0
+}

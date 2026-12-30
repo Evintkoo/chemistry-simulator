@@ -90,3 +90,22 @@ test "non_cubic" {
     let d = c.min_image(v(6.0, 5.0, 3.0))
     assert d.x == -4.0 && d.y == -3.0 && d.z == -1.0
 }
+
+test "an_edge_or_cutoff_that_is_not_a_positive_finite_length_is_refused" {
+    for edges in [[0.0f64, 1.0, 1.0], [1.0f64, std.f64.NAN, 1.0], [1.0f64, 1.0, std.f64.INFINITY], [1.0f64, 1.0, -1.0]] {
+        let r = try Cell.new(edges)
+        assert r is .Err(.InvalidCell { .. })
+    }
+    assert (try Cell.new([1.0f64, 1.0])) is .Err(.InvalidCell { .. })
+    let c = Cell.new([8.0f64, 8.0, 8.0])?
+    for (rc, skin) in [(0.0f64, 0.0f64), (1.0, -0.1), (3.9, 0.2), (std.f64.NAN, 0.0)] {
+        assert (try c.check_cutoff(rc, skin)) is .Err(.InvalidCell { .. })
+    }
+    c.check_cutoff(3.8, 0.2)?
+    // An image count that would leave i32 spoils the coordinate, in either direction.
+    for (start, x) in [(2147483647i32, 8.5f64), (-2147483648i32, -0.5f64)] {
+        let image: [i32; 3] = [start, 0, 0]
+        let w = c.wrap(core.vec3.Vec3 { x, y: 1.0, z: 1.0 }, mut image)
+        assert !w.is_finite()
+    }
+}

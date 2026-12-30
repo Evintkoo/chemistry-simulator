@@ -73,3 +73,17 @@ test "from_ref_keeps_reference_bits" {
     for k in 0..6 { assert v.ref_pos[k] == ref_pos[k] }
     assert pairs(v, 0, 1) == 1
 }
+
+test "a_reach_or_position_that_cannot_be_binned_is_refused" {
+    let c = mat.cell.Cell { lx: 8.0, ly: 8.0, lz: 8.0 }
+    let pos = [1.0f64, 1.0, 1.0]
+    for (rc, skin) in [(0.0f64, 0.0f64), (std.f64.INFINITY, 0.0), (std.f64.NAN, 0.0)] {
+        assert (try from_ref(c, rc, skin, pos, 0)) is .Err(.InvalidCell { .. })
+    }
+    for x in [std.f64.NAN, std.f64.INFINITY, 1.0e12] {
+        assert (try from_ref(c, 2.0, 0.0, [x, 1.0, 1.0], 0)) is .Err(.NonFinite { .. })
+    }
+    assert bin_count(1.0, 2.0) == 0
+    assert bin_count(1000.0, 1.0) == MAX_BINS
+    assert bin_of(-1.0, 8.0, 4) == 0 && bin_of(std.f64.NAN, 8.0, 4) == 0 && bin_of(9.0, 8.0, 4) == 3
+}

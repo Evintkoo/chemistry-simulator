@@ -1,0 +1,29 @@
+/// <reference lib="deno.ns" />
+import assert from "node:assert/strict";
+import { problem, Refusal, refuse } from "./errors.ts";
+
+Deno.test("each error code has its HTTP status and a problem body", async () => {
+  const table = [
+    ["validation", 400],
+    ["forbidden", 403],
+    ["not_found", 404],
+    ["conflict", 409],
+    ["payload_too_large", 413],
+    ["scientific_validation", 422],
+    ["unsupported", 422],
+    ["queue_full", 429],
+    ["integrity", 500],
+    ["unavailable", 503],
+  ] as const;
+  for (const [code, status] of table) {
+    const response = problem({ code, message: "m" }, "t-1");
+    assert.equal(response.status, status, code);
+    assert.equal(response.headers.get("content-type"), "application/problem+json");
+    const body = await response.json();
+    assert.deepEqual(Object.keys(body).sort(), ["code", "detail", "issues", "recoverable", "status", "title", "traceId", "type"]);
+    assert.equal(body.code, code);
+    assert.equal(body.traceId, "t-1");
+    assert.equal(body.recoverable, code !== "integrity");
+  }
+  assert.throws(() => refuse("conflict", "m"), (e: Refusal) => e.error.code === "conflict" && !("issues" in e.error));
+});

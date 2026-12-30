@@ -1,3 +1,4 @@
+/// <reference lib="deno.ns" />
 import { sha256Hex } from "@bstudio/domain-core/base";
 import type { Sql } from "./db.ts";
 import type { Log } from "./log.ts";

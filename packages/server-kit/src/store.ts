@@ -1,3 +1,4 @@
+/// <reference lib="deno.ns" />
 import { createHash } from "node:crypto";
 import type { DomainError, Result } from "@bstudio/domain-core/base";
 import type { Tx } from "./db.ts";

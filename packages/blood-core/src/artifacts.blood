@@ -6,41 +6,38 @@ pub struct Scalar {
     pub units: str,
 }
 
-priv fn push_columns(mut out: std.bytes.Bytes, key: str, columns: [str]) {
+priv fn push_columns(mut out: str, key: str, columns: [str]) {
     if columns.len() == 0 { return }
-    if out.len() > 1 { out.push_byte(',') }
-    out.push_str(std.json.encode(key))
-    out.push_str(":[")
+    if out.len() > 1 { out.push(",") }
+    out.push(std.json.encode(key))
+    out.push(":[")
     for i in 0..columns.len() {
-        if i > 0 { out.push_byte(',') }
-        out.push_str(std.json.encode(columns[i]))
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode(columns[i]))
     }
-    out.push_byte(']')
+    out.push("]")
 }
 
 /// The manifest's `summary` object; an empty column list leaves its key out.
 pub fn summary_json(scalars: [Scalar], thermo_columns: [str], trace_columns: [str]) -> str
     fails { core.errors.SimError } {
-    let out = std.bytes.Bytes.new()
-    out.push_byte('{')
+    let out = "{".clone()
     for i in 0..scalars.len() {
         if !scalars[i].value.is_finite() {
             fail core.errors.SimError.NonFinite { at: "summary", step: 0 }
         }
-        if i > 0 { out.push_byte(',') }
-        out.push_str(std.json.encode(scalars[i].name))
-        out.push_str(":{\"value\":")
-        out.push_str(std.json.encode(scalars[i].value))
-        out.push_str(",\"units\":")
-        out.push_str(std.json.encode(scalars[i].units))
-        out.push_byte('}')
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode(scalars[i].name))
+        out.push(":{\"value\":")
+        out.push(std.json.encode(scalars[i].value))
+        out.push(",\"units\":")
+        out.push(std.json.encode(scalars[i].units))
+        out.push("}")
     }
     push_columns(mut out, "thermo_columns", thermo_columns)
     push_columns(mut out, "trace_columns", trace_columns)
-    out.push_byte('}')
-    try { out.to_str()? } catch {
-        std.Malformed { .. } => fail core.errors.SimError.InvalidShape { at: "summary" },
-    }
+    out.push("}")
+    out
 }
 
 pub fn validity(o: core.protocol.Outcome) -> str {

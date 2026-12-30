@@ -618,3 +618,50 @@ test "an_analysis_is_refused_when_a_value_or_an_array_of_its_input_is_missing" {
         }
     }
 }
+
+priv fn cancelled_analysis(c: mat.config.MatConfig, root: str, digest: str) -> (core.protocol.Outcome, str)
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let req = one_input(c, root, "out", digest)
+    let poll = core.cancel.Poll.new(root, 0)
+    let none: Option<core.protocol.Emitter> = .None
+    let result = run(req, mut poll, mut none)?
+    (result.outcome, req.out_dir.clone())
+}
+
+test "cancel_stops_an_analysis_before_its_artifact" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let a = std.path.join(t.path(), "rdf")
+        let b = std.path.join(t.path(), "msd")
+        let first = write_run(std.path.join(a, "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
+        let second = write_run(std.path.join(b, "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
+        std.sys.write_text(std.path.join(a, "cancel"), "")?
+        std.sys.write_text(std.path.join(b, "cancel"), "")?
+        let rdf = cancelled_analysis(rdf_of(s, first), a, first)?
+        let msd = cancelled_analysis(msd_of(s, second, 5), b, second)?
+        assert rdf.0 == core.protocol.Outcome.Cancelled && msd.0 == core.protocol.Outcome.Cancelled
+        assert !exists(rdf.1, "rdf.bsar")?
+        assert !exists(msd.1, "msd.bsar")?
+    }
+}
+
+test "analysis_of_a_partial_run_is_partial_with_the_reason" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        // A drifting NVE run: succeeded but only partial.
+        let c = small_md_config(3, 300, 0.02)?
+        let source = request(c, t.path(), "inputs/run")
+        let done = go(source)?
+        assert manifest_of(source.out_dir, done)?.validity == "partial"
+        let req = one_input(rdf_of(c.system()?, done.manifest_sha256), t.path(), "rdf", done.manifest_sha256)
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert m.outcome == core.protocol.Outcome.Succeeded
+        assert m.validity == "partial"
+        assert m.limitations.contains("input run is partial (succeeded)")
+        assert m.limitations.contains("nve energy drift above 1e-3")
+    }
+}

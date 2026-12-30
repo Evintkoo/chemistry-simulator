@@ -34,6 +34,8 @@ services:
   app:
     <<: *deno
     user: "1000:1000"
+    # As shipped: the scheduler exits when it loses the database, and is started again.
+    restart: unless-stopped
     entrypoint: []
     command: ["deno", "run", "--frozen", "-A", "apps/api/src/main.ts"]
     depends_on:
@@ -63,6 +65,7 @@ services:
   engine:
     <<: *deno
     user: "0:1000"
+    restart: unless-stopped
     entrypoint: []
     command: ["deno", "run", "--frozen", "-A", "apps/scheduler/src/main.ts"]
     depends_on:

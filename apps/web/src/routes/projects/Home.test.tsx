@@ -69,5 +69,5 @@ it("shows the offline notice and no rows when the server is gone", async () => {
   await expect.element(page.getByText("Live")).toBeVisible();
   await app.stop();
   await expect.element(page.getByRole("button", { name: "Start Probe starter" })).toHaveAttribute("aria-disabled", "true");
-  await expect.element(page.getByText("Last confirmed")).toBeVisible();
+  await expect.element(page.getByText(/Last confirmed/)).toBeVisible();
 });

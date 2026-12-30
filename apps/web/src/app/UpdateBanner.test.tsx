@@ -10,7 +10,7 @@ it("asks to refresh and never does it itself", async () => {
   const view = render(<UpdateBanner outdated={false} onRefresh={() => calls.push(1)} />);
   expect(view.container.textContent).toBe("");
   view.rerender(<UpdateBanner outdated onRefresh={() => calls.push(1)} />);
-  await expect.element(page.getByRole("status")).toHaveTextContent("A new version is available");
+  expect(view.container.querySelector("[role=status]")?.textContent).toContain("A new version is available");
   expect(calls).toHaveLength(0);
   await userEvent.click(page.getByRole("button", { name: "Refresh" }));
   expect(calls).toHaveLength(1);

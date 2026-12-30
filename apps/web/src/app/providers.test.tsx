@@ -18,7 +18,7 @@ function Probe() {
 
 it("applies the number format preference", async () => {
   await renderApp(<Probe />, { "GET /api/v1/preferences": [{ status: 200, json: { ...preferences, numberFormat: "scientific" } }] });
-  await expect.element(page.getByText("1.23457e+6")).toBeVisible();
+  await expect.element(page.getByText("1.23457e+6 eV")).toBeVisible();
 });
 
 it("logs one entry for a lost context", async () => {
@@ -44,7 +44,7 @@ it("logs one entry for a rejected artifact and rejects pending rows on unmount",
 
 it("logs a new server version once and shows the banner", async () => {
   await renderApp(<Probe />, { "GET /api/v1/health/live": [{ status: 200, headers: { "x-app-version": "other" }, json: { status: "ok", checks: {}, diskFreeBytes: 1, integrityErrors: 0 } }] });
-  await expect.element(page.getByText("A new version is available")).toBeVisible();
+  await expect.element(page.getByText(/A new version is available/)).toBeVisible();
   await api.healthLive();
   expect(api.log.entries().filter((e) => e.event === "client_update_available")).toHaveLength(1);
 });

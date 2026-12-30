@@ -7,7 +7,7 @@ import { AboutRoute } from "./About.tsx";
 afterEach(cleanupApp);
 
 it("lists every health check by name", async () => {
-  await renderApp(<AboutRoute />, { "GET /api/v1/health/ready": [{ status: 503, json: { ...health, status: "unavailable" } }] });
+  await renderApp(<AboutRoute />, { "GET /api/v1/health/ready": [{ status: 503, headers: { "Content-Type": "application/json" }, json: { ...health, status: "unavailable" } }] });
   for (const [name, ok] of Object.entries(health.checks)) {
     await expect.element(page.getByText(`${name}: ${ok ? "passed" : "failed"}`)).toBeVisible();
   }

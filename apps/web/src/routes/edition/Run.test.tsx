@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { artifactListMd, attemptSucceeded } from "../../../../../tests/web/fixtures.ts";
+import { artifactListMd, attemptSucceeded, jobResponse } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { summaryLabel } from "../../features/results/model/summary.ts";
 import { moduleWith } from "../../app/testModules.ts";
@@ -68,4 +68,23 @@ it("downloads an artifact too large for one request in parts, not through a link
   );
   await expect.element(page.getByRole("button", { name: "Download positions.bsar" })).toBeVisible();
   expect(page.getByRole("link", { name: "positions.bsar" }).query()).toBeNull();
+});
+
+it("follows a retry and a resume to the new attempt", async () => {
+  for (const [state, label, path] of [["failed", "Retry", "retry"], ["cancelled", "Resume", "resume"]] as const) {
+    const run = { ...attemptSucceeded, state, validity: null, action: "md" };
+    const went: string[] = [];
+    await renderApp(
+      <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
+      {
+        [`GET ${base}`]: [{ status: 200, json: run }],
+        [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+        [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+        [`POST ${base}/${path}`]: [{ status: 202, json: jobResponse }],
+      },
+    );
+    await page.getByRole("button", { name: label }).click();
+    await expect.poll(() => went).toEqual([`/${run.edition}/runs/${jobResponse.attempt.id}`]);
+    await cleanupApp();
+  }
 });

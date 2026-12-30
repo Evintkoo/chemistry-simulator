@@ -31,3 +31,12 @@ test("disabled shows the reason", () => {
   const { container } = renderThemed(<ConfirmAction label="Delete" title="t" body="b" disabled disabledReason="A run is active" onConfirm={() => {}} />);
   expect(container.textContent).toContain("A run is active");
 });
+
+test("Cancel closes the dialog without confirming", async () => {
+  let confirms = 0;
+  const { container } = renderThemed(<ConfirmAction label="Delete" title="t" body="b" onConfirm={() => (confirms += 1)} />);
+  await userEvent.click(container.querySelector("button")!);
+  await userEvent.click(container.querySelector("dialog button")!);
+  expect(container.querySelector("dialog")!.open).toBe(false);
+  expect(confirms).toBe(0);
+});

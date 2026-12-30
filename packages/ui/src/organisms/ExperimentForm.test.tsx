@@ -42,3 +42,10 @@ test("an issue focuses its field", async () => {
   await userEvent.click(button(container, "Too large")!);
   expect(document.activeElement!.id).toBe("/sampling/dt");
 });
+
+test("submitting the form itself does not reload the page", () => {
+  const { container } = renderThemed(<ExperimentForm {...base} onSubmit={() => {}} />);
+  const submit = new Event("submit", { bubbles: true, cancelable: true });
+  container.querySelector("form")!.dispatchEvent(submit);
+  expect(submit.defaultPrevented).toBe(true);
+});

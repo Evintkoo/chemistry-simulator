@@ -48,3 +48,19 @@ test("Enter opens the picker", async () => {
   await userEvent.keyboard("{Enter}");
   expect(opened).toBe(1);
 });
+
+test("a chosen file is taken, and can be chosen again", async () => {
+  const s = setup();
+  const input = s.container.querySelector("input")!;
+  await userEvent.upload(input, file("a.xyz", 1));
+  await userEvent.upload(input, file("a.xyz", 1));
+  expect(s.files).toEqual(["a.xyz", "a.xyz"]);
+  expect(input.value).toBe("");
+});
+
+test("dragging over allows the drop", () => {
+  const s = setup();
+  const over = new DragEvent("dragover", { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true });
+  s.container.firstElementChild!.dispatchEvent(over);
+  expect(over.defaultPrevented).toBe(true);
+});

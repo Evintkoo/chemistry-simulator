@@ -1,0 +1,12 @@
+{
+  "projectId": "00000000-0000-4000-8000-000000000001",
+  "rowVersion": 2,
+  "updatedAt": "2026-12-30T10:00:05Z",
+  "structure": {
+    "lattice": "fcc",
+    "density": "0.8"
+  },
+  "recipe": {
+    "action": "md"
+  }
+}

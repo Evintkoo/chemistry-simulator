@@ -1,0 +1,13 @@
+{
+  "protocol": "1.0",
+  "type": "event",
+  "job_id": "j",
+  "attempt_id": "a",
+  "seq": 2,
+  "kind": "metrics",
+  "step": 100,
+  "total": 10000,
+  "values": {
+    "energy_total": -1.0
+  }
+}

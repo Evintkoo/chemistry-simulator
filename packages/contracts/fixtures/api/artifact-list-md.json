@@ -1,0 +1,341 @@
+{
+  "manifest": {
+    "schema": "manifest/1",
+    "engine": {
+      "name": "bmat",
+      "version": "0.1.0",
+      "git": "d8a46ee",
+      "blood_version": "0.0.27",
+      "target": "linux-arm64"
+    },
+    "config_sha256": "b79606fb3afea5bd1609ed40b622142f1c98125abcfe89a76a661b0e8e343910",
+    "inputs": [],
+    "seed": 123456,
+    "backend": "scalar",
+    "threads": 1,
+    "outcome": "succeeded",
+    "validity": "accepted",
+    "artifacts": [
+      {
+        "name": "thermo",
+        "kind": "thermo",
+        "path": "thermo.bsar",
+        "sha256": "7cb05d6af68f00b7cce9a5b25ce27651eaeae967d7009a817146cdbdaa6327d8",
+        "bytes": 40168,
+        "dtype": "f64",
+        "shape": [
+          1001,
+          5
+        ],
+        "units": "mixed"
+      },
+      {
+        "name": "positions",
+        "kind": "positions",
+        "path": "positions.bsar",
+        "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
+        "bytes": 620672,
+        "dtype": "f64",
+        "shape": [
+          101,
+          256,
+          3
+        ],
+        "units": "sigma"
+      },
+      {
+        "name": "images",
+        "kind": "images",
+        "path": "images.bsar",
+        "sha256": "f02f72d775a04fc917d3dd438a8da2b65b90cc5ad3fb0bbecb1b87f48b0b4ad7",
+        "bytes": 310400,
+        "dtype": "i32",
+        "shape": [
+          101,
+          256,
+          3
+        ],
+        "units": ""
+      },
+      {
+        "name": "steps",
+        "kind": "steps",
+        "path": "steps.bsar",
+        "sha256": "1ce1eedb1b1578766e304e2362d6de68ffc2a7f12d9d5d23438d4177b51af86b",
+        "bytes": 936,
+        "dtype": "f64",
+        "shape": [
+          101
+        ],
+        "units": ""
+      },
+      {
+        "name": "checkpoint",
+        "kind": "checkpoint",
+        "path": "checkpoint.bin",
+        "sha256": "5f0d267a357fdf30bf5fcd659f3ebe12c7c41f71b0e776944f4c1b0880c42200",
+        "bytes": 64,
+        "dtype": "",
+        "shape": [],
+        "units": ""
+      },
+      {
+        "name": "diagnostics",
+        "kind": "diagnostics",
+        "path": "diagnostics.jsonl",
+        "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
+        "bytes": 64,
+        "dtype": "",
+        "shape": [],
+        "units": ""
+      },
+      {
+        "name": "velocities_final",
+        "kind": "velocities",
+        "path": "velocities_final.bsar",
+        "sha256": "7d553a70bf90a1239010976b974a33038ad91060e011a229b3074adb95998c55",
+        "bytes": 6272,
+        "dtype": "f64",
+        "shape": [
+          256,
+          3
+        ],
+        "units": "sigma/tau"
+      }
+    ],
+    "summary": {
+      "temperature_mean": {
+        "value": 1.19,
+        "units": "epsilon/kB"
+      },
+      "thermo_columns": [
+        "step",
+        "kinetic",
+        "potential",
+        "total",
+        "temperature"
+      ]
+    },
+    "limitations": []
+  },
+  "config": {
+    "schema_version": "1.0",
+    "edition": "materials",
+    "action": "md",
+    "units": "lj_reduced",
+    "seed": 123456,
+    "structure": {
+      "schema": "structure.materials/1",
+      "cell": [
+        1.7099759466766968,
+        1.7099759466766968,
+        1.7099759466766968
+      ],
+      "species": [
+        "A"
+      ],
+      "mass": 1.0,
+      "atoms": {
+        "ids": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "species_index": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "positions": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.8549879733383484,
+            0.8549879733383484
+          ],
+          [
+            0.8549879733383484,
+            0.0,
+            0.8549879733383484
+          ],
+          [
+            0.8549879733383484,
+            0.8549879733383484,
+            0.0
+          ]
+        ],
+        "images": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "provenance": {
+        "kind": "lattice",
+        "params": {
+          "lattice": "fcc",
+          "replicas": [
+            1,
+            1,
+            1
+          ],
+          "density": 0.8
+        },
+        "parent_sha256": null
+      }
+    },
+    "model": {
+      "kind": "lj_12_6",
+      "sigma": 1.0,
+      "epsilon": 1.0,
+      "cutoff": 2.5,
+      "cutoff_mode": "force_shift"
+    },
+    "neighbors": {
+      "kind": "verlet",
+      "skin": 0.3
+    },
+    "initial_temperature": 1.2,
+    "remove_com": true,
+    "sampling": {
+      "warmup_steps": 2000,
+      "thermo_stride": 10,
+      "trajectory_stride": 100
+    },
+    "execution": {
+      "backend": "scalar",
+      "threads": 1,
+      "memory_budget_mib": 2048
+    },
+    "sampler": {
+      "kind": "nve",
+      "dt": 0.002,
+      "steps": 10000
+    }
+  },
+  "artifacts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000030",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "thermo",
+      "kind": "thermo",
+      "sha256": "7cb05d6af68f00b7cce9a5b25ce27651eaeae967d7009a817146cdbdaa6327d8",
+      "bytes": 40168,
+      "dtype": "f64",
+      "shape": [
+        1001,
+        5
+      ],
+      "units": "mixed",
+      "validity": "accepted"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000031",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "positions",
+      "kind": "positions",
+      "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
+      "bytes": 620672,
+      "dtype": "f64",
+      "shape": [
+        101,
+        256,
+        3
+      ],
+      "units": "sigma",
+      "validity": "accepted"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000032",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "images",
+      "kind": "images",
+      "sha256": "f02f72d775a04fc917d3dd438a8da2b65b90cc5ad3fb0bbecb1b87f48b0b4ad7",
+      "bytes": 310400,
+      "dtype": "i32",
+      "shape": [
+        101,
+        256,
+        3
+      ],
+      "units": "",
+      "validity": "accepted"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000033",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "steps",
+      "kind": "steps",
+      "sha256": "1ce1eedb1b1578766e304e2362d6de68ffc2a7f12d9d5d23438d4177b51af86b",
+      "bytes": 936,
+      "dtype": "f64",
+      "shape": [
+        101
+      ],
+      "units": "",
+      "validity": "accepted"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000034",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "checkpoint",
+      "kind": "checkpoint",
+      "sha256": "5f0d267a357fdf30bf5fcd659f3ebe12c7c41f71b0e776944f4c1b0880c42200",
+      "bytes": 64,
+      "dtype": null,
+      "shape": null,
+      "units": null,
+      "validity": "accepted"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000035",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "diagnostics",
+      "kind": "diagnostics",
+      "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
+      "bytes": 64,
+      "dtype": null,
+      "shape": null,
+      "units": null,
+      "validity": "accepted"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000036",
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "name": "velocities_final",
+      "kind": "velocities",
+      "sha256": "7d553a70bf90a1239010976b974a33038ad91060e011a229b3074adb95998c55",
+      "bytes": 6272,
+      "dtype": "f64",
+      "shape": [
+        256,
+        3
+      ],
+      "units": "sigma/tau",
+      "validity": "accepted"
+    }
+  ]
+}

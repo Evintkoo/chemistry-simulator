@@ -1,0 +1,11 @@
+{
+  "format": "xyz",
+  "units": "lj_reduced",
+  "cell": [
+    6.84,
+    6.84,
+    6.84
+  ],
+  "redistribution": "allowed",
+  "extra": 1
+}

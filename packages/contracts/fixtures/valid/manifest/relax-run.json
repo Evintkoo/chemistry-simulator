@@ -1,0 +1,79 @@
+{
+  "schema": "manifest/1",
+  "engine": {
+    "name": "bmat",
+    "version": "0.1.0",
+    "git": "d8a46ee",
+    "blood_version": "0.0.27",
+    "target": "linux-arm64"
+  },
+  "config_sha256": "b79606fb3afea5bd1609ed40b622142f1c98125abcfe89a76a661b0e8e343910",
+  "inputs": [],
+  "seed": 123456,
+  "backend": "scalar",
+  "threads": 1,
+  "outcome": "succeeded",
+  "validity": "accepted",
+  "artifacts": [
+    {
+      "name": "relax_trace",
+      "kind": "relax_trace",
+      "path": "relax_trace.bsar",
+      "sha256": "d0dd3e932f4caa993a5740844378c5f45598b6c9aa8a6fb561fa8501be73136d",
+      "bytes": 352,
+      "dtype": "f64",
+      "shape": [
+        12,
+        3
+      ],
+      "units": "mixed"
+    },
+    {
+      "name": "positions",
+      "kind": "positions",
+      "path": "positions.bsar",
+      "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
+      "bytes": 6272,
+      "dtype": "f64",
+      "shape": [
+        256,
+        3
+      ],
+      "units": "sigma"
+    },
+    {
+      "name": "ids",
+      "kind": "ids",
+      "path": "ids.bsar",
+      "sha256": "9d664189fa0c02e242dd2e49a8cf305208b01e0df06ef37b74643bce990df8a3",
+      "bytes": 1088,
+      "dtype": "u32",
+      "shape": [
+        256
+      ],
+      "units": ""
+    },
+    {
+      "name": "diagnostics",
+      "kind": "diagnostics",
+      "path": "diagnostics.jsonl",
+      "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
+      "bytes": 64,
+      "dtype": "",
+      "shape": [],
+      "units": ""
+    }
+  ],
+  "summary": {
+    "energy_total": {
+      "value": -1600.0,
+      "units": "epsilon"
+    },
+    "trace_columns": [
+      "step",
+      "energy",
+      "max_force"
+    ]
+  },
+  "limitations": []
+}

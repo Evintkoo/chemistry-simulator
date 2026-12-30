@@ -1,0 +1,16 @@
+{
+  "type": "about:blank",
+  "title": "Runs cannot be compared",
+  "status": 422,
+  "code": "scientific_validation",
+  "detail": "the runs use different models",
+  "traceId": "4bf92f3577b34da6",
+  "recoverable": true,
+  "issues": [
+    {
+      "path": "/model/sigma",
+      "code": "model_differs",
+      "message": "sigma differs"
+    }
+  ]
+}

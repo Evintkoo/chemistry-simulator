@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0",
+  "edition": "materials",
+  "action": "analyze",
+  "units": "lj_reduced",
+  "seed": 123456,
+  "structure": {
+    "schema": "structure.materials/1",
+    "cell": [
+      1.7099759466766968,
+      1.7099759466766968,
+      1.7099759466766968
+    ],
+    "species": [
+      "A"
+    ],
+    "mass": 1.0,
+    "atoms": {
+      "ids": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "species_index": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.8549879733383484,
+          0.8549879733383484
+        ],
+        [
+          0.8549879733383484,
+          0.0,
+          0.8549879733383484
+        ],
+        [
+          0.8549879733383484,
+          0.8549879733383484,
+          0.0
+        ]
+      ],
+      "images": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "provenance": {
+      "kind": "lattice",
+      "params": {
+        "lattice": "fcc",
+        "replicas": [
+          1,
+          1,
+          1
+        ],
+        "density": 0.8
+      },
+      "parent_sha256": null
+    }
+  },
+  "model": {
+    "kind": "lj_12_6",
+    "sigma": 1.0,
+    "epsilon": 1.0,
+    "cutoff": 2.5,
+    "cutoff_mode": "force_shift"
+  },
+  "neighbors": {
+    "kind": "verlet",
+    "skin": 0.3
+  },
+  "initial_temperature": 1.2,
+  "remove_com": true,
+  "sampling": {
+    "warmup_steps": 2000,
+    "thermo_stride": 10,
+    "trajectory_stride": 100
+  },
+  "execution": {
+    "backend": "scalar",
+    "threads": 1,
+    "memory_budget_mib": 2048
+  },
+  "definition": {
+    "kind": "vacancy_formation"
+  },
+  "inputs": [
+    {
+      "name": "vacancy",
+      "sha256": "51f362abd94840346d18cc80f60429efe1705dec27b10060e4e60ee1ca7087e9"
+    },
+    {
+      "name": "pristine",
+      "sha256": "9f2235c7754a56a9f0bc89dc2eb821ba0e52189db6dba93ee03d22337ae9739c"
+    }
+  ]
+}

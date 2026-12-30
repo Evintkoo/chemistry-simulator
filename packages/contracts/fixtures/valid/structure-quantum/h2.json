@@ -1,0 +1,25 @@
+{
+  "schema": "structure.quantum/1",
+  "atoms": [
+    {
+      "id": 1,
+      "z": 1,
+      "xyz_bohr": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": 2,
+      "z": 1,
+      "xyz_bohr": [
+        0,
+        0,
+        1.4
+      ]
+    }
+  ],
+  "charge": 0,
+  "multiplicity": 1
+}

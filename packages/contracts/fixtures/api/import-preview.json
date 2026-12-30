@@ -1,0 +1,37 @@
+{
+  "importId": "00000000-0000-4000-8000-000000000008",
+  "originalSha256": "351fa0bde1e27fbcb87a392e4b5d01999e5f6f3fd8ee78a17efbf83c895f9ffa",
+  "structure": {
+    "schema": "structure.quantum/1",
+    "atoms": [
+      {
+        "id": 1,
+        "z": 1,
+        "xyz_bohr": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": 2,
+        "z": 1,
+        "xyz_bohr": [
+          0,
+          0,
+          1.4
+        ]
+      }
+    ],
+    "charge": 0,
+    "multiplicity": 1
+  },
+  "atomCount": 2,
+  "warnings": [
+    {
+      "path": "/atoms",
+      "code": "comment_ignored",
+      "message": "the comment line was ignored"
+    }
+  ]
+}

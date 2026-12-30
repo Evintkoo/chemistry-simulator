@@ -1,0 +1,14 @@
+{
+  "protocol": "1.0",
+  "type": "terminal",
+  "job_id": "j",
+  "attempt_id": "a",
+  "seq": 4,
+  "outcome": "failed",
+  "error": {
+    "code": "non_finite",
+    "message": "energy is not finite"
+  },
+  "manifest_ref": null,
+  "manifest_sha256": null
+}

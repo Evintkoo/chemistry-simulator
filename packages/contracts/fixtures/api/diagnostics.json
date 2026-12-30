@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-12-30T10:01:40Z",
+  "version": "0.1.0",
+  "attempts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "state": "failed",
+      "errorCode": "worker_trap",
+      "wallMs": 5200,
+      "engineVersion": "0.1.0",
+      "workerDigest": "sha256:06f750b2e70108407dbc4b6018caf4fd841b90d56f7750e537064c4f950c2bfd"
+    }
+  ]
+}

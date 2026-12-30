@@ -1,0 +1,11 @@
+{
+  "parentId": "s1",
+  "source": "import",
+  "importId": "i1",
+  "options": {
+    "format": "molecule_xyz",
+    "units": "angstrom",
+    "charge": 0,
+    "multiplicity": 1
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "editions": [
+    {
+      "edition": "materials",
+      "engineVersion": "0.1.0",
+      "workerDigest": "sha256:06f750b2e70108407dbc4b6018caf4fd841b90d56f7750e537064c4f950c2bfd",
+      "actions": [
+        "md",
+        "mc",
+        "relax",
+        "analyze"
+      ],
+      "features": [
+        "md",
+        "mc",
+        "relax",
+        "analyze",
+        "resume"
+      ],
+      "basisSets": []
+    },
+    {
+      "edition": "quantum",
+      "engineVersion": "0.1.0",
+      "workerDigest": "sha256:3e7b39f1854e7f79ea31dd677ef16dfd47f811be420e36ecfa7b340f1d1a351f",
+      "actions": [
+        "scf",
+        "field"
+      ],
+      "features": [
+        "scf",
+        "field"
+      ],
+      "basisSets": [
+        {
+          "name": "6-31g",
+          "sha256": "73bedf3a05e7916f4c2288032d0dd6942a74ec061935b494658cc82e7b233f0e",
+          "shells": [
+            {
+              "coefficients": [
+                0.03349460434,
+                0.2347269535,
+                0.8137573261
+              ],
+              "exponents": [
+                18.73113696,
+                2.825394365,
+                0.6401216923
+              ],
+              "l": 0,
+              "z": 1
+            },
+            {
+              "coefficients": [
+                1
+              ],
+              "exponents": [
+                0.1612777588
+              ],
+              "l": 0,
+              "z": 1
+            }
+          ],
+          "source": "basis-set-exchange 0.12",
+          "version": "1"
+        },
+        {
+          "name": "sto-3g",
+          "sha256": "a7aaf9d3afc3a5e9d3348777a66f222d9280020ed303fe85f7d759b23b2690e6",
+          "shells": [
+            {
+              "coefficients": [
+                0.1543289673,
+                0.5353281423,
+                0.4446345422
+              ],
+              "exponents": [
+                3.425250914,
+                0.6239137298,
+                0.168855404
+              ],
+              "l": 0,
+              "z": 1
+            }
+          ],
+          "source": "basis-set-exchange 0.12",
+          "version": "1"
+        }
+      ]
+    }
+  ],
+  "limits": {
+    "maxAtoms": 32768,
+    "maxAo": 64,
+    "maxUploadBytes": 67108864,
+    "maxGrid": 128,
+    "maxMemoryMib": 4096,
+    "maxStudyPoints": 64,
+    "defaultMemoryMib": 2048
+  },
+  "queue": {
+    "running": 1,
+    "queued": 2,
+    "slots": 1,
+    "maxQueued": 64
+  },
+  "storage": {
+    "usedBytes": 10485760,
+    "freeBytes": 21474836480
+  },
+  "retentionDays": 30,
+  "references": [
+    {
+      "gate": "M-G05",
+      "datasetVersion": "nist-lj-1",
+      "measured": 4e-09,
+      "tolerance": 1e-08,
+      "status": "pass",
+      "inputSha256": "1b29226934e647c506c97b905f5a02a85a51bf786a0c72cd601765e0e3d2ff2d",
+      "engineDigest": "sha256:06f750b2e70108407dbc4b6018caf4fd841b90d56f7750e537064c4f950c2bfd",
+      "citation": "NIST Lennard-Jones reference calculations"
+    },
+    {
+      "gate": "Q-G07",
+      "datasetVersion": "pyscf-2.15.1",
+      "measured": null,
+      "tolerance": 1e-08,
+      "status": "not_run",
+      "inputSha256": "1b29226934e647c506c97b905f5a02a85a51bf786a0c72cd601765e0e3d2ff2d",
+      "engineDigest": "sha256:3e7b39f1854e7f79ea31dd677ef16dfd47f811be420e36ecfa7b340f1d1a351f",
+      "citation": "PySCF 2.15.1"
+    }
+  ]
+}

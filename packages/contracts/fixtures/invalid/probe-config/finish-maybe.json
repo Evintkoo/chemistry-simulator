@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "edition": "probe",
+  "action": "lj_pair",
+  "units": "lj_reduced",
+  "seed": 1,
+  "model": {
+    "sigma": 1.0,
+    "epsilon": 1.0,
+    "cutoff": 2.5,
+    "cutoff_mode": "force_shift"
+  },
+  "positions": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1.5,
+      0,
+      0
+    ]
+  ],
+  "hold_ms": 600000,
+  "finish": "maybe",
+  "extra_artifact_bytes": 268435456
+}

@@ -1,0 +1,8 @@
+{
+  "projectId": "p1",
+  "recipeId": "r1",
+  "kind": "bond_scan",
+  "distancesBohr": [
+    1.4
+  ]
+}

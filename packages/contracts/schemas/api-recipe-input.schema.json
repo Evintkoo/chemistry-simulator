@@ -59,7 +59,8 @@
             "minLength": 1
           }
         }
-      }
+      },
+      "maxItems": 2
     }
   }
 }

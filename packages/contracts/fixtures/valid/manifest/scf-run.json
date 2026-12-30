@@ -1,0 +1,114 @@
+{
+  "schema": "manifest/1",
+  "engine": {
+    "name": "bqchem",
+    "version": "0.1.0",
+    "git": "d8a46ee",
+    "blood_version": "0.0.27",
+    "target": "linux-arm64"
+  },
+  "config_sha256": "b79606fb3afea5bd1609ed40b622142f1c98125abcfe89a76a661b0e8e343910",
+  "inputs": [
+    {
+      "name": "scf",
+      "ref": "inputs/scf/manifest.json",
+      "sha256": "7032613e87a7c012203093144d5f1b1854643826832ffa09a34b6d8ef7cf76e5"
+    }
+  ],
+  "seed": 123456,
+  "backend": "scalar",
+  "threads": 1,
+  "outcome": "succeeded",
+  "validity": "accepted",
+  "artifacts": [
+    {
+      "name": "scf_trace",
+      "kind": "scf_trace",
+      "path": "scf_trace.bsar",
+      "sha256": "981eb835cbe897ebf5ef0eef3e3d883c4dcf8b020bcc5151d37f16328ff789f0",
+      "bytes": 448,
+      "dtype": "f64",
+      "shape": [
+        8,
+        6
+      ],
+      "units": "mixed"
+    },
+    {
+      "name": "coefficients",
+      "kind": "coefficients",
+      "path": "coefficients.bsar",
+      "sha256": "f9d012da85afbbb56f707ad8773223b0e97cec4f15bf8f0457a7e2cc066de42d",
+      "bytes": 96,
+      "dtype": "f64",
+      "shape": [
+        2,
+        2
+      ],
+      "units": ""
+    },
+    {
+      "name": "orbital_energies",
+      "kind": "orbital_energies",
+      "path": "orbital_energies.bsar",
+      "sha256": "d642abb0be48de8ffe69b30bdd03bd1308fff695d5948c1132be1912d12cf0fd",
+      "bytes": 80,
+      "dtype": "f64",
+      "shape": [
+        2
+      ],
+      "units": "hartree"
+    },
+    {
+      "name": "density",
+      "kind": "density",
+      "path": "density.bsar",
+      "sha256": "13ccc9a637822de22b2293eb93bb8fdf398dac9fc0e0f2242a817191a9b8b0b8",
+      "bytes": 96,
+      "dtype": "f64",
+      "shape": [
+        2,
+        2
+      ],
+      "units": ""
+    },
+    {
+      "name": "overlap",
+      "kind": "overlap",
+      "path": "overlap.bsar",
+      "sha256": "07812c040723329955ea26620700a820e420a232210c5d851bf2c4fb44faf127",
+      "bytes": 96,
+      "dtype": "f64",
+      "shape": [
+        2,
+        2
+      ],
+      "units": ""
+    },
+    {
+      "name": "diagnostics",
+      "kind": "diagnostics",
+      "path": "diagnostics.jsonl",
+      "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
+      "bytes": 64,
+      "dtype": "",
+      "shape": [],
+      "units": ""
+    }
+  ],
+  "summary": {
+    "e_total": {
+      "value": -1.117,
+      "units": "hartree"
+    },
+    "trace_columns": [
+      "iter",
+      "e_total",
+      "delta_e",
+      "delta_p",
+      "residual",
+      "diis_size"
+    ]
+  },
+  "limitations": []
+}

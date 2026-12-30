@@ -1,0 +1,39 @@
+{
+  "id": "00000000-0000-4000-8000-000000000010",
+  "compatible": true,
+  "differences": [
+    {
+      "path": "/sampler/dt",
+      "values": [
+        0.002,
+        0.004
+      ]
+    }
+  ],
+  "series": [
+    {
+      "attemptId": "00000000-0000-4000-8000-000000000006",
+      "artifactIds": [
+        "00000000-0000-4000-8000-000000000030"
+      ],
+      "summary": {
+        "temperature_mean": {
+          "value": 1.19,
+          "units": "epsilon/kB"
+        }
+      }
+    },
+    {
+      "attemptId": "00000000-0000-4000-8000-000000000007",
+      "artifactIds": [
+        "00000000-0000-4000-8000-000000000050"
+      ],
+      "summary": {
+        "temperature_mean": {
+          "value": 1.21,
+          "units": "epsilon/kB"
+        }
+      }
+    }
+  ]
+}

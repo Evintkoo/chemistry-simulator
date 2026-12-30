@@ -1,0 +1,17 @@
+{
+  "projectId": "p1",
+  "recipeId": "r1",
+  "kind": "sweep",
+  "temperatures": [
+    1.0,
+    1.2
+  ],
+  "densities": [
+    0.8
+  ],
+  "seeds": [
+    1,
+    2
+  ],
+  "extra": 1
+}

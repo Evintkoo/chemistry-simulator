@@ -30,7 +30,8 @@
       "items": {
         "type": "string"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 32768
     },
     "mass": {
       "type": "number"
@@ -112,7 +113,8 @@
                 "type": "array",
                 "items": {
                   "type": "number"
-                }
+                },
+                "maxItems": 32768
               }
             ]
           }

@@ -1,0 +1,16 @@
+{
+  "ok": false,
+  "issues": [
+    {
+      "path": "/model/cutoff",
+      "code": "cutoff_too_large",
+      "message": "cutoff plus skin is above half the box side"
+    }
+  ],
+  "estimate": {
+    "memoryMib": 18,
+    "outputBytes": 9488916,
+    "wallLimitS": 3600,
+    "aoCount": null
+  }
+}

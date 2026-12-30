@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "edition": "materials",
+      "name": "Argon melt",
+      "rowVersion": 3,
+      "createdAt": "2026-12-30T10:00:00Z",
+      "archivedAt": null,
+      "deletedAt": null,
+      "purgeAt": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "edition": "quantum",
+      "name": "Hydrogen scan",
+      "rowVersion": 3,
+      "createdAt": "2026-12-30T10:00:00Z",
+      "archivedAt": null,
+      "deletedAt": "2026-12-30T10:01:40Z",
+      "purgeAt": "2027-01-29T10:01:40Z"
+    }
+  ],
+  "nextCursor": null
+}

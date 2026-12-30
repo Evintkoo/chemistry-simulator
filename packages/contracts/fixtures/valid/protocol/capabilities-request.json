@@ -1,0 +1,6 @@
+{
+  "protocol": "1.0",
+  "type": "request",
+  "request_id": "r1",
+  "action": "capabilities"
+}

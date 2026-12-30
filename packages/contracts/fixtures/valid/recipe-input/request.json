@@ -1,0 +1,9 @@
+{
+  "structureId": "s1",
+  "action": "md",
+  "seed": 7,
+  "parameters": {
+    "remove_com": true
+  },
+  "inputs": []
+}

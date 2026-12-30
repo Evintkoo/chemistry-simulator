@@ -79,7 +79,8 @@ async function validators(outDir: string, schemas: { file: string; schema: Schem
     strict: true,
     allowUnionTypes: true,
     discriminator: true,
-    allErrors: true,
+    // Stop at the first error: with all errors, a large bad request would allocate one per array item.
+    allErrors: false,
     code: { source: true, esm: true },
   });
   for (const { schema } of schemas) ajv.addSchema(schema);
@@ -91,6 +92,7 @@ async function validators(outDir: string, schemas: { file: string; schema: Schem
     stdin: { contents: source, resolveDir: packageDir, loader: "js" },
     bundle: true,
     format: "esm",
+    absWorkingDir: packageDir, // the path comments in the output then do not depend on where this runs
     platform: "neutral",
     mainFields: ["module", "main"],
     banner: { js: BANNER.trimEnd() },
@@ -111,11 +113,15 @@ export async function generate(outDir: string): Promise<void> {
   await writeFile(join(outDir, "types.ts"), await types(schemas));
   await validators(outDir, schemas);
   const openapi = await openapiTS(pathToFileURL(join(packageDir, "openapi.yaml")), {
+    inject: 'import type { ResultManifest } from "./types.ts";\n',
     transform: (node) => {
-      const array = node as Schema;
-      return array.type === "array" && array.minItems !== undefined && array.minItems === array.maxItems
-        ? tuple(array)
-        : undefined;
+      const schema = node as Schema;
+      if (schema.type === "array" && schema.minItems !== undefined && schema.minItems === schema.maxItems) return tuple(schema);
+      // openapi-typescript would type the manifest summary as an intersection nobody can write down.
+      if ((schema.properties as Schema | undefined)?.thermo_columns !== undefined) {
+        return ts.factory.createTypeReferenceNode('ResultManifest["summary"]');
+      }
+      return undefined;
     },
   });
   await writeFile(join(outDir, "openapi.ts"), BANNER + astToString(openapi));

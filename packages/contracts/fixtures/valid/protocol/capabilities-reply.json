@@ -1,0 +1,12 @@
+{
+  "protocol": "1.0",
+  "type": "capabilities",
+  "request_id": "r1",
+  "engine_version": "0.1.0",
+  "features": [
+    "md"
+  ],
+  "schema_versions": [
+    "1.0"
+  ]
+}

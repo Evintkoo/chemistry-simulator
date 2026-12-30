@@ -1,0 +1,44 @@
+[
+  {
+    "seq": 1,
+    "attemptId": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-12-30T10:00:05Z",
+    "type": "phase",
+    "phase": "validate",
+    "state": "running"
+  },
+  {
+    "seq": 2,
+    "attemptId": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-12-30T10:00:05Z",
+    "type": "metrics",
+    "step": 100,
+    "total": 10000,
+    "values": {
+      "energy_total": -5.2,
+      "temperature": 1.19
+    }
+  },
+  {
+    "seq": 3,
+    "attemptId": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-12-30T10:00:05Z",
+    "type": "warning",
+    "code": "energy_drift"
+  },
+  {
+    "seq": 4,
+    "attemptId": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-12-30T10:00:05Z",
+    "type": "terminal",
+    "state": "succeeded",
+    "validity": "accepted",
+    "code": null
+  },
+  {
+    "seq": 5,
+    "attemptId": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-12-30T10:00:05Z",
+    "type": "resync"
+  }
+]

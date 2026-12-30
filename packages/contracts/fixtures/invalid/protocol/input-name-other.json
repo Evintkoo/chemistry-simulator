@@ -1,0 +1,18 @@
+{
+  "protocol": "1.0",
+  "type": "request",
+  "request_id": "r2",
+  "action": "run",
+  "job_id": "j",
+  "attempt_id": "a",
+  "config_ref": "config.json",
+  "config_sha256": "b79606fb3afea5bd1609ed40b622142f1c98125abcfe89a76a661b0e8e343910",
+  "inputs": [
+    {
+      "name": "other",
+      "ref": "inputs/scf/manifest.json",
+      "sha256": "7032613e87a7c012203093144d5f1b1854643826832ffa09a34b6d8ef7cf76e5"
+    }
+  ],
+  "memory_budget_mib": 2048
+}

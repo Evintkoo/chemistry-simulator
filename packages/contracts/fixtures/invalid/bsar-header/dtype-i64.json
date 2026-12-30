@@ -1,0 +1,11 @@
+{
+  "name": "positions",
+  "dtype": "i64",
+  "shape": [
+    101,
+    256,
+    3
+  ],
+  "units": "sigma",
+  "payload_bytes": 620544
+}

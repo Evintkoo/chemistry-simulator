@@ -1,0 +1,27 @@
+{
+  "jobId": "00000000-0000-4000-8000-000000000005",
+  "attempt": {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "jobId": "00000000-0000-4000-8000-000000000005",
+    "projectId": "00000000-0000-4000-8000-000000000001",
+    "projectName": "Argon melt",
+    "recipeId": "00000000-0000-4000-8000-000000000004",
+    "edition": "materials",
+    "action": "md",
+    "attemptNo": 1,
+    "state": "running",
+    "validity": null,
+    "errorCode": null,
+    "seq": 4,
+    "progress": {
+      "step": 2000,
+      "total": 10000
+    },
+    "phase": "compute",
+    "createdAt": "2026-12-30T10:00:00Z",
+    "startedAt": "2026-12-30T10:00:05Z",
+    "finishedAt": null,
+    "resumeOf": null,
+    "studyId": null
+  }
+}

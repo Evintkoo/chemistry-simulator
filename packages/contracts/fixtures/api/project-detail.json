@@ -1,0 +1,35 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "edition": "materials",
+  "name": "Argon melt",
+  "rowVersion": 3,
+  "createdAt": "2026-12-30T10:00:00Z",
+  "archivedAt": null,
+  "deletedAt": null,
+  "purgeAt": null,
+  "structures": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "parentId": null,
+      "sha256": "520cdb563bf80b193aab6aad62781a9647c75dbf76748117299c7dac0ae63a87",
+      "atomCount": 4,
+      "createdAt": "2026-12-30T10:00:00Z"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "structureId": "00000000-0000-4000-8000-000000000003",
+      "action": "md",
+      "configSha256": "b79606fb3afea5bd1609ed40b622142f1c98125abcfe89a76a661b0e8e343910",
+      "createdAt": "2026-12-30T10:00:00Z"
+    }
+  ],
+  "studies": [
+    {
+      "id": "00000000-0000-4000-8000-000000000020",
+      "kind": "sweep",
+      "createdAt": "2026-12-30T10:00:00Z"
+    }
+  ]
+}

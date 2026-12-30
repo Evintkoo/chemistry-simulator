@@ -1,0 +1,10 @@
+{
+  "status": "unavailable",
+  "checks": {
+    "database": true,
+    "files": true,
+    "engine": false
+  },
+  "diskFreeBytes": 21474836480,
+  "integrityErrors": 0
+}

@@ -1,0 +1,42 @@
+namespace qc.domain
+
+priv const MIN_DISTANCE: f64 = 0.1
+priv const MAX_Z: u64 = 10
+/// Two electrons in each of the 64 atomic orbitals.
+priv const MAX_EXTRA_ELECTRONS: i64 = 128
+
+pub struct Atom { id: u64, z: u64, pos: core.vec3.Vec3 }
+pub struct Molecule { atoms: Vec<Atom>, charge: i64, multiplicity: u64 }
+pub struct Electrons { n_electrons: u64, n_occ: u64 }
+
+pub fn validate(m: qc.domain.Molecule) -> qc.domain.Electrons fails { core.errors.SimError } {
+    if m.atoms.is_empty() { fail core.errors.SimError.InvalidShape { at: "atoms" } }
+    let protons: i64 = 0
+    for i in 0..m.atoms.len() {
+        if !m.atoms[i].pos.is_finite() { fail core.errors.SimError.NonFinite { at: "position", step: 0 } }
+        if m.atoms[i].z < 1 || m.atoms[i].z > MAX_Z { fail core.errors.SimError.UnsupportedModel { at: "element" } }
+        protons = protons + m.atoms[i].z.to_i64()
+        for j in 0..i {
+            if m.atoms[i].id == m.atoms[j].id { fail core.errors.SimError.InvalidShape { at: "atom_id" } }
+            if m.atoms[i].pos.sub(m.atoms[j].pos).norm() < MIN_DISTANCE {
+                fail core.errors.SimError.OverlappingAtoms { a: m.atoms[j].id, b: m.atoms[i].id }
+            }
+        }
+    }
+    if m.multiplicity != 1 { fail core.errors.SimError.InvalidElectronicState { at: "multiplicity" } }
+    if m.charge >= protons || m.charge < -MAX_EXTRA_ELECTRONS { fail core.errors.SimError.InvalidElectronicState { at: "charge" } }
+    let n = (protons - m.charge).to_u64()
+    if n % 2 != 0 { fail core.errors.SimError.InvalidElectronicState { at: "electron_count" } }
+    qc.domain.Electrons { n_electrons: n, n_occ: n / 2 }
+}
+
+/// Sum of Z_a Z_b / r_ab over nuclear pairs, in hartree.
+pub fn nuclear_repulsion(atoms: [qc.domain.Atom]) -> f64 {
+    let e = 0.0f64
+    for i in 0..atoms.len() {
+        for j in 0..i {
+            e = e + (atoms[i].z * atoms[j].z).to_f64() / atoms[i].pos.sub(atoms[j].pos).norm()
+        }
+    }
+    e
+}

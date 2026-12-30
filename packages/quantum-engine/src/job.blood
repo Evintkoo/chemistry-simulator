@@ -1,0 +1,113 @@
+namespace qc.job
+
+priv const METRICS_EVERY_NS: u64 = 200000000
+
+pub struct Cancelled {}
+
+pub struct IterationRecord { iter: u64, e_total: f64, delta_e: f64, delta_p: f64, residual: f64, diis_size: u64 }
+
+/// The only way a numerical module reaches the outside: cancellation, progress and diagnostics.
+pub struct Ctx {
+    cancel: core.cancel.Poll,
+    emit: Option<core.protocol.Emitter>,
+    diagnostics: Vec<str>,
+    cancelling_sent: bool,
+    last_metrics_ns: u64,
+    checks: u64,
+    /// Name of the current phase, for `qc.error`.
+    step: str,
+    /// Print each phase as a `qc.phase` line on stderr (CLI `--log-level debug`).
+    debug: bool,
+}
+
+pub fn Ctx.new(move cancel: core.cancel.Poll, move emit: Option<core.protocol.Emitter>) -> qc.job.Ctx {
+    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, step: "validate", debug: false }
+}
+
+/// Fails `Cancelled` once a cancel request is seen; the first one is acknowledged with a phase line.
+pub fn Ctx.check(mut c: qc.job.Ctx) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled } {
+    c.checks = c.checks + 1
+    if !c.cancel.requested() { return }
+    if !c.cancelling_sent {
+        c.cancelling_sent = true
+        c.phase("cancelling")?
+    }
+    fail qc.job.Cancelled {}
+}
+
+pub fn Ctx.phase(mut c: qc.job.Ctx, name: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError } {
+    if name != "cancelling" { c.step = name.clone() }
+    if c.debug {
+        let head = line("debug", "qc.phase", [], [])
+        std.sys.Stdio.eprintln("${head[0..head.len() - 1]},\"step\":\"$name\"}")
+    }
+    if c.emit.take() is .Some(x) {
+        let e = x
+        let sent = try {
+            e.phase(name, .None)?
+            true
+        } catch { _ => false }
+        c.emit = .Some(move e)
+        if !sent { fail core.errors.SimError.Io { at: "emit" } }
+    }
+}
+
+priv fn line(level: str, event: str, names: [str], values: [f64]) -> str needs { std.sys.Clock } {
+    let ts = std.time.format_rfc3339(std.sys.Clock.wall())
+    let out = "{\"ts\":\"$ts\",\"level\":\"$level\",\"event\":\"$event\""
+    for i in 0..names.len() {
+        // JSON has no NaN or infinity: such a field is left out.
+        if values[i].is_finite() {
+            let name = names[i]
+            let value = values[i]
+            out.push(",\"$name\":$value")
+        }
+    }
+    out.push("}")
+    out
+}
+
+/// Appends one `diagnostics.jsonl` line.
+pub fn Ctx.diagnostic(mut c: qc.job.Ctx, event: str, names: [str], values: [f64]) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let level = if event == "qc.diis_drop" { "warn" } else { "info" }
+    c.diagnostics.push(line(level, event, names, values))
+}
+
+/// Records one SCF iteration; sends a `metrics` event at most 5 times a second.
+pub fn Ctx.iteration(mut c: qc.job.Ctx, rec: qc.job.IterationRecord) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError } {
+    c.diagnostic("qc.scf_iteration", ["iter", "e_total", "delta_e", "delta_p", "residual", "diis_size"],
+        [rec.iter.to_f64(), rec.e_total, rec.delta_e, rec.delta_p, rec.residual, rec.diis_size.to_f64()])
+    if c.emit.take() is .Some(x) {
+        let now = std.perf.now_ns()
+        if c.last_metrics_ns != 0 && now - c.last_metrics_ns < METRICS_EVERY_NS {
+            c.emit = .Some(move x)
+            return
+        }
+        c.last_metrics_ns = now
+        let e = x
+        let values = Map.new<str, f64>()
+        values.insert("e_total", rec.e_total)
+        if rec.delta_e.is_finite() { values.insert("delta_e", rec.delta_e) }
+        values.insert("delta_p", rec.delta_p)
+        values.insert("residual", rec.residual)
+        values.insert("diis_size", rec.diis_size.to_f64())
+        let sent = try {
+            e.metrics(rec.iter, .None, values)?
+            true
+        } catch { _ => false }
+        c.emit = .Some(move e)
+        if !sent { fail core.errors.SimError.Io { at: "emit" } }
+    }
+}
+
+pub fn Ctx.warning(mut c: qc.job.Ctx, code: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError } {
+    if c.emit.take() is .Some(x) {
+        let e = x
+        let sent = try {
+            e.warning(code, code)?
+            true
+        } catch { _ => false }
+        c.emit = .Some(move e)
+        if !sent { fail core.errors.SimError.Io { at: "emit" } }
+    }
+}

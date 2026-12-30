@@ -1,9 +1,0 @@
-[
-  {
-    "stage": "coverage",
-    "name": "lammps-harness",
-    "argv": ["python3", "tools/mat_harness.py"],
-    "heavy": true,
-    "stack": false
-  }
-]

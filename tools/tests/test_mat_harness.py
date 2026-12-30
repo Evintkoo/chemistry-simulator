@@ -22,10 +22,11 @@ def test_run_argv_mounts_the_repository_read_only():
     assert argv[-2:] == [mat_harness.IMAGE, "true"]
 
 
-def test_ci_step_runs_the_harness():
-    steps = json.loads((REPO / "tools" / "experiments" / "mat" / "ci.steps.json").read_text())
-    assert steps == [{"stage": "coverage", "name": "lammps-harness",
-                      "argv": ["python3", "tools/mat_harness.py"], "heavy": True, "stack": False}]
+def test_ci_steps_run_the_harness():
+    steps = json.loads((REPO / "reference" / "lammps" / "ci.steps.json").read_text())
+    assert [(s["stage"], s["heavy"], s["argv"][:2]) for s in steps] == [
+        ("coverage", True, ["python3", "tools/mat_harness.py"]),
+        ("unit", True, ["python3", "tools/mat_harness.py"])]
 
 
 @pytest.mark.heavy

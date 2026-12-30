@@ -23,6 +23,11 @@ Findings that shape the tool:
   `test_only` when test dependencies become normal ones.
 - `&&` and `||` count each operand's two outcomes separately from the arms of the `if`.
 
+## What is not measured as source
+
+`testdata/` folders count as test code (approved 2026-12-30): they hold what tests read or type-check. This is a rule of
+`tools/cov_gate.py`, not a row of `specs/coverage`, so it is written here and in plan 10.
+
 ## Q1: are cleanup blocks reached when all source branches are?
 
 Yes, in everything tried. A package with moved values across `?`, in one arm of `if` and `match`,

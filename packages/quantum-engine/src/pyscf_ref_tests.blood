@@ -1,0 +1,139 @@
+namespace qc.reference
+
+priv const T_ERI: f64 = 1.0e-9
+
+@derive(std.Json) struct CaseAtom { z: u64, xyz_bohr: Vec<f64> }
+
+/// The fields of a `fixtures/reference/quantum/pyscf` file that the checks read.
+@derive(std.Json) struct Case {
+    name: str,
+    basis: str,
+    basis_sha256: str,
+    converged: bool,
+    atoms: Vec<CaseAtom>,
+    charge: i64,
+    s: Vec<f64>,
+    t: Vec<f64>,
+    v: Vec<f64>,
+    eri: Vec<f64>,
+    eri_indices: Vec<u64>,
+    e_nuc: f64,
+    e_elec: f64,
+    e_total: f64,
+    dm: Vec<f64>,
+    mo_energy: Vec<f64>,
+}
+
+pub fn case_names() -> Vec<str> {
+    ["h2-sto3g", "h2-631g", "he-sto3g", "he-631g", "h2o-sto3g", "h2o-631g", "hf-sto3g", "hf-631g", "lih-sto3g",
+        "beh2-sto3g", "bh3-sto3g", "nh3-sto3g", "ch4-sto3g", "ne-sto3g"]
+}
+
+pub fn load_case(name: str) -> qc.reference.Case
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, core.errors.SimError }
+{
+    let text = std.sys.Fs.read_text("fixtures/reference/quantum/pyscf/$name.json")?
+    let c: qc.reference.Case = std.json.decode<qc.reference.Case>(text)?
+    assert c.converged
+    assert c.basis_sha256 == qc.basis.pinned(c.basis)?.sha256
+    c
+}
+
+pub fn molecule(c: qc.reference.Case) -> qc.domain.Molecule {
+    let atoms: Vec<qc.domain.Atom> = []
+    for i in 0..c.atoms.len() {
+        let x = c.atoms[i].xyz_bohr[0]
+        let y = c.atoms[i].xyz_bohr[1]
+        let z = c.atoms[i].xyz_bohr[2]
+        atoms.push(qc.domain.Atom { id: i + 1, z: c.atoms[i].z, pos: core.vec3.Vec3 { x, y, z } })
+    }
+    qc.domain.Molecule { atoms, charge: c.charge, multiplicity: 1 }
+}
+
+/// Largest |got - want| / max(1, |want|).
+pub fn max_abs_diff(m: core.matrix.Matrix, flat: [f64]) -> f64 {
+    assert m.data.len() == flat.len()
+    let worst = 0.0f64
+    for i in 0..flat.len() {
+        worst = std.f64.max(worst, (m.data[i] - flat[i]).abs() / std.f64.max(1.0, flat[i].abs()))
+    }
+    worst
+}
+
+/// A converged run from the core guess with tight tolerances and no screening.
+pub fn solve(m: qc.domain.Molecule, basis: str, provider: qc.eri.Provider) -> qc.scf.Result
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let o = qc.scf.Options {
+        energy_tol: 1.0e-10,
+        density_rms_tol: 1.0e-8,
+        residual_tol: 1.0e-8,
+        max_iterations: 100,
+        damping: 0.0,
+        diis: true,
+        diis_max_coefficient: 1.0e4,
+        overlap_threshold: 1.0e-8,
+        provider,
+        screening_threshold: 0.0,
+    }
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+    let r = qc.scf.run(m, qc.basis.pinned(basis)?, o, 2048, mut ctx)?
+    assert r.converged
+    r
+}
+
+test "one_electron_matches_pyscf" {
+    provide { std.sys.Host } {
+        let names = case_names()
+        assert names.len() == 14
+        for name in names {
+            let c = load_case(name)?
+            let m = molecule(c)
+            let aos = qc.basis.build(m, qc.basis.pinned(c.basis)?)?
+            let pairs = qc.oneint.pair_table(aos)
+            assert max_abs_diff(qc.oneint.overlap(aos, pairs)?, c.s) <= T_ERI
+            assert max_abs_diff(qc.oneint.kinetic(aos, pairs)?, c.t) <= T_ERI
+            assert max_abs_diff(qc.oneint.attraction(aos, pairs, m.atoms)?, c.v) <= T_ERI
+            assert (qc.domain.nuclear_repulsion(m.atoms) - c.e_nuc).abs() <= T_ERI * std.f64.max(1.0, c.e_nuc.abs())
+        }
+    }
+}
+
+test "eri_matches_pyscf" {
+    provide { std.sys.Host } {
+        let names = case_names()
+        assert names.len() == 14
+        for name in names {
+            let c = load_case(name)?
+            let aos = qc.basis.build(molecule(c), qc.basis.pinned(c.basis)?)?
+            let pairs = qc.oneint.pair_table(aos)
+            let n = aos.len()
+            let count = if c.eri_indices.is_empty() { n * n * n * n } else { c.eri_indices.len() }
+            assert count == if c.eri_indices.is_empty() { n * n * n * n } else { 500u64 }
+            assert c.eri.len() == count
+            for at in 0..count {
+                let flat = if c.eri_indices.is_empty() { at } else { c.eri_indices[at] }
+                let got = qc.eri.integral(pairs, flat / (n * n * n), flat / (n * n) % n, flat / n % n, flat % n)
+                assert (got - c.eri[at]).abs() <= T_ERI * std.f64.max(1.0, c.eri[at].abs())
+            }
+        }
+    }
+}
+
+test "energies_match_pyscf" {
+    provide { std.sys.Host } {
+        let names = case_names()
+        assert names.len() == 14
+        for name in names {
+            let c = load_case(name)?
+            let r = solve(molecule(c), c.basis, qc.eri.Provider.Dense)?
+            assert core.testkit.close(r.e_nuc, c.e_nuc, 1.0e-10, 0.0)
+            assert core.testkit.close(r.e_elec, c.e_elec, 1.0e-7, 0.0)
+            assert core.testkit.close(r.e_total, c.e_total, 1.0e-7, 0.0)
+            assert r.density.data.len() == c.dm.len()
+            for i in 0..c.dm.len() { assert (r.density.data[i] - c.dm[i]).abs() <= 1.0e-6 }
+            assert r.n_occ > 0 && r.n_occ <= c.mo_energy.len()
+            for i in 0..r.n_occ { assert core.testkit.close(r.orbital_energies[i], c.mo_energy[i], 1.0e-6, 0.0) }
+        }
+    }
+}

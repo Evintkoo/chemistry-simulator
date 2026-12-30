@@ -43,7 +43,7 @@ function contractCheck(): Check {
   const ajv = new Ajv2020({ strict: false, validateFormats: false });
   ajv.addSchema({ $id: "openapi", components: doc.components });
   const paths = Object.entries(doc.paths).map(([template, operations]) => ({
-    pattern: new RegExp(`^${template.replace(/\{[^}]+\}/g, "[^/]+")}$`),
+    pattern: new RegExp(`^${template.replace(/^\/api\/v1/, "").replace(/\{[^}]+\}/g, "[^/]+")}$`),
     literal: !template.includes("{"),
     operations,
   }));

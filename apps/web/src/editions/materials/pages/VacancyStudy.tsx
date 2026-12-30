@@ -7,7 +7,6 @@ import { Spinner } from "@bstudio/ui";
 import { keys, sendOnce, type Api, type ApiError } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
-import { RouteError } from "../../../app/errors.tsx";
 import { perform, runFlow, type Flow } from "../../../app/flow.ts";
 import { useApi, useArtifactClient, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { unwrap } from "../../../app/query.ts";
@@ -16,6 +15,7 @@ import { submitFlow } from "../model/ljForm.ts";
 import { analyzeInput } from "../model/recipes.ts";
 import { displacements, FORMATION_KEY, vacancyReady } from "../model/vacancy.ts";
 import { MaterialsStudyView } from "../ui/MaterialsStudyView.tsx";
+import { ViewError } from "../ui/ViewError.tsx";
 import { VacancyCompare, type Formation } from "../ui/VacancyCompare.tsx";
 import { analysisFlow, type Analysis } from "./formation.ts";
 import { cellOf, relaxFlow, type RelaxData } from "./relax.ts";
@@ -108,7 +108,7 @@ export function VacancyStudy({ study }: { readonly study: StudyResponse }) {
 
   return (
     <MaterialsStudyView panel={panel} notice={<ActionError error={action.error} onReload={action.reload} />}>
-      {error ? <RouteError error={error} /> : null}
+      {error ? <ViewError error={error} /> : null}
       {loading ? <Spinner label="Loading" /> : null}
       <VacancyCompare
         runs={runs.flatMap(([title, point, data]) => (point && data

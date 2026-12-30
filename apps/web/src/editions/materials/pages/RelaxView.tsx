@@ -4,13 +4,14 @@ import type { AttemptState, ValidityState } from "@bstudio/contracts";
 import { isTerminal } from "@bstudio/domain-core/attempt";
 import { Spinner } from "@bstudio/ui";
 import type { Api } from "@bstudio/web-client";
-import { RouteEmpty, RouteError } from "../../../app/errors.tsx";
+import { RouteEmpty } from "../../../app/errors.tsx";
 import { useApi } from "../../../app/providers.tsx";
 import { useFlow } from "../../../app/useFlow.ts";
 import { RelaxResult, type Exports, type RelaxViewModel } from "../ui/VacancyCompare.tsx";
 import { saveFigure } from "./figures.ts";
 import { cellOf, geometryTable, relaxFlow, type RelaxData } from "./relax.ts";
 import { RelaxViewport } from "./RelaxViewport.tsx";
+import { ViewError } from "../ui/ViewError.tsx";
 
 export function exportsOf(api: Api, route: string): Exports {
   return {
@@ -43,7 +44,7 @@ function Finished({ attemptId, validity }: { readonly attemptId: string; readonl
   const api = useApi();
   const flow = useMemo(() => relaxFlow(attemptId), [attemptId]);
   const data = useFlow(flow);
-  if (data.state === "error") return <RouteError error={data.error} />;
+  if (data.state === "error") return <ViewError error={data.error} />;
   if (data.state === "loading") return <Spinner label="Loading" />;
   const out = exportsOf(api, "/materials/runs/:aid");
   return <RelaxResult run={relaxModel("Relaxation", attemptId, validity, data.value, out)} {...out} />;

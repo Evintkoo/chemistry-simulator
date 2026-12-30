@@ -5,7 +5,7 @@ import { geometryTable, relaxFlow, traceTable } from "./relax.ts";
 
 const ok = (value: unknown): Reply => ({ ok: true, value });
 // The stored names are the manifest paths.
-const list = { ...artifactListRelax, artifacts: artifactListRelax.artifacts.map((a) => ({ ...a, name: `${a.name}.bsar` })) };
+const list = { ...artifactListRelax, artifacts: artifactListRelax.artifacts.map((a) => ({ ...a, name: `${a.name.split(".")[0]}.bsar` })) };
 const named = (name: string) => list.artifacts.find((a) => a.name === name)!;
 
 it("reads the trace, the ids and the positions", () => {

@@ -26,7 +26,7 @@ export function RelaxResult({ run, onCsv, onPng }: { readonly run: RelaxViewMode
   const limitations = [...run.limitations, ...limits];
   return (
     <section className="ui-stack" aria-label={run.title}>
-      <h3>{run.title}</h3>
+      <h2>{run.title}</h2>
       <ValidityBadge status={run.validity} />
       {run.trace ? (
         <>
@@ -75,7 +75,7 @@ export function VacancyCompare(p: VacancyCompareProps) {
   return (
     <div className="ui-stack">
       <section className="ui-panel ui-stack" aria-label="Formation energy">
-        <h3>Formation energy</h3>
+        <h2>Formation energy</h2>
         <Button variant="primary" busy={p.busy} disabled={p.blocked !== null} {...(p.blocked === null ? {} : { disabledReason: p.blocked })}
           onPress={p.onCompute}>
           Compute formation energy

@@ -2,13 +2,13 @@
 import { useMemo, useState } from "react";
 import type { StudyResponse } from "@bstudio/contracts";
 import { Spinner } from "@bstudio/ui";
-import { RouteError } from "../../../app/errors.tsx";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { useApi } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
 import { counted, summariesFlow, sweepCells } from "../model/sweep.ts";
 import { MaterialsStudyView } from "../ui/MaterialsStudyView.tsx";
+import { ViewError } from "../ui/ViewError.tsx";
 import { SweepMatrix } from "../ui/SweepMatrix.tsx";
 import { useStudyPanel } from "./studyPanel.ts";
 
@@ -28,7 +28,7 @@ export function SweepStudy({ study }: { readonly study: StudyResponse }) {
   const panel = useStudyPanel(api, action, study, { title: "Sweep", statisticNote: STATISTIC_NOTE, excluded });
   return (
     <MaterialsStudyView panel={panel} notice={<ActionError error={action.error} onReload={action.reload} />}>
-      {summaries.state === "error" ? <RouteError error={summaries.error} /> : null}
+      {summaries.state === "error" ? <ViewError error={summaries.error} /> : null}
       {summaries.state === "loading" ? <Spinner label="Loading" /> : null}
       {cells ? (
         <SweepMatrix quantity={quantity} quantities={QUANTITIES} cells={cells} onQuantity={setQuantity}

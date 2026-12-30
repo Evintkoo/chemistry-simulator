@@ -296,6 +296,8 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     let k0 = 0.0
     let max_rel_dev = 0.0
     let warned = false
+    let warn_step: u64 = 0
+    let warn_dev = 0.0
     let start: Option<mat.checkpoint.Checkpoint> = .None
     if previous is .Some(sha) {
         start = .Some(load_previous(req, sha, mat.checkpoint.ACTION_MD, n, THERMO_MD, mut samples)?)
@@ -306,6 +308,10 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         k0 = ck.k0
         max_rel_dev = ck.max_rel_dev
         warned = ck.drift_warned
+        warn_step = ck.warn_step
+        warn_dev = ck.warn_dev
+        // The record of an earlier warning belongs to this run's diagnostics too.
+        if warned { p.records.push(mat.outputs.drift_record(warn_step, warn_dev)) }
         mat.nve.State.restore(ck.pos.clone(), ck.images.clone(), ck.vel.clone(), ck.ref_pos, ck.rebuilds, ck.step, c)?
     } else {
         let rng = core.random.Stream.open(c.seed, core.random.VELOCITY)
@@ -332,6 +338,8 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         if dev > max_rel_dev { max_rel_dev = dev }
         if !warned && dev > NVE_DRIFT_LIMIT {
             warned = true
+            warn_step = s.step
+            warn_dev = dev
             log_line(mat.outputs.drift_line(p.log, s.step, dev))
             p.records.push(mat.outputs.drift_record(s.step, dev))
             warn(mut p, "nve_drift", "relative energy deviation above 1e-3")?
@@ -394,6 +402,9 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         max_rel_dev,
         drift_warned: warned,
         rebuilds,
+        warn_step,
+        warn_dev,
+        recompute_warnings: 0,
     }
     let encoded = mat.checkpoint.encode(checkpoint)
     artifacts.push(core.manifest.put_file(req.out_dir, "checkpoint.bin", "checkpoint", move encoded)?)
@@ -453,6 +464,7 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         resumed.window_accepted = ck.mc.window_accepted
         resumed.move_index = ck.step
         resumed.rng = core.random.Stream.from_state(ck.rng_state)
+        resumed.recompute_warnings = ck.recompute_warnings
         resumed
     } else {
         mat.mc.State.new(system.pos.clone(), system.images.clone(), c)?
@@ -521,6 +533,9 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         max_rel_dev: 0.0,
         drift_warned: false,
         rebuilds: 0,
+        warn_step: 0,
+        warn_dev: 0.0,
+        recompute_warnings: s.recompute_warnings,
     }
     let encoded = mat.checkpoint.encode(checkpoint)
     artifacts.push(core.manifest.put_file(req.out_dir, "checkpoint.bin", "checkpoint", move encoded)?)

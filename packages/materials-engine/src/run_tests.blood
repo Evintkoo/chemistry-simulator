@@ -219,13 +219,13 @@ test "mc_has_no_time" {
     }
 }
 
-priv fn assert_resume(c: mat.config.MatConfig, root: str, files: [str])
+priv fn assert_resume(c: mat.config.MatConfig, root: str, stop: u64, files: [str])
     needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
 {
     let whole = request(c, root, "whole")
     let full = go(whole)?
     let first = request(c, root, "inputs/previous")
-    first.stop_after = .Some(137)
+    first.stop_after = .Some(stop)
     let stopped = go(first)?
     assert stopped.outcome == core.protocol.Outcome.Cancelled
     let second = request(c, root, "resumed")
@@ -242,10 +242,49 @@ test "resume_is_bitwise_identical" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("run")?
         defer t.close() ?? ()
-        assert_resume(small_md_config(4, 200, 0.002)?, std.path.join(t.path(), "md"),
-                     ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "velocities_final.bsar", "checkpoint.bin"])?
-        assert_resume(small_mc_config(4, 200)?, std.path.join(t.path(), "mc"),
-                     ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "checkpoint.bin"])?
+        assert_resume(small_md_config(4, 200, 0.002)?, std.path.join(t.path(), "md"), 137,
+                     ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "velocities_final.bsar",
+                      "checkpoint.bin", "diagnostics.jsonl"])?
+        // Stopped after the step size was tuned (every 10 * 108 moves).
+        let mc = small_mc_config(3, 3000)?
+        mc.sampling = every(2500, 50, 250)
+        assert_resume(mc, std.path.join(t.path(), "mc"), 1500,
+                     ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "checkpoint.bin", "diagnostics.jsonl"])?
+    }
+}
+
+test "resume_keeps_the_drift_record" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        assert_resume(small_md_config(3, 300, 0.02)?, t.path(), 137, ["checkpoint.bin", "diagnostics.jsonl"])?
+    }
+}
+
+test "resume_carries_the_recompute_warnings" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_mc_config(3, 200)?
+        let first = request(c, t.path(), "inputs/previous")
+        first.stop_after = .Some(100)
+        let stopped = go(first)?
+        // As if the energy check had failed three times before the stop.
+        let m = manifest_of(first.out_dir, stopped)?
+        let path = std.path.join(first.out_dir, "checkpoint.bin")
+        let ck = mat.checkpoint.decode(std.sys.Fs.read(path)?, first.config_sha256, "0.1.0", "macos-arm64")?
+        ck.recompute_warnings = 3
+        let bytes = mat.checkpoint.encode(ck)
+        std.sys.Fs.write(path, bytes)?
+        for i in 0..m.artifacts.len() {
+            if m.artifacts[i].name == "checkpoint" { m.artifacts[i].sha256 = core.protocol.sha256_hex(bytes) }
+        }
+        let digest = commit_manifest(first.out_dir, m)?
+        let second = request(c, t.path(), "out")
+        second.inputs = [input("previous", digest)]
+        let _ = go(second)?
+        let log = std.sys.Fs.read_text(std.path.join(second.out_dir, "diagnostics.jsonl"))?
+        assert log.contains("\"energy_recompute_warnings\":3")
     }
 }
 

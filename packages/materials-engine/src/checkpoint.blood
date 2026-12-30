@@ -1,7 +1,7 @@
 namespace mat.checkpoint
 
-/// Version of the byte layout below.
-pub const FORMAT_VERSION: u16 = 1
+/// Version of the byte layout below. 2 added the drift warning and the recompute count.
+pub const FORMAT_VERSION: u16 = 2
 pub const ACTION_MD: u8 = 0
 pub const ACTION_MC: u8 = 1
 
@@ -34,12 +34,17 @@ pub struct Checkpoint {
     pub max_rel_dev: f64,
     pub drift_warned: bool,
     pub rebuilds: u64,
+    /// The step and deviation of the drift warning; zeros without one.
+    pub warn_step: u64,
+    pub warn_dev: f64,
+    /// Failed MC energy recomputations so far.
+    pub recompute_warnings: u64,
 }
 
 // Bytes per atom: pos, vel, force, ref_pos (3 f64 each) and images (3 i32).
 priv const ATOM_BYTES: u64 = 108
-// MC scalars, e0, k0, max_rel_dev, drift_warned, rebuilds.
-priv const TAIL_BYTES: u64 = 81
+// MC scalars, e0, k0, max_rel_dev, drift_warned, rebuilds, warn_step, warn_dev, recompute_warnings.
+priv const TAIL_BYTES: u64 = 105
 priv const DIGEST_BYTES: u64 = 32
 
 priv fn hex_bytes(hex: str) -> Vec<u8> {
@@ -92,6 +97,9 @@ pub fn encode(c: mat.checkpoint.Checkpoint) -> Vec<u8> {
     out.push_u64_le(c.max_rel_dev.to_bits())
     out.push(if c.drift_warned { 1u8 } else { 0u8 })
     out.push_u64_le(c.rebuilds)
+    out.push_u64_le(c.warn_step)
+    out.push_u64_le(c.warn_dev.to_bits())
+    out.push_u64_le(c.recompute_warnings)
     let digest = hex_bytes(core.protocol.sha256_hex(out))
     for b in digest { out.push(b) }
     out
@@ -193,6 +201,9 @@ pub fn decode(bytes: [u8], expect_config: str, expect_version: str, expect_targe
     let warned = r.u8(bytes)?
     if warned > 1 { fail bad("drift_warned") }
     let rebuilds = r.u64(bytes)?
+    let warn_step = r.u64(bytes)?
+    let warn_dev = r.f64(bytes)?
+    let recompute_warnings = r.u64(bytes)?
     mat.checkpoint.Checkpoint {
         config_sha256: expect_config.clone(),
         engine_version: expect_version.clone(),
@@ -212,5 +223,8 @@ pub fn decode(bytes: [u8], expect_config: str, expect_version: str, expect_targe
         max_rel_dev,
         drift_warned: warned == 1,
         rebuilds,
+        warn_step,
+        warn_dev,
+        recompute_warnings,
     }
 }

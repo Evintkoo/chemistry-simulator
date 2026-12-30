@@ -1,0 +1,19 @@
+# Licences a shipped dependency may have (SPDX ids), and the reasoned exceptions.
+allowed_licenses:
+  - MIT
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - ISC
+  - MPL-2.0
+  - PostgreSQL
+  - Zlib
+  - Unicode-3.0
+  - Unicode-DFS-2016
+  - OFL-1.1
+# One row per base image whose OS packages are accepted as they come:
+#   - {digest: "sha256:...", reason: "...", confirmed_by: "..."}
+# Evint confirms each row; none is confirmed yet.
+os_package_exceptions: []
+# One row per accepted critical or high finding: {id: CVE-..., package: ..., reason: "..."}
+vulnerability_exceptions: []

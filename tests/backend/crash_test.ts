@@ -52,6 +52,8 @@ Deno.test("no crash gives a false success", async () => {
       });
       assert.equal((await crashing.status).code, 137, label);
       const restarted = world.runScheduler({ env });
+      // Recovery ends attempts before start-up is over: stopping it then would leave the capability probe's folder.
+      await until(label, () => Promise.resolve(restarted.lines.some((l) => l.includes('"scheduler_started"'))));
       await until(label, allEnded(world));
       await restarted.stop();
 

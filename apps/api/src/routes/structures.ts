@@ -7,14 +7,13 @@ import {
   type ImportPreview,
   type StructureRevision,
 } from "@bstudio/contracts";
+import { createHash } from "node:crypto";
 import { canonicalize, type Json, sha256Hex } from "@bstudio/domain-core/base";
 import { MAX_FILE_BYTES, parseStructure, validateStructure } from "@bstudio/domain-core/structure";
 import { lockStoreShared, makeStoreDir, placeFile, Refusal, refuse } from "@bstudio/server-kit";
-import { isUuid, type Mount, uuidParam } from "../app.ts";
-import { check, jsonBody, parseJson, readLimited } from "../body.ts";
+import { isUuid, MAX_IMPORT_BYTES, type Mount, uuidParam } from "../app.ts";
+import { check, jsonBody, multipartParts, parseJson, readLimited, release } from "../body.ts";
 import { lockProject } from "./projects.ts";
-
-const MULTIPART_OVERHEAD = 64 * 1024;
 
 export const atomCount = (s: CanonicalStructure): number =>
   s.schema === "structure.materials/1"
@@ -32,50 +31,54 @@ function parse(bytes: Uint8Array, options: ImportOptions, edition: Edition) {
   return parsed.value;
 }
 
-export const structures: Mount = (app, { sql, config }) => {
+export const structures: Mount = (app, deps) => {
+  const { sql, config } = deps;
   app.post(`${API_PREFIX}/projects/:pid/imports`, async (c) => {
     const id = uuidParam(c, "pid");
     const type = c.req.header("content-type") ?? "";
-    const body = await readLimited(c.req.raw, MAX_FILE_BYTES + MULTIPART_OVERHEAD);
-    let form: FormData;
+    const body = await readLimited(c.req.raw, MAX_IMPORT_BYTES);
     try {
-      form = await new Response(body, { headers: { "content-type": type } }).formData();
-    } catch {
-      refuse("validation", "expected a multipart form");
-    }
-    const file = form.get("file");
-    const optionsText = form.get("options");
-    if (!(file instanceof File) || typeof optionsText !== "string") {
-      refuse("validation", "the form needs `file` and `options`");
-    }
-    if (file.size > MAX_FILE_BYTES) refuse("payload_too_large", "the file is larger than 64 MiB");
-    const options = check<ImportOptions>("import-options", parseJson(optionsText));
-    const bytes = new Uint8Array(await file.arrayBuffer());
+      const form = multipartParts(body, type);
+      const file = form.get("file");
+      const optionsPart = form.get("options");
+      if (file === undefined || file.filename === null || optionsPart === undefined || optionsPart.filename !== null) {
+        refuse("validation", "the form needs `file` and `options`");
+      }
+      const bytes = file.bytes;
+      if (bytes.length > MAX_FILE_BYTES) refuse("payload_too_large", "the file is larger than 64 MiB");
+      const options = check<ImportOptions>("import-options", parseJson(new TextDecoder().decode(optionsPart.bytes)));
 
-    const preview = await sql.begin(async (tx) => {
-      const { edition } = await lockProject(tx, id, true);
-      const { structure, warnings } = parse(bytes, options, edition);
-      const importId = crypto.randomUUID();
-      await makeStoreDir(`${config.dataDir}/imports`);
-      await makeStoreDir(`${config.dataDir}/imports/${id}`);
-      const path = `${config.dataDir}/imports/${id}/${importId}`;
-      await Deno.writeFile(path, bytes, { createNew: true });
-      await Deno.chmod(path, 0o640);
-      return {
-        importId,
-        originalSha256: await sha256Hex(bytes),
-        structure,
-        atomCount: atomCount(structure),
-        warnings,
-      } satisfies ImportPreview;
-    });
-    return c.json(preview as ImportPreview);
+      const preview = await sql.begin(async (tx) => {
+        const { edition } = await lockProject(tx, id, true);
+        const { structure, warnings } = parse(bytes, options, edition);
+        const importId = crypto.randomUUID();
+        await makeStoreDir(`${config.dataDir}/imports`);
+        await makeStoreDir(`${config.dataDir}/imports/${id}`);
+        const path = `${config.dataDir}/imports/${id}/${importId}`;
+        await Deno.writeFile(path, bytes, { createNew: true });
+        await Deno.chmod(path, 0o640);
+        return {
+          importId,
+          // node:crypto reads the view in place; Web Crypto would need a copy.
+          originalSha256: createHash("sha256").update(bytes).digest("hex"),
+          structure,
+          atomCount: atomCount(structure),
+          warnings,
+        } satisfies ImportPreview;
+      });
+      return c.json(preview as ImportPreview);
+    } finally {
+      release(body);
+    }
   });
 
   app.post(`${API_PREFIX}/projects/:pid/structures`, async (c) => {
     const id = uuidParam(c, "pid");
     const request = await jsonBody<CreateStructureRequest>(c, "create-structure");
-    const revision = await sql.begin(async (tx) => {
+    // A small request, but the staged file is read and parsed again: take a place before a database connection.
+    const done = request.source === "import" ? await deps.large!.acquire() : () => {};
+    let original: { bytes: Uint8Array<ArrayBuffer>; redistributable: boolean } | null = null;
+    const work = sql.begin(async (tx) => {
       const { edition } = await lockProject(tx, id, true);
       const parentId = request.parentId;
       if (parentId !== null) {
@@ -85,7 +88,6 @@ export const structures: Mount = (app, { sql, config }) => {
         if (parent === undefined) refuse("not_found", "parent structure not found");
       }
       let structure: CanonicalStructure;
-      let original: { bytes: Uint8Array<ArrayBuffer>; redistributable: boolean } | null = null;
       if (request.source === "import") {
         if (!isUuid(request.importId)) refuse("not_found", "import not found");
         let bytes: Uint8Array<ArrayBuffer>;
@@ -110,7 +112,7 @@ export const structures: Mount = (app, { sql, config }) => {
       let originalSha256: string | null = null;
       if (original !== null) {
         await lockStoreShared(tx);
-        const placed = await placeFile(tx, config.dataDir, new Blob([original.bytes]).stream());
+        const placed = await placeFile(tx, config.dataDir, ReadableStream.from([original.bytes]));
         if (!placed.ok) throw new Refusal(placed.error);
         originalSha256 = placed.value.sha256;
       }
@@ -131,7 +133,12 @@ export const structures: Mount = (app, { sql, config }) => {
         structure,
       } satisfies StructureRevision;
     });
-    return c.json(revision as StructureRevision, 201);
+    try {
+      return c.json(await work as StructureRevision, 201);
+    } finally {
+      if (original !== null) release((original as { bytes: Uint8Array<ArrayBuffer> }).bytes);
+      done();
+    }
   });
 
   app.get(`${API_PREFIX}/structures/:rid`, async (c) => {

@@ -58,7 +58,13 @@ test("T-S12 hostile upload stores nothing", async () => {
 
   const largest = file("max_size.xyz");
   const replies = await Promise.all(Array.from({ length: 64 }, () => upload(project, largest, "max.xyz")));
-  for (const reply of replies) await refused("64 concurrent maximum uploads", reply);
+  // The app reads one large body at a time (512 MiB container); those that waited too long are told to come back.
+  for (const reply of replies) {
+    if (reply.status === 429) expect(reply.headers.get("retry-after"), "a busy reply").toBeTruthy();
+    else expect(reply.status, "64 concurrent maximum uploads").toBe(422);
+    await reply.arrayBuffer();
+  }
+  expect(replies.some((reply) => reply.status === 422), "at least one upload was read").toBe(true);
 
   expect(await containers()).toBe(running);
   expect((await fetch(`${BASE}/health/ready`)).status).toBe(200);

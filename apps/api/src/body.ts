@@ -1,30 +1,144 @@
-// Request bodies: size and depth limits, then the contract.
+// Request bodies: size, memory and depth limits, then the contract.
+import { Buffer } from "node:buffer";
 import { type ContractName, validateContract } from "@bstudio/contracts";
-import { refuse } from "@bstudio/server-kit";
+import { Refusal, refuse } from "@bstudio/server-kit";
 import type { Ctx } from "./app.ts";
 
 export const MAX_JSON_BYTES = 8 * 1024 * 1024;
 export const MAX_JSON_DEPTH = 32;
 
-/** The whole body, refused with 413 as soon as it passes `limit`. */
-export async function readLimited(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
-  const chunks: Uint8Array[] = [];
+/** A body that stops arriving this long gives up its place. */
+export const IDLE_MS = 30_000;
+
+/**
+ * The whole body in one buffer, refused with 413 by its Content-Length before anything is read, or as soon as it
+ * passes `limit` when it declares none.
+ */
+export async function readLimited(request: Request, limit: number, idleMs = IDLE_MS): Promise<Uint8Array<ArrayBuffer>> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && Number(declared) > limit) refuse("payload_too_large", "request body is too large");
+  if (request.body === null) return new Uint8Array(0);
+  // One buffer of the final size: chunks joined afterwards would hold the body twice. Untouched pages cost nothing.
+  const all = new Uint8Array(declared === null ? limit : Number(declared));
   let size = 0;
-  if (request.body !== null) {
-    for await (const chunk of request.body) {
-      size += chunk.length;
-      // Leaving the loop cancels the stream.
-      if (size > limit) refuse("payload_too_large", "request body is too large");
-      chunks.push(chunk);
+  const reader = request.body.getReader();
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const idle = new Promise<null>((resolve) => timer = setTimeout(() => resolve(null), idleMs));
+    let step: ReadableStreamReadResult<Uint8Array> | null;
+    try {
+      step = await Promise.race([reader.read(), idle]);
+    } catch {
+      refuse("validation", "the request body ended early");
+    } finally {
+      clearTimeout(timer);
     }
+    if (step === null) {
+      reader.cancel().catch(() => {});
+      refuse("validation", "the request body stopped arriving");
+    }
+    if (step.done) return all.subarray(0, size);
+    if (size + step.value.length > all.length) {
+      reader.cancel().catch(() => {});
+      refuse("payload_too_large", "request body is too large");
+    }
+    all.set(step.value, size);
+    size += step.value.length;
   }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    all.set(chunk, at);
-    at += chunk.length;
+}
+
+/** Frees a large buffer now; the collector would let several pile up first. */
+export function release(bytes: Uint8Array<ArrayBuffer>): void {
+  bytes.buffer.transfer(0);
+}
+
+export type Part = { readonly filename: string | null; readonly bytes: Uint8Array<ArrayBuffer> };
+
+const MAX_PARTS = 8;
+
+/**
+ * The parts of a multipart form as views into the body. `Request.formData()` copies a file three times, which
+ * is more memory than the app container has.
+ */
+export function multipartParts(body: Uint8Array<ArrayBuffer>, contentType: string): Map<string, Part> {
+  const bad = (): never => refuse("validation", "expected a multipart form");
+  const boundary = /^multipart\/form-data\s*;.*?\bboundary=(?:"([^"]{1,200})"|([^\s;]{1,200}))/i.exec(contentType);
+  const marker = boundary?.[1] ?? boundary?.[2];
+  if (marker === undefined) return bad();
+  const view = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  const delimiter = Buffer.from(`--${marker}`);
+  const parts = new Map<string, Part>();
+  let at = view.indexOf(delimiter);
+  if (at !== 0) bad();
+  for (let count = 0;; count++) {
+    at += delimiter.length;
+    if (view.toString("latin1", at, at + 2) === "--") return parts;
+    const headersEnd = view.indexOf("\r\n\r\n", at);
+    if (count >= MAX_PARTS || headersEnd < 0 || headersEnd - at > 4096) bad();
+    const headers = view.toString("utf8", at, headersEnd);
+    const disposition = /^content-disposition:\s*form-data\s*;(.*)$/im.exec(headers)?.[1] ?? "";
+    const name = /(?:^|;)\s*name="([^"]*)"/.exec(disposition)?.[1];
+    const end = view.indexOf(Buffer.concat([Buffer.from("\r\n"), delimiter]), headersEnd + 4);
+    if (name === undefined || end < 0) return bad();
+    const filename = /(?:^|;)\s*filename="([^"]*)"/.exec(disposition)?.[1] ?? null;
+    if (!parts.has(name)) parts.set(name, { filename, bytes: body.subarray(headersEnd + 4, end) });
+    at = end + 2;
   }
-  return all;
+}
+
+/** Refused because other large bodies are being read; the client may try again. */
+export class Busy extends Refusal {
+  constructor(readonly retryAfterS: number) {
+    super({
+      code: "queue_full",
+      message: "the server is busy with other large requests; try again",
+      issues: [{ path: "", code: "upload_busy", message: "too many large requests at once" }],
+    });
+  }
+}
+
+/** A few places for work that needs much memory. The others wait in line for a short time. */
+export class Gate {
+  #free: number;
+  #waiting: (() => void)[] = [];
+
+  constructor(slots: number, readonly waitMs: number, readonly retryAfterS: number) {
+    this.#free = slots;
+  }
+
+  get free(): number {
+    return this.#free;
+  }
+
+  /**
+   * The returned function gives the place back. A client that left while waiting gets its turn all the same; reading
+   * its body then fails at once and the place is free again.
+   */
+  async acquire(): Promise<() => void> {
+    if (this.#free > 0) this.#free--;
+    else {
+      await new Promise<void>((resolve, reject) => {
+        const turn = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          this.#waiting.splice(this.#waiting.indexOf(turn), 1);
+          reject(new Busy(this.retryAfterS));
+        }, this.waitMs);
+        this.#waiting.push(turn);
+      });
+    }
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      // Handed straight to the next in line, so a newcomer cannot jump the queue.
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#free++;
+    };
+  }
 }
 
 /** Nesting depth of arrays and objects, outside strings. */

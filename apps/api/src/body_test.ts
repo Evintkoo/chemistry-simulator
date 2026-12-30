@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Refusal } from "@bstudio/server-kit";
-import { jsonDepth, parseJson, readLimited } from "./body.ts";
+import { Busy, Gate, jsonDepth, multipartParts, parseJson, readLimited } from "./body.ts";
 
 Deno.test("depth counts arrays and objects, not brackets inside strings", () => {
   assert.equal(jsonDepth("1"), 0);
@@ -15,4 +15,82 @@ Deno.test("a body is read to its limit and no further", async () => {
   const request = (size: number) => new Request("http://localhost/", { method: "POST", body: new Uint8Array(size) });
   assert.equal((await readLimited(request(10), 10)).length, 10);
   await assert.rejects(readLimited(request(11), 10), (e: Refusal) => e.error.code === "payload_too_large");
+});
+
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+Deno.test("a declared length above the limit is refused without reading", async () => {
+  let pulled = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled++;
+      controller.enqueue(new Uint8Array(1));
+    },
+  }, { highWaterMark: 0 });
+  const request = new Request("http://localhost/", { method: "POST", headers: { "content-length": "11" }, body });
+  await assert.rejects(readLimited(request, 10), (e: Refusal) => e.error.code === "payload_too_large");
+  assert.equal(pulled, 0);
+});
+
+Deno.test("without a length the read stops at the limit; a stalled body is given up", async () => {
+  let pulled = 0;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled++;
+      controller.enqueue(new Uint8Array(4));
+    },
+  }, { highWaterMark: 0 });
+  const post = (body: ReadableStream<Uint8Array>) => new Request("http://localhost/", { method: "POST", body });
+  await assert.rejects(readLimited(post(endless), 10), (e: Refusal) => e.error.code === "payload_too_large");
+  assert.equal(pulled, 3);
+  await assert.rejects(readLimited(post(new ReadableStream()), 10, 20), (e: Refusal) => e.error.code === "validation");
+});
+
+Deno.test("multipart parts are views of the body with their exact bytes", async () => {
+  const form = new FormData();
+  const content = new Uint8Array([13, 10, 45, 45, 0, 255, 13, 10]);
+  form.set("file", new File([content], "a b.xyz"));
+  form.set("options", '{"x":"\u00e9"}');
+  const request = new Response(form);
+  const type = request.headers.get("content-type")!;
+  const body = new Uint8Array(await request.arrayBuffer());
+  const parts = multipartParts(body, type);
+  assert.deepEqual([...parts.get("file")!.bytes], [...content]);
+  assert.equal(parts.get("file")!.bytes.buffer, body.buffer);
+  assert.equal(parts.get("file")!.filename, "a b.xyz");
+  assert.equal(text(parts.get("options")!.bytes), '{"x":"\u00e9"}');
+  assert.equal(parts.get("options")!.filename, null);
+
+  const refused = (bytes: Uint8Array<ArrayBuffer>, contentType = type) =>
+    assert.throws(() => multipartParts(bytes, contentType), (e: Refusal) => e.error.code === "validation");
+  refused(body, "application/json");
+  refused(body.slice(0, body.length - 10));
+  refused(new TextEncoder().encode("nothing here"));
+  const many = Array.from({ length: 1000 }, (_, i) => `--b\r\nContent-Disposition: form-data; name="p${i}"\r\n\r\nx\r\n`);
+  refused(new TextEncoder().encode(many.join("") + "--b--\r\n"), "multipart/form-data; boundary=b");
+});
+
+Deno.test("a gate lets one in, keeps the others briefly, then answers busy", async () => {
+  const gate = new Gate(1, 50, 5);
+  const first = await gate.acquire();
+  await assert.rejects(gate.acquire(), (e: Busy) => e.error.code === "queue_full" && e.retryAfterS === 5);
+  const second = gate.acquire();
+  first();
+  first(); // giving a place back twice frees it once
+  const done = await second;
+  assert.equal(gate.free, 0);
+  done();
+  assert.equal(gate.free, 1);
+});
+
+Deno.test("one who gave up waiting is not handed the place later", async () => {
+  const gate = new Gate(1, 200, 5);
+  const first = await gate.acquire();
+  const gaveUp = assert.rejects(gate.acquire(), Busy);
+  await new Promise((r) => setTimeout(r, 150));
+  const next = gate.acquire(); // still within its own wait when the first one leaves the line
+  await gaveUp;
+  first();
+  (await next)();
+  assert.equal(gate.free, 1);
 });

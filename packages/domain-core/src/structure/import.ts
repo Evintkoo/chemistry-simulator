@@ -27,25 +27,45 @@ function fail(line: number, reason: string, message: string, code: ErrorCode = "
   throw new Refused(code, `/line/${line}`, reason, `line ${line}: ${message}`);
 }
 
+/**
+ * The lines up to the last one that is not blank. Each line is decoded on its own, so a 64 MiB file is never held a
+ * second time as one string; the line limit keeps a file of newlines from building millions of them.
+ */
 function splitLines(bytes: Uint8Array): string[] {
   if (bytes.length > MAX_FILE_BYTES) throw new Refused("payload_too_large", "/file", "file_too_large", "the file is larger than 64 MiB");
+  const first = new TextDecoder("utf-8", { fatal: true }); // drops a byte order mark at the start of the file
+  const later = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const lines: string[] = [];
+  let used = 0; // the number of the last line that is not blank
   let start = 0;
   let line = 1;
+  let utf8 = true;
   for (let i = 0; i <= bytes.length; i++) {
     if (i < bytes.length && bytes[i] !== 10) continue;
     const end = i > start && bytes[i - 1] === 13 ? i - 1 : i;
     if (end - start > MAX_LINE_BYTES) fail(line, "line_too_long", `longer than ${MAX_LINE_BYTES} bytes`);
+    let text = "";
+    if (utf8 && end > start) {
+      try {
+        text = (line === 1 ? first : later).decode(bytes.subarray(start, end));
+      } catch {
+        utf8 = false; // reported once every line length is checked
+      }
+    }
+    if (text.trim() !== "") used = line;
+    // Padded rows are kept as their tokens only; 64 MiB of spaces must not stay in memory as text.
+    if (line > 2 && text.length > 128) text = text.trim().split(/\s+/).join(" ");
+    if (lines.length < MAX_MATERIALS_ATOMS + 3) lines.push(text);
     start = i + 1;
     line++;
   }
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    throw new Refused("scientific_validation", "/file", "invalid_utf8", "the file is not valid UTF-8");
+  if (!utf8) throw new Refused("scientific_validation", "/file", "invalid_utf8", "the file is not valid UTF-8");
+  if (used === 0) return [""];
+  if (used <= lines.length) {
+    lines.length = used;
+    lines[used - 1] = lines[used - 1].trimEnd();
   }
-  // Trailing blank lines do not count. The limit keeps a file of newlines from building millions of strings.
-  return text.trimEnd().split(/\r?\n/, MAX_MATERIALS_ATOMS + 3);
+  return lines;
 }
 
 type Row = { line: number; species: string; xyz: [number, number, number] };

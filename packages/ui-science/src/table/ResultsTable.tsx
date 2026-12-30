@@ -13,12 +13,12 @@ const cellStyle = { height: ROW_HEIGHT, padding: "0 8px", textAlign: "right", bo
 export function ResultsTable(p: ResultsTableProps) {
   const format = useNumberFormat();
   const scroller = useRef<HTMLDivElement>(null);
-  const data = useMemo(() => Array.from({ length: p.table.x.values.length }, (_, row) => row), [p.table]);
+  const data = useMemo(() => Array.from({ length: p.table.x.values.length }, (_, row) => ({ row })), [p.table]);
   const columns = useMemo(
     () => [p.table.x, ...p.table.y].map((column) => ({
       id: column.id,
       header: columnHeader(column),
-      accessorFn: (row: number): number | null => column.values[row] ?? null,
+      accessorFn: ({ row }: { row: number }): number | null => column.values[row] ?? null,
     })),
     [p.table],
   );

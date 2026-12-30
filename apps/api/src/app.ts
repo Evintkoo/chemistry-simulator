@@ -16,6 +16,7 @@ export type Deps = {
   migrationsDir?: string;
   ssePollMs?: number;
   sseHeartbeatMs?: number;
+  liveHeartbeatMs?: number;
   /** Aborted on SIGTERM, so open event streams end and the server can stop. */
   shutdown?: AbortSignal;
   /** Places for requests that need much memory. */

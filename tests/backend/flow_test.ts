@@ -11,6 +11,7 @@ import { events } from "../../apps/api/src/routes/events.ts";
 import { exports } from "../../apps/api/src/routes/exports.ts";
 import { health } from "../../apps/api/src/routes/health.ts";
 import { jobs } from "../../apps/api/src/routes/jobs.ts";
+import { live } from "../../apps/api/src/routes/live.ts";
 import { preferences } from "../../apps/api/src/routes/preferences.ts";
 import { projects } from "../../apps/api/src/routes/projects.ts";
 import { recipes } from "../../apps/api/src/routes/recipes.ts";
@@ -32,6 +33,7 @@ const MOUNTS = [
   recipes,
   jobs,
   events,
+  live,
   artifacts,
   studies,
   exports,
@@ -117,6 +119,8 @@ Deno.test("every route: foreign origin changes nothing, a deleted project is gon
       "POST /attempts/:aid/retry": () => ({ path: `${a}/retry`, key: "flow-retry-key" }),
       "POST /attempts/:aid/resume": () => ({ path: `${a}/resume`, key: "flow-resume-key" }),
       "GET /attempts/:aid/events": () => ({ path: `${a}/events` }),
+      "GET /attempts/:aid/live": () => ({ path: `${a}/live` }),
+      "PUT /attempts/:aid/live-control": () => ({ path: `${a}/live-control`, json: { paused: false, stepsPerSecond: 0 } }),
       "GET /attempts/:aid/artifacts": () => ({ path: `${a}/artifacts` }),
       "GET /artifacts/:id/data": () => ({ path: `/artifacts/${run.artifacts["a.bin"]}/data` }),
       "POST /comparisons": () => ({ path: "/comparisons", json: { attemptIds: pair, allowModelDifference: false } }),

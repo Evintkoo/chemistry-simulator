@@ -11,6 +11,7 @@ import { events } from "./routes/events.ts";
 import { exports } from "./routes/exports.ts";
 import { health } from "./routes/health.ts";
 import { jobs } from "./routes/jobs.ts";
+import { live } from "./routes/live.ts";
 import { preferences } from "./routes/preferences.ts";
 import { projects } from "./routes/projects.ts";
 import { recipes } from "./routes/recipes.ts";
@@ -49,6 +50,7 @@ const app = createApp({ sql, config, log, shutdown: shutdown.signal }, [
   recipes,
   jobs,
   events,
+  live,
   artifacts,
   studies,
   exports,

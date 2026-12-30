@@ -13,7 +13,7 @@ Deno.test("parseOomKills reads the oom_kill counter", () => {
   assert.equal(parseOomKills(""), 0);
 });
 
-Deno.test("a status file whose process is reaped before the read counts as gone", async () => {
+Deno.test("linux: a status file whose process is reaped before the read counts as gone", async () => {
   const child = new Deno.Command("sleep", { args: ["60"] }).spawn();
   // Opened while it lives: reading this handle after the reap gives the ESRCH a late read of the path can give.
   const status = await Deno.open(`/proc/${child.pid}/status`);

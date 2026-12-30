@@ -5,12 +5,13 @@ import {
   type Edition,
   type JobListResponse,
   type JobResponse,
+  LIVE_DEFAULT_SPEED,
   type SubmitJobRequest,
   type Validity,
 } from "@bstudio/contracts";
-import { sha256Hex } from "@bstudio/domain-core/base";
+import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { isTerminal } from "@bstudio/domain-core/attempt";
-import { cancelAttempt, Refusal, refuse, type Sql, type Tx } from "@bstudio/server-kit";
+import { cancelAttempt, Refusal, refuse, type Sql, type Tx, writeLiveControl } from "@bstudio/server-kit";
 import { type Ctx, type Deps, idempotencyKey, isUuid, type Mount, uuidParam } from "../app.ts";
 import { jsonBody } from "../body.ts";
 import { diskFreeBytes, readEngines } from "../capabilities.ts";
@@ -142,6 +143,23 @@ export async function submitJob(
   return { jobId, attemptId };
 }
 
+/**
+ * Makes a run that is not yet visible to the scheduler a live one, at the action's default speed. A run whose engine
+ * or action cannot be watched stays an ordinary run, and so does one whose control file cannot be written: the live
+ * preview never fails a run.
+ */
+async function makeLive(deps: Deps, edition: string, action: string, attemptId: string): Promise<void> {
+  if (!Object.hasOwn(LIVE_DEFAULT_SPEED, action)) return;
+  const engines = await readEngines(deps.config.dataDir);
+  if (!engines?.engines.some((e) => e.edition === edition && e.features.includes("live"))) return;
+  const stepsPerSecond = LIVE_DEFAULT_SPEED[action as keyof typeof LIVE_DEFAULT_SPEED];
+  try {
+    await writeLiveControl(deps.config.dataDir, attemptId, { paused: false, stepsPerSecond });
+  } catch (e) {
+    deps.log({ event: "internal_error", fingerprint: await fingerprint(String((e as Error).message)) });
+  }
+}
+
 async function requireEngines(dataDir: string): Promise<void> {
   if (await readEngines(dataDir) === null) refuse("unavailable", "no engine has registered yet");
 }
@@ -159,7 +177,7 @@ async function submit(deps: Deps, c: Ctx) {
   const { sql, config, log } = deps;
   const projectId = uuidParam(c, "pid");
   const key = idempotencyKey(c);
-  const { recipeId } = await jsonBody<SubmitJobRequest>(c, "submit-job");
+  const { recipeId, live } = await jsonBody<SubmitJobRequest>(c, "submit-job");
   if (!isUuid(recipeId)) refuse("not_found", "recipe not found");
   await requireEngines(config.dataDir);
   const requestSha256 = await sha256Hex(JSON.stringify([projectId, recipeId]));
@@ -184,6 +202,8 @@ async function submit(deps: Deps, c: Ctx) {
     about.action = recipe.action;
     await checkQueue(tx, config.dataDir, [recipe.output]);
     const { jobId, attemptId } = await submitJob(tx, { projectId, recipeId, key, requestSha256 });
+    // Before the commit: the scheduler must never see the job without its control file.
+    if (live === true) await makeLive(deps, recipe.edition, recipe.action, attemptId);
     return { response: { jobId, attempt: await readSnapshot(tx, attemptId) }, created: true };
   }) as Promise<{ response: JobResponse; created: boolean }>;
 

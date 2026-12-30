@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import subprocess
 
 import pytest
 
@@ -74,3 +76,40 @@ def test_rows_carry_the_digest_of_the_binary(tmp_path):
     digest = "sha256:" + hashlib.sha256(bin.read_bytes()).hexdigest()
     rows = json.loads((out / "gates.json").read_text())
     assert rows and all(C6_KEYS <= set(r) and r["workerDigests"] == {"bmat": digest} for r in rows)
+
+
+def program(folder, name: str, body: str) -> None:
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text(f"#!/bin/sh\n{body}\n")
+    (folder / name).chmod(0o755)
+
+
+def test_a_verify_that_breaks_down_is_refused(tmp_path):
+    program(tmp_path, "bmat", "echo broken >&2; exit 3")
+    with pytest.raises(mat_gates.Refused, match="exited 3: broken"):
+        mat_gates.verify_cases(tmp_path / "bmat", "sha256:0")
+    # 1 is a case that failed: the rows still count.
+    program(tmp_path, "bmat", "echo '{\"case\":\"c\",\"status\":\"fail\"}'; exit 1")
+    assert mat_gates.verify_cases(tmp_path / "bmat", "sha256:0") == [{"case": "c", "status": "fail"}]
+
+
+def test_the_test_report_is_saved_with_its_commit(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
+    program(bin_dir, "blood", "echo '{\"choices\":[]}'")
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    assert mat_gates.run_tests(tmp_path) == {"choices": []}
+    head = subprocess.run(["git", "-C", str(mat_gates.REPO), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout
+    assert (tmp_path / "test-report.json.commit").read_text() == head
+    program(bin_dir, "blood", "echo not-a-report; echo no compiler >&2")
+    with pytest.raises(mat_gates.Refused, match="no compiler"):
+        mat_gates.run_tests(tmp_path)
+
+
+@pytest.mark.heavy
+def test_a_report_of_another_build_stops_the_gates(tmp_path, capsys):
+    stale = tmp_path / "r.json"
+    stale.write_text(json.dumps(report()))
+    args = ["--bin", str(bmat_path()), "--out", str(tmp_path / "out"), "--test-report", str(stale)]
+    assert mat_gates.main(args) == 2
+    assert "is not from commit" in capsys.readouterr().err

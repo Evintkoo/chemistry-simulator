@@ -130,6 +130,12 @@ def copy_committed(repo: Path, target: Path) -> str:
     return commit
 
 
+def write_build_info(tree: Path, commit: str) -> None:
+    """The generated, ignored files without which the workspace does not load."""
+    subprocess.run([sys.executable, str(tree / "tools" / "build.py"), "--info-only", "--git",
+                    commit], cwd=tree, check=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
@@ -137,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="qc-mutate-") as folder:
         tree = Path(folder) / "tree"
         commit = copy_committed(REPO, tree)
+        write_build_info(tree, commit)
         rows = []
         try:
             for mutant in MUTANTS:

@@ -8,7 +8,7 @@ async function load(path: string, modules: ReadonlyMap<"materials" | "quantum", 
   const router = createAppRouter(modules, createMemoryHistory({ initialEntries: [path] }));
   await router.load();
   const matches = router.state.matches;
-  return { matches, notFound: matches.some((m) => m.status === "notFound" || m.globalNotFound === true) };
+  return { matches, notFound: matches.some((m) => m.status === "notFound" || (m as { globalNotFound?: boolean }).globalNotFound === true) };
 }
 
 describe("routes", () => {
@@ -24,7 +24,7 @@ describe("routes", () => {
   });
 
   it("validates the run search with the shared keys and the edition extras", async () => {
-    const module = moduleWith({ parseRunExtras: (q) => (q.iso !== undefined ? { iso: 2 } : {}) });
+    const module = moduleWith({ parseRunExtras: (q): Record<string, number> => (q.iso !== undefined ? { iso: 2 } : {}) });
     const found = await load("/materials/runs/a1?frame=-1&iso=1&junk=1", new Map([["materials", module]]));
     expect(found.matches.at(-1)?.search).toMatchObject({ view: "status", frame: 0, iso: 2 });
   });

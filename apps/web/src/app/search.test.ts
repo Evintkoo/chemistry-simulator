@@ -14,10 +14,10 @@ describe("search", () => {
   });
 
   it("merges edition extras and keeps the shared keys", () => {
-    const m = moduleWith({ parseRunExtras: (q) => (q.iso === "0.02" ? { iso: 0.02, view: "x" } : {}) });
+    const m = moduleWith({ parseRunExtras: (q): Record<string, string | number> => (q.iso === "0.02" ? { iso: 0.02, view: "x" } : {}) });
     expect(parseRunRouteSearch({ view: "data", frame: "3", iso: "0.02", junk: "1" }, new Map([["quantum", m]])))
       .toEqual({ view: "data", frame: 3, iso: 0.02 });
-    const c = moduleWith({ parseCompareExtras: (q) => (typeof q.analysis === "string" ? { analysis: q.analysis, runs: "x" } : {}) });
+    const c = moduleWith({ parseCompareExtras: (q): Record<string, string> => (typeof q.analysis === "string" ? { analysis: q.analysis, runs: "x" } : {}) });
     expect(parseCompareRouteSearch({ runs: ID_A, analysis: ID_B }, new Map([["materials", c]])))
       .toEqual({ runs: [ID_A], analysis: ID_B });
   });

@@ -38,7 +38,7 @@ export const useMeshClient = (): Services["mesh"] => useServices().mesh;
 export const useConnectivity = (): Connectivity => useContext(ConnectivityContext);
 export const useCapabilities = (): UseQueryResult<CapabilitiesResponse, ApiError> => {
   const api = useApi();
-  return useQuery<CapabilitiesResponse, ApiError, CapabilitiesResponse, readonly unknown[]>(capabilitiesQuery(api));
+  return useQuery(capabilitiesQuery(api)) as UseQueryResult<CapabilitiesResponse, ApiError>;
 };
 
 type Props = { readonly baseUrl?: string; readonly heartbeatMs?: number; onRefresh(): void; readonly children: ReactNode };

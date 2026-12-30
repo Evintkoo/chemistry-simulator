@@ -9,7 +9,7 @@ it("lists both modules under the entry chunk", async () => {
   try {
     await writeFile(`${root}/index.html`, `<!doctype html><script type="module" src="./entry.ts"></script>`);
     await writeFile(`${root}/entry.ts`, `import { a } from "./other.ts";\nconsole.log(a);\n`);
-    await writeFile(`${root}/other.ts`, `export const a = "a";\n`);
+    await writeFile(`${root}/other.ts`, `console.log("other");\nexport const a = "a";\n`);
     await build({ root, configFile: false, logLevel: "silent", plugins: [chunkModules()], build: { manifest: true } });
     const chunks = JSON.parse(await readFile(`${root}/dist/.vite/chunk-modules.json`, "utf8")) as Record<string, string[]>;
     const manifest = JSON.parse(await readFile(`${root}/dist/.vite/manifest.json`, "utf8")) as Record<string, { file: string; isEntry?: boolean }>;

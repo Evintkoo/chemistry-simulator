@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttemptSnapshot, AttemptState, ResultManifest } from "@bstudio/contracts";
-import type { Connectivity, StreamView } from "@bstudio/web-client";
+import type { Connectivity, MetricsSample, StreamView } from "@bstudio/web-client";
 import { frozen } from "../../../app/testModules.ts";
 import { seriesToTable, toMetricRows, toMonitorProps } from "./viewModels.ts";
 
@@ -22,7 +22,7 @@ describe("toMetricRows", () => {
 });
 
 it("turns gaps and missing keys into nulls", () => {
-  const table = seriesToTable(frozen([
+  const table = seriesToTable(frozen<MetricsSample[]>([
     { seq: 1, step: 10, values: { e: -1, k: 2 } }, { seq: 2, gap: true as const }, { seq: 3, step: 30, values: { e: -3 } },
   ]));
   expect(table.x.values).toEqual([10, null, 30]);

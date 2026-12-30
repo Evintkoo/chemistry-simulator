@@ -10,3 +10,9 @@ it("states the model limits", () => {
   const text = content.limits.join(" ");
   for (const word of ["closed-shell", "correlation", "STO-3G"]) expect(text.toLowerCase()).toContain(word.toLowerCase());
 });
+
+it("leaves out the engine phrases that a limit sentence already says", () => {
+  const engine = ["gas phase", "fixed nuclei", "nonrelativistic", "restricted Hartree-Fock without correlation", "finite basis"];
+  expect(content.uncovered(engine)).toEqual([]);
+  expect(content.uncovered([...engine, "no d shells", "no d shells"])).toEqual(["no d shells"]);
+});

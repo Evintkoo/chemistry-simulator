@@ -13,7 +13,7 @@ export const MAX_OUTPUT_BYTES = 2 * 1024 ** 3;
 export const MAX_AO = 64;
 export const MAX_GRID = 128;
 /** A larger threshold drops integrals that change the energy visibly. */
-export const MAX_SCREENING = 1e-6;
+export const MAX_SCREENING = 1e-8;
 /** The engine stores the step of a frame as a u32. */
 export const MAX_STEPS = 4294967295;
 /** The engine reads no more extra electrons than this. */

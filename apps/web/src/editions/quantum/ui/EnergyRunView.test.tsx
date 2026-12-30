@@ -10,7 +10,10 @@ it("shows energies, basis and limitations of a converged run", async () => {
   render(<EnergyRunView {...energyViewProps} />);
   await expect.element(page.getByTestId("e_total")).toHaveAttribute("data-value", "-1.11");
   await expect.element(page.getByText("basis STO-3G", { exact: false })).toBeVisible();
-  await expect.element(page.getByText("finite basis", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Finite STO-3G or 6-31G basis", { exact: false })).toBeVisible();
+  // The engine's short phrases say what the sentences say, so they are not listed again.
+  expect(page.getByText("finite basis", { exact: true }).query()).toBeNull();
+  expect(page.getByRole("region", { name: "Limitations of this run" }).query()).toBeNull();
 });
 
 it("shows no energy and no orbital of a nonconverged run", async () => {

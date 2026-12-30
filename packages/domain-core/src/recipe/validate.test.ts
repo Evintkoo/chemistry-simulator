@@ -268,11 +268,11 @@ describe("quantum", () => {
 
   it("limits the screening threshold", () => {
     const screening = (screening_threshold: number) => scf({ integrals: { provider: "dense", screening_threshold } });
-    for (const value of [-1e-12, 1.01e-6, 0.1]) {
+    for (const value of [-1e-12, 1.01e-8, 1e-6, 0.1]) {
       expectRefused(h2(), screening(value), "scientific_validation", "/integrals/screening_threshold", QUANTUM);
     }
     expectAccepted(h2(), screening(0), QUANTUM);
-    expectAccepted(h2(), screening(1e-6), QUANTUM);
+    expectAccepted(h2(), screening(1e-8), QUANTUM);
   });
 
   it("rule Q8", () => {

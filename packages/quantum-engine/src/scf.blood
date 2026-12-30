@@ -2,8 +2,8 @@ namespace qc.scf
 
 priv const DIIS_CAP: u64 = 8
 priv const GATE_LIMIT: f64 = 1.0e-8
-/// Above this, screening drops integrals that change the energy visibly.
-pub const MAX_SCREENING: f64 = 1.0e-6
+/// Above this, a screened energy can differ from the unscreened one by more than 1e-7 hartree.
+pub const MAX_SCREENING: f64 = 1.0e-8
 
 pub struct Options {
     energy_tol: f64,

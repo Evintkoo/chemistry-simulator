@@ -9,7 +9,7 @@ import type { ApiError } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import type { Gate } from "../../../app/editionKit.ts";
 import { RouteError } from "../../../app/errors.tsx";
-import { interpretation, limits } from "../content.ts";
+import { interpretation, limits, uncovered } from "../content.ts";
 import { atomsOf, type FieldData, type FieldOptions, type FieldResult, type FieldViewState, type OrbitalRow } from "../model/fieldPage.ts";
 import { defaultGrid, gridFromRaw, gridToRaw, type FieldQuantity, type GridRaw } from "../model/fieldRecipe.ts";
 import type { Vec3 } from "../model/elements.ts";
@@ -138,7 +138,7 @@ function Result(p: FieldRunViewProps & { readonly result: FieldResult }) {
       <ElectronicFieldViewport atoms={atomsOf(data.nuclei)} surfaces={p.surfaces} field={data.values} grid={data.grid}
         units={data.units} signed={data.quantity === "orbital"} validity={validity} axis={p.view.axis} slice={p.view.slice}
         theme={p.theme} onAxis={p.onAxis} onSlice={p.onSlice} onFigure={p.onFigure} {...(p.paint ? { paint: p.paint } : {})} />
-      <DomainInspector title="Model" limits={[...limits, ...data.limitations]}
+      <DomainInspector title="Model" limits={[...limits, ...uncovered(data.limitations)]}
         sections={[{ id: "model", title: "How to read this", rows: [
           { label: "Method", value: data.method.toUpperCase() },
           { label: "Basis", value: `${data.basis.name} version ${data.basis.version}` },

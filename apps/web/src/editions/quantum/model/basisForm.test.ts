@@ -53,6 +53,15 @@ it("refuses what domain-core refuses", () => {
   expect(recipeIssues(charged, input.value, caps).map((i) => i.path)).toEqual(["/structure/charge"]);
 });
 
+it("refuses a screening threshold outside 0 to 1e-8", () => {
+  const paths = (screening: string) => {
+    const r = toRecipeInput({ ...raw, screening }, "s", sets, [1, 1]);
+    return r.ok ? [] : r.error.map((i) => i.path);
+  };
+  for (const value of ["1.01e-8", "1e-6", "-1e-12"]) expect(paths(value)).toEqual(["/integrals/screening_threshold"]);
+  for (const value of ["0", "1e-8"]) expect(paths(value)).toEqual([]);
+});
+
 it("estimates memory for each provider", () => {
   const caps = { actions: ["scf"], basisSets: [...sets] };
   const input = toRecipeInput(raw, "s", sets, [1, 1]);

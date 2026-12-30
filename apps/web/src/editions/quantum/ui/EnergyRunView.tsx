@@ -9,7 +9,7 @@ import { RouteError } from "../../../app/errors.tsx";
 import type { Action } from "../../../app/useAction.ts";
 import type { FlowState } from "../../../app/useFlow.ts";
 import { validityOf } from "../../../features/results/model/viewModels.ts";
-import { interpretation, limits } from "../content.ts";
+import { interpretation, limits, uncovered } from "../content.ts";
 import { symbolOf } from "../model/moleculeForm.ts";
 import { orbitalRows } from "../model/orbitals.ts";
 import type { ScfData } from "../model/scfPage.ts";
@@ -47,6 +47,7 @@ function Results({ run, data, log }: Pick<EnergyRunViewProps, "run" | "log"> & {
   };
   const basis = config.basis as BasisEntry | undefined;
   const atoms = (config.structure as QuantumStructure | undefined)?.atoms ?? [];
+  const extraLimits = uncovered(manifest?.limitations ?? []);
   return (
     <>
       {basis && <p>Method RHF, basis {basis.name.toUpperCase()}, version {basis.version}.</p>}
@@ -78,10 +79,10 @@ function Results({ run, data, log }: Pick<EnergyRunViewProps, "run" | "log"> & {
           </table>
         </section>
       )}
-      {manifest && manifest.limitations.length > 0 && (
+      {extraLimits.length > 0 && (
         <section aria-label="Limitations of this run">
           <h3>Limitations of this run</h3>
-          <ul>{manifest.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
+          <ul>{extraLimits.map((l) => <li key={l}>{l}</li>)}</ul>
         </section>
       )}
     </>

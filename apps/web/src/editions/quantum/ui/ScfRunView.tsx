@@ -8,7 +8,7 @@ import type { LiveRun } from "../../../app/editionRegistry.ts";
 import { RouteError } from "../../../app/errors.tsx";
 import type { FlowState } from "../../../app/useFlow.ts";
 import { validityOf } from "../../../features/results/model/viewModels.ts";
-import { limits } from "../content.ts";
+import { limits, uncovered } from "../content.ts";
 import type { ScfData } from "../model/scfPage.ts";
 import { logPoints, scfRowsFromSeries, traceTable } from "../model/scfView.ts";
 import { SCFMonitor } from "./SCFMonitor.tsx";
@@ -36,7 +36,7 @@ export function ScfRunView({ run, live, data, log }: ScfRunViewProps) {
     ? ((data.value.list.config.scf as { max_iterations?: number } | undefined)?.max_iterations ?? null)
     : null;
   const trace = data.state === "ready" ? data.value.trace : [];
-  const limitations = data.state === "ready" ? (data.value.list.manifest?.limitations ?? []) : [];
+  const limitations = data.state === "ready" ? uncovered(data.value.list.manifest?.limitations ?? []) : [];
   const residual = logPoints(trace.map((r) => r.residual));
   return (
     <>

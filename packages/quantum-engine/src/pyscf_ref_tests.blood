@@ -1,6 +1,7 @@
 namespace qc.reference
 
 priv const T_ERI: f64 = 1.0e-9
+priv const MAX_LIMIT: f64 = qc.scf.MAX_SCREENING
 
 @derive(std.Json) struct CaseAtom { z: u64, xyz_bohr: Vec<f64> }
 
@@ -157,25 +158,29 @@ priv fn screened(m: qc.domain.Molecule, basis: str, threshold: f64) -> (f64, u64
     (r.e_total, skipped)
 }
 
-/// At 1e-6 the reference molecules stay within 1e-7 hartree of PySCF. None of them is large enough
-/// to skip a quartet, so two waters 12 bohr apart show the same bound where screening does act.
+/// Every accepted threshold keeps the energy within 1e-7 hartree of the unscreened one. No reference
+/// molecule is large enough to skip a quartet at the limit, so three waters 6 bohr apart, where
+/// screening does act (3.5e-6 hartree off at 1e-6), pin it.
 @tag("slow")
 @timeout(ms: 600000)
 test "screening_limit_keeps_energies" {
     provide { std.sys.Host } {
         for name in case_names() {
             let c = load_case(name)?
-            let (e, _) = screened(molecule(c), c.basis, 1.0e-6)?
+            let (e, _) = screened(molecule(c), c.basis, MAX_LIMIT)?
             assert core.testkit.close(e, c.e_total, 1.0e-7, 0.0)
         }
         let water = load_case("h2o-631g")?
-        let pair = molecule(water)
-        for i in 0..3u64 {
-            let p = pair.atoms[i].pos
-            pair.atoms.push(qc.domain.Atom { id: i + 4, z: pair.atoms[i].z, pos: core.vec3.Vec3 { x: p.x + 12.0, y: p.y, z: p.z } })
+        let three = molecule(water)
+        for copy in 1..3u64 {
+            for i in 0..3u64 {
+                let p = three.atoms[i].pos
+                let x = p.x + 6.0 * copy.to_f64()
+                three.atoms.push(qc.domain.Atom { id: copy * 3 + i + 1, z: three.atoms[i].z, pos: core.vec3.Vec3 { x, y: p.y, z: p.z } })
+            }
         }
-        let (full, none) = screened(pair, "6-31g", 0.0)?
-        let (cut, some) = screened(pair, "6-31g", 1.0e-6)?
+        let (full, none) = screened(three, "6-31g", 0.0)?
+        let (cut, some) = screened(three, "6-31g", MAX_LIMIT)?
         assert none == 0 && some == 1
         assert core.testkit.close(cut, full, 1.0e-7, 0.0)
     }

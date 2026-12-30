@@ -67,3 +67,10 @@ it("says the slice picture is not available without a 2D context", async () => {
   render(<FieldRunView {...loaded(density)} paint={(_canvas, width, height, rgba) => paintSlice(webgl, width, height, rgba)} />);
   await expect.element(page.getByText(/^Not available: this browser gives no 2D canvas/)).toBeVisible();
 });
+
+it("lists a limit once: the sentence, and an engine limitation only when no sentence says it", async () => {
+  render(<FieldRunView {...loaded({ ...density, limitations: ["gas phase", "finite basis", "no d shells"] })} />);
+  await expect.element(page.getByText("no d shells", { exact: true })).toBeVisible();
+  expect(page.getByText("gas phase", { exact: true }).query()).toBeNull();
+  expect(page.getByText("finite basis", { exact: true }).query()).toBeNull();
+});

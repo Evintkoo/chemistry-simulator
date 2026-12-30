@@ -24,3 +24,9 @@ export const tutorial: readonly { title: string; body: string }[] = [
   { title: "Read the result", body: "Follow the SCF iterations, then read the energies and the orbital table." },
   { title: "Look at the density", body: "Submit a density field from the finished run and view its surface and slices." },
 ];
+
+/** The engine's short limitation phrases that a sentence of `limits` already says. */
+const covered = new Set(["gas phase", "fixed nuclei", "nonrelativistic", "restricted Hartree-Fock without correlation", "finite basis"]);
+
+/** The engine limitations of a run that no sentence covers. */
+export const uncovered = (engine: readonly string[]): string[] => [...new Set(engine)].filter((l) => !covered.has(l));

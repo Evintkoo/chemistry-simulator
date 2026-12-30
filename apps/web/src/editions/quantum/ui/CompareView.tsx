@@ -1,6 +1,6 @@
 import { DomainInspector, Heading, Spinner, ValidityBadge, formatNumber, useNumberFormat } from "@bstudio/ui";
 import { RouteError } from "../../../app/errors.tsx";
-import { interpretation, limits } from "../content.ts";
+import { interpretation, limits, uncovered } from "../content.ts";
 import type { CompareData } from "../model/comparePage.ts";
 import type { ViewState } from "../model/result.ts";
 
@@ -59,7 +59,7 @@ function Comparison({ data }: { readonly data: CompareData }) {
           </table>
         </div>
       )}
-      <DomainInspector title="Model" limits={[...limits, ...data.limitations]}
+      <DomainInspector title="Model" limits={[...limits, ...uncovered(data.limitations)]}
         sections={[{ id: "model", title: "How to read this", rows: interpretation.map((text, i) => ({ label: `Note ${i + 1}`, value: text })) }]} />
     </>
   );

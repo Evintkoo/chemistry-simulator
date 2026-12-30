@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from srcmask import LANGUAGES, mask
+from bcov.srcmask import LANGUAGES, mask
 
 REPO = Path(__file__).resolve().parents[1]
 MIN_KILLED = 3

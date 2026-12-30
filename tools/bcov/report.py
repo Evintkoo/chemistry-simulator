@@ -66,7 +66,8 @@ def copy_sources(root: Path, tree: Path) -> None:
             target = tree / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
-    for modules in [root / "node_modules", *root.glob("*/*/node_modules")]:
+    for modules in [root / "node_modules", *root.glob("apps/*/node_modules"),
+                    *root.glob("packages/*/node_modules")]:
         if modules.is_dir():
             link = tree / modules.relative_to(root)
             link.parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +75,20 @@ def copy_sources(root: Path, tree: Path) -> None:
 
 
 def merged_manifest(manifest: str) -> str:
-    """`package.blood` with the test dependencies and test grants moved into the normal ones."""
+    """`package.blood` with the test dependencies and test grants moved into the normal ones.
+
+    The program that runs the tests reads its arguments, so it is granted `.Env` too.
+    """
+    manifest = _move_test_entries(manifest)
+    caps = re.search(r"(?m)^\s*caps:\s*\[(.*?)\]", manifest)
+    if not caps:
+        return re.sub(r"\n\}\s*$", "\n    caps: [.Env]\n}\n", manifest)
+    if ".Env" in _items(caps.group(1)):
+        return manifest
+    return manifest[:caps.start(1)] + ", ".join([*_items(caps.group(1)), ".Env"]) + manifest[caps.end(1):]
+
+
+def _move_test_entries(manifest: str) -> str:
     for name in ("deps", "caps"):
         test = re.search(rf"(?ms)^\s*test_{name}:\s*\[(.*?)\]\s*?$\n?", manifest)
         if not test:

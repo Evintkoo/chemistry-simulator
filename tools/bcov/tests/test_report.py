@@ -151,9 +151,10 @@ fn boom(x: u64) -> u64 {
     x + std.u64.MAX
 }
 
-fn spin() {
+fn spin() needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("up\\n")? } catch { std.sys.IoError { .. } => () }
     let n = 0u64
-    loop {
+    while n < 1000 {
         n = (n + 1) % 1000
     }
 }
@@ -164,7 +165,6 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
         let _ = boom(1)
     }
     if a[0] == "spin" {
-        try { std.sys.Stdio.write_out("up\\n")? } catch { std.sys.IoError { .. } => () }
         spin()
     }
     0
@@ -203,7 +203,7 @@ def test_trapped_and_killed_process_keeps_hits(killed_app):
 def test_program_started_by_python_is_measured(killed_app):
     [file] = killed_app[1]["files"]
     assert file["path"] == "apps/probe-app/src/app.blood"
-    assert file["lines"]["17"] and file["lines"]["20"]
+    assert file["lines"]["9"] and file["lines"]["20"]
 
 
 @pytest.mark.heavy

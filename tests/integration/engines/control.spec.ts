@@ -62,7 +62,15 @@ test("E05 a running direct scf of 64 AOs cancels in time", async () => {
   await cancelInTime(attempt.id);
 });
 
-const digests = (manifest: ResultManifest) => manifest.artifacts.map((a) => [a.path, a.sha256]).sort();
+/** Every result file by digest. diagnostics.jsonl is a log that carries clock readings (plan 03), so its lines are compared. */
+const digests = (manifest: ResultManifest) =>
+  manifest.artifacts.filter((a) => a.path !== "diagnostics.jsonl").map((a) => [a.path, a.sha256]).sort();
+
+const diagnostics = (dir: string): unknown[] =>
+  readFileSync(join(dir, "diagnostics.jsonl"), "utf-8").trim().split("\n").map((line) => {
+    const { ts: _ts, wall_ms: _wall, ...rest } = JSON.parse(line) as Record<string, unknown>;
+    return rest;
+  });
 
 async function replay(binary: "bmat" | "bqchem", verb: "run" | "energy", attemptId: string): Promise<void> {
   const dir = scratch();
@@ -73,9 +81,11 @@ async function replay(binary: "bmat" | "bqchem", verb: "run" | "energy", attempt
   });
   expect(done.code).toBe(0);
   const byHand = JSON.parse(readFileSync(join(dir, "out", "manifest.json"), "utf-8")) as ResultManifest;
-  const byPlatform = (await files(attemptId)).manifest;
-  expect(byPlatform.artifacts.length).toBeGreaterThan(0);
-  expect(digests(byHand)).toEqual(digests(byPlatform));
+  const stored = await files(attemptId);
+  expect(digests(stored.manifest).length).toBeGreaterThan(0);
+  expect(digests(byHand)).toEqual(digests(stored.manifest));
+  expect(diagnostics(join(dir, "out")).length).toBeGreaterThan(0);
+  expect(diagnostics(join(dir, "out"))).toEqual(diagnostics(stored.dir));
 }
 
 test("E08 the CLI reproduces md and scf", async () => {

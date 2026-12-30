@@ -9,7 +9,8 @@ import { baseUrl, stack } from "../helpers/stack.ts";
 import { addStructure, files, run } from "./support.ts";
 
 const NAME = "MARKER-7f3a";
-const COORDINATE = 1.2345678901;
+// Small enough that the moved atom stays clear of its neighbours.
+const COORDINATE = 0.12345678901;
 const COMMON = ["ts", "level", "service", "version", "trace_id"];
 const EVENTS: Record<string, string[]> = {
   http_request: ["method", "route", "status", "duration_ms"],

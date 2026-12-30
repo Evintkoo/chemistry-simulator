@@ -1,0 +1,103 @@
+import type { ReactNode } from "react";
+import type { SeriesTable, ValidityState } from "@bstudio/contracts";
+import { Button, EmptyState, ValidityBadge } from "@bstudio/ui";
+import { ResultsTable, ScientificChart } from "@bstudio/ui-science";
+import { limits } from "../content.ts";
+import { FORMATION_KEY, type Displacement } from "../model/vacancy.ts";
+import { unitLabel } from "../model/units.ts";
+import { Scalar } from "./Scalar.tsx";
+
+export type RelaxViewModel = {
+  readonly title: string;
+  readonly attemptId: string;
+  readonly validity: ValidityState;
+  readonly limitations: readonly string[];
+  readonly trace: SeriesTable | null;
+  readonly geometry: SeriesTable | null;
+  /** The final geometry drawn; the pages build it, as it needs the viewport. */
+  readonly viewport: ReactNode;
+};
+
+export type Exports = { onCsv(attemptId: string, figure: string, csv: string): void; onPng(attemptId: string, figure: string, png: Blob): void };
+
+/** Trace and final geometry of one relaxation. */
+export function RelaxResult({ run, onCsv, onPng }: { readonly run: RelaxViewModel } & Exports) {
+  const csv = (figure: string) => (text: string) => onCsv(run.attemptId, figure, text);
+  const limitations = [...run.limitations, ...limits];
+  return (
+    <section className="ui-stack" aria-label={run.title}>
+      <h3>{run.title}</h3>
+      <ValidityBadge status={run.validity} />
+      {run.trace ? (
+        <>
+          <ScientificChart title={`${run.title} trace`} table={run.trace} validity={run.validity} limitations={limitations}
+            onDownloadCsv={csv("relax_trace")} onDownloadPng={(png) => onPng(run.attemptId, "relax_trace", png)} />
+          <ResultsTable caption={`${run.title} trace`} table={run.trace} validity={run.validity} onDownloadCsv={csv("relax_trace")} />
+        </>
+      ) : <EmptyState title="Not available" body="This run stored no relaxation trace." />}
+      {run.geometry ? (
+        <>
+          {run.viewport}
+          <ResultsTable caption={`${run.title} final positions`} table={run.geometry} validity={run.validity} onDownloadCsv={csv("positions")} />
+        </>
+      ) : <EmptyState title="Not available" body="This run stored no final geometry." />}
+    </section>
+  );
+}
+
+export type Formation =
+  | { readonly kind: "none" }
+  | { readonly kind: "pending"; readonly state: string }
+  | { readonly kind: "failed"; readonly state: string }
+  | { readonly kind: "ready"; readonly energy: number; readonly maxDisplacement: number | null };
+
+export type VacancyCompareProps = Exports & {
+  readonly runs: readonly RelaxViewModel[];
+  readonly displacements: readonly Displacement[];
+  readonly formation: Formation;
+  readonly blocked: string | null;
+  readonly busy: boolean;
+  onCompute(): void;
+};
+
+function displacementTable(rows: readonly Displacement[]): SeriesTable {
+  return {
+    x: { id: "id", label: "atom id", unit: "", values: rows.map((r) => r.id) },
+    y: [
+      { id: "distance", label: "distance from the removed site", unit: unitLabel("distance"), values: rows.map((r) => r.distance) },
+      { id: "displacement", label: "displacement", unit: unitLabel("displacement"), values: rows.map((r) => r.displacement) },
+    ],
+  };
+}
+
+export function VacancyCompare(p: VacancyCompareProps) {
+  const f = p.formation;
+  return (
+    <div className="ui-stack">
+      <section className="ui-panel ui-stack" aria-label="Formation energy">
+        <h3>Formation energy</h3>
+        <Button variant="primary" busy={p.busy} disabled={p.blocked !== null} {...(p.blocked === null ? {} : { disabledReason: p.blocked })}
+          onPress={p.onCompute}>
+          Compute formation energy
+        </Button>
+        {f.kind === "pending" ? <p role="status">The analysis is {f.state}.</p> : null}
+        {f.kind === "failed" ? <p role="status">The analysis ended as {f.state}; there is no value.</p> : null}
+        {f.kind === "ready" ? (
+          <>
+            <ValidityBadge status="accepted" />
+            <Scalar name={FORMATION_KEY} label="Vacancy formation energy" value={f.energy} unit={unitLabel(FORMATION_KEY)} status="accepted" />
+            {f.maxDisplacement === null ? null : (
+              <Scalar name="max_displacement" label="Largest displacement" value={f.maxDisplacement}
+                unit={unitLabel("max_displacement")} status="accepted" />
+            )}
+          </>
+        ) : null}
+      </section>
+      {p.runs.map((run) => <RelaxResult key={run.attemptId} run={run} onCsv={p.onCsv} onPng={p.onPng} />)}
+      {p.displacements.length > 0 ? (
+        <ResultsTable caption="Displacements" table={displacementTable(p.displacements)} validity="accepted"
+          onDownloadCsv={(csv) => p.onCsv(p.runs.at(-1)!.attemptId, "displacements", csv)} />
+      ) : null}
+    </div>
+  );
+}

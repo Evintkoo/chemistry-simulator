@@ -117,10 +117,9 @@ export async function generate(outDir: string): Promise<void> {
     transform: (node) => {
       const schema = node as Schema;
       if (schema.type === "array" && schema.minItems !== undefined && schema.minItems === schema.maxItems) return tuple(schema);
-      // openapi-typescript would type the manifest summary as an intersection nobody can write down.
-      if ((schema.properties as Schema | undefined)?.thermo_columns !== undefined) {
-        return ts.factory.createTypeReferenceNode('ResultManifest["summary"]');
-      }
+      // The manifest has its own definitions, which openapi-typescript would turn into a "$defs" property.
+      // Its type is already generated from the same schema file, so refer to that one.
+      if (schema.title === "ResultManifest") return ts.factory.createTypeReferenceNode("ResultManifest");
       return undefined;
     },
   });

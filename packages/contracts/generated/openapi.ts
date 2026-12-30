@@ -2239,51 +2239,7 @@ export interface components {
             units: string;
         };
         /** ResultManifest */
-        "manifest.schema": {
-            /** @constant */
-            schema: "manifest/1";
-            engine: {
-                name: string;
-                version: string;
-                git: string;
-                blood_version: string;
-                target: string;
-            };
-            config_sha256: string;
-            inputs: {
-                /** @enum {string} */
-                name: "previous" | "run" | "pristine" | "vacancy" | "scf";
-                ref: string;
-                sha256: string;
-            }[];
-            seed: number | null;
-            backend: string;
-            threads: number;
-            /** @enum {string} */
-            outcome: "succeeded" | "nonconverged" | "failed" | "cancelled";
-            /** @enum {string} */
-            validity: "accepted" | "partial" | "invalid";
-            artifacts: components["schemas"]["ManifestArtifact"][];
-            summary: ResultManifest["summary"];
-            limitations: string[];
-            $defs: {
-                ManifestArtifact: {
-                    name: string;
-                    kind: string;
-                    path: string;
-                    sha256: string;
-                    bytes: number;
-                    /** @enum {string} */
-                    dtype: "" | "f64" | "f32" | "u32" | "i32";
-                    shape: number[];
-                    units: string;
-                };
-                SummaryValue: {
-                    value: number;
-                    units: string;
-                };
-            };
-        };
+        "manifest.schema": ResultManifest;
     };
     responses: never;
     parameters: {

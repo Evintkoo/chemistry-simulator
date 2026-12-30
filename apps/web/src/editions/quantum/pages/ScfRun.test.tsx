@@ -1,12 +1,14 @@
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
-import { attemptSucceeded } from "../../../../../../tests/web/fixtures.ts";
+import { cleanupApp } from "../../../app/testdata/app.tsx";
+import { renderPage } from "../testdata/renderPage.tsx";
+import { live, run } from "../testdata/scf.ts";
 import ScfRun from "./ScfRun.tsx";
 
-afterEach(cleanup);
+afterEach(cleanupApp);
 
-it("has its heading", async () => {
-  render(<ScfRun run={attemptSucceeded} live={{ series: [], warnings: [], connectivity: { status: "live", lastConfirmedAt: null } }} />);
+it("keeps its heading and shows why the files cannot be read", async () => {
+  await renderPage(<ScfRun run={run} live={live} />);
   await expect.element(page.getByRole("heading", { level: 1, name: "SCF" })).toBeVisible();
+  await expect.element(page.getByRole("alert").first()).toBeVisible();
 });

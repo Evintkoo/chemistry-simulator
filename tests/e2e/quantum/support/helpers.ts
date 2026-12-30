@@ -61,7 +61,7 @@ const quoted = (id: string): string => {
   if (!UUID.test(id)) throw new Error(`not an id: ${id}`);
   return `'${id}'`;
 };
-const sql = async (query: string): Promise<string> => (await stack("sql", query, "--plan", "08")).trim();
+const sql = async (query: string): Promise<string> => (await stack("sql", query)).trim();
 
 async function withStored<T>(attemptId: string, use: (dir: string) => T): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "quantum-"));
@@ -104,7 +104,7 @@ export const raw = {
   async corrupt(attemptId: string, artifact: string): Promise<void> {
     if (!/^[A-Za-z0-9_.-]+$/.test(artifact)) throw new Error(`not an artifact name: ${artifact}`);
     const digest = await sql(`select sha256 from app.artifacts where attempt_id=${quoted(attemptId)} and name='${artifact}'`);
-    await stack("corrupt", digest, "--plan", "08");
+    await stack("corrupt", digest);
   },
 };
 

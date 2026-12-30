@@ -92,7 +92,7 @@ it("follows a retry and a resume to the new attempt", async () => {
 });
 
 it("runs a finished run again as a new job of the same recipe, watched", async () => {
-  const run = { ...attemptSucceeded, action: "md" };
+  const run = { ...attemptSucceeded, action: "md", live: true };
   const went: string[] = [];
   const app = await renderApp(
     <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
@@ -109,10 +109,9 @@ it("runs a finished run again as a new job of the same recipe, watched", async (
   expect(posts.map((r) => [r.path, r.body])).toEqual([[`/api/v1/projects/${run.projectId}/jobs`, { recipeId: run.recipeId, live: true }]]);
 });
 
-it("asks for a live picture of a retried run", async () => {
-  const run = { ...attemptSucceeded, state: "failed" as const, validity: null, action: "md" };
+it("retries a single run as a watched one, in the one request", async () => {
+  const run = { ...attemptSucceeded, state: "failed" as const, validity: null, action: "md", studyId: null };
   const went: string[] = [];
-  const again = `/api/v1/attempts/${jobResponse.attempt.id}/live-control`;
   const app = await renderApp(
     <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
     {
@@ -120,13 +119,12 @@ it("asks for a live picture of a retried run", async () => {
       [`GET ${base}/events`]: [{ status: 200, sse: [] }],
       [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
       [`POST ${base}/retry`]: [{ status: 202, json: jobResponse }],
-      [`PUT ${again}`]: [{ status: 204 }],
     },
   );
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => went).toHaveLength(1);
-  expect((await sent(app, "PUT", again)).length).toBe(1);
-  expect((await app.requests()).find((r) => r.method === "PUT")!.body).toEqual({ paused: false, stepsPerSecond: 600 });
+  const changes = (await app.requests()).filter((r) => r.method !== "GET");
+  expect(changes.map((r) => [r.method, r.path, r.body])).toEqual([["POST", `${base}/retry`, { live: true }]]);
 });
 
 it("shows the progress of a run that has no live picture", async () => {

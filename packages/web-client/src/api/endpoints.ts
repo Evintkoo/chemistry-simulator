@@ -1,7 +1,7 @@
 import type {
   AttemptSnapshot, ArtifactListResponse, CapabilitiesResponse, ComparisonRequest, ComparisonResponse, CreateProjectRequest,
   CreateStructureRequest, DiagnosticsBundle, DiagnosticsRequest, ExportRequest, ExportResponse, HealthResponse, ImportOptions,
-  ImportPreview, JobListResponse, JobResponse, JobsQuery, LiveControl, LiveControlState, PreferencesResponse, ProjectDetail, ProjectDraft, ProjectListResponse,
+  ImportPreview, JobListResponse, JobResponse, JobsQuery, LiveControl, LiveControlState, PreferencesResponse, RerunRequest, ProjectDetail, ProjectDraft, ProjectListResponse,
   ProjectsQuery, PutDraftRequest, RecipeInput, RecipeRevision, RecipeValidation, StructureRevision, StudyRequest, StudyResponse,
   SubmitJobRequest, UpdatePreferencesRequest, UpdateProjectRequest,
 } from "@bstudio/contracts";
@@ -39,8 +39,9 @@ export type Api = {
   listJobs(query: JobsQuery, o?: CallOptions): Reply<JobListResponse>;
   getAttempt(aid: string, o?: CallOptions): Reply<AttemptSnapshot>;
   cancelAttempt(aid: string, o?: CallOptions): Reply<AttemptSnapshot>;
-  retryAttempt(aid: string, o: KeyedOptions): Reply<JobResponse>;
-  resumeAttempt(aid: string, o: KeyedOptions): Reply<JobResponse>;
+  /** `live` asks for the new attempt to have a live picture. */
+  retryAttempt(aid: string, o: KeyedOptions & RerunRequest): Reply<JobResponse>;
+  resumeAttempt(aid: string, o: KeyedOptions & RerunRequest): Reply<JobResponse>;
   listArtifacts(aid: string, o?: CallOptions): Reply<ArtifactListResponse>;
   createComparison(body: ComparisonRequest, o?: CallOptions): Reply<ComparisonResponse>;
   getComparison(id: string, o?: CallOptions): Reply<ComparisonResponse>;
@@ -63,6 +64,8 @@ export type Api = {
 };
 
 const PREFIX = "/api/v1";
+
+const rerun = ({ live }: RerunRequest): { body?: RerunRequest } => (live === undefined ? {} : { body: { live } });
 
 export function createApi(o: HttpOptions): Api {
   const root = o.baseUrl + PREFIX;
@@ -116,8 +119,8 @@ export function createApi(o: HttpOptions): Api {
     listJobs: (query, c) => call("GET", "/jobs", [], { query }, c),
     getAttempt: (aid, c) => call("GET", "/attempts/:aid", [aid], {}, c),
     cancelAttempt: (aid, c) => call("POST", "/attempts/:aid/cancel", [aid], {}, c),
-    retryAttempt: (aid, c) => call("POST", "/attempts/:aid/retry", [aid], {}, c),
-    resumeAttempt: (aid, c) => call("POST", "/attempts/:aid/resume", [aid], {}, c),
+    retryAttempt: (aid, c) => call("POST", "/attempts/:aid/retry", [aid], rerun(c), c),
+    resumeAttempt: (aid, c) => call("POST", "/attempts/:aid/resume", [aid], rerun(c), c),
     listArtifacts: (aid, c) => call("GET", "/attempts/:aid/artifacts", [aid], {}, c),
     createComparison: (body, c) => call("POST", "/comparisons", [], { body }, c),
     getComparison: (id, c) => call("GET", "/comparisons/:id", [id], {}, c),

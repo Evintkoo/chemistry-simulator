@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AttemptSnapshot, AttemptState } from "@bstudio/contracts";
-import { allowedActions, canResume } from "./attemptActions.ts";
+import { allowedActions, canResume, rerunLive } from "./attemptActions.ts";
 
 it.each<[AttemptState, boolean, boolean]>([
   ["queued", true, false], ["starting", true, false], ["running", true, false], ["cancelling", false, false],
@@ -17,4 +17,10 @@ it("resumes only a cancelled materials md or mc run", () => {
   expect(canResume(a("materials", "relax", "cancelled"))).toBe(false);
   expect(canResume(a("quantum", "md", "cancelled"))).toBe(false);
   expect(canResume(a("materials", "md", "interrupted"))).toBe(false);
+});
+
+it("watches the rerun of a single run, not of a study point or an analysis", () => {
+  const a = (action: string, studyId: string | null) => ({ action, studyId });
+  expect([a("md", null), a("scf", null), a("md", "s1"), a("analyze", null), a("field", null)].map(rerunLive))
+    .toEqual([true, true, false, false, false]);
 });

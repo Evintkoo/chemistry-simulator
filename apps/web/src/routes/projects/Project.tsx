@@ -5,6 +5,7 @@ import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { useState } from "react";
 import { ActionError } from "../../app/ActionError.tsx";
 import { RouteEmpty, PageError } from "../../app/errors.tsx";
+import { rerunLive } from "../../app/attemptActions.ts";
 import { useApi, useCapabilities } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
@@ -88,6 +89,10 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
   if (error) return <PageError heading="Project" error={error} onRetry={action.reload} />;
   if (!project.data || !capabilities.data) return <Spinner label="Loading" />;
   const detail = project.data;
+  const watched = (aid: string) => {
+    const job = jobs.jobs?.items.find((j) => j.attempt.id === aid);
+    return job !== undefined && rerunLive(job.attempt);
+  };
   return (
     <ProjectView project={detail} jobs={jobs.jobs} results={results} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages}
       retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}
@@ -96,7 +101,7 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
       onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/"))}
       onOpenRun={(aid) => onNavigate(`/${detail.edition}/runs/${aid}`)}
       onCancelRun={(aid) => void action.run(() => api.cancelAttempt(aid))}
-      onRetryRun={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey })))}
-      onResumeRun={(aid) => void action.run(() => sendOnce(intents, `resume:${aid}`, (idempotencyKey) => api.resumeAttempt(aid, { idempotencyKey })))} />
+      onRetryRun={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey, live: watched(aid) })))}
+      onResumeRun={(aid) => void action.run(() => sendOnce(intents, `resume:${aid}`, (idempotencyKey) => api.resumeAttempt(aid, { idempotencyKey, live: watched(aid) })))} />
   );
 }

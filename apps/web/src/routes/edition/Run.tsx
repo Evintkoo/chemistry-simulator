@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LIVE_DEFAULT_SPEED } from "@bstudio/contracts";
 import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, JobResponse, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
 import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, RunStatus, Spinner } from "@bstudio/ui";
 import { Tabs } from "radix-ui";
@@ -10,6 +9,7 @@ import { ActionError } from "../../app/ActionError.tsx";
 import { download, figureName } from "../../app/editionKit.ts";
 import type { EditionModule } from "../../app/editionRegistry.ts";
 import { RouteEmpty, PageError, RouteNotFound } from "../../app/errors.tsx";
+import { rerunLive } from "../../app/attemptActions.ts";
 import { useApi } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useExport } from "../../features/export/api/queries.ts";
@@ -198,22 +198,15 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
   if (!stream) return <Spinner label="Loading" />;
   const { snapshot } = stream;
   if (snapshot.edition !== edition) return <RouteNotFound />;
-  // A run a person starts is watched; only some actions have something to show.
-  const speed = Object.hasOwn(LIVE_DEFAULT_SPEED, snapshot.action)
-    ? LIVE_DEFAULT_SPEED[snapshot.action as keyof typeof LIVE_DEFAULT_SPEED] : null;
   const open = (job: JobResponse) => onNavigate(`/${edition}/runs/${job.attempt.id}`);
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(
-    () => sendOnce(intents, `${path}:${attemptId}`, (idempotencyKey) => api[path](attemptId, { idempotencyKey })),
-    async (job) => {
-      // Retry and resume take no live flag, so the picture is asked for while the new attempt waits. A refusal
-      // leaves a run without a picture, which the run page says.
-      if (speed !== null) await api.setLiveControl(job.attempt.id, { paused: false, stepsPerSecond: speed });
-      open(job);
-    },
+    () => sendOnce(intents, `${path}:${attemptId}`, (idempotencyKey) => api[path](attemptId, { idempotencyKey, live: rerunLive(snapshot) })),
+    open,
   );
+  // A new job of the same recipe, watched as the first one was.
   const runAgain = () => void action.run(
     () => sendOnce(intents, `again:${attemptId}`, (idempotencyKey) => api.submitJob(
-      snapshot.projectId, { recipeId: snapshot.recipeId, ...(speed === null ? {} : { live: true }) }, { idempotencyKey })),
+      snapshot.projectId, { recipeId: snapshot.recipeId, ...(snapshot.live ? { live: true } : {}) }, { idempotencyKey })),
     open,
   );
   const { series, warnings, connectivity } = stream;

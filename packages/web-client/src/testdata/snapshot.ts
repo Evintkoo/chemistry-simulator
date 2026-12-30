@@ -4,7 +4,7 @@ export function snapshot(seq: number, patch: Partial<AttemptSnapshot> = {}): Att
   return {
     id: "a1", jobId: "j1", projectId: "p1", projectName: "Argon", recipeId: "r1", edition: "materials", action: "md",
     attemptNo: 1, state: "running", validity: null, errorCode: null, seq, progress: null, phase: null,
-    createdAt: "2026-12-30T00:00:00Z", startedAt: "2026-12-30T00:00:01Z", finishedAt: null, resumeOf: null, studyId: null,
+    createdAt: "2026-12-30T00:00:00Z", startedAt: "2026-12-30T00:00:01Z", finishedAt: null, resumeOf: null, studyId: null, live: false,
     ...patch,
   };
 }

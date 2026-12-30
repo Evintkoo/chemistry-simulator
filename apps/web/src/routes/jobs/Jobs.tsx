@@ -5,6 +5,7 @@ import { NetworkStatus, Pagination, QueueTemplate, RunQueue, Select, Spinner } f
 import { sendOnce, type ApiError, type Connectivity } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
 import { RouteEmpty, RouteError } from "../../app/errors.tsx";
+import { rerunLive } from "../../app/attemptActions.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../app/providers.tsx";
 import { ATTEMPT_STATES, parseJobsSearch, type JobsSearch } from "../../app/search.ts";
 import { useAction } from "../../app/useAction.ts";
@@ -60,6 +61,10 @@ export function JobsRoute({ search, onSearch, onNavigate }: Props) {
   const capabilities = useCapabilities();
   const [intents] = useState(() => new Map<string, string>());
   const list = useQuery(jobsQuery(api, search));
+  const watched = (aid: string) => {
+    const job = list.data?.items.find((j) => j.attempt.id === aid);
+    return job !== undefined && rerunLive(job.attempt);
+  };
   const openRun = (aid: string, edition: Edition) => onNavigate(`/${edition}/runs/${aid}`);
   return (
     <JobsView rows={list.data ? toQueueRows(list.data) : null} queue={capabilities.data?.queue ?? null} search={search}
@@ -70,7 +75,7 @@ export function JobsRoute({ search, onSearch, onNavigate }: Props) {
         if (job) openRun(aid, job.attempt.edition);
       }}
       onCancel={(aid) => void action.run(() => api.cancelAttempt(aid))}
-      onRetry={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey })))}
-      onResume={(aid) => void action.run(() => sendOnce(intents, `resume:${aid}`, (idempotencyKey) => api.resumeAttempt(aid, { idempotencyKey })))} />
+      onRetry={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey, live: watched(aid) })))}
+      onResume={(aid) => void action.run(() => sendOnce(intents, `resume:${aid}`, (idempotencyKey) => api.resumeAttempt(aid, { idempotencyKey, live: watched(aid) })))} />
   );
 }

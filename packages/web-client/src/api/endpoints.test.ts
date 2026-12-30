@@ -109,3 +109,9 @@ describe("endpoints", () => {
     expect(covered.sort()).toEqual(ROUTES.map((r) => `${r.method} ${r.path}`).sort());
   });
 });
+
+it("asks for a live rerun in the body of a retry", async () => {
+  const before = server.requests.length;
+  await api.retryAttempt("a1", { idempotencyKey: "k", live: true });
+  expect(server.requests[before]!.body).toEqual({ live: true });
+});

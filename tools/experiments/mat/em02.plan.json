@@ -1,0 +1,14 @@
+{
+  "study": "em02",
+  "seed": 20261230,
+  "density": 0.8,
+  "temperature": 1.2,
+  "time": 20.0,
+  "thermo_time": 0.1,
+  "frame_time": 1.0,
+  "dt": [0.001, 0.002, 0.004],
+  "replicas": [4, 6, 8],
+  "cutoff": [2.5, 3.0],
+  "skin": [0.2, 0.3, 0.4],
+  "base": {"dt": 0.002, "replicas": 4, "cutoff": 2.5, "skin": 0.3}
+}

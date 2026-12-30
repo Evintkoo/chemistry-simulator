@@ -1,0 +1,15 @@
+{
+  "study": "em01",
+  "temperatures": [0.7, 1.0, 1.5],
+  "densities": [0.3, 0.6, 0.8],
+  "replicas": [4, 6],
+  "seeds": [101, 102, 103, 104, 105],
+  "cutoff": 2.5,
+  "initial_step": 0.1,
+  "warmup_sweeps": 5000,
+  "sweeps": 20000,
+  "thermo_sweeps": 10,
+  "frame_sweeps": 100,
+  "stationarity_k": 2.0,
+  "md": {"dt": 0.002, "skin": 0.3, "warmup_steps": 4000, "steps": 40000, "thermo_stride": 40, "trajectory_stride": 40}
+}

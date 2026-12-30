@@ -219,6 +219,14 @@ export async function makeWorld(testFileUrl: string, options: { migrate?: boolea
     return spawned;
   }
 
+  /** Starts the real API process on `port`. */
+  function runApi(port: number, extra: Record<string, string> = {}): Spawned {
+    return runScheduler({
+      script: `${REPO}/apps/api/src/main.ts`,
+      env: { BSTUDIO_PORT: String(port), BSTUDIO_LISTEN: `127.0.0.1:${port}`, ...extra },
+    });
+  }
+
   /** Empties every table of this test's own database. */
   async function reset(): Promise<void> {
     await sql`truncate app.events, app.artifacts, app.attempts, app.jobs, app.studies, app.comparisons, app.exports,
@@ -246,6 +254,7 @@ export async function makeWorld(testFileUrl: string, options: { migrate?: boolea
     seedProbeRecipe,
     seedResult,
     runScheduler,
+    runApi,
     reset,
     close,
   };

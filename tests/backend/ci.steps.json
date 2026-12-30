@@ -1,0 +1,16 @@
+[
+  {
+    "stage": "unit",
+    "name": "backend-runner",
+    "argv": ["uv", "run", "--frozen", "pytest", "tests/backend/test_run.py"],
+    "heavy": true,
+    "stack": false
+  },
+  {
+    "stage": "coverage",
+    "name": "backend",
+    "argv": ["python3", "-c", "import os, subprocess, sys; out = os.path.join(os.environ['BSTUDIO_COVERAGE_DIR'], 'backend'); sys.exit(subprocess.run([sys.executable, 'tests/backend/run.py', 'test', '--coverage', out]).returncode)"],
+    "heavy": true,
+    "stack": false
+  }
+]

@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import type { ArtifactInfo, ArtifactListResponse } from "@bstudio/contracts";
+import { attemptRunning, attemptSucceeded, capabilities, jobResponse, projectDetail, recipeRevision } from "../../../../../../tests/web/fixtures.ts";
+import type { Flow, Reply } from "../../../app/flow.ts";
+import { frozen } from "../../../app/testModules.ts";
+import {
+  fieldFigure, fieldFlow, fieldGate, fieldIdOf, fieldPanel, fieldPoll, sourceFlow, submitFieldFlow, viewOf,
+} from "./fieldPage.ts";
+
+const run = frozen({ ...attemptSucceeded, edition: "quantum" as const, action: "scf" });
+const ok = (value: unknown): Reply => ({ ok: true, value });
+const error = { code: "not_found" as const, status: 404, traceId: "t", message: "no", recoverable: false, issues: [] };
+const net = { status: "live" as const, lastConfirmedAt: 0 };
+const grid = { origin: [-6, -6, -6], axes: [[0.4, 0, 0], [0, 0.4, 0], [0, 0, 0.4]], shape: [2, 2, 2] };
+
+/** Feeds the replies and returns the calls the flow asked for and how it ended. */
+function play<T>(flow: Flow<T>, replies: readonly Reply[]) {
+  const calls: string[] = [];
+  for (let i = 0; ; i += 1) {
+    const step = flow(replies.slice(0, i));
+    if (!("effect" in step)) return { calls, end: step };
+    calls.push(step.effect.call);
+    if (i === replies.length) return { calls, end: step };
+  }
+}
+
+const artifact = (name: string, shape: number[], units: string): ArtifactInfo => ({
+  id: name, attemptId: run.id, name, kind: name, sha256: "0".repeat(64), bytes: 8, dtype: "f64", shape, units, validity: "accepted",
+});
+const list = (artifacts: ArtifactInfo[], summary: Record<string, { value: number; units: string }>, config: object) => ({
+  artifacts, config, manifest: { summary, limitations: ["gas phase"] },
+}) as unknown as ArtifactListResponse;
+const config = {
+  quantity: "orbital", orbital_index: 1, grid, method: "rhf", basis: { name: "sto-3g", version: "1" },
+  structure: { atoms: [{ id: 1, z: 1, xyz_bohr: [0, 0, 0] }] },
+};
+
+describe("sourceFlow", () => {
+  const source = list([artifact("orbital_energies.bsar", [2], "hartree")], { n_occupied: { value: 1, units: "1" } }, config);
+
+  it("reads the orbital energies of the run", () => {
+    const { calls, end } = play(sourceFlow(run), [ok(source), ok(Float64Array.from([-0.5, 0.6]))]);
+    expect(calls).toEqual(["listArtifacts", "rows"]);
+    expect(end).toEqual({ done: {
+      nuclei: [[0, 0, 0]],
+      orbitals: [{ index: 1, energy: -0.5, occupancy: 2 }, { index: 2, energy: 0.6, occupancy: 0 }],
+    } });
+  });
+
+  it("asks for nothing on a field run or an unfinished one", () => {
+    expect(play(sourceFlow({ ...run, action: "field" }), []).end).toEqual({ done: null });
+    expect(play(sourceFlow({ ...run, state: "nonconverged" }), []).end).toEqual({ done: null });
+  });
+
+  it("stops at an error", () => {
+    expect(play(sourceFlow(run), [{ ok: false, error }])).toEqual({ calls: ["listArtifacts"], end: { error } });
+  });
+});
+
+describe("fieldFlow", () => {
+  const summary = { grid_integral: { value: 2, units: "bohr^3/2" }, min: { value: -1, units: "bohr^-3/2" }, max: { value: 1, units: "bohr^-3/2" } };
+  const field = list([artifact("field.bsar", [2, 2, 2], "bohr^-3/2")], summary, config);
+
+  it("reads the attempt, its artifacts and all rows", () => {
+    const values = new Float64Array(8);
+    const { calls, end } = play(fieldFlow("f"), [ok(run), ok(field), ok(values)]);
+    expect(calls).toEqual(["getAttempt", "listArtifacts", "rows"]);
+    expect(end).toMatchObject({ done: { data: {
+      quantity: "orbital", orbital: 2, units: "bohr^-3/2", integralUnits: "bohr^3/2", integral: 2, min: -1, max: 1, grid, values,
+      limitations: ["gas phase"],
+    } } });
+  });
+
+  it("reads no values while the job runs, and polls until it ends", () => {
+    const { calls, end } = play(fieldFlow("f"), [ok(attemptRunning)]);
+    expect(calls).toEqual(["getAttempt"]);
+    expect(end).toEqual({ done: { attempt: attemptRunning, data: null } });
+    expect(fieldPoll({ ok: true, value: { attempt: attemptRunning, data: null } })).toBe(1000);
+    expect(fieldPoll({ ok: true, value: { attempt: attemptSucceeded, data: null } })).toBe(false);
+    expect(fieldPoll(undefined)).toBe(false);
+  });
+
+  it("stops at an error and at a run without a field", () => {
+    expect(play(fieldFlow("f"), [{ ok: false, error }]).end).toEqual({ error });
+    expect(play(fieldFlow("f"), [ok(run), ok(list([], {}, config))]).end).toMatchObject({ error: { code: "integrity" } });
+  });
+});
+
+describe("submitFieldFlow", () => {
+  const scfConfig = { seed: 1, basis: { name: "sto-3g", shells: [] }, method: "rhf" };
+  const project = { ...projectDetail, recipes: [{ ...projectDetail.recipes[0]!, id: run.recipeId, structureId: "structure" }] };
+  const options = { quantity: "density" as const, orbital: 1, grid: grid as never };
+
+  it("creates the recipe from the run's config, then the job", () => {
+    const flow = submitFieldFlow(run, options, "key");
+    const replies = [ok(list([], {}, scfConfig)), ok(project), ok(recipeRevision), ok(jobResponse)];
+    const { calls, end } = play(flow, replies);
+    expect(calls).toEqual(["listArtifacts", "getProject", "createRecipe", "submitJob"]);
+    expect(end).toEqual({ done: jobResponse.attempt.id });
+    expect(flow(replies.slice(0, 2))).toMatchObject({ effect: { args: [run.projectId, { structureId: "structure", action: "field" }] } });
+    expect(flow(replies.slice(0, 3))).toEqual({ effect: { call: "submitJob", args: [run.projectId, { recipeId: recipeRevision.id }, { idempotencyKey: "key" }] } });
+  });
+
+  it("stops at an error", () => {
+    expect(play(submitFieldFlow(run, options, "key"), [{ ok: false, error }])).toEqual({ calls: ["listArtifacts"], end: { error } });
+  });
+});
+
+it("shows the field run itself, or the one in the URL", () => {
+  expect(fieldIdOf(run, {})).toBeNull();
+  expect(fieldIdOf(run, { field: "f" })).toBe("f");
+  expect(fieldIdOf({ ...run, action: "field" }, { field: "f" })).toBe(run.id);
+});
+
+it("refuses a field on a run that did not converge", () => {
+  expect(fieldGate({ ...run, state: "nonconverged", validity: "partial" }, capabilities, net))
+    .toEqual({ enabled: false, reason: "Fields need a converged, accepted SCF run" });
+});
+
+it("defaults the view to the middle slice and the isovalue of the quantity", () => {
+  expect(viewOf({}, { quantity: "density", grid: grid as never })).toEqual({ iso: 0.02, axis: 2, slice: 0 });
+  expect(viewOf({ iso: 0.1, axis: 0, slice: 9 }, { quantity: "orbital", grid: grid as never })).toEqual({ iso: 0.1, axis: 0, slice: 1 });
+  expect(viewOf({}, { quantity: "orbital", grid: grid as never }).iso).toBe(0.05);
+});
+
+it("has no surface to compute before a field is loaded", () => {
+  expect(fieldPanel(null, { state: "loading" }, {})).toEqual({ id: null, field: null, view: null, iso: 0, request: null });
+});
+
+it("names a figure after its plane", () => {
+  expect(fieldFigure("slice.csv", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "slice-x4", ext: "csv" });
+  expect(fieldFigure("surface.png", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "surface", ext: "png" });
+});

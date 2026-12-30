@@ -1,0 +1,137 @@
+// One field: its surfaces in 3D, its slices on a 2D canvas and the value under the cursor.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { Atom, ValidityState } from "@bstudio/contracts";
+import { Button, ErrorNotice, Label, Select, Slider, Spinner, Text, ValidityBadge } from "@bstudio/ui";
+import { Viewport, type Grid } from "@bstudio/ui-science";
+import { meshBounds, type SurfaceState } from "../model/meshes.ts";
+import {
+  AXIS_NAMES, planeAxes, pointPosition, sliceColors, sliceCsv, sliceIndex, sliceValues, type Axis,
+} from "../model/slices.ts";
+
+/** `false` when the canvas gives no 2D context, for example because it already holds a WebGL one. */
+export function paintSlice(canvas: HTMLCanvasElement, width: number, height: number, rgba: Uint8ClampedArray): boolean {
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (context === null) return false;
+  context.putImageData(new ImageData(Uint8ClampedArray.from(rgba), width, height), 0, 0);
+  return true;
+}
+
+/** The theme the page shows now; legend and slice colours follow it. */
+export function currentTheme(): "light" | "dark" {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === "light" || theme === "dark") return theme;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export type ElectronicFieldViewportProps = {
+  readonly atoms: readonly Atom[];
+  readonly surfaces: SurfaceState;
+  readonly field: Float64Array;
+  readonly grid: Grid;
+  readonly units: string;
+  readonly signed: boolean;
+  readonly validity: ValidityState;
+  readonly axis: Axis;
+  readonly slice: number;
+  readonly theme: "light" | "dark";
+  onAxis(axis: Axis): void;
+  onSlice(index: number): void;
+  onFigure(figure: "slice.csv" | "slice.png" | "surface.png", data: Blob): void;
+  readonly paint?: typeof paintSlice;
+};
+
+export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const capture = useRef<(() => Promise<Blob>) | null>(null);
+  const [painted, setPainted] = useState(true);
+  const [cursor, setCursor] = useState<[number, number]>([0, 0]);
+  const paint = p.paint ?? paintSlice;
+  const largest = useMemo(() => p.field.reduce((max, v) => Math.max(max, Math.abs(v)), 0), [p.field]);
+  const plane = useMemo(() => sliceValues(p.field, p.grid.shape, p.axis, p.slice), [p.field, p.grid, p.axis, p.slice]);
+
+  useEffect(() => {
+    if (canvas.current === null) return;
+    setPainted(paint(canvas.current, plane.width, plane.height, sliceColors(plane.values, p.signed, largest, p.theme)));
+  }, [plane, p.signed, p.theme, largest, paint]);
+
+  const row = Math.min(cursor[0], plane.height - 1);
+  const column = Math.min(cursor[1], plane.width - 1);
+  const value = plane.values[row * plane.width + column]!;
+  const at = sliceIndex(p.axis, p.slice, row, column);
+  const [rows, columns] = planeAxes(p.axis);
+
+  const move = (e: KeyboardEvent) => {
+    const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setCursor([
+      Math.min(Math.max(row + step[0]!, 0), plane.height - 1),
+      Math.min(Math.max(column + step[1]!, 0), plane.width - 1),
+    ]);
+  };
+  const point = (e: PointerEvent<HTMLCanvasElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const cell = (offset: number, size: number, count: number) => Math.min(Math.max(Math.floor((offset / size) * count), 0), count - 1);
+    setCursor([cell(e.clientY - box.top, box.height, plane.height), cell(e.clientX - box.left, box.width, plane.width)]);
+  };
+
+  const meshes = p.surfaces.kind === "ready" ? p.surfaces.surfaces : [];
+  // A new scene object redraws, so it changes only with its content.
+  const scene = useMemo(
+    () => ({ atoms: p.atoms, cell: null, unit: "bohr", meshes: meshes.map((m) => ({ ...m })) }),
+    [p.atoms, p.surfaces],
+  );
+  const slicePng = () => canvas.current?.toBlob((blob) => blob && p.onFigure("slice.png", blob), "image/png");
+
+  return (
+    <div className="ui-stack">
+      <section className="ui-panel" aria-label="Surfaces">
+        {p.surfaces.kind === "loading" && <Spinner label="Computing the surface" />}
+        {p.surfaces.kind === "error" && (
+          <ErrorNotice title={p.surfaces.message} code={p.surfaces.code} traceId={null} />
+        )}
+        {p.surfaces.kind === "ready" && (
+          <>
+            {meshes.length === 0 && <Text>No surface at this isovalue.</Text>}
+            <Viewport label="Field surfaces" scene={scene} selectedIds={[]} onSelect={() => {}} captureRef={capture} />
+            <ul className="ui-plain" aria-label="Surface meshes">
+              {meshes.map((m) => (
+                <li key={m.id} data-mesh={m.id} data-triangles={m.mesh.indices.length / 3} data-bounds={JSON.stringify(meshBounds(m.mesh))}>
+                  {m.label}: {m.mesh.indices.length / 3} triangles
+                </li>
+              ))}
+            </ul>
+            <Button variant="secondary" onPress={() => void capture.current?.().then((blob) => p.onFigure("surface.png", blob))}>
+              Download view PNG
+            </Button>
+          </>
+        )}
+        {p.signed && <Text muted>The + and - lobes have opposite signs; the overall sign is arbitrary.</Text>}
+      </section>
+      <section className="ui-panel" aria-label="Slice">
+        <Label htmlFor="quantum-axis">Plane normal</Label>
+        <Select id="quantum-axis" value={String(p.axis)} onChange={(v) => p.onAxis(Number(v) as Axis)}
+          options={AXIS_NAMES.map((name, i) => ({ value: String(i), label: name }))} />
+        <Slider id="quantum-slice" label="Slice" value={p.slice} min={0} max={p.grid.shape[p.axis] - 1} step={1}
+          valueText={`${p.slice + 1} of ${p.grid.shape[p.axis]}`} onChange={p.onSlice} />
+        <Text muted>Rows run along {AXIS_NAMES[rows]} from the top, columns along {AXIS_NAMES[columns]}. Arrow keys move the cursor.</Text>
+        {!painted && <Text>Not available: this browser gives no 2D canvas for the slice picture.</Text>}
+        <canvas ref={canvas} tabIndex={0} role="img" aria-label="Field slice" onKeyDown={move} onPointerMove={point}
+          style={{ width: "min(100%, 400px)", aspectRatio: `${plane.width} / ${plane.height}`, imageRendering: "pixelated" }} />
+        <p data-testid="readout">
+          Value at ({pointPosition(p.grid, at).map((v) => v.toFixed(3)).join(", ")}) bohr:{" "}
+          <span data-value={String(value)} data-unit={p.units}>{value}</span> {p.units} <ValidityBadge status={p.validity} />
+        </p>
+        <div className="ui-row">
+          <Button variant="secondary"
+            onPress={() => p.onFigure("slice.csv", new Blob([sliceCsv(p.field, p.grid, p.axis, p.slice, p.units)], { type: "text/csv" }))}>
+            Download slice CSV
+          </Button>
+          <Button variant="secondary" disabled={!painted} disabledReason="No slice picture" onPress={slicePng}>Download slice PNG</Button>
+        </div>
+      </section>
+    </div>
+  );
+}

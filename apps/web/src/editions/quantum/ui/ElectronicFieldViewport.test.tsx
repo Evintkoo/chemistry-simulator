@@ -1,0 +1,36 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { isosurface } from "@bstudio/ui-science";
+import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import { atomsOf } from "../model/fieldPage.ts";
+import { surfaceState } from "../model/meshes.ts";
+import { density } from "../testdata/field.ts";
+import { ElectronicFieldViewport } from "./ElectronicFieldViewport.tsx";
+
+afterEach(cleanup);
+
+const mesh = isosurface(density.values, density.grid, 0.05);
+if (!mesh.ok) throw new Error(mesh.error);
+
+const view = (onFigure = () => {}) => render(
+  <ElectronicFieldViewport atoms={atomsOf(density.nuclei)} surfaces={surfaceState({ kind: "density", mesh: mesh.value }, false, "light")}
+    field={density.values} grid={density.grid} units={density.units} signed={false} validity="accepted" axis={2} slice={4} theme="light"
+    onAxis={() => {}} onSlice={() => {}} onFigure={onFigure} />,
+);
+
+it("reports each mesh and reads the value under the arrow-key cursor", async () => {
+  const { container } = view();
+  expect(container.querySelector("[data-mesh=density]")!.getAttribute("data-triangles")).toBe(String(mesh.value.indices.length / 3));
+  const readout = () => Number(container.querySelector("[data-testid=readout] [data-value]")!.getAttribute("data-value"));
+  expect(readout()).toBe(density.values[4]);
+  await userEvent.click(page.getByRole("img", { name: "Field slice" }), { position: { x: 1, y: 1 } });
+  await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+  await expect.poll(readout).toBe(density.values[(1 * 9 + 1) * 9 + 4]);
+});
+
+it("hands the slice CSV to the caller", async () => {
+  const onFigure = vi.fn();
+  view(onFigure);
+  await userEvent.click(page.getByRole("button", { name: "Download slice CSV" }));
+  expect(onFigure).toHaveBeenCalledWith("slice.csv", expect.any(Blob));
+});

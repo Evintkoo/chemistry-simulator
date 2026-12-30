@@ -1,0 +1,69 @@
+import { afterEach, expect, it } from "vitest";
+import { page } from "vitest/browser";
+import { createMeshClient, spawnMeshWorker } from "@bstudio/ui-science";
+import { createClientLog } from "@bstudio/web-client";
+import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import { attemptSucceeded } from "../../../../../../tests/web/fixtures.ts";
+import { computeMeshes, surfaceState } from "../model/meshes.ts";
+import { viewOf } from "../model/fieldPage.ts";
+import { density, orbital } from "../testdata/field.ts";
+import { paintSlice } from "./ElectronicFieldViewport.tsx";
+import { FieldRunView, type FieldRunViewProps } from "./FieldRunView.tsx";
+
+afterEach(cleanup);
+
+const props: FieldRunViewProps = {
+  error: null, form: null, blocked: null, field: null, view: null, surfaces: { kind: "loading" }, theme: "light",
+  onIso: () => {}, onAxis: () => {}, onSlice: () => {}, onFigure: () => {}, onReload: () => {},
+};
+const loaded = (data: typeof density): FieldRunViewProps => ({
+  ...props,
+  field: { state: "ready", value: { attempt: { ...attemptSucceeded, validity: "accepted" }, data } },
+  view: viewOf({}, data),
+});
+
+it("has its heading", async () => {
+  render(<FieldRunView {...props} />);
+  await expect.element(page.getByRole("heading", { level: 1, name: "Fields" })).toBeVisible();
+});
+
+it("disables the field action with its reason", async () => {
+  render(<FieldRunView {...props} blocked="Fields need a converged, accepted SCF run" />);
+  await expect.element(page.getByRole("button", { name: "Compute field" })).toHaveAttribute("aria-disabled", "true");
+  await expect.element(page.getByText("Fields need a converged, accepted SCF run")).toBeVisible();
+});
+
+it("shows the grid, the units and the arbitrary sign of an orbital", async () => {
+  const view = render(<FieldRunView {...loaded(orbital)} />);
+  await expect.element(page.getByText("9 x 9 x 9")).toBeVisible();
+  expect(view.container.querySelector("tr[data-row=max] [data-value]")!.getAttribute("data-unit")).toBe("bohr^-3/2");
+  expect(view.container.querySelector("tr[data-row=integral] [data-value]")!.getAttribute("data-unit")).toBe("bohr^3/2");
+  await expect.element(page.getByText(/overall sign is arbitrary\./).first()).toBeVisible();
+  await expect.element(page.getByRole("img", { name: "Field slice" })).toBeVisible();
+});
+
+const bad = [
+  ["shape", new Float64Array(3), density.grid, 0.02],
+  ["non_finite", Float64Array.from(density.values, (v, i) => (i === 7 ? NaN : v)), density.grid, 0.02],
+  ["too_large", Float64Array.from({ length: 128 ** 3 }, (_, n) => ((n + (n >> 7) + (n >> 14)) & 1)),
+    { ...density.grid, shape: [128, 128, 128] as [number, number, number] }, 0.5],
+] as const;
+
+it.each(bad)("shows a %s refusal without a surface and logs it", async (code, field, grid, iso) => {
+  const client = createMeshClient(spawnMeshWorker());
+  const log = createClientLog({ level: "info", now: () => 0 });
+  const meshes = await computeMeshes(client, log, "attempt", { kind: "isosurface", field, grid, iso }, new AbortController().signal);
+  client.dispose();
+  const view = render(<FieldRunView {...loaded(density)} surfaces={surfaceState(meshes, false, "light")} />);
+  await expect.element(page.getByText(code, { exact: true })).toBeVisible();
+  expect(view.container.querySelector("[data-mesh]")).toBeNull();
+  expect(log.entries()).toEqual([{ ts: 0, level: "info", event: "client_mesh_failed", code, attemptId: "attempt" }]);
+}, 60_000);
+
+it("says the slice picture is not available without a 2D context", async () => {
+  const webgl = document.createElement("canvas");
+  expect(webgl.getContext("webgl2")).not.toBeNull();
+  expect(paintSlice(webgl, 1, 1, new Uint8ClampedArray(4))).toBe(false);
+  render(<FieldRunView {...loaded(density)} paint={(_canvas, width, height, rgba) => paintSlice(webgl, width, height, rgba)} />);
+  await expect.element(page.getByText(/^Not available: this browser gives no 2D canvas/)).toBeVisible();
+});

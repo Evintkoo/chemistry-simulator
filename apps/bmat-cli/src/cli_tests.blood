@@ -205,7 +205,7 @@ test "worker_command_answers_capabilities" {
             std.sys.Stdio.Capture.feed_text("{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r1\",\"action\":\"capabilities\"}\n")
             assert run_cli(["worker", "--in", "in", "--out", "out"].to_vec()) == 0
             let text = std.sys.Stdio.Capture.stdout_text()?
-            assert text.contains("\"features\":[\"md\",\"mc\",\"relax\",\"analyze\",\"resume\"]")
+            assert text.contains("\"features\":[\"md\",\"mc\",\"relax\",\"analyze\",\"resume\",\"live\"]")
         }
     }
 }

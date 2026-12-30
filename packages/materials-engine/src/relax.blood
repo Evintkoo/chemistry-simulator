@@ -90,6 +90,9 @@ pub fn Fire.new(pos: [f64], images: [i32], cell: mat.cell.Cell, lj: mat.lj.Lj) -
     Fire { out, vel: Vec.filled(3 * n, 0.0), force, list, skin, dt: DT0, alpha: ALPHA0, downhill: 0 }
 }
 
+/// The force on each atom at the current positions, flat 3N.
+pub fn Fire.forces(s: Fire) -> Vec<f64> { s.force.f.clone() }
+
 /// Moves the atoms once and updates `out`, including whether both tolerances now hold.
 pub fn Fire.step(mut s: Fire, mut pos: [f64], mut images: [i32], cell: mat.cell.Cell, lj: mat.lj.Lj,
                  force_tol: f64, energy_tol: f64) fails { core.errors.SimError }

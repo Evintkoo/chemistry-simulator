@@ -1,0 +1,11 @@
+/* Readouts over the stage and the small charts beside it. Colors and spacing are the tokens'. */
+.live-readouts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-variant-numeric: tabular-nums; }
+.live-readouts .ui-stat { min-width: 0; }
+.live-badge { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--type-1); font-weight: 600; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.live-spark { display: flex; flex-direction: column; gap: var(--space-1); }
+.live-spark-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); color: var(--ink-muted); font-size: var(--type-1); font-weight: 600; }
+.live-spark-head .num { color: var(--ink); }
+.live-spark svg { width: 100%; height: 48px; overflow: visible; }
+.live-spark path { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+@media (max-width: 767px) { .live-readouts { gap: var(--space-1) var(--space-3); } .live-readouts .ui-stat-value { font-size: var(--type-3); } }

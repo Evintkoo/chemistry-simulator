@@ -240,7 +240,7 @@ priv fn inherit(run: core.protocol.Manifest, mut validity: str, mut limitations:
 }
 
 priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let .Some(definition) = c.definition else { fail shape("definition") }
     check_inputs(req, c)?
@@ -305,7 +305,7 @@ priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.can
 
 /// The analyze action without cancellation or protocol events.
 pub fn analyze(req: Request) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
     let none: Option<core.protocol.Emitter> = .None
     let never = core.cancel.Poll.never()

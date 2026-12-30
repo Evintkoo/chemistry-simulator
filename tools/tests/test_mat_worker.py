@@ -16,7 +16,7 @@ from test_mat_common import base_config, bmat_path, md_config, mat_common, relax
 pytestmark = pytest.mark.heavy
 
 CAPABILITIES = {"protocol": "1.0", "type": "request", "request_id": "r1", "action": "capabilities"}
-FEATURES = ["md", "mc", "relax", "analyze", "resume"]
+FEATURES = ["md", "mc", "relax", "analyze", "resume", "live"]
 
 
 def stage(root: Path, config: dict) -> tuple[Path, Path, str]:

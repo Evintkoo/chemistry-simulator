@@ -118,6 +118,8 @@ export type WorkerSpec = {
   readonly jobId: string;
   readonly attemptId: string;
   readonly timeoutMs: number;
+  /** While this answers true (a live run paced or paused), time does not count toward `timeoutMs`. */
+  readonly held?: () => boolean;
   /** Where the `cancel` file is written on abort. */
   readonly inDir: string;
   /** Kills at once, without asking the worker first. */
@@ -192,10 +194,23 @@ export async function runWorker(
     kill();
   };
 
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    kill();
-  }, spec.timeoutMs);
+  const began = performance.now();
+  let spent = 0;
+  let checked = began;
+  let wasHeld = false;
+  const timeout = setInterval(() => {
+    const now = performance.now();
+    // A round that began or ended held is not counted: pacing never brings the limit nearer.
+    const holding = spec.held?.() === true;
+    if (!holding && !wasHeld) spent += now - checked;
+    wasHeld = holding;
+    checked = now;
+    if (spent >= spec.timeoutMs) {
+      clearInterval(timeout);
+      timedOut = true;
+      kill();
+    }
+  }, Math.min(100, spec.timeoutMs));
   let grace: ReturnType<typeof setTimeout> | undefined;
   const onCancel = () => {
     // chmod after the write: the umask would otherwise hide the file from the worker.
@@ -233,11 +248,12 @@ export async function runWorker(
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   // Events reach onEvent one at a time and in order, whether a line or the flush timer emits them.
   let queue: Promise<void> = Promise.resolve();
-  const cap = eventCap(spec.timeoutMs);
   let stored = 0;
   const deliver = (event: WorkerEvent): Promise<void> => {
     queue = queue.then(async () => {
       if (violation !== null || failure !== null) return;
+      // A run held by its viewer goes on longer than its wall limit and may report for as long.
+      const cap = eventCap(Math.max(spec.timeoutMs, performance.now() - began));
       if (++stored > cap) return await violate("too_many_events", lines.lines);
       try {
         await onEvent(event);
@@ -324,7 +340,7 @@ export async function runWorker(
   await reader.cancel().catch(() => {});
 
   const status = await gone;
-  clearTimeout(timeout);
+  clearInterval(timeout);
   clearTimeout(grace);
   cancel?.removeEventListener("abort", onCancel);
   spec.kill?.removeEventListener("abort", kill);

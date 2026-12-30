@@ -1,0 +1,114 @@
+/// The frames of a live run (live spec L2), built from the engine's own state, and the pacer
+/// that holds the run to what the watcher asked for. Reading the state never changes it.
+namespace mat.frames
+
+/// Where a watched run reads `live.json` and `cancel`, and where it writes `frame.bin`.
+pub struct Dirs {
+    pub control: str,
+    pub frames: str,
+}
+
+pub struct Watch {
+    pub pacer: core.live.Pacer,
+    pub writer: core.live.Writer,
+}
+
+pub fn Watch.open(dirs: Option<Dirs>, atoms: u64) -> Watch {
+    if dirs is .Some(d) {
+        Watch { pacer: core.live.Pacer.new(d.control), writer: core.live.Writer.new(d.frames, atoms) }
+    } else {
+        Watch { pacer: core.live.Pacer.off(), writer: core.live.Writer.off() }
+    }
+}
+
+/// Paces the run after a step; true when a cancel was requested.
+pub fn Watch.wait(mut w: Watch, mut cancel: core.cancel.Poll) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    w.pacer.wait(mut cancel)
+}
+
+/// Whether the state just reached should be written.
+pub fn Watch.due(w: Watch) -> bool { w.writer.due() || (w.writer.active() && w.pacer.holding()) }
+
+priv fn atoms(action: str, step: u64, total: u64, move values: Map<str, f64>, cell: mat.cell.Cell, pos: [f64],
+              scalar_name: str, move scalar: Vec<f32>, move extra: Vec<str>) -> core.live.Frame
+{
+    let n = pos.len() / 3
+    let positions: Vec<f32> = Vec.with_capacity(pos.len())
+    for x in pos { positions.push(x.to_f32()) }
+    let edges: Vec<f64> = [cell.lx, cell.ly, cell.lz].to_vec()
+    extra.push("\"cell\":${std.json.encode(edges)}")
+    extra.push("\"scalar_name\":\"$scalar_name\"")
+    let arrays: Vec<core.live.Array> = []
+    arrays.push(core.live.Array { name: "positions", shape: [n, 3].to_vec(), data: move positions })
+    arrays.push(core.live.Array { name: "scalar", shape: [n].to_vec(), data: move scalar })
+    core.live.Frame {
+        kind: "atoms",
+        action: action.clone(),
+        step,
+        total: .Some(total),
+        values,
+        extra,
+        arrays,
+    }
+}
+
+// The length of each atom's 3-vector.
+priv fn lengths(flat: [f64]) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(flat.len() / 3)
+    for i in 0..flat.len() / 3 {
+        let v = core.vec3.Vec3 { x: flat[3 * i], y: flat[3 * i + 1], z: flat[3 * i + 2] }
+        out.push(v.norm().to_f32())
+    }
+    out
+}
+
+/// An MD state; `scalar` is each atom's speed.
+pub fn md(step: u64, total: u64, time: f64, move values: Map<str, f64>, cell: mat.cell.Cell, pos: [f64], vel: [f64])
+    -> core.live.Frame
+{
+    let extra: Vec<str> = []
+    extra.push("\"time\":${std.json.encode(time)}")
+    atoms("md", step, total, move values, cell, pos, "speed", lengths(vel), move extra)
+}
+
+/// A relaxation state; `scalar` is the size of the force on each atom.
+pub fn relax(step: u64, total: u64, move values: Map<str, f64>, cell: mat.cell.Cell, pos: [f64], force: [f64])
+    -> core.live.Frame
+{
+    atoms("relax", step, total, move values, cell, pos, "force", lengths(force), Vec.new<str>())
+}
+
+/// Each atom's share of the potential energy: half of every pair it is in.
+pub fn atom_energies(cell: mat.cell.Cell, lj: mat.lj.Lj, pos: [f64]) -> Vec<f64> fails { core.errors.SimError } {
+    let n = pos.len() / 3
+    let near = mat.neighbors.from_ref(cell, lj.rc, 0.0, pos, 0)?
+    let out: Vec<f64> = Vec.filled(n, 0.0)
+    for i in 0..n {
+        for k in near.start[i]..near.start[i + 1] {
+            let j = near.j[k].to_u64()
+            let d = cell.min_image(core.vec3.Vec3 {
+                x: pos[3 * i] - pos[3 * j], y: pos[3 * i + 1] - pos[3 * j + 1], z: pos[3 * i + 2] - pos[3 * j + 2],
+            })
+            let half = 0.5 * lj.eval(d.norm2()).0
+            out[i] = out[i] + half
+            out[j] = out[j] + half
+        }
+    }
+    out
+}
+
+/// A Monte Carlo state, counted in sweeps; `scalar` is each atom's potential energy. `.None`
+/// when the energies cannot be computed: a frame is never worth failing a run for.
+pub fn mc(sweep: u64, sweeps: u64, move values: Map<str, f64>, cell: mat.cell.Cell, lj: mat.lj.Lj, pos: [f64])
+    -> Option<core.live.Frame>
+{
+    let energies = try atom_energies(cell, lj, pos)
+    match energies {
+        .Ok(list) => {
+            let scalar: Vec<f32> = Vec.with_capacity(list.len())
+            for e in list { scalar.push(e.to_f32()) }
+            .Some(atoms("mc", sweep, sweeps, move values, cell, pos, "energy", move scalar, Vec.new<str>()))
+        },
+        .Err(_) => .None,
+    }
+}

@@ -3,7 +3,7 @@ import { isosurface } from "../fields/marchingTetrahedra.ts";
 import { StageEngine, type Surface } from "./engine.ts";
 import { FlatView, type StageView } from "./flat.ts";
 import { type Model, toModel } from "./model.ts";
-import { surfaceLevels } from "./surfaces.ts";
+import { gradientNormals, surfaceLevels } from "./surfaces.ts";
 import type { StagePreviewProps } from "./types.ts";
 import "./stage.css";
 
@@ -30,7 +30,7 @@ function surfaces(field: NonNullable<Model["field"]>): Surface[] {
   const values = Float64Array.from(field.values);
   return surfaceLevels(field.signed, field.iso).flatMap((level) => {
     const result = isosurface(level.negate ? values.map((v) => -v) : values, field.grid, level.iso);
-    return result.ok ? [{ mesh: result.value, color: level.color, opacity: level.opacity }] : [];
+    return result.ok ? [{ mesh: gradientNormals(result.value, values, field.grid, level.negate), color: level.color, opacity: level.opacity }] : [];
   });
 }
 

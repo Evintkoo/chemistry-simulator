@@ -111,7 +111,7 @@ const running = (world: World, id: string) => until(`${id} running`, async () =>
 
 /** The worker process of slot 0, once it is up. */
 async function workerPid(): Promise<number> {
-  let pids: number[] = [];
+  let pids: readonly number[] = [];
   await until("the worker", async () => (pids = await pidsRunningAs(slotId(0))).length > 0);
   return pids[0];
 }

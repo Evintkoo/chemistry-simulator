@@ -3,7 +3,7 @@ Package {
     entry: "app.bmat.cli.main"
     deps: [
         Dep { name: "blood-core", caps: [.Fs, .Stdio] }
-        Dep { name: "materials-engine", caps: [.Fs, .Stdio] }
+        Dep { name: "materials-engine", caps: [.Fs, .Stdio, .Clock] }
     ]
     caps: [.Fs, .Env, .Stdio, .Clock]
     test_caps: [.Fs, .Env, .Stdio, .Clock]

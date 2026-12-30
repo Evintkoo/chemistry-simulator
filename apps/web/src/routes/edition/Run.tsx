@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { ArtifactListResponse, AttemptSnapshot, Edition, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
-import { Button, DiagnosticsPanel, ExecutionMonitor, ExportDialog, MetricValue, ProvenancePanel, RunStatus, RunTemplate, Spinner } from "@bstudio/ui";
+import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
+import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, RunStatus, Spinner } from "@bstudio/ui";
+import { Tabs } from "radix-ui";
 import { ResultsTable, ScientificChart } from "@bstudio/ui-science";
 import { sendOnce, type ApiError, type StreamView } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
@@ -15,6 +16,12 @@ import { artifactsQuery, attemptQuery, useAttemptStream } from "../../features/r
 import { artifactWindows } from "../../features/results/model/artifactDownload.ts";
 import { arrangeSummary } from "../../features/results/model/summary.ts";
 import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
+import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
+import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
+import { LiveStage } from "../../features/live/ui/LiveStage.tsx";
+import { RunStage, type StageParts } from "../../features/live/ui/RunStage.tsx";
+import { KeyNumbers, VerdictPanel } from "../../features/live/ui/ResultPanels.tsx";
+import "./run.css";
 import { seriesToTable, toMetricRows, toMonitorProps, validityOf } from "../../features/results/model/viewModels.ts";
 
 export type RunViewProps = {
@@ -24,6 +31,8 @@ export type RunViewProps = {
   readonly extraViews: RunTemplateProps["views"];
   readonly view: string;
   readonly actionError: ApiError | null;
+  /** The picture of the run, with its transport and panels. */
+  readonly stage?: React.ReactNode;
   readonly exportState: Pick<React.ComponentProps<typeof ExportDialog>, "status" | "sha256" | "href"> & { readonly error: ApiError | null };
   onView(id: string): void;
   onCancel(): void;
@@ -74,11 +83,10 @@ export function RunView(p: RunViewProps) {
   const files = (p.artifacts?.artifacts ?? []).map((a) => ({ info: a, windows: artifactWindows(a) }));
   const csv = (figure: string) => (text: string) => download(new Blob([text], { type: "text/csv" }), figureName(snapshot.id, figure, "csv"));
 
+  const events = toMonitorProps(p.stream).events;
   const summary = (
     <>
-      <ActionError error={p.actionError} onReload={p.onReload} />
-      <ExecutionMonitor {...toMonitorProps(p.stream)} onCancel={p.onCancel} onRetry={p.onRetry} onResume={p.onResume} />
-      <h2>Results</h2>
+      <h3>Results</h3>
       {rows.length === 0 ? <RouteEmpty title="No values yet" body="Values appear when the run has stored them." />
         : <SummaryValues rows={rows} />}
       <Button variant="secondary" onPress={() => setExportOpen(true)}>Export</Button>
@@ -86,6 +94,12 @@ export function RunView(p: RunViewProps) {
         status={p.exportState.status} sha256={p.exportState.sha256} href={p.exportState.href} onToggle={() => setSelected((s) => !s)}
         onStart={() => { if (selected) p.onExport(); }} onClose={() => setExportOpen(false)} />
       <ActionError error={p.exportState.error} onReload={p.onReload} />
+      {events.length > 0 && (
+        <details>
+          <summary>Events</summary>
+          <ol className="ui-plain" aria-label="Events">{events.map((e) => <li key={e.seq}>{e.text}</li>)}</ol>
+        </details>
+      )}
     </>
   );
   const data = series.length === 0 ? <RouteEmpty title="No live metrics" body="This run has sent no metrics." /> : (
@@ -113,12 +127,36 @@ export function RunView(p: RunViewProps) {
       </>
     ) },
   ];
+  const shown = views.some((v) => v.id === p.view) ? p.view : "status";
+  const running = RUNNING.has(snapshot.state);
   return (
-    <RunTemplate heading={`${snapshot.projectName}: ${snapshot.action}`} views={views}
-      view={views.some((v) => v.id === p.view) ? p.view : "status"} onView={p.onView}
-      status={<RunStatus state={snapshot.state} phase={snapshot.phase} progress={toMonitorProps(p.stream).progress} />} />
+    <div className="ui-page">
+      <div className="ui-page-head">
+        <Heading level={1}>{`${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`}</Heading>
+        <div className="ui-row">
+          <RunStatus state={snapshot.state} phase={running ? snapshot.phase : null} progress={running ? toMonitorProps(p.stream).progress : null} />
+          <NetworkStatus {...p.stream.connectivity} />
+        </div>
+      </div>
+      <ActionError error={p.actionError} onReload={p.onReload} />
+      {p.stage}
+      <section className="run-details" aria-label="Details">
+        <h2>Details</h2>
+        <Tabs.Root value={shown} onValueChange={p.onView}>
+          <Tabs.List className="ui-tabs" aria-label="Views">
+            {views.map((v) => <Tabs.Trigger key={v.id} value={v.id} className="ui-tab">{v.label}</Tabs.Trigger>)}
+          </Tabs.List>
+          {views.map((v) => <Tabs.Content key={v.id} value={v.id} className="ui-tab-content">{v.content}</Tabs.Content>)}
+        </Tabs.Root>
+      </section>
+    </div>
   );
 }
+
+const RUNNING: ReadonlySet<AttemptState> = new Set(["queued", "starting", "running", "cancelling", "finalizing"]);
+const ACTION_WORDS: Record<string, string> = {
+  md: "molecular dynamics", mc: "Monte Carlo", relax: "relaxation", analyze: "analysis", scf: "electronic structure", field: "density and orbitals",
+};
 
 type Props = {
   readonly edition: Edition;
@@ -140,21 +178,46 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate 
     ...artifactsQuery(api, attemptId, stream?.snapshot.state ?? ""),
     enabled: stream !== null,
   });
+  const state = stream?.snapshot.state;
+  const live = useLiveRun(api, attemptId, stream?.snapshot.action ?? "md", state !== undefined && RUNNING.has(state));
   // A later read that fails leaves the last values and the stale badge on screen, under the error.
   if (attempt.error && !attempt.data) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
   if (!stream) return <Spinner label="Loading" />;
-  if (stream.snapshot.edition !== edition) return <RouteNotFound />;
+  const { snapshot } = stream;
+  if (snapshot.edition !== edition) return <RouteNotFound />;
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(
     () => sendOnce(intents, `${path}:${attemptId}`, (idempotencyKey) => api[path](attemptId, { idempotencyKey })),
     (job) => onNavigate(`/${edition}/runs/${job.attempt.id}`),
   );
   const { series, warnings, connectivity } = stream;
+  const manifest = artifacts.data?.manifest ?? null;
+  const monitor = toMonitorProps(stream);
+  const actions = {
+    onCancel: () => void action.run(() => api.cancelAttempt(attemptId)),
+    onRetry: () => follow("retryAttempt"),
+    onResume: () => follow("resumeAttempt"),
+  };
+  const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused });
+  const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
+  const ended = (parts: StageParts) => (
+    <RunStage label={label} parts={{ ...parts, panel: (
+      <>
+        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} />
+        <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
+        {parts.panel}
+      </>
+    ) }} />
+  );
+  const stage = phase === "replay" || phase === "failed"
+    ? (phase === "replay" && module?.replay?.(snapshot, { autoPlay: replayStartsItself(live.seen), last: live.frame, show: ended }))
+      || ended({ data: live.frame ? { kind: "frame", frame: live.frame } : null,
+        empty: phase === "failed" ? "The run failed, so there is no picture." : "This run has no picture. Its results are below." })
+    : <LiveStage label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} onCancel={actions.onCancel} />;
   return (
-    <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
+    <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView} stage={stage}
       artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}
-      extraViews={module?.views(stream.snapshot, { series, warnings, connectivity }) ?? []}
-      actionError={action.error ?? ((attempt.error ?? artifacts.error) as ApiError | null)} exportState={exporter}
-      onCancel={() => void action.run(() => api.cancelAttempt(attemptId))} onRetry={() => follow("retryAttempt")}
-      onResume={() => follow("resumeAttempt")} onExport={() => void exporter.start([attemptId])} onReload={action.reload} />
+      extraViews={module?.views(snapshot, { series, warnings, connectivity }) ?? []}
+      actionError={action.error ?? live.error ?? ((attempt.error ?? artifacts.error) as ApiError | null)} exportState={exporter}
+      {...actions} onExport={() => void exporter.start([attemptId])} onReload={action.reload} />
   );
 }

@@ -297,7 +297,7 @@ priv struct Pair {
 
 // Relaxations of FCC 108 and of the same crystal without atom 1.
 priv fn relaxations(root: str) -> Pair
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
     let bulk = lattice(3, 0.95)?
     let hole = mat.structure.remove_atom(bulk, 1, "ab")?
@@ -620,7 +620,7 @@ test "an_analysis_is_refused_when_a_value_or_an_array_of_its_input_is_missing" {
 }
 
 priv fn cancelled_analysis(c: mat.config.MatConfig, root: str, digest: str) -> (core.protocol.Outcome, str)
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
     let req = one_input(c, root, "out", digest)
     let poll = core.cancel.Poll.new(root, 0)

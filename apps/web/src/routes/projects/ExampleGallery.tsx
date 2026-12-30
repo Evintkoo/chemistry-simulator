@@ -1,10 +1,13 @@
 import { lazy, Suspense, useState } from "react";
 import { Button } from "@bstudio/ui";
-import { previewData, type Example } from "../../features/projects/model/examples.ts";
+import { EXAMPLES, previewData, type Example } from "../../features/projects/model/examples.ts";
 import "./projects.css";
 
 // The 3D code is large and loads after the page.
 const StagePreview = lazy(() => import("@bstudio/ui-science").then((m) => ({ default: m.StagePreview })));
+
+// Built once: a new object would make the preview draw again.
+const PREVIEWS = new Map(EXAMPLES.map((e) => [e.id, previewData(e)]));
 
 type Props = {
   readonly examples: readonly Example[];
@@ -22,7 +25,7 @@ export function ExampleGallery(p: Props) {
         <li key={e.id} className="home-card" data-edition={e.edition}>
           <div className="home-preview ui-dark">
             <Suspense fallback={null}>
-              <StagePreview label={`${e.title}, starting structure`} data={previewData(e)} height="200px" />
+              <StagePreview label={`${e.title}, starting structure`} data={PREVIEWS.get(e.id) ?? previewData(e)} height="200px" />
             </Suspense>
           </div>
           <div className="home-card-body">

@@ -20,6 +20,7 @@ describe("stagePhase", () => {
       expect(stagePhase(input({ state }))).toBe("replay");
     }
     expect(stagePhase(input({ state: "failed" }))).toBe("failed");
+    expect(stagePhase(input({ state: "interrupted" }))).toBe("failed");
   });
 });
 

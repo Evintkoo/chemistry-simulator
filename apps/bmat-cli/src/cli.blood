@@ -96,7 +96,7 @@ priv fn request(move bytes: Vec<u8>, out_dir: str, debug: bool) -> mat.run.Reque
     }
 }
 
-priv fn execute(req: mat.run.Request) -> () needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+priv fn execute(req: mat.run.Request) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
     let never = core.cancel.Poll.never()
     let none: Option<core.protocol.Emitter> = .None
     let done = try {
@@ -581,8 +581,8 @@ priv fn dispatch(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.C
         "version" => version_command(rest)?,
         "benchmark" => benchmark_command(rest)?,
         "worker" => {
-            let opts = options(rest, ["--in", "--out"], [])?
-            return app.bmat.worker(required(opts, "--in")?, required(opts, "--out")?)
+            let opts = options(rest, ["--in", "--out", "--live"], [])?
+            return app.bmat.worker(required(opts, "--in")?, required(opts, "--out")?, opts.lookup("--live"))
         },
         _ => fail usage(),
     }

@@ -105,6 +105,7 @@ Deno.test("linux: a worker has an empty environment and only its slot's ids", as
     assert.equal((await inSlot(slot, ["/usr/bin/env"])).stdout, "");
     assert.equal((await inSlot(slot, ["/usr/bin/id", "-u"])).stdout.trim(), String(65532 + slot));
     assert.equal((await inSlot(slot, ["/usr/bin/id", "-G"])).stdout.trim(), String(65532 + slot));
+    assert.match((await inSlot(slot, ["/bin/cat", "/proc/self/limits"])).stdout, /^Max processes +64 +64 /m);
   }
 });
 
@@ -137,6 +138,23 @@ Deno.test("linux: reapSlot ends a chain that forks and exits without pause", asy
     assert.deepEqual(await pidsRunningAs(slotId(0)), []);
     await new Promise((done) => setTimeout(done, 10));
   }
+});
+
+Deno.test("linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others", async () => {
+  const bully = 'trap "" TERM HUP; sleep 60 & a=$!; sleep 60 & b=$!; while :; do kill -STOP $a $b; kill -CONT $a; done';
+  await inSlot(0, ["/bin/sh", "-c", `sh -c '${bully}' >/dev/null 2>&1 &`]);
+  assert.ok((await pidsRunningAs(slotId(0))).length > 0);
+  await reapSlot(0);
+  assert.deepEqual(await pidsRunningAs(slotId(0)), []);
+});
+
+Deno.test("linux: reapSlot of an empty slot, which follows every attempt, is quick", async () => {
+  await reapSlot(0);
+  const began = performance.now();
+  for (let i = 0; i < 20; i++) await reapSlot(0);
+  const each = (performance.now() - began) / 20;
+  console.log(`reapSlot of an empty slot: ${each.toFixed(1)} ms`);
+  assert.ok(each < 100, `${each} ms`);
 });
 
 Deno.test("linux: the CPU, memory and file size limits kill", async () => {

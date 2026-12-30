@@ -92,55 +92,59 @@ export function cleanScans(before: number, scan: Scan): number {
   return scan.pids.length > 0 || scan.vanished ? 0 : before + 1;
 }
 
-/**
- * `kill(-1)` from inside the slot uid. The kernel holds the task list while it delivers it, so no fork slips past,
- * even a chain that forks and exits faster than `/proc` can be listed. The worker can kill this shell first, so it
- * proves nothing: the scans do.
- */
-async function killAsSlot(slot: number): Promise<void> {
+/** Signals `pid` only while it still runs as `uid`, read just before, so a reused pid is never hit. */
+function signal(pid: number, uid: number, what: Deno.Signal): void {
   try {
-    await new Deno.Command("/bin/sh", {
-      args: ["-c", "kill -KILL -1"],
-      clearEnv: true,
-      env: {},
-      uid: slotId(slot),
-      gid: slotId(slot),
-      stdin: "null",
-      stdout: "null",
-      stderr: "null",
-    }).output();
-  } catch {
-    // the scans decide
+    // Synchronous: nothing else runs between the check and the signal.
+    if (runsAs(Deno.readTextFileSync(`/proc/${pid}/status`), uid)) Deno.kill(pid, what);
+  } catch (e) {
+    if (!isGone(e)) throw e;
+  }
+}
+
+/** `work`, or an error at `until` (a `performance.now` time). */
+async function before<T>(until: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, fail) =>
+    timer = setTimeout(() => fail(new Error("the slot deadline passed")), Math.max(until - performance.now(), 0))
+  );
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /**
- * Empties the slot and proves it: CLEAN_SCANS scans in a row, a pause between them, that found nothing and lost
- * nothing. Throws when that cannot be had within `limitMs`; the slot then stays closed.
+ * Empties the slot from the root side and proves it; no helper runs as the slot uid, where the worker could stop it.
+ * First every process found is stopped, until a scan finds none that was not: a stopped process cannot fork, which
+ * ends a fork race. Then all are killed. CLEAN_SCANS scans in a row that found nothing and lost nothing mean empty.
+ * One deadline covers all of it: when it passes this throws and the slot stays closed.
  *
- * Why this is enough against a process that forks during a scan: the uid runs under RLIMIT_NPROC 64 (`limitArgv`),
- * so it cannot outrun the kills with numbers; `killAsSlot` takes all of them at once; and a survivor would have to
- * be missed by three listings in a row.
+ * The number of processes is bounded by RLIMIT_NPROC 64, which `limitArgv` sets for everything run as the slot uid,
+ * so the stopping rounds cannot be outrun by numbers.
  */
 export async function reapSlot(slot: number, limitMs = 2000): Promise<void> {
+  const uid = slotId(slot);
   const until = performance.now() + limitMs;
-  await killAsSlot(slot);
+  const stopped = new Set<number>();
   let clean = 0;
   for (;;) {
-    const scan = await scanSlot(slotId(slot));
+    const scan = await before(until, scanSlot(uid));
     clean = cleanScans(clean, scan);
     if (clean === CLEAN_SCANS) return;
-    if (clean === 0 && performance.now() >= until) {
-      throw new Error(`slot ${slot} is not proven empty: ${scan.pids.length} processes`);
-    }
-    for (const pid of scan.pids) {
-      try {
-        Deno.kill(pid, "SIGKILL");
-      } catch (e) {
-        if (!(e instanceof Deno.errors.NotFound)) throw e;
+    if (performance.now() >= until) throw new Error(`slot ${slot} is not proven empty`);
+    const running = scan.pids.filter((pid) => !stopped.has(pid));
+    if (running.length > 0) {
+      for (const pid of running) {
+        signal(pid, uid, "SIGSTOP");
+        stopped.add(pid);
       }
+    } else {
+      for (const pid of scan.pids) signal(pid, uid, "SIGKILL");
+      stopped.clear();
+      await before(until, new Promise((done) => setTimeout(done, 10)));
     }
-    await new Promise((done) => setTimeout(done, 10));
   }
 }
 

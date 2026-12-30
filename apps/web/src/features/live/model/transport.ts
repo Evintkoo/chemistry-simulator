@@ -14,9 +14,9 @@ const of = (action: string) => DEFAULTS[action] ?? DEFAULTS.md!;
 export const startControl = (action: string): Control => ({ paused: false, stepsPerSecond: of(action).speed });
 
 export function speedChoices(action: string): { value: number; label: string }[] {
-  const { speed, unit } = of(action);
+  const { speed } = of(action);
   return [
-    ...[speed / 4, speed, speed * 4].map((value) => ({ value, label: `${value} ${unit}` })),
+    { value: speed / 4, label: "¼×" }, { value: speed, label: "1×" }, { value: speed * 4, label: "4×" },
     { value: 0, label: "Full speed" },
   ];
 }
@@ -27,4 +27,9 @@ export function controlStep(control: Control, event: ControlEvent): Control {
     case "resume": return { ...control, paused: false };
     case "speed": return { ...control, stepsPerSecond: event.stepsPerSecond };
   }
+}
+
+/** The speed in the action's own steps, for a readout. */
+export function speedWords(action: string, stepsPerSecond: number): string {
+  return stepsPerSecond === 0 ? "Full speed" : `${stepsPerSecond} ${of(action).unit}`;
 }

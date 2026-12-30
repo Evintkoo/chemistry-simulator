@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { createMeshClient } from "../fields/meshClient.ts";
 import type { Surface } from "./engine.ts";
 import type { Model } from "./model.ts";
-import { surfaceLevels } from "./surfaces.ts";
+import { gradientNormals, surfaceLevels } from "./surfaces.ts";
 
 type Field = NonNullable<Model["field"]>;
 type Client = ReturnType<typeof createMeshClient>;
@@ -12,7 +12,7 @@ async function mesh(client: Client, field: Field, signal: AbortSignal): Promise<
   const negated = field.signed ? values.map((v) => -v) : values;
   const surfaces = await Promise.all(surfaceLevels(field.signed, field.iso).map(async (level) => {
     const result = await client.mesh({ kind: "isosurface", field: level.negate ? negated : values, grid: field.grid, iso: level.iso }, signal);
-    return result.ok && "indices" in result.value ? { mesh: result.value, color: level.color, opacity: level.opacity } : null;
+    return result.ok && "indices" in result.value ? { mesh: gradientNormals(result.value, values, field.grid, level.negate), color: level.color, opacity: level.opacity } : null;
   }));
   return surfaces.filter((s) => s !== null);
 }

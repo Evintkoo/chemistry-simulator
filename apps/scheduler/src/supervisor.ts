@@ -1,9 +1,10 @@
 // Stages one claimed attempt into its work directory, runs its worker and says how it ended.
 import type { Config, Engine, Log, Sql } from "@bstudio/server-kit";
-import { appendEvent, openVerified } from "@bstudio/server-kit";
+import { appendEvent, liveControlPath, openVerified } from "@bstudio/server-kit";
 import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { start } from "./claim.ts";
 import type { Checkpoint } from "./crash.ts";
+import { type Live, startLive } from "./live.ts";
 import { isGone, limitArgv, reapSlot, slotId, spawnOptions } from "./limits.ts";
 import { type Outcome, outcomeOf, runWorker, type TerminalLine, type WorkerEvent, type WorkerRun } from "./run-worker.ts";
 
@@ -27,6 +28,10 @@ export type Deps = {
 };
 
 export const POLL_MS = 500;
+/** `frame.bin` and `frame.tmp`, 2 MiB each, with room to spare. */
+const LIVE_DIR_BYTES = 8 * 1024 * 1024;
+
+const exists = (path: string) => Deno.stat(path).then(() => true, () => false);
 export const OOM_EVENTS_PATH = "/sys/fs/cgroup/memory.events";
 
 export type WorkerResult = Outcome & {
@@ -283,7 +288,11 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
       cancelRequested = true;
       cancel.abort();
     }
-    if (await directoryBytes(staged.outDir) > staged.outputBytes) {
+    // The live folder is outside `out` and its limit: a worker has no honest reason to fill it.
+    if (
+      await directoryBytes(staged.outDir) > staged.outputBytes ||
+      (live !== null && await directoryBytes(liveDir) > LIVE_DIR_BYTES)
+    ) {
       overOutput = true;
       kill.abort();
     }
@@ -302,6 +311,23 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
 
   deps.log({ event: "step", step: "spawn", attempt_id: claim.attemptId });
   const command = [engine.path, "worker", "--in", staged.inDir, "--out", staged.outDir];
+  // A run is live when it was submitted so (its control file exists) and the engine can show it.
+  let live: Live | null = null;
+  const liveDir = `${staged.attemptDir}/live`;
+  if (engine.features.includes("live") && await exists(liveControlPath(deps.config.dataDir, claim.attemptId))) {
+    const uid = slotId(deps.slot);
+    await Deno.mkdir(liveDir);
+    await Deno.chmod(liveDir, 0o700);
+    await Deno.chown(liveDir, uid, uid);
+    live = await startLive({
+      dataDir: deps.config.dataDir,
+      attemptId: claim.attemptId,
+      uid,
+      liveDir,
+      inDir: staged.inDir,
+    });
+    command.push("--live", liveDir);
+  }
   let ran;
   try {
     schedule();
@@ -322,6 +348,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
         jobId: claim.jobId,
         attemptId: claim.attemptId,
         timeoutMs: staged.wallLimitS * 1000,
+        held: live?.held,
         inDir: staged.inDir,
         kill: kill.signal,
         onSpawn: (p) => pid = p,
@@ -334,6 +361,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
     done = true;
     clearTimeout(timer);
     await polling;
+    await live?.stop();
   }
   if (pollError !== null) throw pollError;
   if (!ran.ok) throw new Error(ran.error.message);

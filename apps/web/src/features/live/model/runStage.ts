@@ -11,7 +11,8 @@ export function stagePhase({ state, framesSeen, paused }: StageInput): StagePhas
     case "running": return framesSeen === 0 ? "starting" : paused ? "paused" : "live";
     case "cancelling":
     case "finalizing": return "ending";
-    case "failed": return "failed";
+    case "failed":
+    case "interrupted": return "failed";
     case "succeeded":
     case "nonconverged":
     case "cancelled": return "replay";
@@ -34,6 +35,7 @@ export function verdictOf(state: AttemptState, validity: Validity | null, errorC
   if (state === "failed") {
     return verdict("unavailable", "The run failed", `Error ${errorCode ?? "unknown"}. See Details, then run it again.`);
   }
+  if (state === "interrupted") return verdict("unavailable", "Interrupted", "Resume it to carry on from its last checkpoint.");
   if (state === "nonconverged") {
     return verdict("nonconverged", "Did not converge", "The numbers are not a result. Allow more steps or loosen a tolerance, then run again.");
   }

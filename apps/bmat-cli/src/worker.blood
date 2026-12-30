@@ -15,7 +15,7 @@ pub fn resolve_ref(in_dir: str, ref: str) -> Option<str> {
 /// The smaller of the request's budget and the config's.
 pub fn budget_mib(request: u64, config: u64) -> u64 { std.num.min(request, config) }
 
-priv fn features() -> Vec<str> { ["md", "mc", "relax", "analyze", "resume"].to_vec() }
+priv fn features() -> Vec<str> { ["md", "mc", "relax", "analyze", "resume", "live"].to_vec() }
 
 priv struct Attempt {
     attempt_id: str,
@@ -58,7 +58,8 @@ priv fn request_of(in_dir: str, out_dir: str, a: Attempt) -> mat.run.Request
     }
 }
 
-priv fn attempt(in_dir: str, out_dir: str, a: Attempt, mut events: Option<core.protocol.Emitter>) -> mat.run.Result
+priv fn attempt(in_dir: str, out_dir: str, live_dir: Option<str>, a: Attempt,
+                mut events: Option<core.protocol.Emitter>) -> mat.run.Result
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
     let trace_id = a.attempt_id.clone()
@@ -71,7 +72,11 @@ priv fn attempt(in_dir: str, out_dir: str, a: Attempt, mut events: Option<core.p
         },
     }
     let cancel = core.cancel.Poll.new(in_dir, POLL_NS)
-    mat.run.run(req, mut cancel, mut events)?
+    let live: Option<mat.frames.Dirs> = match live_dir {
+        .Some(dir) => .Some(mat.frames.Dirs { control: in_dir.clone(), frames: dir.clone() }),
+        .None => .None,
+    }
+    mat.run.run_live(req, mut cancel, mut events, move live)?
 }
 
 priv fn finish(mut events: Option<core.protocol.Emitter>, outcome: core.protocol.Outcome,
@@ -83,7 +88,7 @@ priv fn finish(mut events: Option<core.protocol.Emitter>, outcome: core.protocol
     e.terminal(outcome, error, manifest_sha256)?
 }
 
-priv fn serve(in_dir: str, out_dir: str) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+priv fn serve(in_dir: str, out_dir: str, live_dir: Option<str>) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
     fails { core.protocol.ProtocolError, std.sys.IoError }
 {
     let ran = false
@@ -108,7 +113,7 @@ priv fn serve(in_dir: str, out_dir: str) -> () needs { std.sys.Fs, std.sys.Stdio
                     }
                     let failure: Option<core.errors.SimError> = .None
                     try {
-                        let done = attempt(in_dir, out_dir, a, mut events)?
+                        let done = attempt(in_dir, out_dir, live_dir, a, mut events)?
                         finish(mut events, done.outcome, .None, .Some(done.manifest_sha256.clone()))?
                     } catch {
                         core.protocol.ProtocolError.BadRequest => fail core.protocol.ProtocolError.BadRequest,
@@ -136,9 +141,9 @@ priv fn complain(code: u8) -> u8 needs { std.sys.Stdio } {
 
 /// Answers every request on stdin. 0 once each run has its terminal line, 1 when stdout
 /// fails, 2 for a bad request.
-pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+pub fn worker(in_dir: str, out_dir: str, live_dir: Option<str> = .None) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     try {
-        serve(in_dir, out_dir)?
+        serve(in_dir, out_dir, live_dir)?
         0u8
     } catch {
         core.protocol.ProtocolError.BadRequest => complain(2),

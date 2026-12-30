@@ -41,6 +41,7 @@ priv struct Progress {
     out_ready: bool,
     last_metrics_ns: u64,
     records: Vec<str>,
+    live: Option<mat.frames.Dirs>,
 }
 
 // Sampled thermo rows and trajectory frames, flat.
@@ -275,8 +276,40 @@ priv fn base_limitations(lj: mat.lj.Lj, action: str) -> Vec<str> {
     out
 }
 
+priv fn md_frame(s: mat.nve.State, cell: mat.cell.Cell, steps: u64, dt: f64, mass: f64, dof: u64) -> core.live.Frame {
+    let kinetic = mat.observables.kinetic(s.vel, mass)
+    let potential = s.force.potential
+    let values: Map<str, f64> = Map.new()
+    values.insert("temperature", mat.observables.temperature(kinetic, dof))
+    values.insert("potential", potential)
+    values.insert("kinetic", kinetic)
+    values.insert("total", potential + kinetic)
+    values.insert("pressure", mat.observables.pressure_md(kinetic, s.force.virial, cell.volume()))
+    mat.frames.md(s.step, steps, s.step.to_f64() * dt, values, cell, s.pos, s.vel)
+}
+
+priv fn mc_frame(s: mat.mc.State, cell: mat.cell.Cell, lj: mat.lj.Lj, sweeps: u64, temperature: f64)
+    -> Option<core.live.Frame>
+{
+    let n = s.pos.len() / 3
+    let values: Map<str, f64> = Map.new()
+    values.insert("temperature", temperature)
+    values.insert("potential", s.energy)
+    values.insert("pressure", mat.observables.pressure_mc(n, temperature, s.virial, cell.volume()))
+    values.insert("acceptance", if s.attempted == 0 { 0.0 } else { s.accepted.to_f64() / s.attempted.to_f64() })
+    let sweep = s.move_index / n + if s.move_index % n == 0 { 0u64 } else { 1 }
+    mat.frames.mc(sweep, sweeps, values, cell, lj, s.pos)
+}
+
+priv fn relax_frame(fire: mat.relax.Fire, cell: mat.cell.Cell, pos: [f64], max_steps: u64) -> core.live.Frame {
+    let values: Map<str, f64> = Map.new()
+    values.insert("potential", fire.out.energy)
+    values.insert("max_force", fire.out.max_force)
+    mat.frames.relax(fire.out.steps, max_steps, values, cell, pos, fire.forces())
+}
+
 priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let .Some(.Nve { dt, steps }) = c.sampler else { fail core.errors.SimError.InvalidShape { at: "sampler" } }
     let lj = c.lj()?
@@ -327,6 +360,10 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
 
     let scale = std.f64.max(std.f64.abs(e0), k0)
     let cancelled = false
+    let watch = mat.frames.Watch.open(p.live, n)
+    if watch.writer.active() {
+        watch.writer.write(md_frame(s, cell, steps, dt, mass, dof))
+    }
     while s.step < steps {
         mat.nve.step(mut s, c)?
         p.step = s.step
@@ -364,13 +401,17 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         }
         if s.step == warmup && warmup < steps { enter(mut p, "sample")? }
         let stop = if req.stop_after is .Some(k) { s.step == k } else { false }
-        if stop || cancel.requested() {
+        if watch.due() { watch.writer.write(md_frame(s, cell, steps, dt, mass, dof)) }
+        // Nothing is left to pace after the last step.
+        let asked = if s.step < steps { watch.wait(mut cancel) } else { cancel.requested() }
+        if stop || asked {
             cancelled = true
             enter(mut p, "cancelling")?
             break
         }
     }
 
+    if watch.writer.active() { watch.writer.write(md_frame(s, cell, steps, dt, mass, dof)) }
     enter(mut p, "commit")?
     let ref_pos: Vec<f64> = Vec.filled(3 * n, 0.0)
     let rebuilds: u64 = 0
@@ -435,7 +476,7 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
 }
 
 priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let .Some(.McNvt { temperature, moves, .. }) = c.sampler else {
         fail core.errors.SimError.InvalidShape { at: "sampler" }
@@ -473,6 +514,12 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     enter(mut p, if s.move_index < warmup { "equilibrate" } else { "sample" })?
 
     let cancelled = false
+    // Frames and pacing count sweeps of N moves.
+    let sweeps = moves / n + if moves % n == 0 { 0u64 } else { 1 }
+    let watch = mat.frames.Watch.open(p.live, n)
+    if watch.writer.active() {
+        if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
+    }
     while s.move_index < moves {
         mat.mc.move_once(mut s, c)?
         p.step = s.move_index
@@ -494,13 +541,21 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         }
         if s.move_index == warmup && warmup < moves { enter(mut p, "sample")? }
         let stop = if req.stop_after is .Some(k) { s.move_index == k } else { false }
-        if stop || cancel.requested() {
+        let swept = s.move_index % n == 0 && s.move_index < moves
+        if swept && watch.due() {
+            if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
+        }
+        let asked = if swept { watch.wait(mut cancel) } else { cancel.requested() }
+        if stop || asked {
             cancelled = true
             enter(mut p, "cancelling")?
             break
         }
     }
 
+    if watch.writer.active() {
+        if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
+    }
     enter(mut p, "commit")?
     let acceptance = if s.attempted == 0 { 0.0 } else { s.accepted.to_f64() / s.attempted.to_f64() }
     p.records.push(mat.outputs.mc_tuned_record(s.move_index, s.step_size, acceptance, s.recompute_warnings))
@@ -559,7 +614,7 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
 }
 
 priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let .Some(.Relax { force_tol, energy_tol, max_steps }) = c.sampler else {
         fail core.errors.SimError.InvalidShape { at: "sampler" }
@@ -578,6 +633,8 @@ priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel
     enter(mut p, "minimize")?
     let fire = mat.relax.Fire.new(pos, images, cell, lj)?
     let cancelled = false
+    let watch = mat.frames.Watch.open(p.live, n)
+    if watch.writer.active() { watch.writer.write(relax_frame(fire, cell, pos, max_steps)) }
     while fire.out.steps < max_steps {
         fire.step(mut pos, mut images, cell, lj, force_tol, energy_tol)?
         p.step = fire.out.steps
@@ -592,13 +649,17 @@ priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel
         }
         // A cancel request wins over convergence: a cancelled run never ends succeeded.
         let stop = if req.stop_after is .Some(k) { fire.out.steps == k } else { false }
-        if stop || cancel.requested() {
+        if watch.due() { watch.writer.write(relax_frame(fire, cell, pos, max_steps)) }
+        let more = !fire.out.converged && fire.out.steps < max_steps
+        let asked = if more { watch.wait(mut cancel) } else { cancel.requested() }
+        if stop || asked {
             cancelled = true
             enter(mut p, "cancelling")?
             break
         }
         if fire.out.converged { break }
     }
+    if watch.writer.active() { watch.writer.write(relax_frame(fire, cell, pos, max_steps)) }
     let out = fire.out
 
     enter(mut p, "commit")?
@@ -632,7 +693,7 @@ priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel
 }
 
 priv fn body(req: Request, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     prepare_out(req.out_dir)?
     p.out_ready = true
@@ -656,7 +717,17 @@ priv fn body(req: Request, mut cancel: core.cancel.Poll, mut p: Progress) -> Res
 /// Runs the action of the config into an empty `out_dir`. `emit` is handed back with its
 /// sequence number advanced, so that the caller writes the terminal line.
 pub fn run(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.protocol.Emitter>) -> Result
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let unwatched: Option<mat.frames.Dirs> = .None
+    run_live(req, mut cancel, mut emit, move unwatched)?
+}
+
+/// `run`, watched: md, mc and relax write frames into `live.frames` and follow the pause and
+/// speed of `live.control`. No artifact differs from an unwatched run's.
+pub fn run_live(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.protocol.Emitter>,
+                move live: Option<mat.frames.Dirs>) -> Result
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
     let p = Progress {
         emit: std.mem.take(mut emit),
@@ -666,6 +737,7 @@ pub fn run(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.pro
         out_ready: false,
         last_metrics_ns: 0,
         records: [],
+        live,
     }
     let done = try body(req, mut cancel, mut p)
     emit = std.mem.take(mut p.emit)

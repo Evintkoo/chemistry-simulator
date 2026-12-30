@@ -168,26 +168,30 @@ float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
 void main() {
   vec4 color = texture2D(uColorMap, vUv);
   float depth = texture2D(uDepthMap, vUv).x;
-  vec2 q = (vUv - vec2(0.5, 0.56)) * vec2(uSize.x / uSize.y, 1.0);
-  vec3 glow = vec3(0.045, 0.062, 0.105) * (1.0 - smoothstep(0.0, 0.95, length(q)));
+  // A soft studio backdrop: lighter behind the subject, deep blue towards the corners.
+  vec2 q = (vUv - vec2(0.5, 0.58)) * vec2(uSize.x / uSize.y, 1.0);
+  vec3 backdrop = mix(vec3(0.078, 0.106, 0.173), vec3(0.020, 0.027, 0.047), smoothstep(0.0, 1.05, length(q)));
+  // Dither, so that the slow gradient shows no bands.
+  backdrop += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   if (depth >= 1.0) {
-    gl_FragColor = vec4(color.rgb + glow - vec3(0.012, 0.016, 0.03), 1.0);
+    // Edge pixels hold a mix of atom and clear color: move only their clear part onto the backdrop.
+    gl_FragColor = vec4(color.rgb + backdrop - uBackground, 1.0);
     gl_FragDepth = 1.0;
     return;
   }
   float z = viewZ(depth);
   float radius = clamp(uRadius * uPixels / z, 2.0, 80.0);
-  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 1.4;
   float occlusion = 0.0;
-  const int SAMPLES = 16;
+  const int SAMPLES = 24;
   for (int i = 0; i < SAMPLES; i++) {
     float r = (float(i) + 0.5) / float(SAMPLES);
     float angle = turn + float(i) * 2.39996323;
     vec2 at = vUv + vec2(cos(angle), sin(angle)) * (0.25 + 1.9 * r) * radius / uSize;
     float closer = z - viewZ(texture2D(uDepthMap, at).x);
-    occlusion += smoothstep(0.05 * uRadius, 0.9 * uRadius, closer) * (1.0 - smoothstep(2.5 * uRadius, 7.0 * uRadius, closer));
+    occlusion += smoothstep(0.55 * uRadius, 1.7 * uRadius, closer) * (1.0 - smoothstep(3.0 * uRadius, 9.0 * uRadius, closer));
   }
-  float ao = 1.0 - 0.8 * occlusion / float(SAMPLES);
+  float ao = 1.0 - 0.75 * min(1.6 * occlusion / float(SAMPLES), 1.0);
   gl_FragColor = vec4(color.rgb * ao, 1.0);
   gl_FragDepth = depth;
 }

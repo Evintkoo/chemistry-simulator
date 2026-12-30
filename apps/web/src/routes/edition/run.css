@@ -1,0 +1,3 @@
+/* The details under the stage: quiet, and narrow enough to read. */
+.run-details { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.run-details > h2 { margin: 0; font-size: var(--type-3); color: var(--ink-muted); }

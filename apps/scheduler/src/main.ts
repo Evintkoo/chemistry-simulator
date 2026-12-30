@@ -1,6 +1,6 @@
 // The scheduler process: one owner of the queue, one child process per attempt.
 import { fingerprint } from "@bstudio/domain-core/base";
-import { connect, loadConfig, type Log, makeLog, migrationsPresent } from "@bstudio/server-kit";
+import { connect, loadConfig, type Log, makeLog, migrationsPresent, removeLive } from "@bstudio/server-kit";
 import { claim, freeMib, recover } from "./claim.ts";
 import { abandon, commit } from "./commit.ts";
 import type { Checkpoint } from "./crash.ts";
@@ -15,6 +15,7 @@ const MIGRATIONS = new URL("../../../database/migrations", import.meta.url).path
 /** Memory of the engine container kept for the scheduler itself. */
 const RESERVED_MIB = 512;
 const MAINTENANCE_MS = 60 * 60 * 1000;
+const LIVE_LINGER_MS = 2000;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -29,6 +30,8 @@ async function runAttempt(job: Claim, deps: Deps): Promise<boolean> {
     const result = await supervise(job, deps);
     deps.checkpoint("C02");
     await commit(job.attemptId, result, deps);
+    // A moment later, so that an open stream still gets the last frame of the finished run.
+    setTimeout(() => removeLive(deps.config.dataDir, job.attemptId).catch(() => {}), LIVE_LINGER_MS);
     return true;
   } catch (e) {
     await logFailure(deps.log, e, job.attemptId);
@@ -109,7 +112,7 @@ export async function main(env: Record<string, string>, checkpoint: Checkpoint):
   const dirty = new Set<number>();
   for (;;) {
     for (const slot of dirty) {
-      if (await reapSlot(slot, 100).then(() => true, () => false)) {
+      if (await reapSlot(slot, 200).then(() => true, () => false)) {
         log({ event: "step", step: "slot_emptied" });
         dirty.delete(slot);
         busy.delete(slot);

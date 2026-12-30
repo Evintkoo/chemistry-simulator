@@ -1,0 +1,33 @@
+// The one stage of a run page: the picture, its readouts, the transport under it and the panel beside it.
+import type { MutableRefObject, ReactNode } from "react";
+import { StageLayout } from "@bstudio/ui";
+import { SimulationStage, type SimulationStageProps } from "@bstudio/ui-science";
+import "./live.css";
+
+export type StageParts = {
+  readonly data: SimulationStageProps["data"];
+  /** What the stage says while there is no picture. */
+  readonly empty: string;
+  readonly readouts?: ReactNode;
+  readonly badge?: ReactNode;
+  readonly transport?: ReactNode;
+  readonly panel?: ReactNode;
+  readonly captureRef?: MutableRefObject<(() => Promise<Blob>) | null>;
+};
+
+export function RunStage({ label, parts }: { readonly label: string; readonly parts: StageParts }) {
+  return (
+    <StageLayout
+      label={label}
+      stage={<SimulationStage label={label} data={parts.data} empty={parts.empty} height="100%"
+        {...(parts.captureRef ? { captureRef: parts.captureRef } : {})} />}
+      overlay={{
+        ...(parts.readouts ? { topLeft: parts.readouts } : {}),
+        ...(parts.badge ? { topRight: parts.badge } : {}),
+      }}
+      transport={parts.transport}
+      panel={parts.panel}
+      panelLabel="About this run"
+    />
+  );
+}

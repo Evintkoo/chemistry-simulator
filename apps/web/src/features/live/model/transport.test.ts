@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { controlStep, speedChoices, startControl } from "./transport.ts";
+import { controlStep, speedChoices, speedWords, startControl } from "./transport.ts";
 
 describe("speedChoices", () => {
-  it("offers slower, the default, faster and full speed in the action's own steps", () => {
+  it("offers slower, the default, faster and full speed, around the action's own default", () => {
     expect(speedChoices("md")).toEqual([
-      { value: 150, label: "150 steps/s" }, { value: 600, label: "600 steps/s" },
-      { value: 2400, label: "2400 steps/s" }, { value: 0, label: "Full speed" },
+      { value: 150, label: "¼×" }, { value: 600, label: "1×" }, { value: 2400, label: "4×" }, { value: 0, label: "Full speed" },
     ]);
     expect(speedChoices("scf").map((c) => c.value)).toEqual([0.375, 1.5, 6, 0]);
-    expect(speedChoices("mc")[1]!.label).toBe("30 sweeps/s");
+  });
+
+  it("says the speed in the action's own steps", () => {
+    expect([speedWords("mc", 30), speedWords("scf", 1.5), speedWords("md", 0)]).toEqual(["30 sweeps/s", "1.5 iterations/s", "Full speed"]);
   });
 });
 

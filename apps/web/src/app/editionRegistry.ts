@@ -2,9 +2,18 @@
 import type { ComponentType, ReactNode } from "react";
 import type { AttemptSnapshot, ComparisonResponse, Edition, RunTemplateProps } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
-import type { Api, ApiError, Connectivity, MetricsSample } from "@bstudio/web-client";
+import type { Api, ApiError, Connectivity, LiveFrame, MetricsSample } from "@bstudio/web-client";
+import type { StageParts } from "../features/live/ui/RunStage.tsx";
 
 export type LiveRun = { series: readonly MetricsSample[]; warnings: readonly string[]; connectivity: Connectivity };
+/** What the run page hands an edition's replay: the picture on the stage once the run has ended. */
+export type ReplayProps = {
+  /** Start playing at once: the run was over before anyone could watch it move. */
+  readonly autoPlay: boolean;
+  /** The last live picture, if this tab watched: shown while the stored frames are read. */
+  readonly last: LiveFrame | null;
+  show(parts: StageParts): ReactNode;
+};
 export type Starter = { id: string; title: string; summary: string; start(api: Api): Promise<Result<{ to: string }, ApiError>> };
 export type EditionModule = {
   edition: Edition; title: string; summary: string;
@@ -16,6 +25,8 @@ export type EditionModule = {
   };
   views(run: AttemptSnapshot, live: LiveRun): RunTemplateProps["views"];
   compareContent(c: ComparisonResponse): ReactNode;
+  /** The replay of an ended run, or null for a run with no picture. */
+  replay?(run: AttemptSnapshot, props: ReplayProps): ReactNode;
   parseRunExtras(q: Record<string, unknown>): Record<string, string | number | boolean>;
   parseCompareExtras(q: Record<string, unknown>): Record<string, string | number | boolean>;
 };

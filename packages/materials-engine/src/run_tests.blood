@@ -70,14 +70,14 @@ priv fn input(name: str, digest: str) -> core.protocol.InputRef {
     core.protocol.InputRef { name: name.clone(), path: "inputs/$name/manifest.json", sha256: digest.clone() }
 }
 
-priv fn go(req: Request) -> Result needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError } {
+priv fn go(req: Request) -> Result needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError } {
     let never = core.cancel.Poll.never()
     let none: Option<core.protocol.Emitter> = .None
     run(req, mut never, mut none)?
 }
 
 // The wire code of a refused run, or "accepted".
-priv fn code_of(req: Request) -> str needs { std.sys.Fs, std.sys.Stdio } {
+priv fn code_of(req: Request) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     try {
         let _ = go(req)?
         "accepted"
@@ -220,7 +220,7 @@ test "mc_has_no_time" {
 }
 
 priv fn assert_resume(c: mat.config.MatConfig, root: str, stop: u64, files: [str])
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
 {
     let whole = request(c, root, "whole")
     let full = go(whole)?
@@ -591,7 +591,7 @@ test "image_count_overflow_is_an_error_not_a_trap" {
 }
 
 priv fn run_reporting(req: Request) -> (core.protocol.Outcome, str)
-    needs { std.sys.Fs } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError, std.Malformed }
+    needs { std.sys.Fs, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError, std.Malformed }
 {
     provide { std.sys.Stdio.Capture } {
         let never = core.cancel.Poll.never()
@@ -618,7 +618,7 @@ test "relax_reports_progress_and_honours_stop_after" {
 
 /// A run of `c` stopped after `stop`, left where a resume looks for it, with its manifest.
 priv fn stopped_run(c: mat.config.MatConfig, root: str, stop: u64) -> (str, core.protocol.Manifest)
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
 {
     let first = request(c, root, "inputs/previous")
     first.stop_after = .Some(stop)
@@ -641,7 +641,7 @@ priv fn replaced(dir: str, mut m: core.protocol.Manifest, name: str, file: str, 
     commit_manifest(dir, m)?
 }
 
-priv fn resume_code(c: mat.config.MatConfig, root: str, out: str, digest: str) -> str needs { std.sys.Fs, std.sys.Stdio } {
+priv fn resume_code(c: mat.config.MatConfig, root: str, out: str, digest: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     let req = request(c, root, out)
     req.inputs = [input("previous", digest)]
     code_of(req)
@@ -713,7 +713,7 @@ test "only_one_input_called_previous_can_be_resumed_from" {
 }
 
 priv fn cancelled_from_the_start(c: mat.config.MatConfig, root: str) -> (core.protocol.Outcome, str)
-    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
 {
     std.sys.write_text(std.path.join(root, "cancel"), "")?
     let req = request(c, root, "out")

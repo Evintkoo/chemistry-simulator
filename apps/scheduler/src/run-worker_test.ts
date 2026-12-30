@@ -111,7 +111,12 @@ Deno.test("the event cap is 5 per second of wall limit plus 200", () => {
   assert.equal(eventCap(1), 201);
 });
 
-async function run(argv: string[], onEvent: (e: WorkerEvent) => Promise<void> = async () => {}, timeoutMs = 10_000) {
+async function run(
+  argv: string[],
+  onEvent: (e: WorkerEvent) => Promise<void> = async () => {},
+  timeoutMs = 10_000,
+  held?: () => boolean,
+) {
   const inDir = await Deno.makeTempDir();
   const spec: WorkerSpec = {
     argv,
@@ -120,6 +125,7 @@ async function run(argv: string[], onEvent: (e: WorkerEvent) => Promise<void> = 
     jobId: "j",
     attemptId: "a",
     timeoutMs,
+    held,
     inDir,
   };
   try {
@@ -190,6 +196,20 @@ Deno.test("metrics paced for 2 s are stored 9 to 11 times, the last one included
   assert.ok(steps.length >= 9 && steps.length <= 11, `${steps.length} rows`);
   assert.equal(steps.at(-1), 99);
   assert.equal(warnings, 1);
+});
+
+Deno.test("the wall limit does not count while a run is held", async () => {
+  const sleep = ["/bin/sleep", "1"];
+  const free = await run(sleep, async () => {}, 300);
+  assert.equal(free.timedOut, true);
+  const held = await run(sleep, async () => {}, 300, () => true);
+  assert.equal(held.timedOut, false);
+  assert.equal(held.exitCode, 0);
+  // Held for the first 600 ms only: the limit starts to count then.
+  const began = performance.now();
+  const late = await run(["/bin/sleep", "5"], async () => {}, 300, () => performance.now() - began < 600);
+  assert.equal(late.timedOut, true);
+  assert.ok(performance.now() - began >= 850, "stopped before the held time and the limit had passed");
 });
 
 Deno.test("what the database refuses is a violation: a NUL in a string, a body over 8192 bytes", async () => {

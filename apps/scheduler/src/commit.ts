@@ -183,6 +183,8 @@ export async function commit(
       if (from !== "cancelling") return stale();
     }
   }
+  // `finalizing` belongs to the commit that set it; any other result for such a row is stale.
+  if (from === "finalizing" && result.state !== "succeeded") return stale();
   if (from === "cancelling") [to, code] = ["cancelled", null];
   if (CEILING[from]?.[to] === undefined) return stale();
 

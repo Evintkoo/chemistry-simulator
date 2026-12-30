@@ -23,7 +23,8 @@ test("E09 engineExec", async () => {
   expect(readFileSync(join(dir, "c"), "utf-8")).toBe("in alpha beta");
   expect((await engineExec(["test", "-e", made])).code).not.toBe(0);
 
-  const fixture = JSON.parse(readFileSync(`${ROOT}/packages/contracts/fixtures/valid/config/md.json`, "utf-8")) as object;
+  // The contract fixture's 4-atom box is too small for its cutoff (rule M4), so the config is built here.
+  const fixture = { schema_version: "1.0", edition: "materials", action: "md", units: "lj_reduced", seed: 1, structure: fcc(4), ...mdParameters(1000) };
   writeFileSync(join(dir, "good.json"), JSON.stringify(fixture));
   writeFileSync(join(dir, "bad.json"), JSON.stringify({ ...fixture, surprise: 1 }));
   const validate = (name: string) => engineExec(["bmat", "validate", "--config", "c.json"], { put: { "c.json": join(dir, name) } });

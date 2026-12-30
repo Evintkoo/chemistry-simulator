@@ -1,11 +1,13 @@
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import { cleanupApp, renderApp } from "../../../app/testdata/app.tsx";
 import Reference from "./Reference.tsx";
 
-afterEach(cleanup);
+afterEach(cleanupApp);
 
-it("has its heading", async () => {
-  render(<Reference />);
+it("shows its heading", async () => {
+  const root = createRootRoute({ component: () => <Reference /> });
+  await renderApp(<RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory() })} />);
   await expect.element(page.getByRole("heading", { level: 1, name: "Reference results" })).toBeVisible();
 });

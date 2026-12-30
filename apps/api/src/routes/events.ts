@@ -49,8 +49,10 @@ export const events: Mount = (app, deps: Deps) => {
         };
       });
 
-    const row = (e: EventRow) =>
-      frame(e.seq, e.kind, { type: e.kind, ...e.body, seq: e.seq, attemptId: id, at: e.at.toISOString() });
+    const row = (e: EventRow) => {
+      const { live: _live, ...body } = e.body; // for the attempt snapshot, not part of the stream
+      return frame(e.seq, e.kind, { type: e.kind, ...body, seq: e.seq, attemptId: id, at: e.at.toISOString() });
+    };
     const page = (from: number) =>
       sql<EventRow[]>`select seq, kind, at, body from app.events where attempt_id = ${id} and seq > ${from} order by seq limit ${PAGE}`;
 

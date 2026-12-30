@@ -177,3 +177,9 @@ export async function jsonBody<T>(c: Ctx, name: ContractName): Promise<T> {
   const bytes = await readLimited(c.req.raw, MAX_JSON_BYTES);
   return check<T>(name, parseJson(new TextDecoder().decode(bytes)));
 }
+
+/** A body that may be left out: none is `{}`. */
+export async function optionalBody<T>(c: Ctx, name: ContractName): Promise<T> {
+  const bytes = await readLimited(c.req.raw, MAX_JSON_BYTES);
+  return check<T>(name, bytes.length === 0 ? {} : parseJson(new TextDecoder().decode(bytes)));
+}

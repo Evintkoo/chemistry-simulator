@@ -5,6 +5,7 @@ import {
   type Edition,
   type JobListResponse,
   type JobResponse,
+  type RerunRequest,
   LIVE_DEFAULT_SPEED,
   type SubmitJobRequest,
   type Validity,
@@ -13,7 +14,7 @@ import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { isTerminal } from "@bstudio/domain-core/attempt";
 import { cancelAttempt, Refusal, refuse, type Sql, type Tx, writeLiveControl } from "@bstudio/server-kit";
 import { type Ctx, type Deps, idempotencyKey, isUuid, type Mount, uuidParam } from "../app.ts";
-import { jsonBody } from "../body.ts";
+import { jsonBody, optionalBody } from "../body.ts";
 import { diskFreeBytes, readEngines } from "../capabilities.ts";
 import { DISK_FLOOR_BYTES } from "./health.ts";
 import { decodeCursor, encodeCursor } from "./projects.ts";
@@ -42,6 +43,7 @@ type SnapshotRow = {
   finished_at: Date | null;
   resume_of: string | null;
   study_id: string | null;
+  live: boolean;
   cursor_at: string;
 };
 
@@ -65,6 +67,7 @@ const snapshot = (r: SnapshotRow): AttemptSnapshot => ({
   finishedAt: r.finished_at?.toISOString() ?? null,
   resumeOf: r.resume_of,
   studyId: r.study_id,
+  live: r.live,
 });
 
 // One statement, so state and seq agree. Projects in the bin are hidden.
@@ -72,7 +75,8 @@ const select = (q: Q) =>
   q`select a.id, a.job_id, j.project_id, p.name as project_name, j.recipe_id, p.edition, r.action, a.attempt_no, a.state, a.validity,
       a.error_code, a.seq, a.created_at, a.started_at, a.finished_at, a.resume_of, j.study_id, j.created_at::text as cursor_at,
       (select e.body from app.events e where e.attempt_id = a.id and e.kind = 'metrics' order by e.seq desc limit 1) as progress,
-      (select e.body->>'phase' from app.events e where e.attempt_id = a.id and e.kind = 'phase' order by e.seq desc limit 1) as phase
+      (select e.body->>'phase' from app.events e where e.attempt_id = a.id and e.kind = 'phase' order by e.seq desc limit 1) as phase,
+      exists (select 1 from app.events e where e.attempt_id = a.id and e.seq = 1 and e.body ? 'live') as live
     from app.attempts a join app.jobs j on j.id = a.job_id join app.projects p on p.id = j.project_id
     join app.recipe_revisions r on r.id = j.recipe_id
     where p.deleted_at is null`;
@@ -114,13 +118,15 @@ export async function checkQueue(tx: Tx, dataDir: string, outputBytes: readonly 
 
 async function queueAttempt(
   tx: Tx,
-  attempt: { jobId: string; attemptNo: number; resumeOf: string | null; requestKey: string | null },
+  attempt: { jobId: string; attemptNo: number; resumeOf: string | null; requestKey: string | null; live?: boolean },
 ): Promise<string> {
   const [{ id }] = await tx<{ id: string }[]>`
     insert into app.attempts (job_id, attempt_no, state, seq, resume_of, request_key)
     values (${attempt.jobId}, ${attempt.attemptNo}, 'queued', 1, ${attempt.resumeOf}, ${attempt.requestKey}) returning id`;
   await tx`insert into app.events (attempt_id, seq, kind, body)
-    values (${id}, 1, 'phase', ${tx.json({ type: "phase", phase: "queued", state: "queued" })}::jsonb)`;
+    values (${id}, 1, 'phase', ${
+    // `live` is kept here for the snapshot; the event stream leaves it out.
+    tx.json({ type: "phase", phase: "queued", state: "queued", ...(attempt.live ? { live: true } : {}) })}::jsonb)`;
   return id;
 }
 
@@ -134,25 +140,32 @@ export async function submitJob(
     requestSha256: string;
     studyId?: string;
     studyIndex?: number;
+    live?: boolean;
   },
 ): Promise<{ jobId: string; attemptId: string }> {
   const [{ id: jobId }] = await tx<{ id: string }[]>`
     insert into app.jobs (project_id, recipe_id, study_id, study_index, idempotency_key, request_sha256)
     values (${job.projectId}, ${job.recipeId}, ${job.studyId ?? null}, ${job.studyIndex ?? null}, ${job.key}, ${job.requestSha256}) returning id`;
-  const attemptId = await queueAttempt(tx, { jobId, attemptNo: 1, resumeOf: null, requestKey: null });
+  const attemptId = await queueAttempt(tx, { jobId, attemptNo: 1, resumeOf: null, requestKey: null, live: job.live });
   return { jobId, attemptId };
 }
 
 /**
- * Makes a run that is not yet visible to the scheduler a live one, at the action's default speed. A run whose engine
- * or action cannot be watched stays an ordinary run, and so does one whose control file cannot be written: the live
- * preview never fails a run.
+ * The default speed when this run can be watched: the action has one and the edition's engine lists `live`.
+ * Otherwise an asked-for live run is an ordinary run.
  */
-async function makeLive(deps: Deps, edition: string, action: string, attemptId: string): Promise<void> {
-  if (!Object.hasOwn(LIVE_DEFAULT_SPEED, action)) return;
-  const engines = await readEngines(deps.config.dataDir);
-  if (!engines?.engines.some((e) => e.edition === edition && e.features.includes("live"))) return;
-  const stepsPerSecond = LIVE_DEFAULT_SPEED[action as keyof typeof LIVE_DEFAULT_SPEED];
+async function liveSpeed(dataDir: string, edition: string, action: string): Promise<number | null> {
+  if (!Object.hasOwn(LIVE_DEFAULT_SPEED, action)) return null;
+  const engines = await readEngines(dataDir);
+  if (!engines?.engines.some((e) => e.edition === edition && e.features.includes("live"))) return null;
+  return LIVE_DEFAULT_SPEED[action as keyof typeof LIVE_DEFAULT_SPEED];
+}
+
+/**
+ * The control file of an attempt that is not yet visible to the scheduler. A run whose file cannot be written stays
+ * an ordinary run: the live preview never fails a run.
+ */
+async function makeLive(deps: Deps, attemptId: string, stepsPerSecond: number): Promise<void> {
   try {
     await writeLiveControl(deps.config.dataDir, attemptId, { paused: false, stepsPerSecond });
   } catch (e) {
@@ -201,9 +214,10 @@ async function submit(deps: Deps, c: Ctx) {
     about.edition = recipe.edition;
     about.action = recipe.action;
     await checkQueue(tx, config.dataDir, [recipe.output]);
-    const { jobId, attemptId } = await submitJob(tx, { projectId, recipeId, key, requestSha256 });
+    const speed = live === true ? await liveSpeed(config.dataDir, recipe.edition, recipe.action) : null;
+    const { jobId, attemptId } = await submitJob(tx, { projectId, recipeId, key, requestSha256, live: speed !== null });
     // Before the commit: the scheduler must never see the job without its control file.
-    if (live === true) await makeLive(deps, recipe.edition, recipe.action, attemptId);
+    if (speed !== null) await makeLive(deps, attemptId, speed);
     return { response: { jobId, attempt: await readSnapshot(tx, attemptId) }, created: true };
   }) as Promise<{ response: JobResponse; created: boolean }>;
 
@@ -225,6 +239,7 @@ async function again(deps: Deps, c: Ctx, kind: "retry" | "resume") {
   const { sql, config } = deps;
   const sourceId = uuidParam(c, "aid");
   const key = idempotencyKey(c);
+  const { live } = await optionalBody<RerunRequest>(c, "rerun");
   await requireEngines(config.dataDir);
   const about = { edition: "", action: "" };
 
@@ -262,12 +277,15 @@ async function again(deps: Deps, c: Ctx, kind: "retry" | "resume") {
     about.edition = source.edition;
     about.action = source.action;
     await checkQueue(tx, config.dataDir, [source.output]);
+    const speed = live === true ? await liveSpeed(config.dataDir, source.edition, source.action) : null;
     const id = await queueAttempt(tx, {
       jobId: latest.job_id,
       attemptNo: latest.attempt_no + 1,
       resumeOf: kind === "resume" ? sourceId : null,
       requestKey: key,
+      live: speed !== null,
     });
+    if (speed !== null) await makeLive(deps, id, speed);
     return { jobId: latest.job_id, attempt: await readSnapshot(tx, id) };
   }) as Promise<JobResponse>;
 

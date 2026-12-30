@@ -142,3 +142,21 @@ Deno.test("cursors, unknown attempts, a lost table, a client that leaves and a s
     await world.close();
   }
 });
+
+Deno.test("the live mark of the queued event is not part of the stream", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [events], { ssePollMs: 20 });
+  try {
+    const { id } = await attempt(world, 0, "queued");
+    await world.sql`insert into app.events (attempt_id, seq, kind, body)
+      values (${id}, 1, 'phase', '{"type":"phase","phase":"queued","state":"queued","live":true}')`;
+    await world.sql`update app.attempts set seq = 2, state = 'cancelled' where id = ${id}`;
+    await world.sql`insert into app.events (attempt_id, seq, kind, body)
+      values (${id}, 2, 'terminal', '{"type":"terminal","state":"cancelled","validity":null,"code":null}')`;
+    const [queued] = parse(await (await api.request(`/api/v1/attempts/${id}/events`)).text());
+    assert.deepEqual(Object.keys(queued.data).sort(), ["at", "attemptId", "phase", "seq", "state", "type"]);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

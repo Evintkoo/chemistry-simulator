@@ -218,3 +218,42 @@ Deno.test("submit with live: true writes the default speed before the job is the
     assert.equal(await control(await submit("analyze", true)), null);
     assert.ok((await Deno.stat(liveDir(world.dataDir))).isDirectory);
   }));
+
+Deno.test("retry and resume take live like submit, and every snapshot says whether it was live", () =>
+  withApi(async (world, api) => {
+    await world.writeEngines(world.engines.map((e) => ({ ...e, features: [...e.features, "live"] })));
+    const post = async (path: string, json?: unknown) => {
+      const response = await api.request(`/api/v1${path}`, { method: "POST", key: crypto.randomUUID(), json });
+      assert.equal(response.status, 202, path);
+      return (await response.json()).attempt as { id: string; live: boolean };
+    };
+    const control = (id: string) => Deno.readTextFile(liveControlPath(world.dataDir, id)).then(parseControl, () => null);
+
+    const seeded = await world.seedProbeRecipe({ action: "md" });
+    const first = await post(`/projects/${seeded.projectId}/jobs`, { recipeId: seeded.recipeId, live: true });
+    assert.equal(first.live, true);
+    await world.sql`update app.attempts set state = 'interrupted', validity = 'invalid' where id = ${first.id}`;
+    const again = await post(`/attempts/${first.id}/retry`, { live: true });
+    assert.equal(again.live, true);
+    assert.deepEqual(await control(again.id), { paused: false, stepsPerSecond: 600 });
+    await world.sql`update app.attempts set state = 'interrupted', validity = 'invalid' where id = ${again.id}`;
+    const plain = await post(`/attempts/${again.id}/retry`); // no body at all
+    assert.equal(plain.live, false);
+    assert.equal(await control(plain.id), null);
+    const list = await (await api.request(`/api/v1/jobs?projectId=${seeded.projectId}`)).json();
+    assert.equal(list.items[0].attempt.live, false);
+
+    const stopped = await world.seedResult([{ name: "checkpoint.bin", bytes: new Uint8Array([1]) }], {
+      state: "cancelled",
+      action: "md",
+    });
+    const resumed = await post(`/attempts/${stopped.attemptId}/resume`, { live: true });
+    assert.equal(resumed.live, true);
+    assert.deepEqual(await control(resumed.id), { paused: false, stepsPerSecond: 600 });
+    const bad = await api.request(`/api/v1/attempts/${resumed.id}/retry`, {
+      method: "POST",
+      key: crypto.randomUUID(),
+      json: { live: "yes" },
+    });
+    assert.equal(bad.status, 400);
+  }));

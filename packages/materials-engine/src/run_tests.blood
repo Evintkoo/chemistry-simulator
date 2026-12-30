@@ -577,3 +577,41 @@ test "relax_nonconverged" {
         assert manifest_of(req.out_dir, result)?.validity == "partial"
     }
 }
+
+test "image_count_overflow_is_an_error_not_a_trap" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 20, 0.002)?
+        // One box beyond the face with the image count already at the i32 limit.
+        c.structure.atoms.positions[0][0] = c.structure.atoms.positions[0][0] + c.structure.cell[0]
+        c.structure.atoms.images[0][0] = 2147483647
+        assert code_of(request(c, t.path(), "out")) == "non_finite"
+    }
+}
+
+priv fn run_reporting(req: Request) -> (core.protocol.Outcome, str)
+    needs { std.sys.Fs } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError, std.Malformed }
+{
+    provide { std.sys.Stdio.Capture } {
+        let never = core.cancel.Poll.never()
+        let events: Option<core.protocol.Emitter> = .Some(core.protocol.Emitter.new("j", "a"))
+        let result = run(req, mut never, mut events)?
+        (result.outcome, std.sys.Stdio.Capture.stdout_text()?)
+    }
+}
+
+test "relax_reports_progress_and_honours_stop_after" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let s = lattice(3, 0.8)?
+        s.pos[0] = 0.2
+        let req = request(relax_config(s, 50), t.path(), "out")
+        req.stop_after = .Some(3)
+        let done = run_reporting(req)?
+        assert done.0 == core.protocol.Outcome.Cancelled
+        assert done.1.contains("\"kind\":\"metrics\",\"step\":1,")
+        assert read_array(req.out_dir, "relax_trace")?.0[0] == 3
+    }
+}

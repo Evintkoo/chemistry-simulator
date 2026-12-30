@@ -576,16 +576,30 @@ priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel
     let images = system.images.clone()
     let trace: Vec<f64> = []
     enter(mut p, "minimize")?
-    let out = mat.relax.minimize(mut pos, mut images, cell, lj, force_tol, energy_tol, max_steps, mut cancel, mut trace)?
-    p.step = out.steps
-    let cancelled = out.cancelled || cancel.requested()
-    if metrics_due(p) {
-        let values: Map<str, f64> = Map.new()
-        values.insert("energy", out.energy)
-        values.insert("max_force", out.max_force)
-        send_metrics(mut p, max_steps, values)?
+    let fire = mat.relax.Fire.new(pos, images, cell, lj)?
+    let cancelled = false
+    while fire.out.steps < max_steps {
+        fire.step(mut pos, mut images, cell, lj, force_tol, energy_tol)?
+        p.step = fire.out.steps
+        trace.push(fire.out.steps.to_f64())
+        trace.push(fire.out.energy)
+        trace.push(fire.out.max_force)
+        if metrics_due(p) {
+            let values: Map<str, f64> = Map.new()
+            values.insert("energy", fire.out.energy)
+            values.insert("max_force", fire.out.max_force)
+            send_metrics(mut p, max_steps, values)?
+        }
+        // A cancel request wins over convergence: a cancelled run never ends succeeded.
+        let stop = if req.stop_after is .Some(k) { fire.out.steps == k } else { false }
+        if stop || cancel.requested() {
+            cancelled = true
+            enter(mut p, "cancelling")?
+            break
+        }
+        if fire.out.converged { break }
     }
-    if cancelled { enter(mut p, "cancelling")? }
+    let out = fire.out
 
     enter(mut p, "commit")?
     let rows = trace.len() / 3

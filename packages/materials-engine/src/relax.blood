@@ -60,7 +60,88 @@ priv fn evaluate(
     }
 }
 
-/// FIRE with a fixed cell and mass 1. Each step appends (step, energy, max_force) to `trace`.
+/// The minimizer between two steps: FIRE with a fixed cell and mass 1.
+pub struct Fire {
+    pub out: Outcome,
+    priv vel: Vec<f64>,
+    priv force: mat.forces.ForceResult,
+    priv list: Option<mat.neighbors.Verlet>,
+    priv skin: f64,
+    priv dt: f64,
+    priv alpha: f64,
+    priv downhill: u64,
+}
+
+pub fn Fire.new(pos: [f64], images: [i32], cell: mat.cell.Cell, lj: mat.lj.Lj) -> Fire fails { core.errors.SimError } {
+    let n = pos.len() / 3
+    let room = cell.min_length() / 2.0 - lj.rc
+    let skin = if room > 0.0 { std.f64.min(SKIN, room) } else { 0.0 }
+    let list: Option<mat.neighbors.Verlet> = .None
+    let force = mat.forces.ForceResult.new(n)
+    evaluate(cell, lj, pos, images, skin, mut list, mut force)?
+    let out = Outcome {
+        converged: false,
+        cancelled: false,
+        steps: 0,
+        energy: force.potential,
+        max_force: max_force(force.f),
+        last_delta_e: 0.0,
+    }
+    Fire { out, vel: Vec.filled(3 * n, 0.0), force, list, skin, dt: DT0, alpha: ALPHA0, downhill: 0 }
+}
+
+/// Moves the atoms once and updates `out`, including whether both tolerances now hold.
+pub fn Fire.step(mut s: Fire, mut pos: [f64], mut images: [i32], cell: mat.cell.Cell, lj: mat.lj.Lj,
+                 force_tol: f64, energy_tol: f64) fails { core.errors.SimError }
+{
+    let n = pos.len() / 3
+    let cap = 0.1 * lj.sigma
+    let image: [i32; 3] = [0, 0, 0]
+    let step = s.out.steps + 1
+    let power = dot(s.force.f, s.vel)
+    let f_norm = std.f64.sqrt(dot(s.force.f, s.force.f))
+    if f_norm > 0.0 {
+        let v_norm = std.f64.sqrt(dot(s.vel, s.vel))
+        for k in 0..3 * n { s.vel[k] = (1.0 - s.alpha) * s.vel[k] + s.alpha * v_norm * s.force.f[k] / f_norm }
+    }
+    if power > 0.0 {
+        s.downhill = s.downhill + 1
+        if s.downhill > N_MIN {
+            s.dt = std.f64.min(s.dt * F_INC, DT_MAX)
+            s.alpha = s.alpha * F_ALPHA
+        }
+    } else {
+        for k in 0..3 * n { s.vel[k] = 0.0 }
+        s.dt = s.dt * F_DEC
+        s.alpha = ALPHA0
+        s.downhill = 0
+    }
+    for i in 0..n {
+        for k in 0..3 { s.vel[3 * i + k] = s.vel[3 * i + k] + s.dt * s.force.f[3 * i + k] }
+        let d = core.vec3.Vec3 { x: s.dt * s.vel[3 * i], y: s.dt * s.vel[3 * i + 1], z: s.dt * s.vel[3 * i + 2] }
+        let length = d.norm()
+        if length > cap { d = d.scale(cap / length) }
+        for k in 0..3 { image[k] = images[3 * i + k] }
+        let w = cell.wrap(core.vec3.Vec3 { x: pos[3 * i] + d.x, y: pos[3 * i + 1] + d.y, z: pos[3 * i + 2] + d.z }, mut image)
+        pos[3 * i] = w.x
+        pos[3 * i + 1] = w.y
+        pos[3 * i + 2] = w.z
+        for k in 0..3 { images[3 * i + k] = image[k] }
+    }
+    let previous = s.out.energy
+    evaluate(cell, lj, pos, images, s.skin, mut s.list, mut s.force)?
+    s.out.steps = step
+    s.out.energy = s.force.potential
+    s.out.max_force = max_force(s.force.f)
+    s.out.last_delta_e = s.out.energy - previous
+    if !(std.f64.is_finite(s.out.energy) && std.f64.is_finite(s.out.max_force)) {
+        fail core.errors.SimError.NonFinite { at: "energy", step }
+    }
+    s.out.converged = converged(s.out.max_force, force_tol, s.out.energy, previous, n, energy_tol)
+}
+
+/// Runs `Fire` until it converges, is cancelled or takes `max_steps`. Each step appends
+/// (step, energy, max_force) to `trace`.
 pub fn minimize(
     mut pos: [f64],
     mut images: [i32],
@@ -72,77 +153,17 @@ pub fn minimize(
     mut cancel: core.cancel.Poll,
     mut trace: Vec<f64>,
 ) -> Outcome needs { std.sys.Fs } fails { core.errors.SimError } {
-    let n = pos.len() / 3
-    let room = cell.min_length() / 2.0 - lj.rc
-    let skin = if room > 0.0 { std.f64.min(SKIN, room) } else { 0.0 }
-    let list: Option<mat.neighbors.Verlet> = .None
-    let force = mat.forces.ForceResult.new(n)
-    evaluate(cell, lj, pos, images, skin, mut list, mut force)?
-    let vel: Vec<f64> = Vec.filled(3 * n, 0.0)
-    let image: [i32; 3] = [0, 0, 0]
-    let dt = DT0
-    let alpha = ALPHA0
-    let downhill: u64 = 0
-    let out = Outcome {
-        converged: false,
-        cancelled: false,
-        steps: 0,
-        energy: force.potential,
-        max_force: max_force(force.f),
-        last_delta_e: 0.0,
-    }
-    let cap = 0.1 * lj.sigma
-    for step in 1..=max_steps {
-        let power = dot(force.f, vel)
-        let f_norm = std.f64.sqrt(dot(force.f, force.f))
-        if f_norm > 0.0 {
-            let v_norm = std.f64.sqrt(dot(vel, vel))
-            for k in 0..3 * n { vel[k] = (1.0 - alpha) * vel[k] + alpha * v_norm * force.f[k] / f_norm }
-        }
-        if power > 0.0 {
-            downhill = downhill + 1
-            if downhill > N_MIN {
-                dt = std.f64.min(dt * F_INC, DT_MAX)
-                alpha = alpha * F_ALPHA
-            }
-        } else {
-            for k in 0..3 * n { vel[k] = 0.0 }
-            dt = dt * F_DEC
-            alpha = ALPHA0
-            downhill = 0
-        }
-        for i in 0..n {
-            for k in 0..3 { vel[3 * i + k] = vel[3 * i + k] + dt * force.f[3 * i + k] }
-            let d = core.vec3.Vec3 { x: dt * vel[3 * i], y: dt * vel[3 * i + 1], z: dt * vel[3 * i + 2] }
-            let length = d.norm()
-            if length > cap { d = d.scale(cap / length) }
-            for k in 0..3 { image[k] = images[3 * i + k] }
-            let w = cell.wrap(core.vec3.Vec3 { x: pos[3 * i] + d.x, y: pos[3 * i + 1] + d.y, z: pos[3 * i + 2] + d.z }, mut image)
-            pos[3 * i] = w.x
-            pos[3 * i + 1] = w.y
-            pos[3 * i + 2] = w.z
-            for k in 0..3 { images[3 * i + k] = image[k] }
-        }
-        let previous = out.energy
-        evaluate(cell, lj, pos, images, skin, mut list, mut force)?
-        out.steps = step
-        out.energy = force.potential
-        out.max_force = max_force(force.f)
-        out.last_delta_e = out.energy - previous
-        if !(std.f64.is_finite(out.energy) && std.f64.is_finite(out.max_force)) {
-            fail core.errors.SimError.NonFinite { at: "energy", step }
-        }
-        trace.push(step.to_f64())
-        trace.push(out.energy)
-        trace.push(out.max_force)
-        if converged(out.max_force, force_tol, out.energy, previous, n, energy_tol) {
-            out.converged = true
-            break
-        }
+    let s = Fire.new(pos, images, cell, lj)?
+    while s.out.steps < max_steps {
+        s.step(mut pos, mut images, cell, lj, force_tol, energy_tol)?
+        trace.push(s.out.steps.to_f64())
+        trace.push(s.out.energy)
+        trace.push(s.out.max_force)
+        if s.out.converged { break }
         if cancel.requested() {
-            out.cancelled = true
+            s.out.cancelled = true
             break
         }
     }
-    out
+    s.out
 }

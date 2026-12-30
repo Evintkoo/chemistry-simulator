@@ -10,6 +10,8 @@ pub struct Estimate {
 
 priv const MIB: u64 = 1048576
 priv const BASE_BYTES: u64 = 16 * MIB
+// The most per-frame RDF counts held at once (`mat.run`), 4 bytes each.
+priv const RDF_BUFFER_BYTES: u64 = 8 * MIB
 
 priv fn mul(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_mul(a, b)? }
 priv fn add(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_add(a, b)? }
@@ -34,6 +36,17 @@ priv fn run_estimate(c: mat.config.MatConfig, n: u64, steps: u64, frames: u64, r
     Estimate { atoms: n, frames, memory_bytes: memory, disk_bytes: disk, pair_evals: evals }
 }
 
+// The inputs as read, plus what each analysis builds from them: the RDF decodes and copies the
+// positions; the MSD also unwraps them and takes centred copies.
+priv fn analyze_bytes(definition: Option<mat.config.Definition>, input_bytes: u64) -> u64 fails { core.errors.SimError } {
+    let kept = match definition {
+        .Some(.Rdf { bins, .. }) => add(add(mul(3, input_bytes)?, mul(64, bins)?)?, RDF_BUFFER_BYTES)?,
+        .Some(.Msd { .. }) => mul(4, input_bytes)?,
+        _ => input_bytes,
+    }
+    add(BASE_BYTES, kept)?
+}
+
 /// Resource estimate; fails when the memory exceeds the config's budget.
 /// `input_bytes` is the total size of the verified inputs of an analyze run, else 0.
 pub fn estimate(c: mat.config.MatConfig, input_bytes: u64) -> Estimate fails { core.errors.SimError } {
@@ -49,7 +62,7 @@ pub fn estimate(c: mat.config.MatConfig, input_bytes: u64) -> Estimate fails { c
         .Some(.Nve { steps, .. }) => run_estimate(c, n, steps, steps / trajectory + 1, steps / thermo + 1, false)?,
         .Some(.McNvt { moves, .. }) => run_estimate(c, n, moves, moves / trajectory + 1, moves / thermo + 1, true)?,
         .Some(.Relax { max_steps, .. }) => run_estimate(c, n, max_steps, 1, max_steps, false)?,
-        .None => Estimate { atoms: n, frames: 0, memory_bytes: add(BASE_BYTES, input_bytes)?, disk_bytes: 0, pair_evals: 0 },
+        .None => Estimate { atoms: n, frames: 0, memory_bytes: analyze_bytes(c.definition, input_bytes)?, disk_bytes: 0, pair_evals: 0 },
     }
     let limit = mul(c.execution.memory_budget_mib, MIB)?
     if e.memory_bytes > limit {

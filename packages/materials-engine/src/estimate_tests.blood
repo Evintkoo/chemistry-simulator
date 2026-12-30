@@ -68,9 +68,27 @@ test "too_many_atoms_estimate" {
     assert r is .Err(.BudgetExceeded { .. })
 }
 
+// Analysis working memory on top of the base and the inputs.
+test "estimate_rdf_and_msd" {
+    let c = config(256, .None, 2048)?
+    c.definition = .Some(mat.config.Definition.Rdf { bins: 10, r_max: 2.0 })
+    // 16777216 + 3 * 1000 + 64 * 10 + 8388608 (per-frame counts)
+    assert mat.estimate.estimate(c, 1000)?.memory_bytes == 25169464
+    c.definition = .Some(mat.config.Definition.Msd { max_lag_frames: 5 })
+    assert mat.estimate.estimate(c, 1000)?.memory_bytes == 16781216
+    c.definition = .Some(mat.config.Definition.VacancyFormation)
+    assert mat.estimate.estimate(c, 1000)?.memory_bytes == 16778216
+}
+
 // The cases and their expected bytes are plan 01's shared fixture.
 @derive(std.Json)
-priv struct Case { name: str, config: mat.config.MatConfig, expected_memory_bytes: u64, working: str }
+priv struct Case {
+    name: str,
+    config: mat.config.MatConfig,
+    @std.Json(omit_empty: true) input_bytes: Option<u64>,
+    expected_memory_bytes: u64,
+    working: str,
+}
 
 @derive(std.Json)
 priv struct Cases { cases: Vec<Case> }
@@ -79,9 +97,9 @@ test "estimate_matches_shared_fixture" {
     provide { std.sys.Host } {
         let text = std.sys.Fs.read_text("packages/contracts/fixtures/estimate/materials.json")?
         let all: Cases = std.json.decode<Cases>(text)?
-        assert all.cases.len() == 4
+        assert all.cases.len() == 6
         for c in all.cases {
-            assert mat.estimate.estimate(c.config, 0)?.memory_bytes == c.expected_memory_bytes
+            assert mat.estimate.estimate(c.config, c.input_bytes ?? 0)?.memory_bytes == c.expected_memory_bytes
         }
     }
 }

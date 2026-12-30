@@ -11,9 +11,10 @@ const config = (s: Parameters<typeof buildConfig>[0], input: Parameters<typeof b
 const output = (input: ReturnType<typeof md>) => estimateBytes(config(lattice(4, 0.8442), input)).outputBytes;
 
 it("matches the hand-worked memory cases of the contract fixture", () => {
-  expect(cases.cases).toHaveLength(4);
+  expect(cases.cases).toHaveLength(6);
   for (const c of cases.cases) {
-    expect(estimateBytes(c.config as unknown as AnyConfig).memoryBytes, c.name).toBe(c.expected_memory_bytes);
+    const inputBytes = "input_bytes" in c ? (c.input_bytes as number) : 0;
+    expect(estimateBytes(c.config as unknown as AnyConfig, inputBytes).memoryBytes, c.name).toBe(c.expected_memory_bytes);
   }
 });
 

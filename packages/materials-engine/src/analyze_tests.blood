@@ -496,3 +496,86 @@ test "units_match_table" {
                        "volume=sigma^3"])
     }
 }
+
+test "analysis_over_budget_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
+        let c = rdf_of(s, digest)
+        // The inputs fit 17 MiB; the RDF working memory does not.
+        c.execution.memory_budget_mib = 17
+        assert code_of(one_input(c, t.path(), "small", digest)) == "budget_exceeded"
+        c.execution.memory_budget_mib = 25
+        assert code_of(one_input(c, t.path(), "large", digest)) == "accepted"
+    }
+}
+
+// 300 frames of 10000 bins are more per-frame counts than one pass holds.
+test "rdf_in_passes_keeps_every_bin_error" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let unwrapped = opposite(walk(300))
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, unwrapped, 1, 0.002)?
+        let c = analyze_config(s, mat.config.Definition.Rdf { bins: 10000, r_max: 4.0 }, ["run"], [digest.clone()])
+        let req = one_input(c, t.path(), "rdf", digest)
+        let _ = go(req)?
+        let rdf = read_array(req.out_dir, "rdf")?
+        assert rdf.0[0] == 10000 && rdf.0[1] == 3
+        // The bin of the first frame's pair distance, and the last pass's bins, from the test's own counts.
+        let d = s.cell.min_image(core.vec3.Vec3 { x: -4.0, y: -4.0, z: -4.0 }).norm()
+        assert d >= 4.0
+        for k in [3000u64, 9000, 9999] {
+            let series: Vec<f64> = []
+            let lo = k.to_f64()
+            let shell = (4.0 * std.f64.PI / 3.0) * ((lo + 1.0) * (lo + 1.0) * (lo + 1.0) - lo * lo * lo) * 0.0004 * 0.0004 * 0.0004
+            let sum = 0.0
+            for f in 0..300u64 {
+                let r = s.cell.min_image(core.vec3.Vec3 {
+                    x: unwrapped[6 * f] - unwrapped[6 * f + 3],
+                    y: unwrapped[6 * f + 1] - unwrapped[6 * f + 4],
+                    z: unwrapped[6 * f + 2] - unwrapped[6 * f + 5],
+                }).norm()
+                let hit = r < 4.0 && std.f64.floor(r / 0.0004) == lo
+                let g = if hit { 2.0 * 512.0 / (2.0 * shell) } else { 0.0 }
+                series.push(g)
+                sum = sum + g
+            }
+            assert core.testkit.close(rdf.1[3 * k + 1], sum / 300.0, 1e-9, 1e-9)
+            let want = core.stats.block_estimate(series).stderr ?? -1.0
+            assert core.testkit.close(rdf.1[3 * k + 2], want, 1e-9, 1e-9)
+        }
+    }
+}
+
+priv fn cancelled_analysis(c: mat.config.MatConfig, root: str, digest: str) -> (core.protocol.Outcome, str)
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let req = one_input(c, root, "out", digest)
+    let poll = core.cancel.Poll.new(root, 0)
+    let none: Option<core.protocol.Emitter> = .None
+    let result = run(req, mut poll, mut none)?
+    (result.outcome, req.out_dir.clone())
+}
+
+test "cancel_stops_an_analysis_before_its_artifact" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let a = std.path.join(t.path(), "rdf")
+        let b = std.path.join(t.path(), "msd")
+        let first = write_run(std.path.join(a, "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
+        let second = write_run(std.path.join(b, "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
+        std.sys.write_text(std.path.join(a, "cancel"), "")?
+        std.sys.write_text(std.path.join(b, "cancel"), "")?
+        let rdf = cancelled_analysis(rdf_of(s, first), a, first)?
+        let msd = cancelled_analysis(msd_of(s, second, 5), b, second)?
+        assert rdf.0 == core.protocol.Outcome.Cancelled && msd.0 == core.protocol.Outcome.Cancelled
+        assert !exists(rdf.1, "rdf.bsar")?
+        assert !exists(msd.1, "msd.bsar")?
+    }
+}

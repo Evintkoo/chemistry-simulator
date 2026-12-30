@@ -16,7 +16,15 @@ export function aoCount(atoms: readonly { z: number }[], shells: readonly Shell[
 
 const bounded = (bytes: number) => Math.min(bytes, Number.MAX_SAFE_INTEGER);
 
-export function estimateBytes(config: AnyConfig): { memoryBytes: number; outputBytes: number; aoCount: number | null } {
+// The engine's analysis formula (mat.estimate): the inputs as read, plus what RDF and MSD build from them.
+// `inputBytes` is the size of the verified input artifacts, unknown (0) before the input run exists.
+function analyzeBytes(definition: AnyConfig["definition"], inputBytes: number): number {
+  if (definition?.kind === "rdf") return 16 * MIB + 3 * inputBytes + 64 * definition.bins! + 8 * MIB;
+  if (definition?.kind === "msd") return 16 * MIB + 4 * inputBytes;
+  return 16 * MIB + inputBytes;
+}
+
+export function estimateBytes(config: AnyConfig, inputBytes = 0): { memoryBytes: number; outputBytes: number; aoCount: number | null } {
   if (config.edition === "quantum") {
     const n = aoCount(config.structure.atoms as { z: number }[], config.basis!.shells);
     const pairs = (n * (n + 1)) / 2;
@@ -35,7 +43,10 @@ export function estimateBytes(config: AnyConfig): { memoryBytes: number; outputB
   const reach = config.model!.cutoff + skin;
   const volume = cell[0] * cell[1] * cell[2];
   const neighbors = Math.ceil(((4 * Math.PI) / 3) * reach ** 3 * (atoms / volume) / 2) + 1;
-  // md and mc keep a trajectory; relax keeps one frame and a row per step; analyze keeps neither.
+  if (config.action === "analyze") {
+    return { memoryBytes: bounded(analyzeBytes(config.definition, inputBytes)), outputBytes: 8 * MIB, aoCount: null };
+  }
+  // md and mc keep a trajectory; relax keeps one frame and a row per step.
   let frames = 1;
   let rows = 1;
   if (config.action === "md" || config.action === "mc") {

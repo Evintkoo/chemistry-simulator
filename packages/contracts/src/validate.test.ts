@@ -47,7 +47,7 @@ test("invalid fixtures fail at the expected path", () => {
 
 test("the request estimate cases are valid configs", () => {
   const { cases } = json("fixtures/estimate/materials.json") as { cases: { name: string; config: unknown }[] };
-  expect(cases.map((c) => c.name)).toEqual(["md-verlet", "md-direct", "mc", "relax"]);
+  expect(cases.map((c) => c.name)).toEqual(["md-verlet", "md-direct", "mc", "relax", "analyze-rdf", "analyze-msd"]);
   for (const c of cases) expect(validateContract("config", c.config), c.name).toEqual({ ok: true });
 });
 

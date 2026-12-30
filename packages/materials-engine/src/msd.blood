@@ -20,7 +20,10 @@ priv fn centred(unwrapped: [f64], frames: u64, n: u64) -> Vec<f64> {
 }
 
 /// msd[m] for m = 0..=max_lag over all time origins; `unwrapped` is [F,N,3], max_lag < F.
-pub fn curve(unwrapped: [f64], frames: u64, n: u64, max_lag: u64, mut out: Vec<f64>) {
+/// A cancel request, polled after each lag, leaves `out` short.
+pub fn curve(unwrapped: [f64], frames: u64, n: u64, max_lag: u64, mut out: Vec<f64>, mut cancel: core.cancel.Poll)
+    needs { std.sys.Fs }
+{
     let x = centred(unwrapped, frames, n)
     out.clear()
     for m in 0..=max_lag {
@@ -34,6 +37,7 @@ pub fn curve(unwrapped: [f64], frames: u64, n: u64, max_lag: u64, mut out: Vec<f
             }
         }
         out.push(sum.value() / ((frames - m).to_f64() * n.to_f64()))
+        if cancel.requested() { return }
     }
 }
 
@@ -53,8 +57,10 @@ priv fn slope(x: [f64], y: [f64]) -> f64 {
 priv fn unavailable(reason: str) -> Diffusion { Diffusion.Unavailable(reason.clone()) }
 
 /// Fit of msd = c + 6 D t over lags [0.1 t_hi, t_hi], with the error from 5 segments.
-/// MD input only; `frame_times` has one entry per frame.
-pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_lag: u64, sigma: f64) -> Diffusion {
+/// MD input only; `frame_times` has one entry per frame. `Unavailable("cancelled")` after a cancel request.
+pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_lag: u64, sigma: f64,
+                 mut cancel: core.cancel.Poll) -> Diffusion needs { std.sys.Fs }
+{
     let segment = frames / 5
     let m_hi = if max_lag < segment / 2 { max_lag } else { segment / 2 }
     if frames < 100 || m_hi < 10 { return unavailable("too_few_frames") }
@@ -70,7 +76,8 @@ pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_
     for m in m_lo..=m_hi { times.push(m.to_f64() * dt) }
 
     let msd: Vec<f64> = Vec.new<f64>()
-    curve(unwrapped, frames, n, m_hi, mut msd)
+    curve(unwrapped, frames, n, m_hi, mut msd, mut cancel)
+    if cancel.requested() { return unavailable("cancelled") }
     if !(msd[m_lo] >= sigma * sigma) { return unavailable("msd_below_sigma2") }
     let log_t: Vec<f64> = Vec.new<f64>()
     let log_msd: Vec<f64> = Vec.new<f64>()
@@ -85,7 +92,8 @@ pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_
     let parts: Vec<f64> = Vec.new<f64>()
     let width = segment * n * 3
     for s in 0..5 {
-        curve(unwrapped[s * width..(s + 1) * width], segment, n, m_hi, mut msd)
+        curve(unwrapped[s * width..(s + 1) * width], segment, n, m_hi, mut msd, mut cancel)
+        if cancel.requested() { return unavailable("cancelled") }
         parts.push(slope(times, msd[m_lo..m_hi + 1]) / 6.0)
     }
     let stderr = std.f64.sqrt(core.stats.variance(parts) / 5.0)

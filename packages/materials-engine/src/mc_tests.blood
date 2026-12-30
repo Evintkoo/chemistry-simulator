@@ -235,3 +235,24 @@ test "rejected_move_keeps_state" {
     }
     assert seen
 }
+
+test "a_config_of_another_sampler_is_refused" {
+    let (cfg, state) = fluid(0, false)?
+    cfg.sampler = .Some(mat.config.Sampler.Nve { dt: 0.002, steps: 1 })
+    assert (try State.new(state.pos.clone(), state.images.clone(), cfg)) is .Err(.InvalidShape { .. })
+    assert (try move_once(mut state, cfg)) is .Err(.InvalidShape { .. })
+}
+
+test "a_trial_on_top_of_another_atom_costs_infinity" {
+    let cell = mat.cell.Cell { lx: 8.0, ly: 8.0, lz: 8.0 }
+    let lj = mat.lj.Lj.new(1.0, 1.0, 2.5, mat.lj.Cutoff.ForceShift)?
+    let du = delta(cell, lj, [1.0f64, 1.0, 1.0, 3.0, 1.0, 1.0], 0, core.vec3.Vec3 { x: 3.0, y: 1.0, z: 1.0 })
+    assert du.0 == std.f64.INFINITY
+}
+
+test "a_virial_that_drifted_is_recomputed_as_well_as_an_energy" {
+    let (cfg, state) = fluid(0, false)?
+    state.virial = state.virial + 1000.0
+    for _ in 0..1000 * 108 { move_once(mut state, cfg)? }
+    assert state.recompute_warnings == 1
+}

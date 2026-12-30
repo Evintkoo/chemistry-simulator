@@ -101,3 +101,18 @@ test "cancel_stops_after_one_step" {
         assert trace.len() == 3
     }
 }
+
+test "a_box_without_room_for_a_skin_and_atoms_without_forces_still_step" {
+    let lj = truncated()?
+    let pos = [1.0f64, 1.0, 1.0, 4.0, 1.0, 1.0]
+    // The cutoff is half the box: no neighbor list.
+    let fire = Fire.new(pos, [0i32, 0, 0, 0, 0, 0], cube(2.0 * lj.rc), lj)?
+    assert fire.out.steps == 0
+    // Too far apart to push each other.
+    let far = [1.0f64, 1.0, 1.0, 11.0, 11.0, 11.0]
+    let moved = far.to_vec()
+    let images: Vec<i32> = Vec.filled(6, 0i32)
+    let idle = Fire.new(moved, images, cube(20.0), lj)?
+    idle.step(mut moved, mut images, cube(20.0), lj, 1e-8, 1e-12)?
+    assert idle.out.max_force == 0.0 && moved[0] == 1.0
+}

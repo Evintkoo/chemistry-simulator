@@ -161,3 +161,41 @@ test "each_magic_byte_the_version_text_and_the_drift_flag_are_checked" {
     // warned(1) rebuilds(8) warn_step(8) warn_dev(8) recompute(8), then the digest
     assert refused(edited(bytes.len() - 32 - 33, 2))
 }
+
+/// `bytes` with the digest at its end recomputed.
+fn redigested(move bytes: Vec<u8>) -> Vec<u8> {
+    let end = bytes.len() - 32
+    let digest = hex_bytes(core.protocol.sha256_hex(bytes[0..end]))
+    for i in 0..32u64 { bytes[end + i] = digest[i] }
+    bytes
+}
+
+fn refused_at(bytes: [u8], config: str, version: str, target: str) -> str {
+    try {
+        let _ = decode(bytes, config, version, target)?
+        ""
+    } catch {
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(),
+        _ => "other",
+    }
+}
+
+test "a_longer_name_a_bad_digest_text_or_an_atom_count_that_does_not_fit_is_refused" {
+    let good = encode(sample())
+    assert refused_at(good, config_hex(), "0.1.0", "macos-arm64") == ""
+    assert refused_at(good, config_hex(), "0.1.0x", "macos-arm64") == "engine_version"
+    assert refused_at(good, config_hex(), "0.1.0", "macos-arm6") == "target"
+    // Text that is not hex gives no digest of the right bytes.
+    assert refused_at(good, "zz".repeat(32), "0.1.0", "macos-arm64") == "config_sha256"
+    // The atom count is the last eight bytes before the positions.
+    let n_at = good.len() - 32 - 105 - 2 * 108 - 8
+    for n in [1u8, 3u8, 200u8] {
+        let changed = good.clone()
+        changed[n_at] = n
+        assert refused_at(redigested(changed), config_hex(), "0.1.0", "macos-arm64") == "atoms"
+    }
+    // A body too short for the fixed part that follows the count.
+    let short = good[0..n_at + 8 + 4].to_vec()
+    for _ in 0..32 { short.push(0u8) }
+    assert refused_at(redigested(short), config_hex(), "0.1.0", "macos-arm64") == "atoms"
+}

@@ -176,3 +176,16 @@ test "nonfinite_step_is_not_counted" {
     assert failed
     assert s.step == done
 }
+
+test "a_step_reports_another_sampler_a_velocity_that_is_no_number_and_a_bad_skin" {
+    let (cfg, state) = start(3, mat.config.Neighbors.Direct, 0.002)?
+    let other = cfg.clone()
+    other.sampler = .Some(mat.config.Sampler.McNvt { temperature: 1.0, moves: 1, initial_step: 0.1, tune_moves: false })
+    assert (try step(mut state, other)) is .Err(.InvalidShape { .. })
+    state.vel[4] = std.f64.NAN
+    assert (try step(mut state, cfg)) is .Err(.NonFinite { .. })
+    // An error of another kind keeps what it is.
+    let (listed, moving) = start(3, mat.config.Neighbors.Verlet { skin: 0.3 }, 0.002)?
+    listed.neighbors = mat.config.Neighbors.Verlet { skin: -10.0 }
+    assert (try step(mut moving, listed)) is .Err(.InvalidCell { .. })
+}

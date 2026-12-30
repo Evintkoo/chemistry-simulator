@@ -116,3 +116,14 @@ test "coincident_atoms" {
     let r = try mat.forces.direct(cell, lj_tr(2.5)?, pos, mut out)
     assert r is .Err(.OverlappingAtoms { .. })
 }
+
+test "a_force_table_of_another_size_is_resized" {
+    let cell = mat.cell.Cell { lx: 8.0, ly: 8.0, lz: 8.0 }
+    let pos = [1.0f64, 1.0, 1.0, 2.2, 1.0, 1.0]
+    let out = mat.forces.ForceResult.new(1)
+    mat.forces.direct(cell, lj_tr(2.5)?, pos, mut out)?
+    assert out.f.len() == 6
+    let listed = mat.forces.ForceResult.new(1)
+    mat.neighbors.forces(cell, lj_tr(2.5)?, pos, mat.neighbors.build(cell, 2.5, 0.0, pos, Vec.filled(6, 0i32))?, mut listed)?
+    assert listed.f.len() == 6
+}

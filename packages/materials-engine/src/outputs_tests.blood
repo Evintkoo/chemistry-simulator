@@ -50,3 +50,9 @@ test "model_scalars_names" {
     assert out[4].name == "lj_epsilon" && out[4].value == 2.0 && out[4].units == "epsilon"
     assert out[6].name == "lj_cutoff_mode" && out[6].value == 2.0
 }
+
+test "short_digests_outcomes_and_cutoff_codes_have_their_names" {
+    assert prefix("abc") == "abc" && prefix("0123456789abcdef") == "0123456789ab"
+    assert outcome_name(core.protocol.Outcome.Failed) == "failed"
+    assert cutoff_code(mat.lj.Cutoff.Truncate) == 0.0 && cutoff_code(mat.lj.Cutoff.EnergyShift) == 1.0
+}

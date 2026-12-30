@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arrangeSummary, summaryLabel } from "./summary.ts";
+import { arrangeSummary, summaryLabel, withErrors } from "./summary.ts";
 
 it("names stored keys in words", () => {
   expect(["e_total", "n_ao", "nucleus.0.x", "potential_tau_int", "temperature_mean", "brand_new_key"].map(summaryLabel)).toEqual([
@@ -20,4 +20,10 @@ it("puts the results first and the bookkeeping apart", () => {
 
 it("names the SCF iteration values", () => {
   expect(["delta_e", "delta_p", "residual", "diis_size"].map(summaryLabel)).toEqual(["Energy change", "Density change", "Residual", "DIIS history size"]);
+});
+
+it("folds a standard error under its mean", () => {
+  const row = (name: string, value: number) => ({ name, label: name, value, unit: "u", status: "accepted" as const });
+  expect(withErrors([row("temperature_mean", 1.2), row("temperature_stderr", 0.00145739), row("diffusion_stderr", 1)]))
+    .toEqual([{ ...row("temperature_mean", 1.2), hint: "standard error 0.0015" }, row("diffusion_stderr", 1)]);
 });

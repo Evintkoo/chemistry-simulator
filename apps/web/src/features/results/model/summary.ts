@@ -56,3 +56,13 @@ export function arrangeSummary(rows: readonly MetricValueProps[]): { main: Summa
     details: named.filter((r) => BOOKKEEPING.test(r.name)),
   };
 }
+
+/** Folds each standard error under the mean it belongs to. */
+export function withErrors(rows: readonly SummaryRow[]): (SummaryRow & { hint?: string })[] {
+  const errors = new Map(rows.flatMap((r) => (r.name.endsWith("_stderr") ? [[r.name.slice(0, -"_stderr".length), r.value] as const] : [])));
+  return rows.flatMap((r) => {
+    if (r.name.endsWith("_stderr") && rows.some((other) => other.name === `${r.name.slice(0, -7)}_mean`)) return [];
+    const error = r.name.endsWith("_mean") ? errors.get(r.name.slice(0, -"_mean".length)) : undefined;
+    return [error === undefined || error === null ? r : { ...r, hint: `standard error ${Number(error.toPrecision(2))}` }];
+  });
+}

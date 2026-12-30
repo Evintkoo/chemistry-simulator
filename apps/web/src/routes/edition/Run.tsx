@@ -135,7 +135,8 @@ export function RunView(p: RunViewProps) {
         <Heading level={1}>{`${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`}</Heading>
         <div className="ui-row">
           <RunStatus state={snapshot.state} phase={running ? snapshot.phase : null} progress={running ? toMonitorProps(p.stream).progress : null} />
-          <NetworkStatus {...p.stream.connectivity} />
+          {/* "Live" says nothing next to a run's own state; a lost or stale connection does. */}
+          {p.stream.connectivity.status !== "live" && <NetworkStatus {...p.stream.connectivity} />}
         </div>
       </div>
       <ActionError error={p.actionError} onReload={p.onReload} />

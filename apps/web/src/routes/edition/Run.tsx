@@ -18,6 +18,7 @@ import { arrangeSummary } from "../../features/results/model/summary.ts";
 import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
 import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
 import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
+import { REDUCED_UNITS } from "../../features/live/model/units.ts";
 import { LiveStage } from "../../features/live/ui/LiveStage.tsx";
 import { RunStage, type StageParts } from "../../features/live/ui/RunStage.tsx";
 import { KeyNumbers, VerdictPanel } from "../../features/live/ui/ResultPanels.tsx";
@@ -73,6 +74,7 @@ function SummaryValues({ rows }: { readonly rows: readonly MetricValueProps[] })
 export function RunView(p: RunViewProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const [selected, setSelected] = useState(true);
+  const [chosen, setChosen] = useState<boolean | null>(null);
   const { snapshot, series, warnings } = p.stream;
   const manifest = p.artifacts?.manifest ?? null;
   const validity = validityOf(snapshot);
@@ -129,12 +131,15 @@ export function RunView(p: RunViewProps) {
   ];
   const shown = views.some((v) => v.id === p.view) ? p.view : "status";
   const running = RUNNING.has(snapshot.state);
+  // Nothing is stored while a run is on, so the details stay folded until it ends or the reader opens them.
+  const open = chosen ?? !running;
   return (
     <div className="ui-page">
       <div className="ui-page-head">
         <Heading level={1}>{`${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`}</Heading>
         <div className="ui-row">
-          <RunStatus state={snapshot.state} phase={running ? snapshot.phase : null} progress={running ? toMonitorProps(p.stream).progress : null} />
+          {/* While it runs, the stage says so. */}
+          {!running && <RunStatus state={snapshot.state} phase={null} progress={null} />}
           {/* "Live" says nothing next to a run's own state; a lost or stale connection does. */}
           {p.stream.connectivity.status !== "live" && <NetworkStatus {...p.stream.connectivity} />}
         </div>
@@ -142,13 +147,15 @@ export function RunView(p: RunViewProps) {
       <ActionError error={p.actionError} onReload={p.onReload} />
       {p.stage}
       <section className="run-details" aria-label="Details">
-        <h2>Details</h2>
-        <Tabs.Root value={shown} onValueChange={p.onView}>
-          <Tabs.List className="ui-tabs" aria-label="Views">
-            {views.map((v) => <Tabs.Trigger key={v.id} value={v.id} className="ui-tab">{v.label}</Tabs.Trigger>)}
-          </Tabs.List>
-          {views.map((v) => <Tabs.Content key={v.id} value={v.id} className="ui-tab-content">{v.content}</Tabs.Content>)}
-        </Tabs.Root>
+        <details open={open}>
+          <summary onClick={(e) => { e.preventDefault(); setChosen(!open); }}><h2>Details</h2></summary>
+          <Tabs.Root value={shown} onValueChange={p.onView}>
+            <Tabs.List className="ui-tabs" aria-label="Views">
+              {views.map((v) => <Tabs.Trigger key={v.id} value={v.id} className="ui-tab">{v.label}</Tabs.Trigger>)}
+            </Tabs.List>
+            {views.map((v) => <Tabs.Content key={v.id} value={v.id} className="ui-tab-content">{v.content}</Tabs.Content>)}
+          </Tabs.Root>
+        </details>
       </section>
     </div>
   );
@@ -166,9 +173,11 @@ type Props = {
   readonly module: EditionModule | undefined;
   onView(id: string): void;
   onNavigate(to: string): void;
+  /** Opens the comparison with this run chosen. */
+  onCompare?(): void;
 };
 
-export function RunRoute({ edition, attemptId, view, module, onView, onNavigate }: Props) {
+export function RunRoute({ edition, attemptId, view, module, onView, onNavigate, onCompare }: Props) {
   const api = useApi();
   const action = useAction();
   const exporter = useExport(api);
@@ -201,11 +210,13 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate 
   const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused });
   const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
   const ended = (parts: StageParts) => (
-    <RunStage label={label} parts={{ ...parts, panel: (
+    <RunStage label={label} parts={{ ...parts, arrived: live.history.frames.length > 0, panel: (
       <>
-        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} />
+        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onCompare={onCompare}
+          onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
         <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
         {parts.panel}
+        {edition === "materials" && <p className="live-note">{REDUCED_UNITS}</p>}
       </>
     ) }} />
   );

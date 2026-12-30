@@ -7,22 +7,26 @@ import { verdictOf } from "../model/runStage.ts";
 
 const MOST = 6;
 
-export function VerdictPanel({ snapshot, monitor, onRetry, onResume }: {
-  readonly snapshot: AttemptSnapshot; readonly monitor: MonitorProps; onRetry(): void; onResume(): void;
+export function VerdictPanel({ snapshot, monitor, onRetry, onResume, onSettings, onCompare }: {
+  readonly snapshot: AttemptSnapshot; readonly monitor: MonitorProps; onRetry(): void; onResume(): void; onSettings(): void;
+  /** Absent where there is nothing to compare from. */
+  onCompare?: (() => void) | undefined;
 }) {
   const verdict = verdictOf(snapshot.state, snapshot.validity, snapshot.errorCode);
   return (
     <Panel title="Result">
       <ValidityBadge status={verdict.validity} />
-      <p><strong>{verdict.title}.</strong> {verdict.next}</p>
-      {(monitor.canRetry || monitor.canResume) && (
-        <div className="ui-row">
-          {monitor.canResume && <Button variant="primary" onPress={onResume}>Resume</Button>}
-          {monitor.canRetry && (
-            <Button variant="secondary" onPress={onRetry}>{snapshot.state === "succeeded" ? "Run again" : "Retry"}</Button>
-          )}
-        </div>
-      )}
+      <p role="status"><strong>{verdict.title}.</strong> {verdict.next}</p>
+      <div className="ui-row">
+        {monitor.canResume && <Button variant="primary" onPress={onResume}>Resume</Button>}
+        {monitor.canRetry && (
+          <Button variant={monitor.canResume ? "secondary" : "primary"} onPress={onRetry}>
+            {snapshot.state === "succeeded" ? "Run again" : "Retry"}
+          </Button>
+        )}
+        {snapshot.action !== "analyze" && snapshot.action !== "field" && <Button variant="secondary" onPress={onSettings}>Change settings</Button>}
+        {onCompare && snapshot.validity === "accepted" && <Button variant="secondary" onPress={onCompare}>Compare</Button>}
+      </div>
     </Panel>
   );
 }

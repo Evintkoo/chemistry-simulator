@@ -579,3 +579,21 @@ test "cancel_stops_an_analysis_before_its_artifact" {
         assert !exists(msd.1, "msd.bsar")?
     }
 }
+
+test "analysis_of_a_partial_run_is_partial_with_the_reason" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        // A drifting NVE run: succeeded but only partial.
+        let c = small_md_config(3, 300, 0.02)?
+        let source = request(c, t.path(), "inputs/run")
+        let done = go(source)?
+        assert manifest_of(source.out_dir, done)?.validity == "partial"
+        let req = one_input(rdf_of(c.system()?, done.manifest_sha256), t.path(), "rdf", done.manifest_sha256)
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert m.outcome == core.protocol.Outcome.Succeeded
+        assert m.validity == "partial"
+        assert m.limitations.contains("input run is partial (succeeded)")
+        assert m.limitations.contains("nve energy drift above 1e-3")
+    }
+}

@@ -228,6 +228,17 @@ priv fn formation(pristine: InputRun, vacancy: InputRun, n: u64, cell: mat.cell.
     mat.outputs.scalar(mut scalars, "volume", cell.volume(), "sigma^3")
 }
 
+// A result is never better than the run it was computed from: a run that is not `accepted`
+// gives its validity, and why, to the analysis.
+priv fn inherit(run: core.protocol.Manifest, mut validity: str, mut limitations: Vec<str>) {
+    if run.validity == "accepted" { return }
+    if validity != "invalid" { validity = run.validity.clone() }
+    limitations.push("input run is ${run.validity} (${mat.outputs.outcome_name(run.outcome)})")
+    for text in run.limitations {
+        if !limitations.contains(text) { limitations.push(text.clone()) }
+    }
+}
+
 priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Poll, mut p: Progress) -> Result
     needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError }
 {
@@ -245,6 +256,8 @@ priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.can
     let limitations: Vec<str> = []
     limitations.push(BASE_LIMITATION.clone())
     let frames: u64 = 0
+    // Vacancy formation refuses inputs that are not accepted, so only rdf and msd inherit.
+    let inherited = "accepted"
     match definition {
         .VacancyFormation => {
             let pristine = open_input(req, "pristine", digest_of(req, "pristine")?)?
@@ -259,6 +272,7 @@ priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.can
             let run = open_input(req, "run", digest_of(req, "run")?)?
             let _ = mat.estimate.estimate(c, run.bytes)?
             check_model(run, cell, lj)?
+            inherit(run.manifest, mut inherited, mut limitations)
             let t = trajectory(run, n)?
             frames = t.frames
             enter(mut p, "sample")?
@@ -268,6 +282,7 @@ priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.can
             let run = open_input(req, "run", digest_of(req, "run")?)?
             let _ = mat.estimate.estimate(c, run.bytes)?
             check_model(run, cell, lj)?
+            inherit(run.manifest, mut inherited, mut limitations)
             let t = trajectory(run, n)?
             frames = t.frames
             enter(mut p, "sample")?
@@ -281,8 +296,9 @@ priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.can
         enter(mut p, "cancelling")?
     }
     enter(mut p, "commit")?
-    let done = finish(req, c.seed, outcome, core.manifest.validity(outcome), move artifacts, scalars, [], [],
-                      move limitations)?
+    let validity = core.manifest.validity(outcome)
+    if inherited != "accepted" && (validity == "accepted" || inherited == "invalid") { validity = inherited.clone() }
+    let done = finish(req, c.seed, outcome, validity, move artifacts, scalars, [], [], move limitations)?
     log_end(p, outcome, frames, 0)?
     done
 }

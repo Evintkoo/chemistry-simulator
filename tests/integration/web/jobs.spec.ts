@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { api, newProject, submit, unwrap } from "../helpers/api.ts";
 import { fcc, h2, mdParameters, scfParameters } from "../helpers/examples.ts";
-import { openRun, waitForState, watchPage } from "../helpers/page.ts";
+import { openDetails, openRun, waitForState, watchPage } from "../helpers/page.ts";
 import { seedExamples } from "../helpers/examples.ts";
 
 test("W06-05 resume a cancelled md run", async ({ page }) => {
@@ -17,6 +17,8 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
   const running = (await long(1)).attempt.id;
   await openRun(page, "materials", running);
   await waitForState(page, "running", 60_000);
+  await openDetails(page);
+  await page.getByText("Events", { exact: true }).click();
   await expect(page.getByRole("list", { name: "Events" }).getByRole("listitem").first()).toBeVisible();
 
   // The single slot is taken, so these two stay queued.
@@ -45,6 +47,7 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
 
   await unwrap(api().cancelAttempt(scf)).catch(() => {}); // it may have finished already
   await openRun(page, "quantum", scf);
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  // The run may have beaten the cancel: a succeeded one is run again, any other ended one retried.
+  await expect(page.getByRole("button", { name: /^(Retry|Run again)$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Resume" })).toHaveCount(0);
 });

@@ -33,7 +33,9 @@ test("W06-07 run page shows only stored values", async ({ page }) => {
   await expect(page.locator(".ui-metric")).toHaveCount(values.length);
   // Labels are the app's wording; the title keeps the exact stored number and unit, so the two lists must be equal.
   const titles = await page.locator(".ui-metric .num").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("title")));
-  const expected = values.map(([, { value, units }]) => `${String(value)}${units === "" || units === "1" ? "" : ` ${units}`}`);
+  // The page writes the reduced units as symbols, written out here so the check does not read them from the product.
+  const symbols = (units: string) => units.replaceAll("epsilon", "ε").replaceAll("sigma", "σ").replaceAll("tau", "τ").replaceAll("k_B", "kB").replaceAll("^2", "²").replaceAll("^3", "³");
+  const expected = values.map(([, { value, units }]) => `${String(value)}${units === "" || units === "1" ? "" : ` ${symbols(units)}`}`);
   expect(titles.sort()).toEqual(expected.sort());
   await page.getByRole("tab", { name: "Provenance" }).click();
   for (const artifact of artifacts) await expect(page.getByText(artifact.sha256, { exact: true })).toBeVisible();

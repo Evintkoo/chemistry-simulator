@@ -6,7 +6,7 @@ import { openRun, waitForState, stateBadge } from "../helpers/page.ts";
 import { stack } from "../helpers/stack.ts";
 
 /** The page lists metrics events as "Step N"; their `seq` is not rendered. */
-const shown = (page: Page) => page.getByRole("list", { name: "Events" }).getByRole("listitem").allTextContents();
+const shown = (page: Page) => page.locator('ol[aria-label="Events"] li').allTextContents();
 
 const sent = async (attemptId: string) =>
   (await stack("sql", `select body->>'step' from app.events where attempt_id = '${attemptId}' and kind = 'metrics' order by seq`))

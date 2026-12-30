@@ -1,0 +1,110 @@
+[
+  {
+    "case": "md 256",
+    "memoryMib": 18,
+    "rssMib": 4,
+    "outputBytes": 9488916,
+    "storedBytes": 1039901,
+    "wallMs": 2767,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "md 32768",
+    "memoryMib": 34,
+    "rssMib": 30,
+    "outputBytes": 15992200,
+    "storedBytes": 5509714,
+    "wallMs": 5132,
+    "minimalAsMib": 48.5
+  },
+  {
+    "case": "mc 864",
+    "memoryMib": 17,
+    "rssMib": 4,
+    "outputBytes": 8881964,
+    "storedBytes": 349526,
+    "wallMs": 51,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "relax 256",
+    "memoryMib": 17,
+    "rssMib": 3,
+    "outputBytes": 8522752,
+    "storedBytes": 14979,
+    "wallMs": 85,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "relax 255",
+    "memoryMib": 17,
+    "rssMib": 3,
+    "outputBytes": 8522728,
+    "storedBytes": 16054,
+    "wallMs": 119,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "rdf",
+    "memoryMib": 25,
+    "rssMib": 4,
+    "outputBytes": 8388608,
+    "storedBytes": 3274,
+    "wallMs": 114,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "msd",
+    "memoryMib": 16,
+    "rssMib": 5,
+    "outputBytes": 8388608,
+    "storedBytes": 1730,
+    "wallMs": 104,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "vacancy_formation",
+    "memoryMib": 16,
+    "rssMib": 3,
+    "outputBytes": 8388608,
+    "storedBytes": 966,
+    "wallMs": 51,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "scf 64 dense",
+    "memoryMib": 193,
+    "rssMib": 135,
+    "outputBytes": 8519680,
+    "storedBytes": 111261,
+    "wallMs": 7923,
+    "minimalAsMib": 144.5
+  },
+  {
+    "case": "scf 64 packed",
+    "memoryMib": 82,
+    "rssMib": 24,
+    "outputBytes": 8519680,
+    "storedBytes": 111259,
+    "wallMs": 6821,
+    "minimalAsMib": 32.5
+  },
+  {
+    "case": "scf 64 direct",
+    "memoryMib": 65,
+    "rssMib": 7,
+    "outputBytes": 8519680,
+    "storedBytes": 111249,
+    "wallMs": 89279,
+    "minimalAsMib": 16.5
+  },
+  {
+    "case": "field 128",
+    "memoryMib": 81,
+    "rssMib": 38,
+    "outputBytes": 25165952,
+    "storedBytes": 16778545,
+    "wallMs": 293,
+    "minimalAsMib": 80.5
+  }
+]

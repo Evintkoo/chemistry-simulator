@@ -1,0 +1,707 @@
+{
+  "seed": 2018439430,
+  "violations": [],
+  "invalid": [],
+  "trials": [
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-01f9-7902-abb0-5dbbf34fcb92",
+      "delayMs": 1851
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-0fea-72f1-b662-cd2a5ae07e35",
+      "delayMs": 1246
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-25a3-7bf8-bb0e-27060c97f788",
+      "delayMs": 2277
+    },
+    {
+      "target": "engine",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7ac-42a7-78f0-9d16-3c954e2c72d4",
+      "delayMs": 1304
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-5742-7f09-b710-efcc550c97e6",
+      "delayMs": 2725
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7ac-64da-7a29-8894-1cbe905bbf21",
+      "delayMs": 1997
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-7fa0-7b84-895a-12e3cfdae779",
+      "delayMs": 634
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-9142-7107-b7ca-a9e367b4d434",
+      "delayMs": 885
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-a5d9-7882-a0a4-d2f6e17d7df4",
+      "delayMs": 7506
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ac-d73e-7a91-b815-5feae6cfa7fe",
+      "delayMs": 746
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7ac-dd92-7565-a400-e1c4457a9b99",
+      "delayMs": 9711
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ad-269d-7570-b7b2-625a57d80877",
+      "delayMs": 10
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7ad-49af-78e0-92e1-c64fa9161e2f",
+      "delayMs": 3760
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7ad-9933-7d4e-b616-ab84c1e89475",
+      "delayMs": 1452
+    },
+    {
+      "target": "engine",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7ad-ac6f-790d-854a-5c499b37c4a4",
+      "delayMs": 10225
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ad-e813-7738-973f-6e8f6bd10987",
+      "delayMs": 668
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7ae-2342-730e-ac5e-b93026d006c3",
+      "delayMs": 5680
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7af-1074-76f0-b51b-aa94ced4b72a",
+      "delayMs": 144
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7af-6fe9-706a-a8ef-ef580f78e902",
+      "delayMs": 5228
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7af-d689-7df3-aee4-ed175a9e6887",
+      "delayMs": 1026
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b0-61d2-7db7-bdef-5f8c9dcce3c6",
+      "delayMs": 13224
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b0-eedb-73e6-9e03-10ebdd1d1ef3",
+      "delayMs": 1923
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b1-2539-7dea-bf09-ab6886a3ae2f",
+      "delayMs": 8777
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b1-78db-7ba5-8f22-f53ab510b1fd",
+      "delayMs": 1265
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b1-bf83-7f88-a39c-e82e1dab8f5e",
+      "delayMs": 2804
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b2-185d-7122-b8dc-5316c09a101f",
+      "delayMs": 84
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b2-48a7-7e01-a49f-c481ea8ad013",
+      "delayMs": 2586
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b2-8150-74d4-b005-ea44186a7e03",
+      "delayMs": 764
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b2-9bb4-7ca2-8c37-133482f402bd",
+      "delayMs": 9946
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b2-f54d-7071-bd90-8c001ee94449",
+      "delayMs": 917
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b3-3077-7261-a29b-8144527d750e",
+      "delayMs": 4846
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b3-7a4a-7b79-9364-4601b5771ad3",
+      "delayMs": 1970
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b3-8cb1-76fc-9f63-a06b39329237",
+      "delayMs": 4958
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b3-d5a1-761c-909f-52a4b4f02593",
+      "delayMs": 242
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b3-fb71-7e3f-bae3-3518cddb6443",
+      "delayMs": 2637
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b4-0ca9-77e1-8a1b-51bc7f3d2eaf",
+      "delayMs": 1378
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b4-2b5f-7c49-b2ab-c3b075298f9b",
+      "delayMs": 6669
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b4-65c3-7686-8371-995169fbe51b",
+      "delayMs": 1373
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b4-8d27-7d4f-bc98-a5b5767186e1",
+      "delayMs": 10323
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b5-4b7d-7193-9457-5545fe476edc",
+      "delayMs": 823
+    },
+    {
+      "target": "engine",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b6-ac74-7da8-a89f-279bbd413923",
+      "delayMs": 2518
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b7-9671-7c27-9ef6-58bb438255c4",
+      "delayMs": 583
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b8-24fb-7046-bc1d-76ea9578f5b8",
+      "delayMs": 457
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b8-34fc-74e3-bdf1-aaa980bcc910",
+      "delayMs": 1014
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b8-471c-76b8-b746-8a914d3e6475",
+      "delayMs": 13019
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b8-85dc-75d9-8547-9980e0bdf701",
+      "delayMs": 380
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b8-91fd-753f-b209-192401b62fef",
+      "delayMs": 10088
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b9-3396-7860-9809-94c09e21b0f6",
+      "delayMs": 2040
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b9-765b-7c1f-9437-4b92e8d5189f",
+      "delayMs": 1419
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b9-a7a8-777f-98ac-24f80ab0e675",
+      "delayMs": 1090
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7b9-b9fb-70e0-8bc5-d2f86ce82766",
+      "delayMs": 5723
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7b9-e4a6-7290-894e-ae95efbf98cf",
+      "delayMs": 1527
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7b9-ff69-7590-bf56-b58aabd9a582",
+      "delayMs": 9428
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7ba-3f23-7136-82b1-c4fd8353cdd7",
+      "delayMs": 186
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ba-5005-7647-a1fc-a11c5ebc4e3c",
+      "delayMs": 9052
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7ba-7f6e-7006-b6d1-38c5f732d078",
+      "delayMs": 881
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7ba-a7c8-722d-87e6-8a263d2aed5e",
+      "delayMs": 7591
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7ba-d092-76a6-bd47-b5c124d0f2ab",
+      "delayMs": 1572
+    },
+    {
+      "target": "engine",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7ba-ed98-709f-bb37-62a763c3413d",
+      "delayMs": 12307
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bb-358c-719e-8bb3-336aad346069",
+      "delayMs": 760
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bb-43d1-735a-9d40-9a4c064a12f2",
+      "delayMs": 3847
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bb-6be2-773d-a721-b6d20b107d89",
+      "delayMs": 0
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bb-71fb-70a0-bb48-27879afca712",
+      "delayMs": 7276
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bb-ca12-74e3-848c-77ac10ba4a07",
+      "delayMs": 120
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bc-1522-7d8a-a816-d301ee0e5a60",
+      "delayMs": 8751
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bc-5a8e-7747-9bab-7b8687062962",
+      "delayMs": 1149
+    },
+    {
+      "target": "engine",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bc-65c4-781e-ad9b-68e7067066b3",
+      "delayMs": 11238
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bc-9c46-7c75-820e-8d3e9dc6269f",
+      "delayMs": 1269
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bc-b212-76f6-8ca1-aa58d644cb6b",
+      "delayMs": 7951
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bc-df06-7778-a596-d7aef430ff40",
+      "delayMs": 645
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bc-f0af-7604-9169-e25d3f6904a6",
+      "delayMs": 12479
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bd-2b19-7550-a9dc-1ec10fe6e96a",
+      "delayMs": 2127
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bd-3e91-76f3-aa11-28a16abbc8a2",
+      "delayMs": 5783
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bd-591c-72b5-9f27-bc239c851ecd",
+      "delayMs": 2025
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bd-7265-7a9b-b5f9-b990f675a262",
+      "delayMs": 4110
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bd-85e0-7cf3-b25c-1fa884c815c1",
+      "delayMs": 1044
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bd-9bfd-7643-b703-88da80ed1f33",
+      "delayMs": 4751
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bd-c296-70c3-89da-31dc6869c0d6",
+      "delayMs": 366
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bd-cf03-729f-bdda-55c3a7e49a26",
+      "delayMs": 8112
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bd-f2e9-7527-9eee-3bd20fb5e582",
+      "delayMs": 1288
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7be-0a7b-7b30-88fc-ce0bba910d7b",
+      "delayMs": 5382
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7be-31b1-7b39-bb06-f91e263e4892",
+      "delayMs": 827
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7be-48db-765a-bdee-e52b5c667d88",
+      "delayMs": 5629
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7be-61e6-774a-b538-9ad7c624a121",
+      "delayMs": 2068
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7be-71cc-7d10-a9ae-71ebbd9af8bf",
+      "delayMs": 3021
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7be-a6d4-7767-82b6-8f0e4e5b3089",
+      "delayMs": 790
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7be-bb70-72b1-8982-6a8781760bce",
+      "delayMs": 5373
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7be-d444-7f9a-955e-09cbce4e684f",
+      "delayMs": 1020
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7be-e662-7d24-8316-d9592a3901e6",
+      "delayMs": 161
+    },
+    {
+      "target": "engine",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7be-fbb2-771f-b23e-3a1d2fd78406",
+      "delayMs": 1718
+    },
+    {
+      "target": "postgres",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bf-1366-7511-8f54-03e8454d99fc",
+      "delayMs": 11701
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7bf-527a-77d9-9b50-b50c1457d0e7",
+      "delayMs": 319
+    },
+    {
+      "target": "app",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bf-6c57-7157-9c63-a7711538f7e4",
+      "delayMs": 11285
+    },
+    {
+      "target": "app",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bf-a4a7-7fa4-b589-19064be0c89e",
+      "delayMs": 1075
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7bf-bd77-77cd-ba61-6b785705ea1c",
+      "delayMs": 12540
+    },
+    {
+      "target": "engine",
+      "hitLive": true,
+      "state": "succeeded",
+      "attemptId": "01a2c7bf-f2a7-7064-9993-feb1eb1edd28",
+      "delayMs": 1824
+    },
+    {
+      "target": "worker",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7c0-0f0e-701b-8d7d-b61addd2e99d",
+      "delayMs": 9989
+    },
+    {
+      "target": "worker",
+      "hitLive": false,
+      "state": "succeeded",
+      "attemptId": "01a2c7c0-3d7c-724c-8260-7d5de09630a3",
+      "delayMs": 1518
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7c0-4fff-7c50-a229-316462ec070b",
+      "delayMs": 11012
+    },
+    {
+      "target": "postgres",
+      "hitLive": true,
+      "state": "interrupted",
+      "attemptId": "01a2c7c0-9350-7abd-98b0-53bdacc39260",
+      "delayMs": 774
+    }
+  ]
+}

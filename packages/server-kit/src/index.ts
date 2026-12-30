@@ -4,6 +4,7 @@ export * from "./config.ts";
 export * from "./db.ts";
 export * from "./errors.ts";
 export * from "./events.ts";
+export * from "./live.ts";
 export * from "./log.ts";
 export * from "./migrate.ts";
 export * from "./store.ts";

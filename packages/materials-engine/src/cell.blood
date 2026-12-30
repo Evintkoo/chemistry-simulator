@@ -45,15 +45,21 @@ priv fn wrap_axis(x: f64, l: f64) -> (f64, i32) {
     (w, k.to_i32())
 }
 
-/// Wraps `x` into the box and adds the crossed box counts to `image` (three entries).
+// Adds `crossed` to the image count; a count that would leave i32 makes the coordinate NaN.
+priv fn count(mut image: [i32], k: u64, crossed: (f64, i32)) -> f64 {
+    let sum = image[k].to_i64() + crossed.1.to_i64()
+    if sum < -2147483648 || sum > 2147483647 { return std.f64.NAN }
+    image[k] = sum.to_i32()
+    crossed.0
+}
+
+/// Wraps `x` into the box and adds the crossed box counts to `image` (three entries). A
+/// coordinate that cannot be represented comes back NaN, for the caller's finite check.
 pub fn Cell.wrap(c: Cell, x: core.vec3.Vec3, mut image: [i32]) -> core.vec3.Vec3 {
-    let a = wrap_axis(x.x, c.lx)
-    let b = wrap_axis(x.y, c.ly)
-    let d = wrap_axis(x.z, c.lz)
-    image[0] = image[0] + a.1
-    image[1] = image[1] + b.1
-    image[2] = image[2] + d.1
-    core.vec3.Vec3 { x: a.0, y: b.0, z: d.0 }
+    let a = count(mut image, 0, wrap_axis(x.x, c.lx))
+    let b = count(mut image, 1, wrap_axis(x.y, c.ly))
+    let d = count(mut image, 2, wrap_axis(x.z, c.lz))
+    core.vec3.Vec3 { x: a, y: b, z: d }
 }
 
 pub fn Cell.unwrapped(c: Cell, x: core.vec3.Vec3, image: [i32]) -> core.vec3.Vec3 {

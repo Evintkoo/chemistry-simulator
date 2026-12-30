@@ -103,3 +103,22 @@ test "estimate_matches_shared_fixture" {
         }
     }
 }
+
+test "huge_step_counts_are_refused_not_trapped" {
+    let md = config(256, nve(std.u64.MAX), 2048)?
+    md.sampling = mat.config.Sampling { warmup_steps: 0, thermo_stride: 1, trajectory_stride: 1 }
+    let r = try mat.estimate.estimate(md, 0)
+    assert r is .Err(.BudgetExceeded { .. })
+}
+
+// steps.bsar holds u32 step numbers.
+test "steps_above_u32_are_refused" {
+    let wide = mat.config.Sampling { warmup_steps: 0, thermo_stride: 1000000, trajectory_stride: 1000000 }
+    let fits = config(256, nve(4294967295), 2048)?
+    fits.sampling = wide
+    assert mat.estimate.estimate(fits, 0)?.atoms == 256
+    let over = config(256, nve(4294967296), 2048)?
+    over.sampling = wide
+    let r = try mat.estimate.estimate(over, 0)
+    assert r is .Err(.BudgetExceeded { .. })
+}

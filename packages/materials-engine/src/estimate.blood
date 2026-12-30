@@ -16,6 +16,16 @@ priv const RDF_BUFFER_BYTES: u64 = 8 * MIB
 priv fn mul(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_mul(a, b)? }
 priv fn add(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_add(a, b)? }
 
+// The frame and thermo rows kept for `steps` at a stride, counting row 0.
+priv fn rows_at(steps: u64, stride: u64) -> u64 fails { core.errors.SimError } { add(steps / stride, 1)? }
+
+// Step numbers of frames are stored as u32 (`steps.bsar`), so a longer run cannot be written.
+priv fn step_limit(steps: u64) -> u64 fails { core.errors.SimError } {
+    let limit = std.u32.MAX.to_u64()
+    if steps > limit { fail core.errors.SimError.BudgetExceeded { need: steps, limit } }
+    steps
+}
+
 // Pairs per atom in the half list.
 priv fn pairs_per_atom(c: mat.config.MatConfig, n: u64) -> u64 fails { core.errors.SimError } {
     let reach = c.model.cutoff + c.skin()
@@ -59,8 +69,8 @@ pub fn estimate(c: mat.config.MatConfig, input_bytes: u64) -> Estimate fails { c
     let trajectory = c.sampling.trajectory_stride
     if thermo == 0 || trajectory == 0 { fail core.errors.SimError.InvalidShape { at: "sampling" } }
     let e = match c.sampler {
-        .Some(.Nve { steps, .. }) => run_estimate(c, n, steps, steps / trajectory + 1, steps / thermo + 1, false)?,
-        .Some(.McNvt { moves, .. }) => run_estimate(c, n, moves, moves / trajectory + 1, moves / thermo + 1, true)?,
+        .Some(.Nve { steps, .. }) => run_estimate(c, n, step_limit(steps)?, rows_at(steps, trajectory)?, rows_at(steps, thermo)?, false)?,
+        .Some(.McNvt { moves, .. }) => run_estimate(c, n, step_limit(moves)?, rows_at(moves, trajectory)?, rows_at(moves, thermo)?, true)?,
         .Some(.Relax { max_steps, .. }) => run_estimate(c, n, max_steps, 1, max_steps, false)?,
         .None => Estimate { atoms: n, frames: 0, memory_bytes: analyze_bytes(c.definition, input_bytes)?, disk_bytes: 0, pair_evals: 0 },
     }

@@ -14,6 +14,10 @@ export const MAX_AO = 64;
 export const MAX_GRID = 128;
 /** A larger threshold drops integrals that change the energy visibly. */
 export const MAX_SCREENING = 1e-6;
+/** The engine stores the step of a frame as a u32. */
+export const MAX_STEPS = 4294967295;
+/** The engine reads no more extra electrons than this. */
+const MIN_CHARGE = -128;
 
 /**
  * An earlier run used as input. Pass only `succeeded` and `accepted` attempts; a named input without
@@ -94,12 +98,17 @@ function outOfRange(config: Record<string, unknown>): void {
     if (typeof value === "number" && (value < min || value > max)) science(path, `${path} must be from ${min} to ${max}`);
   };
   const definition = record(config.definition);
+  // The engines read these as u64; a number past the exact integers does not arrive as one.
+  const sampling = record(config.sampling);
+  for (const key of ["warmup_steps", "thermo_stride", "trajectory_stride"]) {
+    inside(sampling[key], -Infinity, Number.MAX_SAFE_INTEGER, `/sampling/${key}`);
+  }
   inside(definition.bins, 1, 10000, "/definition/bins");
   inside(definition.max_lag_frames, 1, Infinity, "/definition/max_lag_frames");
   if (typeof definition.r_max === "number" && definition.r_max <= 0) science("/definition/r_max", "r_max must be positive");
   const sampler = record(config.sampler);
   inside(sampler.moves, 1, Infinity, "/sampler/moves");
-  inside(sampler.max_steps, 1, Infinity, "/sampler/max_steps");
+  inside(sampler.max_steps, 1, Number.MAX_SAFE_INTEGER, "/sampler/max_steps");
   inside(record(config.scf).max_iterations, 1, 1000, "/scf/max_iterations");
   inside(record(config.integrals).screening_threshold, 0, MAX_SCREENING, "/integrals/screening_threshold");
   const shape = record(config.grid).shape;
@@ -142,8 +151,13 @@ function materialsRules(config: AnyConfig, structure: CanonicalStructure, inputs
   }
   if (sampling.thermo_stride === 0) science("/sampling/thermo_stride", "a stride of 0 records nothing"); // M8
   if (sampling.trajectory_stride === 0) science("/sampling/trajectory_stride", "a stride of 0 records nothing");
-  const length = config.action === "md" ? sampler!.steps! : config.action === "mc" ? sampler!.moves! : null;
-  if (length !== null && sampling.warmup_steps > length) science("/sampling/warmup_steps", "warmup is longer than the run");
+  if (config.action === "md" || config.action === "mc") {
+    const key = config.action === "md" ? "steps" : "moves";
+    const length = sampler![key]!;
+    if (length === 0) science(`/sampler/${key}`, `${key} must be at least 1`);
+    if (length > MAX_STEPS) overBudget(`at most ${MAX_STEPS} ${key}`, `/sampler/${key}`);
+    if (sampling.warmup_steps > length) science("/sampling/warmup_steps", "warmup is longer than the run");
+  }
   if (config.remove_com && atoms < 2) science("/remove_com", "removing the centre of mass motion needs 2 atoms"); // M9
   if (config.action === "analyze") analyzeRules(config, s, inputs);
 }
@@ -188,7 +202,8 @@ type Molecule = { atoms: Atom[]; charge: number; multiplicity: number };
 /** Q1 and the element range of Q2; they need no parameters. */
 function moleculeRules(s: Molecule): void {
   const atoms = s.atoms;
-  if (atoms.length === 0 || atoms.length > MAX_QUANTUM_ATOMS || new Set(atoms.map((a) => a.id)).size !== atoms.length) {
+  if (atoms.length === 0 || atoms.length > MAX_QUANTUM_ATOMS || new Set(atoms.map((a) => a.id)).size !== atoms.length ||
+    !atoms.every((a) => Number.isSafeInteger(a.id) && a.id > 0)) {
     science("/structure/atoms", `1 to ${MAX_QUANTUM_ATOMS} atoms with unique ids are needed`);
   }
   atoms.forEach((a, i) => {
@@ -201,21 +216,29 @@ function quantumRules(config: AnyConfig, inputs: Inputs): void {
   if (s.multiplicity !== 1) science("/structure/multiplicity", "only closed shells (multiplicity 1) are supported"); // Q3
   const electrons = s.atoms.reduce((sum, a) => sum + a.z, 0) - s.charge;
   if (electrons <= 0 || electrons % 2 !== 0) science("/structure/charge", `${electrons} electrons: an even positive number is needed`); // Q4
+  if (s.charge < MIN_CHARGE) science("/structure/charge", `the charge must be at least ${MIN_CHARGE}`);
   if (closePair(s.atoms.map((a) => a.xyz_bohr), MIN_NUCLEAR_DISTANCE, null) !== null) {
     science("/structure", "two nuclei are closer than 0.1 bohr", "overlapping_atoms"); // Q5
   }
   const n = aoCount(s.atoms, config.basis!.shells);
   if (n > MAX_AO) overBudget(`${n} basis functions; at most ${MAX_AO}`, "/basis"); // Q6
+  if (electrons / 2 > n) science("/structure/charge", `${electrons} electrons do not fit in ${n} orbitals`);
+  for (const key of ["energy_tol_hartree", "density_rms_tol", "residual_tol"] as const) {
+    if (!(config.scf![key] > 0)) science(`/scf/${key}`, `${key} must be positive`);
+  }
+  if (!(config.algebra!.overlap_eigenvalue_threshold > 0)) {
+    science("/algebra/overlap_eigenvalue_threshold", "overlap_eigenvalue_threshold must be positive");
+  }
   if (config.scf!.damping < 0 || config.scf!.damping >= 1) science("/scf/damping", "damping must be in [0, 1)"); // Q7
   if (config.action !== "field") return;
   const [a, b, c] = config.grid!.axes;
   const volume = a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-  if (volume === 0) science("/grid/axes", "the grid axes are coplanar"); // Q8
+  if (!Number.isFinite(volume) || volume === 0) science("/grid/axes", "the grid axes are coplanar or too long"); // Q8
   if (config.orbital_index! < 0 || config.orbital_index! >= n) science("/orbital_index", `orbital_index must be 0 to ${n - 1}`); // Q9
   const scf = inputs.get("scf")!.config;
-  const nuclei = (m: Molecule) => m.atoms.map((atom) => [atom.z, atom.xyz_bohr]);
-  if (!same(nuclei(s), nuclei(scf.structure as unknown as Molecule)) || config.basis!.sha256 !== scf.basis!.sha256) {
-    science("/inputs", "nuclei or basis differ from the scf run"); // Q10
+  const molecule = (m: Molecule) => [m.charge, m.atoms.map((atom) => [atom.z, atom.xyz_bohr])];
+  if (!same(molecule(s), molecule(scf.structure as unknown as Molecule)) || config.basis!.sha256 !== scf.basis!.sha256) {
+    science("/inputs", "nuclei, charge or basis differ from the scf run"); // Q10
   }
 }
 

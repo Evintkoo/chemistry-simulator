@@ -18,7 +18,8 @@ export type AnyConfig = {
   definition?: { kind: string; bins?: number; r_max?: number; max_lag_frames?: number };
   basis?: { name: string; sha256: string; shells: Shell[] };
   method?: string;
-  scf?: { max_iterations: number; damping: number };
+  scf?: { max_iterations: number; damping: number; energy_tol_hartree: number; density_rms_tol: number; residual_tol: number };
+  algebra?: { overlap_eigenvalue_threshold: number };
   integrals?: { provider: string };
   quantity?: string;
   orbital_index?: number;

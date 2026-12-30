@@ -3,6 +3,9 @@ import type { CanonicalStructure, Issue, MaterialsStructure, QuantumStructure } 
 
 export const MAX_MATERIALS_ATOMS = 32768;
 export const MAX_QUANTUM_ATOMS = 64;
+/** The engine's atom ids are u32, its image counts i32, and it wraps at most this many boxes away. */
+const MAX_ID = 4294967295;
+const MAX_WRAP = 1e6;
 export const MIN_MATERIALS_DISTANCE = 1e-8; // sigma
 export const MIN_NUCLEAR_DISTANCE = 0.1; // bohr
 
@@ -50,6 +53,8 @@ const MAX_ATOMIC_NUMBER = 10;
 
 const issue = (path: string, code: string, message: string): Issue => ({ path, code, message });
 
+const int32 = (v: number) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647;
+
 const finite3 = (v: readonly number[]) => v.length === 3 && v.every(Number.isFinite);
 
 function idIssues(ids: readonly number[], path: string): Issue[] {
@@ -65,6 +70,7 @@ function materialsIssues(s: MaterialsStructure): Issue[] {
     return [issue("/atoms", "length_mismatch", "atom arrays differ in length")];
   }
   const issues = idIssues(ids, "/atoms/ids");
+  if (ids.some((id) => id > MAX_ID)) issues.push(issue("/atoms/ids", "invalid_id", `atom ids must be at most ${MAX_ID}`));
   if (s.species.length !== 1 || species_index.some((k) => k !== 0)) {
     issues.push(issue("/species", "single_species", "exactly one species with index 0 is supported"));
   }
@@ -73,10 +79,15 @@ function materialsIssues(s: MaterialsStructure): Issue[] {
   if (!cellOk) issues.push(issue("/cell", "invalid_cell", "the cell needs three finite positive edges"));
   const positionsOk = positions.every(finite3);
   if (!positionsOk) issues.push(issue("/atoms/positions", "non_finite", "positions must be finite"));
-  if (!images.every((v) => v.length === 3 && v.every(Number.isInteger))) {
-    issues.push(issue("/atoms/images", "invalid_image", "images must be integers"));
-  }
+  const imagesOk = images.every((v) => v.length === 3 && v.every(int32));
+  if (!imagesOk) issues.push(issue("/atoms/images", "invalid_image", "images must be 32-bit integers"));
   if (cellOk && positionsOk) {
+    // The engine wraps each position into the cell and adds the boxes crossed to the image.
+    const wrappable = positions.every((p, i) => p.every((x, a) => {
+      const boxes = Math.floor(x / s.cell[a]);
+      return Math.abs(boxes) < MAX_WRAP && (!imagesOk || int32(images[i][a] + boxes));
+    }));
+    if (!wrappable) issues.push(issue("/atoms/positions", "out_of_range", "a position is too far outside the cell"));
     const pair = closePair(positions, MIN_MATERIALS_DISTANCE, s.cell);
     if (pair !== null) {
       issues.push(issue("/atoms/positions", "overlapping_atoms", `atoms ${ids[pair[0]]} and ${ids[pair[1]]} overlap`));

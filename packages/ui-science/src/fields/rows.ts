@@ -1,11 +1,12 @@
 import type { ArtifactInfo } from "@bstudio/contracts";
-import { MAX_ARTIFACT_CHUNK_BYTES } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
 
 export type TypedArray = Float64Array | Float32Array | Uint32Array | Int32Array;
 export type ReadErrorCode = "shape" | "range" | "length" | "header" | "integrity" | "http";
 export type RowSource = (offset: number, count: number, signal?: AbortSignal) => Promise<Result<Uint8Array, ReadErrorCode>>;
 
+/** The API's limit. A copy, as UI packages take only types from contracts; rows.test.ts keeps it equal. */
+export const MAX_ARTIFACT_CHUNK_BYTES = 8_388_608;
 const MAX_READ_BYTES = 268_435_456;
 // Payloads are little-endian, as is every platform the app runs on.
 const ARRAYS = { f64: Float64Array, f32: Float32Array, u32: Uint32Array, i32: Int32Array };

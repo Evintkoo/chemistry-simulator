@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { ArtifactInfo } from "../../../contracts/src/api.ts";
-import { interpretRowResponse, planRows, readRows, rowBytes, type RowSource } from "./rows.ts";
+import { type ArtifactInfo, MAX_ARTIFACT_CHUNK_BYTES as API_CHUNK_BYTES } from "../../../contracts/src/api.ts";
+import { interpretRowResponse, MAX_ARTIFACT_CHUNK_BYTES, planRows, readRows, rowBytes, type RowSource } from "./rows.ts";
 import { artifact, counting } from "./testdata/artifact.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "bsar-"));
@@ -39,6 +39,10 @@ describe("rows", () => {
     expect(requests).toEqual([[2, 1]]);
     for (let frame = 0; frame < 4; frame += 1) expect(await read(source, a, frame, 1)).toEqual(range(frame * 9, frame * 9 + 9));
     expect(await read(source, a, 4, 1)).toBe("range");
+  });
+
+  it("uses the API's chunk limit", () => {
+    expect(MAX_ARTIFACT_CHUNK_BYTES).toBe(API_CHUNK_BYTES);
   });
 
   it("plans windows that cover each row once", () => {

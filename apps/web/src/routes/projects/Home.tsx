@@ -52,8 +52,8 @@ export function HomeView(p: HomeViewProps) {
   // A card with "Set up" replaces the edition starter of the same example.
   const starters = p.starters.filter((c) => !p.examples?.some((e) => e.starterId === c.starter.id));
   return (
-    <HomeTemplate heading="Examples and projects">
-      <p className="home-lead">Pick an example and watch it being calculated, atom by atom. No settings needed.</p>
+    <HomeTemplate heading="Watch atoms and electrons being calculated">
+      <p className="home-lead">Pick an example and press Run live. The real calculation runs on this computer; there is nothing to set up.</p>
       {offline !== null ? (
         <div className="home-offline" role="alert">
           <span>The server is not reachable. Start B-Studio on this computer; this page reconnects by itself.</span>

@@ -48,7 +48,7 @@ test("W06-06 project lifecycle, delete and restore", async ({ page, context }) =
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("can be restored for 30 days");
   await dialog.getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Watch atoms and electrons being calculated" })).toBeVisible();
   await page.goto(`/materials/projects/${materials.projectId}`);
   await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 

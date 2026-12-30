@@ -17,7 +17,7 @@
     "validity": "accepted",
     "artifacts": [
       {
-        "name": "thermo",
+        "name": "thermo.bsar",
         "kind": "thermo",
         "path": "thermo.bsar",
         "sha256": "7cb05d6af68f00b7cce9a5b25ce27651eaeae967d7009a817146cdbdaa6327d8",
@@ -30,7 +30,7 @@
         "units": "mixed"
       },
       {
-        "name": "positions",
+        "name": "positions.bsar",
         "kind": "positions",
         "path": "positions.bsar",
         "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
@@ -44,7 +44,7 @@
         "units": "sigma"
       },
       {
-        "name": "images",
+        "name": "images.bsar",
         "kind": "images",
         "path": "images.bsar",
         "sha256": "f02f72d775a04fc917d3dd438a8da2b65b90cc5ad3fb0bbecb1b87f48b0b4ad7",
@@ -58,7 +58,7 @@
         "units": ""
       },
       {
-        "name": "steps",
+        "name": "steps.bsar",
         "kind": "steps",
         "path": "steps.bsar",
         "sha256": "1ce1eedb1b1578766e304e2362d6de68ffc2a7f12d9d5d23438d4177b51af86b",
@@ -70,7 +70,7 @@
         "units": ""
       },
       {
-        "name": "checkpoint",
+        "name": "checkpoint.bin",
         "kind": "checkpoint",
         "path": "checkpoint.bin",
         "sha256": "5f0d267a357fdf30bf5fcd659f3ebe12c7c41f71b0e776944f4c1b0880c42200",
@@ -80,7 +80,7 @@
         "units": ""
       },
       {
-        "name": "diagnostics",
+        "name": "diagnostics.jsonl",
         "kind": "diagnostics",
         "path": "diagnostics.jsonl",
         "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
@@ -90,7 +90,7 @@
         "units": ""
       },
       {
-        "name": "velocities_final",
+        "name": "velocities_final.bsar",
         "kind": "velocities",
         "path": "velocities_final.bsar",
         "sha256": "7d553a70bf90a1239010976b974a33038ad91060e011a229b3074adb95998c55",
@@ -240,7 +240,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000030",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "thermo",
+      "name": "thermo.bsar",
       "kind": "thermo",
       "sha256": "7cb05d6af68f00b7cce9a5b25ce27651eaeae967d7009a817146cdbdaa6327d8",
       "bytes": 40168,
@@ -255,7 +255,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000031",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "positions",
+      "name": "positions.bsar",
       "kind": "positions",
       "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
       "bytes": 620672,
@@ -271,7 +271,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000032",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "images",
+      "name": "images.bsar",
       "kind": "images",
       "sha256": "f02f72d775a04fc917d3dd438a8da2b65b90cc5ad3fb0bbecb1b87f48b0b4ad7",
       "bytes": 310400,
@@ -287,7 +287,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000033",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "steps",
+      "name": "steps.bsar",
       "kind": "steps",
       "sha256": "1ce1eedb1b1578766e304e2362d6de68ffc2a7f12d9d5d23438d4177b51af86b",
       "bytes": 936,
@@ -301,7 +301,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000034",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "checkpoint",
+      "name": "checkpoint.bin",
       "kind": "checkpoint",
       "sha256": "5f0d267a357fdf30bf5fcd659f3ebe12c7c41f71b0e776944f4c1b0880c42200",
       "bytes": 64,
@@ -313,7 +313,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000035",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "diagnostics",
+      "name": "diagnostics.jsonl",
       "kind": "diagnostics",
       "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
       "bytes": 64,
@@ -325,7 +325,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000036",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "velocities_final",
+      "name": "velocities_final.bsar",
       "kind": "velocities",
       "sha256": "7d553a70bf90a1239010976b974a33038ad91060e011a229b3074adb95998c55",
       "bytes": 6272,

@@ -17,7 +17,7 @@
     "validity": "partial",
     "artifacts": [
       {
-        "name": "relax_trace",
+        "name": "relax_trace.bsar",
         "kind": "relax_trace",
         "path": "relax_trace.bsar",
         "sha256": "d0dd3e932f4caa993a5740844378c5f45598b6c9aa8a6fb561fa8501be73136d",
@@ -30,7 +30,7 @@
         "units": "mixed"
       },
       {
-        "name": "positions",
+        "name": "positions.bsar",
         "kind": "positions",
         "path": "positions.bsar",
         "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
@@ -43,7 +43,7 @@
         "units": "sigma"
       },
       {
-        "name": "ids",
+        "name": "ids.bsar",
         "kind": "ids",
         "path": "ids.bsar",
         "sha256": "9d664189fa0c02e242dd2e49a8cf305208b01e0df06ef37b74643bce990df8a3",
@@ -55,7 +55,7 @@
         "units": ""
       },
       {
-        "name": "diagnostics",
+        "name": "diagnostics.jsonl",
         "kind": "diagnostics",
         "path": "diagnostics.jsonl",
         "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
@@ -201,7 +201,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000040",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "relax_trace",
+      "name": "relax_trace.bsar",
       "kind": "relax_trace",
       "sha256": "d0dd3e932f4caa993a5740844378c5f45598b6c9aa8a6fb561fa8501be73136d",
       "bytes": 12064,
@@ -216,7 +216,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000041",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "positions",
+      "name": "positions.bsar",
       "kind": "positions",
       "sha256": "d1e236c9eb644cff179c262cf5bf9a471a3202aeb1d5f9424e318ef06cb593eb",
       "bytes": 160,
@@ -231,7 +231,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000042",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "ids",
+      "name": "ids.bsar",
       "kind": "ids",
       "sha256": "9d664189fa0c02e242dd2e49a8cf305208b01e0df06ef37b74643bce990df8a3",
       "bytes": 80,
@@ -245,7 +245,7 @@
     {
       "id": "00000000-0000-4000-8000-000000000043",
       "attemptId": "00000000-0000-4000-8000-000000000006",
-      "name": "diagnostics",
+      "name": "diagnostics.jsonl",
       "kind": "diagnostics",
       "sha256": "bc59a2ebba2086d586ec0795f84a6a5a76a3cb1ccf2f99b0d82f65ecd070804d",
       "bytes": 64,

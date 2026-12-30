@@ -71,7 +71,7 @@ it("rule R2", () => {
   const heavy = md({ sampler: { kind: "nve", dt: 0.002, steps: 100000 }, sampling: { ...common.sampling, trajectory_stride: 1 },
     execution: { ...common.execution, memory_budget_mib: 4096 } });
   expectRefused(lattice(20, 0.8442), heavy, "scientific_validation", path, MATERIALS, [], "budget_exceeded");
-});
+}, 60_000); // the last case validates 32000 atoms, several seconds when every line is counted
 
 it("rule R3", () => {
   expectRefused(solid, md(), "unsupported", "/action", { actions: ["mc"], basisSets: [] });

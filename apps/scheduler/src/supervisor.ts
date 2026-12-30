@@ -122,6 +122,28 @@ async function stageInput(deps: Deps, attemptId: string, dir: string): Promise<s
   return manifest.sha256;
 }
 
+/** The C2 `run` request; an export's REPLAY.md prints the same one. */
+export function runRequest(o: {
+  jobId: string;
+  attemptId: string;
+  configSha256: string;
+  inputs: readonly InputRef[];
+  memoryBudgetMib: number;
+}) {
+  return {
+    protocol: "1.0",
+    type: "request",
+    request_id: o.attemptId,
+    action: "run",
+    job_id: o.jobId,
+    attempt_id: o.attemptId,
+    config_ref: "config.json",
+    config_sha256: o.configSha256,
+    inputs: o.inputs,
+    memory_budget_mib: o.memoryBudgetMib,
+  };
+}
+
 export type Stage = {
   readonly attemptDir: string;
   readonly inDir: string;
@@ -287,18 +309,13 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
           command,
         ),
         options: spawnOptions(deps.slot, staged.attemptDir),
-        request: {
-          protocol: "1.0",
-          type: "request",
-          request_id: claim.attemptId,
-          action: "run",
-          job_id: claim.jobId,
-          attempt_id: claim.attemptId,
-          config_ref: "config.json",
-          config_sha256: staged.configSha256,
+        request: runRequest({
+          jobId: claim.jobId,
+          attemptId: claim.attemptId,
+          configSha256: staged.configSha256,
           inputs: staged.inputs,
-          memory_budget_mib: claim.memoryBudgetMib,
-        },
+          memoryBudgetMib: claim.memoryBudgetMib,
+        }),
         jobId: claim.jobId,
         attemptId: claim.attemptId,
         timeoutMs: staged.wallLimitS * 1000,

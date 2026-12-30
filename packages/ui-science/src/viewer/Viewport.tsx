@@ -48,6 +48,13 @@ export function Viewport(p: ViewportProps & { hasWebgl2?(): boolean }) {
     };
   }, [gl, p.captureRef]);
 
+  // Letting go of the old renderer first: unmounting it loses its context once more.
+  const retry = () => {
+    setGl(null);
+    setLost(false);
+    setGeneration(generation + 1);
+  };
+
   const rows = useMemo(
     () => (flat
       ? p.scene.atoms.map((a) => ({ id: a.id, species: a.species, raw: a.position.map(String) as [string, string, string] }))
@@ -80,7 +87,7 @@ export function Viewport(p: ViewportProps & { hasWebgl2?(): boolean }) {
         <>
           <p role="status">{available ? "The 3D view stopped working." : "3D view is not available in this browser."}</p>
           {available && (
-            <Button variant="secondary" onPress={() => { setLost(false); setGeneration(generation + 1); }}>Retry 3D</Button>
+            <Button variant="secondary" onPress={retry}>Retry 3D</Button>
           )}
           <Projection2D
             label={p.label}

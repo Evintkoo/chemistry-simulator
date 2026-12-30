@@ -1,0 +1,87 @@
+namespace mat.estimate
+
+priv fn config(n: u64, sampler: Option<mat.config.Sampler>, budget_mib: u64) -> mat.config.MatConfig fails { core.errors.SimError } {
+    // Density 0.8: the cube that holds n atoms.
+    let l = std.f64.cbrt(n.to_f64() / 0.8)
+    let ids: Vec<u32> = Vec.with_capacity(n)
+    for i in 0..n { ids.push(i.to_u32() + 1) }
+    mat.config.MatConfig {
+        schema_version: "1.0",
+        edition: "materials",
+        action: "md",
+        units: "lj_reduced",
+        seed: 1,
+        structure: mat.structure.StructureDoc {
+            schema: "structure.materials/1",
+            cell: [l, l, l],
+            species: ["A"],
+            mass: 1.0,
+            atoms: mat.structure.AtomsDoc { ids, species_index: [], positions: [], images: [] },
+            provenance: mat.structure.Provenance { kind: "test", params: "{}", parent_sha256: .None },
+        },
+        model: mat.config.Model { kind: "lj_12_6", sigma: 1.0, epsilon: 1.0, cutoff: 2.5, cutoff_mode: mat.lj.Cutoff.ForceShift },
+        neighbors: mat.config.Neighbors.Verlet { skin: 0.3 },
+        initial_temperature: 1.2,
+        remove_com: true,
+        sampler,
+        definition: .None,
+        inputs: .None,
+        sampling: mat.config.Sampling { warmup_steps: 0, thermo_stride: 10, trajectory_stride: 100 },
+        execution: mat.config.Execution { backend: "scalar", threads: 1, memory_budget_mib: budget_mib },
+    }
+}
+
+priv fn nve(steps: u64) -> Option<mat.config.Sampler> {
+    .Some(mat.config.Sampler.Nve { dt: 0.002, steps })
+}
+
+test "estimate_formula" {
+    // nb = ceil(4 pi/3 * 2.8^3 * 0.8 / 2) + 1 = ceil(36.78) + 1 = 38; frames = 101
+    // memory = 16777216 + 256*256 + 6*256*38 + 36*256*101 + 96*1001 = 17928032
+    let e = mat.estimate.estimate(config(256, nve(10000), 2048)?, 0)?
+    assert e.atoms == 256
+    assert e.frames == 101
+    assert e.memory_bytes == 17928032
+    assert e.disk_bytes == 36 * 256 * 101 + 96 * 1001 + 128 * 256
+    assert e.pair_evals == 10000 * 256 * 38
+}
+
+test "estimate_rejects_huge" {
+    let r = try mat.estimate.estimate(config(256, nve(1000000000000), 2048)?, 0)
+    assert r is .Err(.BudgetExceeded { .. })
+}
+
+test "estimate_analyze" {
+    let e = mat.estimate.estimate(config(256, .None, 2048)?, 1000)?
+    assert e.memory_bytes == 16778216
+}
+
+test "budget_boundary" {
+    let e = mat.estimate.estimate(config(256, .None, 17)?, 1048576)?
+    assert e.memory_bytes == 17825792
+    let r = try mat.estimate.estimate(config(256, .None, 17)?, 1048577)
+    assert r is .Err(.BudgetExceeded { .. })
+}
+
+test "too_many_atoms_estimate" {
+    let r = try mat.estimate.estimate(config(32769, nve(10), 2048)?, 0)
+    assert r is .Err(.BudgetExceeded { .. })
+}
+
+// The cases and their expected bytes are plan 01's shared fixture.
+@derive(std.Json)
+priv struct Case { name: str, config: mat.config.MatConfig, expected_memory_bytes: u64, working: str }
+
+@derive(std.Json)
+priv struct Cases { cases: Vec<Case> }
+
+test "estimate_matches_shared_fixture" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("packages/contracts/fixtures/estimate/materials.json")?
+        let all: Cases = std.json.decode<Cases>(text)?
+        assert all.cases.len() == 4
+        for c in all.cases {
+            assert mat.estimate.estimate(c.config, 0)?.memory_bytes == c.expected_memory_bytes
+        }
+    }
+}

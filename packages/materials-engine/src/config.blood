@@ -1,0 +1,198 @@
+namespace mat.config
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Model {
+    pub kind: str,
+    pub sigma: f64,
+    pub epsilon: f64,
+    pub cutoff: f64,
+    pub cutoff_mode: mat.lj.Cutoff,
+}
+
+@derive(Copy, std.Json)
+@std.Json(tag: "kind", rename_all: "snake_case", deny_unknown_fields)
+pub enum Neighbors {
+    Direct,
+    Verlet { skin: f64 },
+}
+
+@derive(Copy, std.Json)
+@std.Json(tag: "kind", rename_all: "snake_case", deny_unknown_fields)
+pub enum Sampler {
+    Nve { dt: f64, steps: u64 },
+    McNvt { temperature: f64, moves: u64, initial_step: f64, tune_moves: bool },
+    Relax { force_tol: f64, energy_tol: f64, max_steps: u64 },
+}
+
+@derive(Copy, std.Json)
+@std.Json(tag: "kind", rename_all: "snake_case", deny_unknown_fields)
+pub enum Definition {
+    Rdf { bins: u64, r_max: f64 },
+    Msd { max_lag_frames: u64 },
+    VacancyFormation,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct InputDigest {
+    pub name: str,
+    pub sha256: str,
+}
+
+@derive(Copy, std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Sampling {
+    pub warmup_steps: u64,
+    pub thermo_stride: u64,
+    pub trajectory_stride: u64,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Execution {
+    pub backend: str,
+    pub threads: u64,
+    pub memory_budget_mib: u64,
+}
+
+/// The materials run config (C1).
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct MatConfig {
+    pub schema_version: str,
+    pub edition: str,
+    pub action: str,
+    pub units: str,
+    pub seed: u64,
+    pub structure: mat.structure.StructureDoc,
+    pub model: Model,
+    pub neighbors: Neighbors,
+    pub initial_temperature: f64,
+    pub remove_com: bool,
+    @std.Json(omit_empty: true) pub sampler: Option<Sampler>,
+    @std.Json(omit_empty: true) pub definition: Option<Definition>,
+    @std.Json(omit_empty: true) pub inputs: Option<Vec<InputDigest>>,
+    pub sampling: Sampling,
+    pub execution: Execution,
+}
+
+pub fn MatConfig.cell(c: MatConfig) -> mat.cell.Cell fails { core.errors.SimError } {
+    mat.cell.Cell.new(c.structure.cell)?
+}
+
+pub fn MatConfig.lj(c: MatConfig) -> mat.lj.Lj fails { core.errors.SimError } {
+    mat.lj.Lj.new(c.model.sigma, c.model.epsilon, c.model.cutoff, c.model.cutoff_mode)?
+}
+
+/// The embedded structure with its positions wrapped.
+pub fn MatConfig.system(c: MatConfig) -> mat.structure.Structure fails { core.errors.SimError } {
+    mat.structure.from_doc(c.structure)?
+}
+
+/// Verlet skin; 0 for a direct evaluation.
+pub fn MatConfig.skin(c: MatConfig) -> f64 {
+    match c.neighbors {
+        .Direct => 0.0,
+        .Verlet { skin } => skin,
+    }
+}
+
+priv fn shape(at: str) -> core.errors.SimError { core.errors.SimError.InvalidShape { at: at.clone() } }
+priv fn unsupported(at: str) -> core.errors.SimError { core.errors.SimError.UnsupportedModel { at: at.clone() } }
+
+priv fn positive(x: f64) -> bool { x > 0.0 && std.f64.is_finite(x) }
+
+priv fn check_sampler(c: MatConfig) fails { core.errors.SimError } {
+    let .Some(sampler) = c.sampler else { fail shape("sampler") }
+    if c.definition is .Some(_) { fail shape("definition") }
+    if c.inputs is .Some(_) { fail shape("inputs") }
+    match sampler {
+        .Nve { dt, steps } => {
+            if c.action != "md" { fail shape("sampler") }
+            if !positive(dt) { fail shape("dt") }
+            if steps == 0 { fail shape("steps") }
+            if c.sampling.warmup_steps > steps { fail shape("warmup_steps") }
+            if !positive(c.initial_temperature) { fail shape("initial_temperature") }
+        },
+        .McNvt { temperature, moves, initial_step, .. } => {
+            if c.action != "mc" { fail shape("sampler") }
+            if !positive(temperature) { fail shape("temperature") }
+            if !positive(initial_step) { fail shape("initial_step") }
+            if moves == 0 { fail shape("moves") }
+            if c.sampling.warmup_steps > moves { fail shape("warmup_steps") }
+            if !positive(c.initial_temperature) { fail shape("initial_temperature") }
+            if c.neighbors is .Verlet { .. } { fail unsupported("neighbors") }
+        },
+        .Relax { force_tol, energy_tol, max_steps } => {
+            if c.action != "relax" { fail shape("sampler") }
+            if !positive(force_tol) { fail shape("force_tol") }
+            if !(energy_tol >= 0.0 && std.f64.is_finite(energy_tol)) { fail shape("energy_tol") }
+            if max_steps == 0 { fail shape("max_steps") }
+        },
+    }
+}
+
+priv fn input_names(inputs: [InputDigest], want: [str]) -> bool {
+    if inputs.len() != want.len() { return false }
+    for name in want {
+        let found = false
+        for input in inputs {
+            if input.name == name { found = true }
+        }
+        if !found { return false }
+    }
+    true
+}
+
+priv fn check_analyze(c: MatConfig, cell: mat.cell.Cell) fails { core.errors.SimError } {
+    if c.sampler is .Some(_) { fail shape("sampler") }
+    let .Some(definition) = c.definition else { fail shape("definition") }
+    if c.inputs is .None { fail shape("inputs") }
+    let want: Vec<str> = match definition {
+        .Rdf { bins, r_max } => {
+            if bins == 0 || bins > 10000 { fail shape("bins") }
+            if !(r_max > 0.0 && r_max <= cell.min_length() / 2.0) { fail shape("r_max") }
+            ["run"]
+        },
+        .Msd { max_lag_frames } => {
+            if max_lag_frames == 0 { fail shape("max_lag_frames") }
+            ["run"]
+        },
+        .VacancyFormation => ["pristine", "vacancy"],
+    }
+    if c.inputs is .Some(inputs) {
+        if !input_names(inputs, want) { fail shape("inputs") }
+    }
+}
+
+priv fn check(c: MatConfig) fails { core.errors.SimError } {
+    if c.schema_version != "1.0" { fail unsupported("schema_version") }
+    if c.edition != "materials" { fail unsupported("edition") }
+    if c.units != "lj_reduced" { fail core.errors.SimError.InvalidUnits { at: "units" } }
+    if c.model.kind != "lj_12_6" { fail unsupported("model") }
+    if c.execution.threads != 1 { fail unsupported("threads") }
+    if c.execution.backend != "scalar" { fail unsupported("backend") }
+    if c.sampling.thermo_stride == 0 { fail shape("thermo_stride") }
+    if c.sampling.trajectory_stride == 0 { fail shape("trajectory_stride") }
+    if !(c.skin() >= 0.0 && std.f64.is_finite(c.skin())) { fail shape("skin") }
+    if !std.f64.is_finite(c.initial_temperature) { fail shape("initial_temperature") }
+    let lj = c.lj()?
+    let system = c.system()?
+    system.cell.check_cutoff(lj.rc, c.skin())?
+    mat.structure.validate(system, lj.sigma)?
+    if c.remove_com && system.n() < 2 { fail shape("remove_com") }
+    match c.action {
+        "md" | "mc" | "relax" => check_sampler(c)?,
+        "analyze" => check_analyze(c, system.cell)?,
+        _ => fail shape("action"),
+    }
+}
+
+/// Decodes and validates config bytes.
+pub fn decode(bytes: [u8]) -> MatConfig fails { core.errors.SimError } {
+    let text = try { std.text.from_utf8_slice(bytes)? } catch { _ => fail shape("config") }
+    let c: MatConfig = try { std.json.decode<MatConfig>(text)? } catch { _ => fail shape("config") }
+    check(c)?
+    c
+}

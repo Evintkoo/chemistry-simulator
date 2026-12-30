@@ -1,0 +1,199 @@
+namespace mat.structure
+
+/// Most atoms one structure may hold (C1).
+pub const MAX_ATOMS: u64 = 32768
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct Provenance {
+    pub kind: str,
+    @std.Json(raw: true) pub params: str,
+    pub parent_sha256: Option<str>,
+}
+
+pub struct Structure {
+    pub cell: mat.cell.Cell,
+    pub mass: f64,
+    pub ids: Vec<u32>,
+    pub pos: Vec<f64>,
+    pub images: Vec<i32>,
+    pub provenance: Provenance,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct AtomsDoc {
+    pub ids: Vec<u32>,
+    pub species_index: Vec<u32>,
+    pub positions: Vec<Vec<f64>>,
+    pub images: Vec<Vec<i32>>,
+}
+
+/// The `structure.materials/1` wire form.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct StructureDoc {
+    pub schema: str,
+    pub cell: Vec<f64>,
+    pub species: Vec<str>,
+    pub mass: f64,
+    pub atoms: AtomsDoc,
+    pub provenance: Provenance,
+}
+
+pub enum Lattice { Sc, Bcc, Fcc }
+
+priv fn shape(at: str) -> core.errors.SimError { core.errors.SimError.InvalidShape { at: at.clone() } }
+
+pub fn Structure.n(s: Structure) -> u64 { s.ids.len() }
+
+pub fn Structure.position(s: Structure, i: u64) -> core.vec3.Vec3 {
+    core.vec3.Vec3 { x: s.pos[3 * i], y: s.pos[3 * i + 1], z: s.pos[3 * i + 2] }
+}
+
+/// Lengths, unique ids, finite values, no pair closer than 0.5 sigma (P5), N <= 32768.
+pub fn validate(s: Structure, sigma: f64) fails { core.errors.SimError } {
+    let n = s.ids.len()
+    if n == 0 { fail shape("atoms") }
+    if n > MAX_ATOMS { fail core.errors.SimError.BudgetExceeded { need: n, limit: MAX_ATOMS } }
+    if s.pos.len() != 3 * n || s.images.len() != 3 * n { fail shape("atoms") }
+    if !(s.mass > 0.0 && std.f64.is_finite(s.mass)) { fail shape("mass") }
+    let ids = s.ids.clone()
+    ids.sort()
+    for i in 1..n {
+        if ids[i] == ids[i - 1] { fail shape("ids") }
+    }
+    for x in s.pos {
+        if !std.f64.is_finite(x) { fail core.errors.SimError.NonFinite { at: "positions", step: 0 } }
+    }
+    // The neighbor list finds the close pairs; it keeps d <= reach, the rule is d < reach.
+    let reach = 0.5 * sigma
+    let close = mat.neighbors.from_ref(s.cell, reach, 0.0, s.pos, 0)?
+    for i in 0..n {
+        for k in close.start[i]..close.start[i + 1] {
+            let j = close.j[k].to_u64()
+            let d = s.cell.min_image(s.position(i).sub(s.position(j)))
+            if d.norm2() < reach * reach { fail core.errors.SimError.OverlappingAtoms { a: i, b: j } }
+        }
+    }
+}
+
+/// Checks the wire form and wraps the positions into the cell.
+pub fn from_doc(d: StructureDoc) -> Structure fails { core.errors.SimError } {
+    if d.schema != "structure.materials/1" { fail core.errors.SimError.UnsupportedModel { at: "schema" } }
+    let cell = mat.cell.Cell.new(d.cell)?
+    if d.species.len() != 1 { fail core.errors.SimError.UnsupportedModel { at: "species" } }
+    let n = d.atoms.ids.len()
+    if n == 0 { fail shape("atoms") }
+    if n > MAX_ATOMS { fail core.errors.SimError.BudgetExceeded { need: n, limit: MAX_ATOMS } }
+    if d.atoms.species_index.len() != n || d.atoms.positions.len() != n || d.atoms.images.len() != n {
+        fail shape("atoms")
+    }
+    for k in d.atoms.species_index {
+        if k != 0 { fail shape("species_index") }
+    }
+    let pos: Vec<f64> = Vec.with_capacity(3 * n)
+    let images: Vec<i32> = Vec.with_capacity(3 * n)
+    let image: [i32; 3] = [0, 0, 0]
+    for i in 0..n {
+        if d.atoms.positions[i].len() != 3 { fail shape("positions") }
+        if d.atoms.images[i].len() != 3 { fail shape("images") }
+        let x = core.vec3.Vec3 { x: d.atoms.positions[i][0], y: d.atoms.positions[i][1], z: d.atoms.positions[i][2] }
+        if !x.is_finite() { fail core.errors.SimError.NonFinite { at: "positions", step: 0 } }
+        for k in 0..3 { image[k] = d.atoms.images[i][k] }
+        let w = cell.wrap(x, mut image)
+        pos.push(w.x)
+        pos.push(w.y)
+        pos.push(w.z)
+        for k in 0..3 { images.push(image[k]) }
+    }
+    Structure { cell, mass: d.mass, ids: d.atoms.ids.clone(), pos, images, provenance: d.provenance.clone() }
+}
+
+pub fn to_doc(s: Structure) -> StructureDoc {
+    let n = s.n()
+    let positions: Vec<Vec<f64>> = Vec.with_capacity(n)
+    let images: Vec<Vec<i32>> = Vec.with_capacity(n)
+    for i in 0..n {
+        positions.push([s.pos[3 * i], s.pos[3 * i + 1], s.pos[3 * i + 2]])
+        images.push([s.images[3 * i], s.images[3 * i + 1], s.images[3 * i + 2]])
+    }
+    StructureDoc {
+        schema: "structure.materials/1",
+        cell: [s.cell.lx, s.cell.ly, s.cell.lz],
+        species: ["A"],
+        mass: s.mass,
+        atoms: AtomsDoc { ids: s.ids.clone(), species_index: Vec.filled(n, 0u32), positions, images },
+        provenance: s.provenance.clone(),
+    }
+}
+
+/// Conventional cells in the order ix, iy, iz, basis; ids 1..N.
+pub fn build(lat: Lattice, replicas: [u64], density: f64, mass: f64) -> Structure fails { core.errors.SimError } {
+    if replicas.len() != 3 { fail shape("replicas") }
+    for r in replicas {
+        if r == 0 { fail shape("replicas") }
+    }
+    if !(density > 0.0 && std.f64.is_finite(density)) { fail shape("density") }
+    if !(mass > 0.0 && std.f64.is_finite(mass)) { fail shape("mass") }
+    let basis: Vec<[f64; 3]> = match lat {
+        .Sc => [[0.0, 0.0, 0.0]],
+        .Bcc => [[0.0, 0.0, 0.0], [0.5, 0.5, 0.5]],
+        .Fcc => [[0.0, 0.0, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]],
+    }
+    let cells = core.matrix.checked_mul(core.matrix.checked_mul(replicas[0], replicas[1])?, replicas[2])?
+    let n = core.matrix.checked_mul(cells, basis.len())?
+    if n > MAX_ATOMS { fail core.errors.SimError.BudgetExceeded { need: n, limit: MAX_ATOMS } }
+    let a = std.f64.cbrt(basis.len().to_f64() / density)
+    let cell = mat.cell.Cell.new([a * replicas[0].to_f64(), a * replicas[1].to_f64(), a * replicas[2].to_f64()])?
+    let ids: Vec<u32> = Vec.with_capacity(n)
+    let pos: Vec<f64> = Vec.with_capacity(3 * n)
+    for ix in 0..replicas[0] {
+        for iy in 0..replicas[1] {
+            for iz in 0..replicas[2] {
+                for b in basis {
+                    pos.push(a * (ix.to_f64() + b[0]))
+                    pos.push(a * (iy.to_f64() + b[1]))
+                    pos.push(a * (iz.to_f64() + b[2]))
+                    ids.push(ids.len().to_u32() + 1)
+                }
+            }
+        }
+    }
+    Structure {
+        cell,
+        mass,
+        ids,
+        pos,
+        images: Vec.filled(3 * n, 0i32),
+        provenance: Provenance { kind: "lattice", params: "{}", parent_sha256: .None },
+    }
+}
+
+/// Removes the atom with this id; the other ids stay as they are.
+pub fn remove_atom(s: Structure, id: u32, parent_sha256: str) -> Structure fails { core.errors.SimError } {
+    let ids: Vec<u32> = Vec.with_capacity(s.n())
+    let pos: Vec<f64> = Vec.with_capacity(s.pos.len())
+    let images: Vec<i32> = Vec.with_capacity(s.images.len())
+    for i in 0..s.n() {
+        if s.ids[i] == id { continue }
+        ids.push(s.ids[i])
+        for k in 0..3 {
+            pos.push(s.pos[3 * i + k])
+            images.push(s.images[3 * i + k])
+        }
+    }
+    if ids.len() == s.n() { fail shape("id") }
+    Structure {
+        cell: s.cell,
+        mass: s.mass,
+        ids,
+        pos,
+        images,
+        provenance: Provenance {
+            kind: "vacancy",
+            params: "{\"removed_id\":$id}",
+            parent_sha256: .Some(parent_sha256.clone()),
+        },
+    }
+}

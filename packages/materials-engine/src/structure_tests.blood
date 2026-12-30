@@ -1,0 +1,94 @@
+namespace mat.structure
+
+priv fn two(x: f64, l: f64) -> mat.structure.Structure {
+    mat.structure.Structure {
+        cell: mat.cell.Cell { lx: l, ly: l, lz: l },
+        mass: 1.0,
+        ids: [1u32, 2u32],
+        pos: [0.1, 1.0, 1.0, x, 1.0, 1.0],
+        images: Vec.filled(6, 0i32),
+        provenance: mat.structure.Provenance { kind: "test", params: "{}", parent_sha256: .None },
+    }
+}
+
+test "fcc_256" {
+    let s = mat.structure.build(mat.structure.Lattice.Fcc, [4u64, 4u64, 4u64], 0.8, 1.0)?
+    assert s.n() == 256
+    assert core.testkit.close(s.n().to_f64() / s.cell.volume(), 0.8, 1e-14, 0.0)
+    for i in 0..256 { assert s.ids[i].to_u64() == i + 1 }
+}
+
+test "counts" {
+    let sc = mat.structure.build(mat.structure.Lattice.Sc, [3u64, 3u64, 3u64], 0.8, 1.0)?
+    assert sc.n() == 27
+    let bcc = mat.structure.build(mat.structure.Lattice.Bcc, [3u64, 3u64, 3u64], 0.8, 1.0)?
+    assert bcc.n() == 54
+}
+
+test "fcc_neighbor_shell" {
+    let s = mat.structure.build(mat.structure.Lattice.Fcc, [4u64, 4u64, 4u64], 0.8, 1.0)?
+    let shell = std.f64.cbrt(4.0 / 0.8) / std.f64.sqrt(2.0)
+    let found = 0
+    for j in 1..s.n() {
+        let d = s.cell.min_image(s.position(0).sub(s.position(j))).norm()
+        assert d > shell - 1e-9
+        if std.f64.abs(d - shell) < 1e-9 { found = found + 1 }
+    }
+    assert found == 12
+}
+
+test "vacancy_keeps_ids" {
+    let s = mat.structure.build(mat.structure.Lattice.Fcc, [4u64, 4u64, 4u64], 0.8, 1.0)?
+    let v = mat.structure.remove_atom(s, 7, "ab")?
+    assert v.n() == 255
+    assert v.ids[5] == 6 && v.ids[6] == 8
+    assert v.pos.len() == 765 && v.images.len() == 765
+    assert v.provenance.parent_sha256 is .Some(_)
+}
+
+test "overlap" {
+    let close = try mat.structure.validate(two(1.0, 10.0), 2.0)
+    assert close is .Err(.OverlappingAtoms { .. })
+    mat.structure.validate(two(1.2, 10.0), 2.0)?
+    // 0.3 apart only across a periodic face.
+    let face = try mat.structure.validate(two(9.8, 10.0), 1.0)
+    assert face is .Err(.OverlappingAtoms { .. })
+}
+
+test "bad_build_inputs" {
+    let zero = try mat.structure.build(mat.structure.Lattice.Sc, [3u64, 0u64, 3u64], 0.8, 1.0)
+    assert zero is .Err(.InvalidShape { .. })
+    let empty = try mat.structure.build(mat.structure.Lattice.Sc, [3u64, 3u64, 3u64], 0.0, 1.0)
+    assert empty is .Err(.InvalidShape { .. })
+}
+
+test "remove_unknown_id" {
+    let r = try mat.structure.remove_atom(two(3.0, 10.0), 9, "ab")
+    assert r is .Err(.InvalidShape { .. })
+}
+
+test "duplicate_id_rejected" {
+    let s = two(3.0, 10.0)
+    s.ids[1] = 1
+    let r = try mat.structure.validate(s, 1.0)
+    assert r is .Err(.InvalidShape { .. })
+}
+
+test "too_many_atoms" {
+    let r = try mat.structure.build(mat.structure.Lattice.Sc, [32u64, 32u64, 33u64], 0.8, 1.0)
+    assert r is .Err(.BudgetExceeded { .. })
+    let s = two(3.0, 10.0)
+    s.ids = Vec.filled(32769, 1u32)
+    let v = try mat.structure.validate(s, 1.0)
+    assert v is .Err(.BudgetExceeded { .. })
+}
+
+test "doc_round_trip_wraps_positions" {
+    let s = two(3.0, 10.0)
+    let doc = mat.structure.to_doc(s)
+    doc.atoms.positions[0][0] = -9.9
+    let back = mat.structure.from_doc(doc)?
+    assert core.testkit.close(back.pos[0], 0.1, 1e-12, 0.0)
+    assert back.images[0] == -1
+    assert back.pos[3] == 3.0
+}

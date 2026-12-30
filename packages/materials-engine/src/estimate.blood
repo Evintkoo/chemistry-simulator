@@ -1,0 +1,59 @@
+namespace mat.estimate
+
+pub struct Estimate {
+    pub atoms: u64,
+    pub frames: u64,
+    pub memory_bytes: u64,
+    pub disk_bytes: u64,
+    pub pair_evals: u64,
+}
+
+priv const MIB: u64 = 1048576
+priv const BASE_BYTES: u64 = 16 * MIB
+
+priv fn mul(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_mul(a, b)? }
+priv fn add(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_add(a, b)? }
+
+// Pairs per atom in the half list.
+priv fn pairs_per_atom(c: mat.config.MatConfig, n: u64) -> u64 fails { core.errors.SimError } {
+    let reach = c.model.cutoff + c.skin()
+    let density = n.to_f64() / c.cell()?.volume()
+    let half = (4.0 * std.f64.PI / 3.0) * reach * reach * reach * density / 2.0
+    let count = std.f64.ceil(half)
+    if !(count >= 0.0 && count < 1.0e12) { fail core.errors.SimError.InvalidCell { at: "cutoff" } }
+    count.to_u64() + 1
+}
+
+priv fn run_estimate(c: mat.config.MatConfig, n: u64, steps: u64, frames: u64, rows: u64, mc: bool) -> Estimate fails { core.errors.SimError } {
+    let nb = pairs_per_atom(c, n)?
+    let frame_bytes = mul(mul(36, n)?, frames)?
+    let thermo_bytes = mul(96, rows)?
+    let memory = add(add(add(add(BASE_BYTES, mul(256, n)?)?, mul(mul(6, n)?, nb)?)?, frame_bytes)?, thermo_bytes)?
+    let disk = add(add(frame_bytes, thermo_bytes)?, mul(128, n)?)?
+    let evals = if mc { mul(steps, n - 1)? } else { mul(mul(steps, n)?, nb)? }
+    Estimate { atoms: n, frames, memory_bytes: memory, disk_bytes: disk, pair_evals: evals }
+}
+
+/// Resource estimate; fails when the memory exceeds the config's budget.
+/// `input_bytes` is the total size of the verified inputs of an analyze run, else 0.
+pub fn estimate(c: mat.config.MatConfig, input_bytes: u64) -> Estimate fails { core.errors.SimError } {
+    let n = c.structure.atoms.ids.len()
+    if n == 0 { fail core.errors.SimError.InvalidShape { at: "atoms" } }
+    if n > mat.structure.MAX_ATOMS {
+        fail core.errors.SimError.BudgetExceeded { need: n, limit: mat.structure.MAX_ATOMS }
+    }
+    let thermo = c.sampling.thermo_stride
+    let trajectory = c.sampling.trajectory_stride
+    if thermo == 0 || trajectory == 0 { fail core.errors.SimError.InvalidShape { at: "sampling" } }
+    let e = match c.sampler {
+        .Some(.Nve { steps, .. }) => run_estimate(c, n, steps, steps / trajectory + 1, steps / thermo + 1, false)?,
+        .Some(.McNvt { moves, .. }) => run_estimate(c, n, moves, moves / trajectory + 1, moves / thermo + 1, true)?,
+        .Some(.Relax { max_steps, .. }) => run_estimate(c, n, max_steps, 1, max_steps, false)?,
+        .None => Estimate { atoms: n, frames: 0, memory_bytes: add(BASE_BYTES, input_bytes)?, disk_bytes: 0, pair_evals: 0 },
+    }
+    let limit = mul(c.execution.memory_budget_mib, MIB)?
+    if e.memory_bytes > limit {
+        fail core.errors.SimError.BudgetExceeded { need: e.memory_bytes, limit }
+    }
+    e
+}

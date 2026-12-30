@@ -1,0 +1,5 @@
+[
+  {"stage": "coverage", "name": "pyscf",
+   "argv": ["uv", "run", "pytest", "tools/tests/test_qc_harness.py"],
+   "heavy": true, "stack": false}
+]

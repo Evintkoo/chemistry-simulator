@@ -34,7 +34,7 @@ pub fn Lj.new(sigma: f64, epsilon: f64, rc: f64, mode: Cutoff) -> Lj fails { cor
     Lj { sigma, epsilon, rc, mode, u_rc: at_rc.0, du_rc: -at_rc.1 * rc }
 }
 
-/// Returns (energy, f_over_r): the force on i is `f_over_r * (r_i - r_j)`.
+/// Returns the pair energy and f_over_r: the force on i is `f_over_r * (r_i - r_j)`.
 pub fn Lj.eval(p: Lj, r2: f64) -> (f64, f64) {
     if r2 >= p.rc * p.rc { return (0.0, 0.0) }
     let terms = pair_terms(p.sigma, p.epsilon, r2)

@@ -8,7 +8,7 @@ import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
 import { RouteEmpty } from "../../../app/errors.tsx";
-import { perform, runFlow, type Flow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow, type Flow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
@@ -83,7 +83,7 @@ function Results({ run, list }: { readonly run: AttemptSnapshot; readonly list: 
     disabledReason: reason,
     busy: action.busy,
     onCompute: () => void action.run(
-      () => sendOnce(intents, `${kind}:${run.id}`, (key) => runFlow((e) => perform(api, null, e), computeFlow(run, list, kind, key))),
+      () => sendOnce(intents, `${kind}:${run.id}`, (key) => runFlow(keeping(key, (e) => perform(api, null, e)), computeFlow(run, list, kind, key))),
       (attemptId) => setSearch({ [kind]: attemptId }),
     ),
   });

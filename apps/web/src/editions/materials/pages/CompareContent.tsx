@@ -6,7 +6,7 @@ import { Spinner } from "@bstudio/ui";
 import { sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
-import { perform, runFlow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
@@ -59,7 +59,7 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
       const ids = new Map(pairs);
       for (const r of runs) {
         const one = await sendOnce(intents, `rdf:${r.attempt.id}`,
-          (key) => runFlow((e) => perform(api, null, e), computeFlow(r.attempt, r.list, "rdf", key)));
+          (key) => runFlow(keeping(key, (e) => perform(api, null, e)), computeFlow(r.attempt, r.list, "rdf", key)));
         if (!one.ok) return one;
         ids.set(r.attempt.id, one.value);
       }

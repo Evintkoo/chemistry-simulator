@@ -8,7 +8,7 @@ import { sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction, gateIssues } from "../../../app/editionKit.ts";
 import { PageError } from "../../../app/errors.tsx";
-import { perform, runFlow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
@@ -29,7 +29,7 @@ export function designerActions(api: Api, navigate: (to: string) => void) {
   return {
     validate: (projectId: string, input: RecipeInput) => api.validateRecipe(projectId, input),
     async submit(projectId: string, input: RecipeInput, intentKey: string) {
-      const r = await runFlow((e) => perform(api, null, e), submitFlow(projectId, input, intentKey));
+      const r = await runFlow(keeping(intentKey, (e) => perform(api, null, e)), submitFlow(projectId, input, intentKey));
       if (r.ok) navigate(r.value.to);
       return r;
     },

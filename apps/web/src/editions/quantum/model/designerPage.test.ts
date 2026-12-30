@@ -82,3 +82,21 @@ it("reports a dead server and logs code and route only", async () => {
   const entry = api.log.entries().find((e) => e.event === "client_input_rejected");
   expect(Object.keys(entry ?? {}).sort()).toEqual(["code", "event", "level", "route", "ts"]);
 });
+
+it("retries a submit whose reply was lost with the same recipe and key, so the job that exists is found", async () => {
+  const unavailable = { type: "about:blank", title: "t", status: 503, code: "unavailable", detail: "d", traceId: "tr", recoverable: true, issues: [] };
+  server = await startTestServer({
+    "POST /api/v1/projects/p/recipes": [
+      { status: 201, json: recipeRevision }, { status: 201, json: { ...recipeRevision, id: "00000000-0000-4000-8000-0000000000ff" } },
+    ],
+    "POST /api/v1/projects/p/jobs": [{ status: 503, json: unavailable }, { status: 202, json: jobResponse }],
+  });
+  const { made, seen } = intents(server.url);
+  await made.submit(input);
+  await made.submit(input);
+  const jobs = server.requests.filter((r) => r.path === "/api/v1/projects/p/jobs");
+  expect(jobs.map((r) => r.body)).toEqual([{ recipeId: recipeRevision.id }, { recipeId: recipeRevision.id }]);
+  expect(jobs[1]!.headers["idempotency-key"]).toBe(jobs[0]!.headers["idempotency-key"]);
+  expect(server.requests.filter((r) => r.path === "/api/v1/projects/p/recipes")).toHaveLength(1);
+  expect(seen.to).toHaveLength(1);
+});

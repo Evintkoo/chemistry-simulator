@@ -7,7 +7,7 @@ import { Spinner } from "@bstudio/ui";
 import { keys, sendOnce, type Api, type ApiError } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
-import { perform, runFlow, type Flow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow, type Flow } from "../../../app/flow.ts";
 import { useApi, useArtifactClient, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { unwrap } from "../../../app/query.ts";
 import { useAction } from "../../../app/useAction.ts";
@@ -33,7 +33,7 @@ export function vacancyStudyActions(api: Api) {
       const input = analyzeInput(config, structureId, { kind: "vacancy_formation" }, [
         { name: "pristine", attemptId: inputs.pristine }, { name: "vacancy", attemptId: inputs.vacancy },
       ]);
-      return runFlow((e) => perform(api, null, e), submitFlow(projectId, input, intentKey));
+      return runFlow(keeping(intentKey, (e) => perform(api, null, e)), submitFlow(projectId, input, intentKey));
     },
   };
 }

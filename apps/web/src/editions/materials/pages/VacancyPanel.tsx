@@ -7,7 +7,7 @@ import { validateRecipe } from "@bstudio/domain-core/recipe";
 import { planStudy } from "@bstudio/domain-core/study";
 import { keys, sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
-import { perform, runFlow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities } from "../../../app/providers.tsx";
 import { unwrap } from "../../../app/query.ts";
 import { useAction } from "../../../app/useAction.ts";
@@ -20,7 +20,7 @@ export function vacancyActions(api: Api, navigate: (to: string) => void) {
   return {
     async start(projectId: string, input: RecipeInput, atomId: number, intentKey: string) {
       const flow = studyFlow(projectId, input, { kind: "vacancy", atomId }, intentKey);
-      const r = await runFlow((e) => perform(api, null, e), flow);
+      const r = await runFlow(keeping(intentKey, (e) => perform(api, null, e)), flow);
       if (r.ok) navigate(r.value.to);
       return r;
     },

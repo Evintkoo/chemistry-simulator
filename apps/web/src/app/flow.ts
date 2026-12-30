@@ -37,6 +37,22 @@ export async function perform(api: Api, client: ArtifactClient | null, e: Effect
   return method(...args, options);
 }
 
+const stored = new Map<string, Reply>();
+
+/**
+ * For a submit under one idempotency key: a repeat names the recipe the first try stored. The server hashes the
+ * recipe id, so only then does a retry after a lost reply find the job instead of being refused the key.
+ */
+export function keeping(key: string, run: (e: Effect) => Promise<Reply>): (e: Effect) => Promise<Reply> {
+  return async (e) => {
+    if (e.call !== "createRecipe") return run(e);
+    const id = `${key} ${JSON.stringify(e.args)}`;
+    const reply = stored.get(id) ?? await run(e);
+    if (reply.ok) stored.set(id, reply);
+    return reply;
+  };
+}
+
 export async function runFlow<T>(run: (e: Effect) => Promise<Reply>, flow: Flow<T>): Promise<Result<T, ApiError>> {
   const replies: Reply[] = [];
   for (;;) {

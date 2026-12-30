@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { AttemptSnapshot } from "@bstudio/contracts";
 import { keys, sendOnce } from "@bstudio/web-client";
 import { download, figureName } from "../../../app/editionKit.ts";
-import { perform, runFlow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useArtifactClient, useCapabilities, useConnectivity, useMeshClient } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
@@ -55,7 +55,7 @@ export default function FieldRun({ run }: { run: AttemptSnapshot }) {
         onReload: action.reload,
         onSubmit: (options) => void action.run(
           () => sendOnce(intents, `field:${run.id}:${JSON.stringify(options)}`, (key) =>
-            runFlow((e) => perform(api, client, e), submitFieldFlow(run, options, key))),
+            runFlow(keeping(key, (e) => perform(api, client, e)), submitFieldFlow(run, options, key))),
           (id) => setView({ field: id, iso: undefined, slice: undefined }),
         ),
       })}

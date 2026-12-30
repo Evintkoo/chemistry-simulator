@@ -6,7 +6,7 @@ import type { RecipeInput } from "@bstudio/contracts";
 import { validateRecipe } from "@bstudio/domain-core/recipe";
 import { keys, sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
-import { perform, runFlow } from "../../../app/flow.ts";
+import { keeping, perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities } from "../../../app/providers.tsx";
 import { unwrap } from "../../../app/query.ts";
 import { useAction } from "../../../app/useAction.ts";
@@ -17,7 +17,7 @@ import { SweepForm } from "../ui/SweepForm.tsx";
 export function sweepActions(api: Api, navigate: (to: string) => void) {
   return {
     async submit(projectId: string, input: RecipeInput, spec: StudySpec, intentKey: string) {
-      const r = await runFlow((e) => perform(api, null, e), studyFlow(projectId, input, spec, intentKey));
+      const r = await runFlow(keeping(intentKey, (e) => perform(api, null, e)), studyFlow(projectId, input, spec, intentKey));
       if (r.ok) navigate(r.value.to);
       return r;
     },

@@ -4,7 +4,7 @@ import type {
 } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
 import type { Api, ApiError } from "@bstudio/web-client";
-import { runFlow, perform, type Flow } from "../../../app/flow.ts";
+import { keeping, runFlow, perform, type Flow } from "../../../app/flow.ts";
 import type { QcDraft } from "./starter.ts";
 
 /** `recipeBase` is the newest committed recipe: what a draft of the form is based on. */
@@ -80,7 +80,7 @@ export function designerIntents(d: {
       try {
         await d.action.run(
           () => logged(d.sendOnce(d.keys, intent, (key) =>
-            runFlow((e) => perform(d.api, null, e), submitFlow(d.projectId, input, key)))),
+            runFlow(keeping(key, (e) => perform(d.api, null, e)), submitFlow(d.projectId, input, key)))),
           ({ to }) => void d.navigate({ to }),
         );
       } finally {

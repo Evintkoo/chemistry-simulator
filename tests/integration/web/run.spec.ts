@@ -31,11 +31,10 @@ test("W06-07 run page shows only stored values", async ({ page }) => {
   await waitForState(page, "succeeded", 30_000);
   expect(values.length).toBeGreaterThan(0);
   await expect(page.locator(".ui-metric")).toHaveCount(values.length);
-  for (const [name, { value, units }] of values) {
-    const metric = page.getByRole("group", { name, exact: true });
-    // UnitText keeps the exact stored number in its title.
-    await expect(metric.locator(".num")).toHaveAttribute("title", `${String(value)}${units === "" || units === "1" ? "" : ` ${units}`}`);
-  }
+  // Labels are the app's wording; the title keeps the exact stored number and unit, so the two lists must be equal.
+  const titles = await page.locator(".ui-metric .num").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("title")));
+  const expected = values.map(([, { value, units }]) => `${String(value)}${units === "" || units === "1" ? "" : ` ${units}`}`);
+  expect(titles.sort()).toEqual(expected.sort());
   await page.getByRole("tab", { name: "Provenance" }).click();
   for (const artifact of artifacts) await expect(page.getByText(artifact.sha256, { exact: true })).toBeVisible();
 

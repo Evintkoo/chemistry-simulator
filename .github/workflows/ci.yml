@@ -1,0 +1,65 @@
+# The logic is in tools/ci.py; this file only installs what it needs and calls one stage per job.
+# Action pins match architecture/versions.json.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps: &setup
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22.21.1"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.0"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.1"
+          python-version: "3.13"
+      - name: Install Blood
+        run: |
+          curl -fsSLo /tmp/blood.tar.gz https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz
+          echo "cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a  /tmp/blood.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.blood/bin" "$HOME/.blood/toolchain"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.blood/toolchain"
+          ln -s "$HOME/.blood/toolchain/blood" "$HOME/.blood/bin/blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Install JavaScript packages
+        run: pnpm install --frozen-lockfile
+      - name: Install Python packages
+        run: uv sync --locked
+      - name: Install the test browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run the stage
+        run: python3 tools/ci.py "$GITHUB_JOB"
+  build:
+    runs-on: ubuntu-24.04
+    steps: *setup
+  lint:
+    runs-on: ubuntu-24.04
+    steps: *setup
+  unit:
+    runs-on: ubuntu-24.04
+    steps: *setup
+  probe:
+    runs-on: ubuntu-24.04
+    steps: *setup
+  integration:
+    runs-on: ubuntu-24.04
+    steps: *setup
+  coverage:
+    runs-on: ubuntu-24.04
+    steps: *setup
+  e2e:
+    runs-on: ubuntu-24.04
+    steps: *setup

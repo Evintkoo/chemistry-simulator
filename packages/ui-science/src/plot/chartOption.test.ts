@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChartOption } from "./chartOption.ts";
+import { buildChartOption, pngExport } from "./chartOption.ts";
 
 const opts = { theme: "light" as const, edition: "materials" as const, hidden: new Set<string>() };
 const t = {
@@ -34,5 +34,32 @@ describe("buildChartOption", () => {
   it("drops hidden series and respects reduced motion", () => {
     expect(buildChartOption(two, { ...opts, hidden: new Set(["E"]) }).series.map((s) => s.name)).toEqual(["T"]);
     expect(buildChartOption(two, { ...opts, reducedMotion: true }).animation).toBe(false);
+  });
+});
+
+describe("pngExport", () => {
+  const out = pngExport(two, { ...opts, title: "Energy (Partial)", limitations: ["One seed", "Short run"], width: 600 });
+
+  it("draws the title with its validity, a legend of the shown series and axes named with units", () => {
+    expect(out.option.title[0]?.text).toBe("Energy (Partial)");
+    expect(out.option.legend).toMatchObject({ show: true, data: ["E", "T"] });
+    expect(out.option.yAxis.map((a) => a.name)).toEqual(["E (epsilon)", "T (K)"]);
+    expect(out.option.xAxis.name).toBe("step (1)");
+    expect(out.option.animation).toBe(false);
+  });
+
+  it("writes the model limits and makes room for them and the legend", () => {
+    expect(out.option.title[1]?.subtext).toBe("One seed\nShort run");
+    const bare = pngExport(two, { ...opts, hidden: new Set(["T"]), title: "Energy", limitations: [], width: 600 });
+    expect(bare.option.legend.data).toEqual(["E"]);
+    expect(out.height).toBeGreaterThan(bare.height);
+    expect(out.option.grid.bottom).toBeGreaterThan(bare.option.grid.bottom);
+  });
+
+  it("names a crowded axis by its unit and wraps long limits", () => {
+    const many = { x: two.x, y: ["a", "b", "c", "d"].map((id) => ({ id, label: `g, run 00000000-0000-4000-8000-${id}`, unit: "1", values: [1, 2] })) };
+    const crowded = pngExport(many, { ...opts, title: "g(r)", limitations: ["x".repeat(400)], width: 600 });
+    expect(crowded.option.yAxis[0]?.name).toBe("(1)");
+    expect(crowded.height).toBeGreaterThan(pngExport(many, { ...opts, title: "g(r)", limitations: ["x"], width: 600 }).height);
   });
 });

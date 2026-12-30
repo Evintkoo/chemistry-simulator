@@ -65,3 +65,57 @@ export function buildChartOption(
     })),
   };
 }
+
+/** Only the image needs these: on screen the title, the legend and the limits are in the page. */
+export type PngExport = {
+  width: number;
+  height: number;
+  option: ChartOption & {
+    title: { text?: string; subtext?: string; left: number; top?: number; bottom?: number; textStyle?: object; subtextStyle?: object }[];
+    legend: { show: true; data: string[]; orient: "vertical"; left: number; bottom: number; itemHeight: number; itemGap: number; textStyle: object };
+  };
+};
+
+const PLOT_HEIGHT = 320;
+const ROW = 20;
+const CHARACTER = 7;
+const NAMED_AXIS = 40;
+
+/** The option of the exported PNG: the chart with its title, validity, legend, named axes and model limits. */
+export function pngExport(
+  t: SeriesTable,
+  o: { theme: "light" | "dark"; edition: Edition; hidden: ReadonlySet<string>; title: string; limitations: readonly string[]; width: number },
+): PngExport {
+  const chart = buildChartOption(t, { ...o, reducedMotion: true });
+  const colors = tokens.color[o.theme];
+  const shown = t.y.filter((column) => !o.hidden.has(column.id));
+  const units = [...new Set(shown.map((column) => column.unit))];
+  const axisName = (unit: string) => {
+    const labels = shown.filter((column) => column.unit === unit).map((column) => column.label).join(", ");
+    return columnHeader({ label: labels.length <= NAMED_AXIS ? labels : "", unit } as SeriesTable["x"]).trim();
+  };
+  const perLine = Math.max(1, Math.floor((o.width - 32) / CHARACTER));
+  const lines = o.limitations.reduce((n, limit) => n + Math.ceil(limit.length / perLine), 0);
+  const limitsHeight = lines === 0 ? 0 : lines * ROW + 8;
+  const legendHeight = shown.length * ROW + 8;
+  return {
+    width: o.width,
+    height: PLOT_HEIGHT + legendHeight + limitsHeight,
+    option: {
+      ...chart,
+      yAxis: chart.yAxis.map((axis, i) => (units[i] === undefined ? axis : { ...axis, name: axisName(units[i]) })),
+      grid: { ...chart.grid, bottom: chart.grid.bottom + legendHeight + limitsHeight },
+      title: [
+        { text: o.title, left: 8, top: 8, textStyle: { color: colors.ink, fontSize: 16 } },
+        ...(lines === 0 ? [] : [{
+          subtext: o.limitations.join("\n"), left: 8, bottom: 0,
+          subtextStyle: { color: colors.ink, fontSize: 12, lineHeight: ROW, width: o.width - 32, overflow: "break" },
+        }]),
+      ],
+      legend: {
+        show: true, data: shown.map((column) => column.label), orient: "vertical", left: 16, bottom: limitsHeight + 8,
+        itemHeight: 8, itemGap: ROW - 14, textStyle: { color: colors.ink },
+      },
+    },
+  };
+}

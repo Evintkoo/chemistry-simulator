@@ -2,16 +2,16 @@ import type { Edition, ScientificChartProps } from "@bstudio/contracts";
 import { speciesColor, tokens } from "@bstudio/design-tokens";
 import { Button, ChartLegend } from "@bstudio/ui";
 import { LineChart } from "echarts/charts";
-import { GridComponent, TitleComponent, TooltipComponent } from "echarts/components";
+import { GridComponent, LegendComponent, TitleComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef, useState } from "react";
 import { toCsv } from "../units/csv.ts";
 import { titleWithValidity } from "../units/quantity.ts";
-import { buildChartOption } from "./chartOption.ts";
+import { buildChartOption, pngExport } from "./chartOption.ts";
 import { dataUrlToBlob } from "./dataUrl.ts";
 
-echarts.use([LineChart, GridComponent, TooltipComponent, TitleComponent, CanvasRenderer]);
+echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, TitleComponent, CanvasRenderer]);
 
 type Look = { theme: "light" | "dark"; edition: Edition; reducedMotion: boolean };
 
@@ -74,9 +74,15 @@ export function ScientificChart(p: ScientificChartProps) {
     );
   }, [p.table, title, look, hidden]);
 
+  // Drawn apart from the page's chart, which has its legend and limits in HTML.
   const downloadPng = () => {
-    const url = chart.current?.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: tokens.color[look.theme].canvas });
-    if (url !== undefined) p.onDownloadPng?.(dataUrlToBlob(url));
+    const width = host.current?.clientWidth || 640;
+    const image = pngExport(p.table, { ...look, hidden, title, limitations: p.limitations, width });
+    const instance = echarts.init(document.createElement("div"), undefined, { width, height: image.height });
+    instance.setOption(image.option);
+    const url = instance.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: tokens.color[look.theme].canvas });
+    instance.dispose();
+    p.onDownloadPng?.(dataUrlToBlob(url));
   };
   const toggle = (id: string) => {
     const next = new Set(hidden);

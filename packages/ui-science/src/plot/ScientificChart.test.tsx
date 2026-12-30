@@ -49,3 +49,12 @@ it("hands out a PNG", async () => {
   const head = new Uint8Array(await images[0]!.arrayBuffer()).subarray(0, 8);
   expect([...head]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
 });
+
+it("makes the PNG taller than the chart on screen, for its legend and limits", async () => {
+  const images: Blob[] = [];
+  const { container } = renderThemed(<ScientificChart {...base} onDownloadPng={(png) => images.push(png)} />);
+  await userEvent.click(button(container, "Download PNG")!);
+  const image = await createImageBitmap(images[0]!);
+  // Drawn at twice the pixels of the 320 px chart.
+  expect(image.height).toBeGreaterThan(640);
+});

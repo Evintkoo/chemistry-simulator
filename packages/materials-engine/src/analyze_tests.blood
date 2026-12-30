@@ -665,3 +665,93 @@ test "analysis_of_a_partial_run_is_partial_with_the_reason" {
         assert m.limitations.contains("nve energy drift above 1e-3")
     }
 }
+
+// A finished run whose manifest is changed by `verdict` before it is analysed.
+priv fn judged_run(root: str, validity: str, limitations: Vec<str>) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError, std.sys.IoError }
+{
+    let dir = std.path.join(root, "inputs/run")
+    let digest = write_run(dir, pair_structure()?, opposite(walk(20)), 1, 0.002)?
+    let m = core.manifest.read_verified(dir, digest)?
+    m.validity = validity.clone()
+    m.limitations = limitations.clone()
+    commit_manifest(dir, m)?
+}
+
+test "an_analysis_of_an_invalid_run_stays_invalid_and_says_each_reason_once" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let digest = judged_run(t.path(), "invalid", ["bad energy", "bad energy"])?
+        let req = one_input(rdf_of(s, digest), t.path(), "rdf", digest)
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert m.validity == "invalid"
+        assert m.limitations.contains("input run is invalid (succeeded)")
+        let seen = 0u64
+        for text in m.limitations { if text == "bad energy" { seen = seen + 1 } }
+        assert seen == 1
+    }
+}
+
+test "a_run_with_arrays_of_the_wrong_size_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        for (i, name, shape) in [(0u64, "positions", [20u64, 6u64].to_vec()), (1u64, "positions", [20u64, 3u64, 2u64].to_vec()),
+                                 (2u64, "positions", [20u64, 2u64, 2u64].to_vec()), (3u64, "steps", [1u64].to_vec()),
+                                 (4u64, "images", [1u64].to_vec())] {
+            let root = std.path.join(t.path(), "shape-$i")
+            let dir = std.path.join(root, "inputs/run")
+            let digest = write_run(dir, s, opposite(walk(20)), 1, 0.002)?
+            let m = core.manifest.read_verified(dir, digest)?
+            let count = 1u64
+            for d in shape { count = count * d }
+            let kept: Vec<core.protocol.Artifact> = []
+            for a in m.artifacts { if a.name != name { kept.push(a.clone()) } }
+            if name == "positions" {
+                kept.push(mat.outputs.put_f64(dir, name, name, "sigma", shape, Vec.filled(count, 0.5f64))?)
+            } else if name == "steps" {
+                kept.push(mat.outputs.put_u32(dir, name, name, "1", shape, Vec.filled(count, 1u32))?)
+            } else {
+                kept.push(mat.outputs.put_i32(dir, name, name, "1", shape, Vec.filled(count, 0i32))?)
+            }
+            m.artifacts = kept
+            let changed = commit_manifest(dir, m)?
+            assert code_of(one_input(msd_of(s, changed, 2), root, "out", changed)) == "invalid_shape"
+        }
+    }
+}
+
+test "a_vacancy_run_that_is_partial_or_of_other_atoms_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let p = relaxations(t.path())?
+        let vacancy = std.path.join(t.path(), "inputs/vacancy")
+        let m = core.manifest.read_verified(vacancy, p.vacancy)?
+        m.validity = "partial"
+        let partial = commit_manifest(vacancy, m)?
+        assert code_of(formation_request(p.bulk, t.path(), "a", p.pristine, partial)) == "unsupported_model"
+        // An atom the pristine run does not have.
+        let n = core.manifest.read_verified(vacancy, partial)?
+        n.validity = "accepted"
+        let ids: Vec<u32> = []
+        for i in 0..107u32 { ids.push(i + 1000) }
+        let kept: Vec<core.protocol.Artifact> = []
+        for a in n.artifacts { if a.name != "ids" { kept.push(a.clone()) } }
+        kept.push(mat.outputs.put_u32(vacancy, "ids", "ids", "1", [107], ids)?)
+        n.artifacts = kept
+        let strangers = commit_manifest(vacancy, n)?
+        assert code_of(formation_request(p.bulk, t.path(), "b", p.pristine, strangers)) == "invalid_shape"
+        // Positions that are not three per atom.
+        let o = core.manifest.read_verified(vacancy, strangers)?
+        let rest: Vec<core.protocol.Artifact> = []
+        for a in o.artifacts { if a.name != "positions" { rest.push(a.clone()) } }
+        rest.push(mat.outputs.put_f64(vacancy, "positions", "positions", "sigma", [1], [0.0])?)
+        o.artifacts = rest
+        let uneven = commit_manifest(vacancy, o)?
+        assert code_of(formation_request(p.bulk, t.path(), "c", p.pristine, uneven)) == "invalid_shape"
+    }
+}

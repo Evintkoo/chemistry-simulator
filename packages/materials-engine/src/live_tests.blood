@@ -1,0 +1,88 @@
+namespace mat.frames
+
+priv fn cube() -> mat.cell.Cell { mat.cell.Cell { lx: 10.0, ly: 10.0, lz: 10.0 } }
+
+priv fn lj() -> mat.lj.Lj fails { core.errors.SimError } {
+    mat.lj.Lj.new(1.0, 1.0, 2.5, mat.lj.Cutoff.Truncate)?
+}
+
+// Three atoms in a line, the first two 1.0 apart across a periodic face, the third out of range.
+priv fn line() -> Vec<f64> { [9.5f64, 1.0, 1.0, 0.5, 1.0, 1.0, 5.0, 5.0, 5.0].to_vec() }
+
+priv fn values() -> Map<str, f64> {
+    let v: Map<str, f64> = Map.new()
+    v.insert("potential", -1.0)
+    v
+}
+
+test "md_frame_holds_positions_speeds_and_time" {
+    let vel = [3.0f64, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0]
+    let f = md(7, 100, 0.014, values(), cube(), line(), vel)
+    assert f.kind == "atoms" && f.action == "md" && f.step == 7
+    assert f.arrays.len() == 2 && f.arrays[0].name == "positions" && f.arrays[1].name == "scalar"
+    assert f.arrays[0].shape[0] == 3 && f.arrays[0].shape[1] == 3
+    assert f.arrays[0].data[0] == 9.5f32
+    assert f.arrays[1].data[0] == 5.0f32 && f.arrays[1].data[2] == 2.0f32
+    assert f.extra.contains("\"time\":0.014")
+    assert f.extra.contains("\"scalar_name\":\"speed\"")
+    let edges = [10.0f64, 10.0, 10.0].to_vec()
+    assert f.extra.contains("\"cell\":${std.json.encode(edges)}")
+}
+
+test "relax_frame_holds_the_force_on_each_atom" {
+    let force = [0.0f64, 0.0, -2.0, 1.0, 2.0, 2.0, 0.0, 0.0, 0.0]
+    let f = relax(3, 10, values(), cube(), line(), force)
+    assert f.action == "relax" && f.step == 3
+    assert f.arrays[1].data[0] == 2.0f32 && f.arrays[1].data[1] == 3.0f32 && f.arrays[1].data[2] == 0.0f32
+    assert f.extra.contains("\"scalar_name\":\"force\"")
+    assert f.extra.len() == 2
+}
+
+test "atom_energies_halve_each_pair" {
+    // At r = sigma the pair energy is zero, so move the second atom to 1.5 away: u = 4 (r^-12 - r^-6).
+    let pos = [9.5f64, 1.0, 1.0, 1.0, 1.0, 1.0, 5.0, 5.0, 5.0]
+    let u = 4.0 * (std.f64.pow(1.5, -12.0) - std.f64.pow(1.5, -6.0))
+    let e = atom_energies(cube(), lj()?, pos)?
+    assert core.testkit.close(e[0], 0.5 * u, 0.0, 1e-12)
+    assert core.testkit.close(e[1], 0.5 * u, 0.0, 1e-12)
+    assert e[2] == 0.0
+}
+
+test "mc_frame_holds_each_atoms_energy" {
+    let pos = [9.5f64, 1.0, 1.0, 1.0, 1.0, 1.0, 5.0, 5.0, 5.0]
+    let found = mc(2, 5, values(), cube(), lj()?, pos)
+    assert found.is_some()
+    if found is .Some(f) {
+        assert f.action == "mc" && f.step == 2
+        assert f.arrays[1].data[0] < 0.0f32 && f.arrays[1].data[2] == 0.0f32
+        assert f.extra.contains("\"scalar_name\":\"energy\"")
+    }
+    // A position that is not a number has no energy: no frame, and no failure.
+    assert mc(2, 5, values(), cube(), lj()?, [std.f64.NAN, 1.0, 1.0]).is_none()
+}
+
+test "a_watch_without_folders_never_writes_or_waits" {
+    let none: Option<Dirs> = .None
+    let w = Watch.open(none, 100)
+    assert !w.writer.active() && !w.due()
+    let never = core.cancel.Poll.never()
+    provide { std.sys.Host } {
+        assert !w.wait(mut never)
+    }
+}
+
+test "a_watched_run_writes_every_state_while_paused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("frames")?
+        defer t.close() ?? ()
+        std.sys.write_text(std.path.join(t.path(), "live.json"), "{\"v\":1,\"paused\":false,\"steps_per_second\":5}")?
+        let w = Watch.open(.Some(Dirs { control: t.path().clone(), frames: t.path().clone() }), 3)
+        assert w.writer.active() && w.due()
+        let never = core.cancel.Poll.never()
+        assert !w.wait(mut never)
+        w.writer.write(relax(1, 2, values(), cube(), line(), line()))
+        // Held to 5 steps a second, a state is due although the frame interval has not passed.
+        assert w.due()
+        assert std.sys.Fs.exists(std.path.join(t.path(), "frame.bin"))?
+    }
+}

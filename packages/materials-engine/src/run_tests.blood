@@ -769,3 +769,54 @@ test "a_resume_is_refused_when_any_file_it_reads_is_gone_or_not_an_array" {
         assert resume_code(c, std.path.join(t.path(), "nothing"), "out", "ab") != "accepted"
     }
 }
+
+test "a_resume_keeps_only_the_samples_up_to_its_checkpoint" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 100, 0.002)?
+        let sha = request(c, t.path(), "x").config_sha256
+        let (dir, m) = stopped_run(c, t.path(), 60)?
+        let ck = mat.checkpoint.decode(std.sys.Fs.read(std.path.join(dir, "checkpoint.bin"))?, sha, "0.1.0", "macos-arm64")?
+        // Rows and frames after step 20 are sampled again.
+        ck.step = 20
+        let digest = replaced(dir, mut m, "checkpoint", "checkpoint.bin", mat.checkpoint.encode(ck))?
+        let req = request(c, t.path(), "out")
+        req.inputs = [input("previous", digest)]
+        let _ = go(req)?
+        assert read_array(req.out_dir, "thermo")?.0[0] == 10
+
+        let (dir2, m2) = stopped_run(c, std.path.join(t.path(), "images"), 60)?
+        let few = core.arrayio.encode_i32("images", "1", [1], [0i32])?
+        let short = replaced(dir2, mut m2, "images", "images.bsar", few)?
+        assert resume_code(c, std.path.join(t.path(), "images"), "out", short) == "input_integrity"
+    }
+}
+
+test "a_monte_carlo_resume_at_its_last_move_has_no_acceptance" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_mc_config(3, 200)?
+        let sha = request(c, t.path(), "x").config_sha256
+        let (dir, m) = stopped_run(c, t.path(), 100)?
+        let ck = mat.checkpoint.decode(std.sys.Fs.read(std.path.join(dir, "checkpoint.bin"))?, sha, "0.1.0", "macos-arm64")?
+        ck.step = 200
+        ck.mc.attempted = 0
+        let digest = replaced(dir, mut m, "checkpoint", "checkpoint.bin", mat.checkpoint.encode(ck))?
+        let req = request(c, t.path(), "out")
+        req.inputs = [input("previous", digest)]
+        let done = go(req)?
+        assert !manifest_of(req.out_dir, done)?.summary_json.contains("mc_acceptance")
+    }
+}
+
+test "a_relaxation_is_not_resumed" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(relax_config(lattice(3, 0.8)?, 5), t.path(), "out")
+        req.inputs = [input("previous", "ab")]
+        assert code_of(req) == "incompatible_checkpoint"
+    }
+}

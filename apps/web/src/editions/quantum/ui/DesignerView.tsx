@@ -1,5 +1,93 @@
-import { Heading } from "@bstudio/ui";
+// The experiment designer without its data access.
+import { useState } from "react";
+import type { CapabilitiesResponse, QuantumStructure, RecipeValidation, StructureRevision } from "@bstudio/contracts";
+import { EmptyState, Heading, Link, Spinner } from "@bstudio/ui";
+import type { ApiError, Connectivity } from "@bstudio/web-client";
+import { ActionError } from "../../../app/ActionError.tsx";
+import { gateAction } from "../../../app/editionKit.ts";
+import { RouteError } from "../../../app/errors.tsx";
+import type { Action } from "../../../app/useAction.ts";
+import type { FlowState } from "../../../app/useFlow.ts";
+import { eriBytes, providerMemory, recipeIssues, toRecipeInput } from "../model/basisForm.ts";
+import type { DesignerData, designerIntents } from "../model/designerPage.ts";
+import { electrons, symbolOf } from "../model/moleculeForm.ts";
+import { starterH2, type QcDraft, type QcRaw } from "../model/starter.ts";
+import { BasisMethodForm } from "./BasisMethodForm.tsx";
 
-export function DesignerView() {
-  return <Heading level={1}>Method and basis</Heading>;
+export type DesignerViewProps = {
+  readonly projectId: string;
+  readonly data: FlowState<DesignerData>;
+  readonly capabilities: CapabilitiesResponse | undefined;
+  readonly capabilitiesError: ApiError | null;
+  readonly connectivity: Connectivity;
+  readonly action: Action;
+  readonly intents: ReturnType<typeof designerIntents>;
+  readonly validation: RecipeValidation | null;
+  setValidation(v: RecipeValidation | null): void;
+};
+
+function initialRaw(draft: QcDraft | null, defaultMemoryMib: number): QcRaw {
+  const memoryMib = String(defaultMemoryMib);
+  if (!draft) return { ...starterH2, memoryMib };
+  const { structureId: _, ...saved } = draft;
+  return { ...starterH2, memoryMib, ...saved };
+}
+
+function Form(p: DesignerViewProps & { readonly revision: StructureRevision; readonly draft: QcDraft | null; readonly caps: CapabilitiesResponse }) {
+  const [raw, setRaw] = useState(() => initialRaw(p.draft, p.caps.limits.defaultMemoryMib));
+  const structure = p.revision.structure as QuantumStructure;
+  const worker = p.caps.editions.find((e) => e.edition === "quantum");
+  const sets = worker?.basisSets ?? [];
+  const set = sets.find((s) => s.name === raw.basis) ?? null;
+  const zs = structure.atoms.map((a) => a.z);
+  const input = toRecipeInput(raw, p.revision.id, sets, zs);
+  const caps = { actions: worker?.actions ?? [], basisSets: sets };
+  const issues = input.ok ? recipeIssues(structure, input.value, caps) : input.error;
+  const count = set ? zs.reduce((n, z) => n + set.shells.filter((s) => s.z === z).reduce((m, s) => m + (s.l === 0 ? 1 : 3), 0), 0) : null;
+  const occupied = electrons(zs, String(structure.charge), String(structure.multiplicity));
+  const gate = gateAction(p.caps, "quantum", "scf", p.connectivity);
+  const shells = [...new Set(zs)].map((z) => {
+    const own = set?.shells.filter((s) => s.z === z) ?? [];
+    return { symbol: symbolOf(z), shells: own.map((s) => (s.l === 0 ? "s" : "p")).join(" ") || "none" };
+  });
+  return (
+    <BasisMethodForm
+      raw={raw}
+      basisNames={sets.map((s) => s.name)}
+      set={set}
+      shellsPerElement={shells}
+      aoCount={count}
+      nOcc={occupied.ok ? occupied.value.nOcc : null}
+      eri={count === null ? null : { dense: eriBytes(count, "dense"), packed: eriBytes(count, "packed"), direct: eriBytes(count, "direct") }}
+      memoryMib={input.ok ? providerMemory(structure, input.value, caps) : null}
+      issues={issues}
+      blockedReason={gate.enabled ? (issues[0]?.message ?? null) : gate.reason}
+      busy={p.action.busy}
+      validated={p.validation === null ? null : p.validation.ok
+        ? "The server accepts this recipe."
+        : `The server refuses this recipe: ${p.validation.issues.map((i) => i.message).join("; ")}`}
+      onChange={(next) => { setRaw(next); p.setValidation(null); }}
+      onValidate={() => { if (input.ok) void p.intents.validate(input.value); }}
+      onSubmit={() => { if (input.ok) void p.intents.submit(input.value); }}
+    />
+  );
+}
+
+export function DesignerView(p: DesignerViewProps) {
+  const { data, capabilities } = p;
+  const error = data.state === "error" ? data.error : p.capabilitiesError;
+  return (
+    <>
+      <Heading level={1}>Method and basis</Heading>
+      <ActionError error={p.action.error} onReload={p.action.reload} />
+      {error && <RouteError error={error} onRetry={p.action.reload} />}
+      {!error && (data.state === "loading" || !capabilities) && <Spinner label="Loading" />}
+      {data.state === "ready" && capabilities && (data.value.structure
+        ? <Form {...p} revision={data.value.structure} draft={data.value.draft} caps={capabilities} />
+        : (
+          <EmptyState title="No molecule yet" body="Commit a molecule before choosing a method."
+            action={<Link href={`/quantum/projects/${p.projectId}/structure`}>Open the molecule editor</Link>} />
+        ))}
+    </>
+  );
 }

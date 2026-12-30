@@ -261,3 +261,73 @@ test "capabilities_reply" {
         }
     }
 }
+
+test "every_wrong_field_of_the_config_is_named" {
+    provide { std.sys.Host } {
+        for (from, to, code) in [
+            ("\"schema_version\":\"1.0\"", "\"schema_version\":\"2.0\"", "invalid_shape"),
+            ("\"edition\":\"probe\"", "\"edition\":\"materials\"", "invalid_shape"),
+            ("\"action\":\"lj_pair\"", "\"action\":\"md\"", "invalid_shape"),
+            ("\"units\":\"lj_reduced\"", "\"units\":\"atomic\"", "invalid_units"),
+            ("\"extra_artifact_bytes\":0", "\"extra_artifact_bytes\":268435457", "invalid_shape"),
+            ("\"sigma\":1.0", "\"sigma\":0.0", "invalid_shape"),
+            ("\"finish\":\"succeeded\"", "\"finish\":\"failed\"", "non_finite"),
+        ] {
+            assert refused(GOOD.replace(from, to), code)
+        }
+        assert refused("not json", "invalid_shape")
+    }
+}
+
+/// The reply to `stdin`, run against a folder that holds `config` as `config.json`.
+fn reply(config: str, stdin: str, out: str) -> Ran needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+        let t = std.r#test.TempDir.with_prefix("worker")?
+        defer t.close() ?? ()
+        let (in_dir, out_dir) = case_dir(t.path(), config)?
+        drive(in_dir, if out.is_empty() { out_dir.clone() } else { "$out_dir/$out" }, stdin)?
+    }
+}
+
+test "capabilities_and_requests_that_are_not_requests" {
+    provide { std.sys.Host } {
+        let caps = reply(GOOD, "{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r1\",\"action\":\"capabilities\"}\n", "")?
+        assert caps.code == 0 && caps.stdout.contains("\"engine_version\":\"0.1.0\"") && caps.stdout.contains("\"resume\"")
+        assert reply(GOOD, "nonsense\n", "")?.code == 2
+        let long = std.bytes.Bytes.new()
+        for _ in 0..262146 { long.push_byte('x') }
+        assert reply(GOOD, long.to_str()?, "")?.code == 2
+    }
+}
+
+test "a_config_or_an_input_that_cannot_be_read_fails_the_attempt" {
+    provide { std.sys.Host } {
+        let digest = core.protocol.sha256_hex(std.bytes.of_str(GOOD))
+        assert reply(GOOD, request("absent.json", digest, "[]"), "")?.stdout.contains("\"code\":\"io_error\"")
+        for path in ["/etc/manifest.json", "../manifest.json", "config.json"] {
+            let inputs = "[{\"name\":\"run\",\"ref\":\"$path\",\"sha256\":\"ab\"}]"
+            assert reply(GOOD, request("config.json", digest, inputs), "")?.stdout.contains("\"code\":\"input_integrity\"")
+        }
+        let gone = "[{\"name\":\"run\",\"ref\":\"inputs/manifest.json\",\"sha256\":\"ab\"}]"
+        assert reply(GOOD, request("config.json", digest, gone), "")?.stdout.contains("\"code\":\"io_error\"")
+    }
+}
+
+test "an_output_folder_that_is_not_there_fails_the_attempt" {
+    provide { std.sys.Host } {
+        for name in ["succeeded", "oversized_line"] {
+            let config = finish(name)
+            let ran = reply(config, request_for(config), "none")?
+            assert ran.stdout.contains("\"outcome\":\"failed\"") && ran.stdout.contains("\"code\":\"io_error\"")
+        }
+    }
+}
+
+test "the_last_line_is_left_out_or_too_long_when_asked" {
+    provide { std.sys.Host } {
+        let silent = run_config(finish("exit_without_terminal"))?
+        assert silent.code == 0 && !silent.stdout.contains("\"type\":\"terminal\"")
+        let long = run_config(finish("oversized_line"))?
+        assert long.stdout.contains("\"code\":\"oversized\"") && long.stdout.contains("\"outcome\":\"succeeded\"")
+    }
+}

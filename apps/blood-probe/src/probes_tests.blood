@@ -21,3 +21,78 @@ test "files probe replaces target" {
         assert !std.sys.Fs.exists("${t.path()}/target.tmp")?
     }
 }
+
+struct Ran { code: u8, stdout: str, stderr: str }
+
+/// One probe with `stdin`, and what it printed.
+fn probe(name: str, args: [str], stdin: str) -> Ran needs { std.sys.Fs } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(stdin)
+        let code = run(name, args)
+        Ran { code, stdout: std.sys.Stdio.Capture.stdout_text()?, stderr: std.sys.Stdio.Capture.stderr_text()? }
+    }
+}
+
+test "math_answers_each_function_and_refuses_another" {
+    provide { std.sys.Host } {
+        let four = std.f64.to_bits(4.0)
+        for name in ["sqrt", "exp", "erf", "ln"] {
+            let ran = probe("math", [], "{\"fn\":\"$name\",\"x_bits\":$four}\n")?
+            assert ran.code == 0 && ran.stdout.contains("y_bits")
+        }
+        assert probe("math", [], "{\"fn\":\"sqrt\",\"x_bits\":$four}\n")?.stdout.contains("${std.f64.to_bits(2.0)}")
+        assert probe("math", [], "{\"fn\":\"sin\",\"x_bits\":$four}\n")?.code == 1
+        let bad = probe("math", [], "nonsense\n")?
+        assert bad.code == 1 && bad.stderr.contains("probe math: bad_json")
+    }
+}
+
+test "the_probes_print_what_they_saw" {
+    provide { std.sys.Host } {
+        assert probe("args", ["a", "b"], "")?.stdout.contains("[\"a\",\"b\"]")
+        assert probe("arrays", [], "")?.stdout.contains("\"copy_len\":250000")
+        for name in ["stdin", "sha256"] {
+            assert probe(name, [], "abc")?.stdout.contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        }
+        let one = std.f64.to_bits(1.5)
+        let lines = probe("ndjson", [], "{\"x_bits\":$one,\"x\":1.5}\n")?
+        assert lines.code == 0 && lines.stdout.contains("\"parsed_bits\":$one")
+    }
+}
+
+test "alloc_stays_inside_its_budget_unless_unchecked" {
+    provide { std.sys.Host } {
+        assert probe("alloc", ["--mib", "1", "--budget-mib", "2"], "")?.stdout.contains("\"ok\":true,\"mib\":1,\"sum\":256")
+        assert probe("alloc", ["--mib", "3", "--budget-mib", "2"], "")?.stdout.contains("budget_exceeded")
+        assert probe("alloc-unchecked", ["--mib", "1", "--other", "x"], "")?.stdout.contains("\"ok\":true")
+    }
+}
+
+test "cancel_answers_once_the_marker_is_there" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("probe")?
+        defer t.close() ?? ()
+        std.sys.write_text("${t.path()}/cancel", "")?
+        let ran = probe("cancel", ["--dir", t.path()], "")?
+        assert ran.code == 0 && ran.stdout.contains("\"state\":\"ack\"")
+    }
+}
+
+test "blas_multiplies" {
+    provide { std.sys.Host } {
+        let ran = probe("blas", [], "{\"a\":[1,0,0,1,0,0],\"b\":[1,2,3,4,5,6,7,8]}")?
+        assert ran.code == 0 && ran.stdout.contains("\"c\":[1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,0.0,0.0,0.0,0.0]")
+    }
+}
+
+test "every_failure_names_its_kind" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("probe")?
+        defer t.close() ?? ()
+        let absent = "${t.path()}/none"
+        assert probe("files", ["--dir", absent], "x")?.stderr.contains("probe files: io_error")
+        assert probe("alloc", ["--mib", "many"], "")?.stderr.contains("probe alloc: malformed")
+        assert probe("alloc", ["--mib", "99999999999999999999"], "")?.code == 1
+        assert probe("blas", [], "{\"a\":[1],\"b\":[1]}")?.stderr.contains("probe blas: blas")
+    }
+}

@@ -87,3 +87,44 @@ test "force matches central difference of energy" {
         assert core.testkit.close(force, -(plus - minus) / (2.0 * h), T_PAIR_FD, 0.0)
     }
 }
+
+fn refusal(c: ProbeConfig) -> str {
+    try {
+        let _ = pair(c)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "each_value_outside_its_range_is_refused" {
+    let bad: Vec<ProbeConfig> = Vec.new<ProbeConfig>()
+    for v in [0.0f64, std.f64.INFINITY] {
+        let c = config([1.5, 0.0, 0.0], CutoffMode.Truncate)
+        c.model.sigma = v
+        bad.push(move c)
+    }
+    for v in [-1.0f64, std.f64.INFINITY] {
+        let c = config([1.5, 0.0, 0.0], CutoffMode.Truncate)
+        c.model.epsilon = v
+        bad.push(move c)
+    }
+    for v in [0.0f64, std.f64.INFINITY] {
+        let c = config([1.5, 0.0, 0.0], CutoffMode.Truncate)
+        c.model.cutoff = v
+        bad.push(move c)
+    }
+    let one = config([1.5, 0.0, 0.0], CutoffMode.Truncate)
+    let _ = one.positions.pop()?
+    bad.push(move one)
+    for which in 0u64..2u64 {
+        let short = config([1.5, 0.0, 0.0], CutoffMode.Truncate)
+        let _ = short.positions[which].pop()?
+        bad.push(move short)
+    }
+    for i in 0..bad.len() {
+        assert refusal(bad[i].clone()) == "\"invalid_shape\""
+    }
+    assert refusal(config([1.0e200, 0.0, 0.0], CutoffMode.Truncate)) == "\"non_finite\""
+    assert refusal(config([1.0e-30, 0.0, 0.0], CutoffMode.Truncate)) == "\"non_finite\""
+}

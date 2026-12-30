@@ -1,0 +1,194 @@
+/** GLSL of the stage. Colors are written as they are meant to look: no tone mapping, no conversion. */
+
+const LIGHT = /* glsl */ `
+uniform vec3 uBackground;
+uniform vec2 uFog;
+vec3 shade(vec3 base, vec3 n, vec3 p) {
+  vec3 v = normalize(-p);
+  vec3 key = normalize(vec3(-0.45, 0.65, 0.6));
+  float diffuse = max(dot(n, key), 0.0);
+  float fill = max(dot(n, normalize(vec3(0.7, -0.2, 0.5))), 0.0);
+  float sky = 0.5 + 0.5 * n.y;
+  vec3 color = base * (0.22 + 0.2 * sky + 0.68 * diffuse + 0.16 * fill);
+  color += vec3(1.0, 0.97, 0.92) * pow(max(dot(n, normalize(key + v)), 0.0), 56.0) * 0.45;
+  color += vec3(0.45, 0.6, 1.0) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22;
+  float fade = smoothstep(uFog.x, uFog.y, -p.z);
+  return mix(color, uBackground, fade * 0.62);
+}
+float depthOf(vec3 p, mat4 projection) {
+  vec4 clip = projection * vec4(p, 1.0);
+  return clip.z / clip.w * 0.5 + 0.5;
+}
+`;
+
+export const SPHERE_VERTEX = /* glsl */ `
+attribute vec3 iPosition;
+attribute vec3 iColor;
+attribute float iRadius;
+attribute float iMark;
+varying vec3 vView;
+varying vec3 vCenter;
+varying vec3 vColor;
+varying float vRadius;
+varying float vMark;
+void main() {
+  vCenter = (modelViewMatrix * vec4(iPosition, 1.0)).xyz;
+  vColor = iColor;
+  vRadius = iRadius;
+  vMark = iMark;
+  // A quad facing the eye, wide enough for the sphere's outline in perspective.
+  float d = length(vCenter);
+  float grow = iRadius * d / sqrt(max(d * d - iRadius * iRadius, 1e-4)) * 1.06;
+  vec3 forward = vCenter / d;
+  vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(right, forward);
+  vView = vCenter + (right * position.x + up * position.y) * grow;
+  gl_Position = projectionMatrix * vec4(vView, 1.0);
+}
+`;
+
+export const SPHERE_FRAGMENT = /* glsl */ `
+uniform mat4 projectionMatrix;
+varying vec3 vView;
+varying vec3 vCenter;
+varying vec3 vColor;
+varying float vRadius;
+varying float vMark;
+${LIGHT}
+void main() {
+  vec3 ray = normalize(vView);
+  float along = dot(ray, vCenter);
+  float miss = sqrt(max(dot(vCenter, vCenter) - along * along, 0.0));
+  float coverage = clamp((vRadius - miss) / max(fwidth(miss), 1e-6) + 0.5, 0.0, 1.0);
+  if (coverage <= 0.0) discard;
+  float t = along - sqrt(max(vRadius * vRadius - miss * miss, 0.0));
+  vec3 p = ray * t;
+  vec3 n = normalize(p - vCenter);
+  vec3 color = shade(vColor, n, p);
+  if (vMark > 0.5) {
+    float rim = 1.0 - max(dot(n, -ray), 0.0);
+    color = mix(color, vec3(1.0, 0.85, 0.3), smoothstep(0.25, 0.6, rim)) + vec3(0.12, 0.09, 0.0);
+  }
+  gl_FragColor = vec4(color, coverage);
+  gl_FragDepth = depthOf(p, projectionMatrix);
+}
+`;
+
+/** A cylinder built from its two ends; each half takes the color of its atom. */
+export const BOND_VERTEX = /* glsl */ `
+attribute vec3 iStart;
+attribute vec3 iEnd;
+attribute vec3 iStartColor;
+attribute vec3 iEndColor;
+uniform float uBondRadius;
+varying vec3 vView;
+varying vec3 vNormal;
+varying vec3 vStartColor;
+varying vec3 vEndColor;
+varying float vAlong;
+void main() {
+  vec3 axis = iEnd - iStart;
+  vec3 a = normalize(axis);
+  vec3 side = normalize(cross(a, abs(a.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 other = cross(side, a);
+  vec3 out_ = side * position.x + other * position.z;
+  vAlong = position.y + 0.5;
+  vec4 view = modelViewMatrix * vec4(iStart + axis * vAlong + out_ * uBondRadius, 1.0);
+  vView = view.xyz;
+  vNormal = normalize(mat3(modelViewMatrix) * out_);
+  vStartColor = iStartColor;
+  vEndColor = iEndColor;
+  gl_Position = projectionMatrix * view;
+}
+`;
+
+export const BOND_FRAGMENT = /* glsl */ `
+varying vec3 vView;
+varying vec3 vNormal;
+varying vec3 vStartColor;
+varying vec3 vEndColor;
+varying float vAlong;
+${LIGHT}
+void main() {
+  gl_FragColor = vec4(shade(vAlong < 0.5 ? vStartColor : vEndColor, normalize(vNormal), vView) * 0.92, 1.0);
+}
+`;
+
+/** A glassy surface: clear where seen head on, bright at the rim. */
+export const SURFACE_VERTEX = /* glsl */ `
+varying vec3 vView;
+varying vec3 vNormal;
+void main() {
+  vec4 view = modelViewMatrix * vec4(position, 1.0);
+  vView = view.xyz;
+  vNormal = normalMatrix * normal;
+  gl_Position = projectionMatrix * view;
+}
+`;
+
+export const SURFACE_FRAGMENT = /* glsl */ `
+uniform vec3 uColor;
+uniform float uOpacity;
+varying vec3 vView;
+varying vec3 vNormal;
+void main() {
+  vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 v = normalize(-vView);
+  float facing = abs(dot(n, v));
+  float rim = pow(1.0 - facing, 2.2);
+  vec3 key = normalize(vec3(-0.45, 0.65, 0.6));
+  vec3 color = uColor * (0.5 + 0.5 * max(dot(n, key), 0.0)) + uColor * rim * 0.9;
+  color += vec3(1.0) * pow(max(dot(n, normalize(key + v)), 0.0), 70.0) * 0.35;
+  gl_FragColor = vec4(color, clamp(uOpacity * (0.35 + 2.4 * rim), 0.0, 0.92) * (gl_FrontFacing ? 1.0 : 0.6));
+}
+`;
+
+export const SCREEN_VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+/** Background, plus ambient occlusion from the depth of the neighbouring pixels. */
+export const COMPOSITE_FRAGMENT = /* glsl */ `
+uniform sampler2D uColorMap;
+uniform sampler2D uDepthMap;
+uniform vec3 uBackground;
+uniform vec2 uSize;
+uniform float uNear;
+uniform float uFar;
+uniform float uRadius;
+uniform float uPixels;
+varying vec2 vUv;
+
+float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
+
+void main() {
+  vec4 color = texture2D(uColorMap, vUv);
+  float depth = texture2D(uDepthMap, vUv).x;
+  vec2 q = (vUv - vec2(0.5, 0.56)) * vec2(uSize.x / uSize.y, 1.0);
+  vec3 glow = vec3(0.045, 0.062, 0.105) * (1.0 - smoothstep(0.0, 0.95, length(q)));
+  if (depth >= 1.0) {
+    gl_FragColor = vec4(color.rgb + glow - vec3(0.012, 0.016, 0.03), 1.0);
+    gl_FragDepth = 1.0;
+    return;
+  }
+  float z = viewZ(depth);
+  float radius = clamp(uRadius * uPixels / z, 2.0, 80.0);
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+  float occlusion = 0.0;
+  const int SAMPLES = 16;
+  for (int i = 0; i < SAMPLES; i++) {
+    float r = (float(i) + 0.5) / float(SAMPLES);
+    float angle = turn + float(i) * 2.39996323;
+    vec2 at = vUv + vec2(cos(angle), sin(angle)) * (0.25 + 1.9 * r) * radius / uSize;
+    float closer = z - viewZ(texture2D(uDepthMap, at).x);
+    occlusion += smoothstep(0.05 * uRadius, 0.9 * uRadius, closer) * (1.0 - smoothstep(2.5 * uRadius, 7.0 * uRadius, closer));
+  }
+  float ao = 1.0 - 0.8 * occlusion / float(SAMPLES);
+  gl_FragColor = vec4(color.rgb * ao, 1.0);
+  gl_FragDepth = depth;
+}
+`;

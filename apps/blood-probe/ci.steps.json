@@ -1,0 +1,17 @@
+[
+  {
+    "stage": "probe",
+    "name": "join",
+    "argv": ["deno", "test", "--frozen", "--allow-read", "--allow-write", "--allow-run", "--allow-env",
+             "apps/blood-probe/host"],
+    "heavy": true,
+    "stack": false
+  },
+  {
+    "stage": "coverage",
+    "name": "join",
+    "argv": ["python3", "-c", "import os, subprocess, sys; out = os.path.join(os.environ['BSTUDIO_COVERAGE_DIR'], 'join'); sys.exit(subprocess.run(['deno', 'test', '--frozen', '--allow-read', '--allow-write', '--allow-run', '--allow-env', '--coverage=' + out, 'apps/blood-probe/host']).returncode)"],
+    "heavy": true,
+    "stack": false
+  }
+]

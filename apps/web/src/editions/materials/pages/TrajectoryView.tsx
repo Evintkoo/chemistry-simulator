@@ -85,11 +85,13 @@ function useFrames(a: FrameArtifacts | null, index: number, playing: boolean) {
   const client = useArtifactClient();
   const [cache, setCache] = useState<ReadonlyMap<number, Frame>>(new Map());
   const [error, setError] = useState<ApiError | null>(null);
+  const [attempts, setAttempts] = useState(0);
   const count = a?.positions.shape?.[0] ?? 0;
   const want = !cache.has(index) ? index : playing && index + 1 < count && !cache.has(index + 1) ? index + 1 : null;
   useEffect(() => {
     if (!a || want === null) return;
     const abort = new AbortController();
+    setError(null);
     runFlow((e) => perform(api, client, e, abort.signal), frameFlow(a, want)).then(
       (r) => {
         if (abort.signal.aborted) return;
@@ -101,8 +103,8 @@ function useFrames(a: FrameArtifacts | null, index: number, playing: boolean) {
       },
     );
     return () => abort.abort();
-  }, [a?.positions.id, want]);
-  return { cache, error };
+  }, [a?.positions.id, want, attempts]);
+  return { cache, error, retry: () => setAttempts((n) => n + 1) };
 }
 
 type ViewProps = { readonly api: Api; readonly run: AttemptSnapshot; readonly list: ArtifactListResponse; readonly artifacts: FrameArtifacts };
@@ -119,7 +121,7 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
   const index = Math.min(Number(search.frame ?? 0) || 0, count - 1);
   const unwrapped = search.unwrap === true;
   const mode: MeasureMode = search.mode === "minimum_image" ? "minimum_image" : "euclidean";
-  const { cache, error } = useFrames(artifacts, index, playing);
+  const { cache, error, retry } = useFrames(artifacts, index, playing);
   const seek = (frame: number) => setSearch({ frame });
   usePlayback({ playing, index, count, loaded: new Set(cache.keys()), onSeek: seek, onPause: () => setPlaying(false) });
 
@@ -128,7 +130,7 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
   const current = cache.get(index);
   if (current) last.current = { frame: current, index };
 
-  if (error) return <ErrorNotice title="The stored frames could not be read" code={error.code} traceId={error.traceId} />;
+  if (error) return <ErrorNotice title="The stored frames could not be read" code={error.code} traceId={error.traceId} onRetry={retry} />;
   const shown = last.current;
   if (!shown) return <Spinner label="Loading frame" />;
 

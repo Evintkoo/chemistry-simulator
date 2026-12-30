@@ -2,6 +2,8 @@ import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { artifactListMd, attemptSucceeded } from "../../../../../../tests/web/fixtures.ts";
+import type { Api } from "@bstudio/web-client";
+import { useApi } from "../../../app/providers.tsx";
 import { cleanupApp, renderApp } from "../../../app/testdata/app.tsx";
 import { frameArtifacts, frameFlow, TrajectoryView, usePlayback } from "./TrajectoryView.tsx";
 import { inRouter } from "./testdata/router.tsx";
@@ -53,4 +55,20 @@ it("shows the error and no number when the server is not reachable", async () =>
   const app = await renderApp(element);
   await expect.element(page.getByRole("alert")).toBeVisible();
   expect(app.container.querySelector("[data-value]")).toBeNull();
+});
+
+it("offers to read a failed frame again", async () => {
+  // The reader is a worker on the page's own origin, which holds no artifact here: every read fails and is logged.
+  let api: Api | undefined;
+  const Log = () => { api = useApi(); return null; };
+  const failed = () => api!.log.entries().filter((e) => e.event === "client_artifact_rejected").length;
+  const { element } = inRouter(<><Log /><TrajectoryView run={attemptSucceeded} /></>);
+  await renderApp(element, {
+    [`GET /api/v1/attempts/${attemptSucceeded.id}/artifacts`]: [{ status: 200, json: artifactListMd }],
+  });
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect.element(retry).toBeVisible();
+  const before = failed();
+  await retry.click();
+  await expect.poll(failed).toBeGreaterThan(before);
 });

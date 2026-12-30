@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link, Panel, Select, ValidityBadge } from "@bstudio/ui";
 import { ScientificChart } from "@bstudio/ui-science";
 import { download } from "../../../app/editionKit.ts";
@@ -37,13 +38,14 @@ export function SweepMatrix(p: SweepMatrixProps) {
   const along = temperatures.length > 1 ? "temperature" : "density";
   const [xs, lines, line] = along === "temperature" ? [temperatures, densities, "Density"] : [densities, temperatures, "Temperature"];
   const other = along === "temperature" ? "density" : "temperature";
-  const table = {
+  // The chart redraws, and animates again, for every new table: it gets one only when a number changes.
+  const table = useMemo(() => ({
     x: { id: along, label: along === "temperature" ? "Temperature" : "Density", unit: along === "temperature" ? "ε/kB" : "atoms per σ³", values: xs },
     y: lines.map((v) => ({
       id: `${other}-${v}`, label: `${line} ${v}`, unit,
       values: xs.map((x) => p.cells.find((c) => c[along] === x && c[other] === v)?.stat.mean ?? null),
     })),
-  };
+  }), [JSON.stringify(p.cells.map((c) => [c.temperature, c.density, c.stat.mean])), unit]);
   return (
     <div className="ui-stack">
       <label>

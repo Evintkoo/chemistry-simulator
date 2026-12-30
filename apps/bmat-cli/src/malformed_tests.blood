@@ -1,0 +1,133 @@
+namespace app.bmat
+
+// Every input here must be refused with its code and leave no result behind (M-G11).
+// Paths are relative to the workspace root.
+
+priv const BAD: str = "fixtures/analytic/materials/bad"
+
+priv fn cases() -> Vec<(str, str)> {
+    [
+        ("truncated_json", "invalid_shape"),
+        ("unknown_key", "invalid_shape"),
+        ("nan_literal", "invalid_shape"),
+        ("wrong_schema_version", "unsupported_model"),
+        ("units_si", "invalid_units"),
+        ("negative_cell", "invalid_cell"),
+        ("zero_cell", "invalid_cell"),
+        ("cutoff_over_half_box", "invalid_cell"),
+        ("position_of_two", "invalid_shape"),
+        ("duplicate_id", "invalid_shape"),
+        ("species_index_one", "invalid_shape"),
+        ("zero_atoms", "invalid_shape"),
+        ("same_point", "overlapping_atoms"),
+        ("overlap_03_sigma", "overlapping_atoms"),
+        ("overflow_coordinate", "non_finite"),
+        ("tiny_budget", "budget_exceeded"),
+        ("huge_steps", "budget_exceeded"),
+        ("four_threads", "unsupported_model"),
+        ("gpu_backend", "unsupported_model"),
+        ("eam_potential", "unsupported_model"),
+        ("mc_with_verlet", "unsupported_model"),
+        ("analyze_with_sampler", "invalid_shape"),
+        ("md_with_definition", "invalid_shape"),
+        ("md_with_inputs", "invalid_shape"),
+    ].to_vec()
+}
+
+// The code a command printed, or "" when it succeeded.
+priv fn refused_with(args: [str]) -> str needs { std.sys.Fs, std.sys.Clock } {
+    let done = cli(args)
+    if done.0 == 0 { return "" }
+    let parts = done.1.split("\"")
+    if parts.len() > 3 { parts[3].clone() } else { "no code" }
+}
+
+priv fn no_result(out: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(out)? { return true }
+    for entry in std.sys.Fs.list(out)? {
+        if entry.name == "manifest.json" || entry.name.ends_with(".bsar") { return false }
+    }
+    true
+}
+
+// A config of 40000 atoms, too large to keep as a file.
+priv fn too_many_atoms(valid: str) -> str {
+    let ids = std.bytes.Bytes.new()
+    let zeros = std.bytes.Bytes.new()
+    let points = std.bytes.Bytes.new()
+    let images = std.bytes.Bytes.new()
+    for i in 0..40000u64 {
+        if i > 0 {
+            ids.push_str(",")
+            zeros.push_str(",")
+            points.push_str(",")
+            images.push_str(",")
+        }
+        ids.push_u64(i + 1)
+        zeros.push_str("0")
+        points.push_str("[0.0,0.0,0.0]")
+        images.push_str("[0,0,0]")
+    }
+    let head = valid.split("\"atoms\":{")[0].clone()
+    let tail = valid.split(",\"provenance\":")[1].clone()
+    let id_list = ids.to_str() ?? ""
+    let zero_list = zeros.to_str() ?? ""
+    let point_list = points.to_str() ?? ""
+    let image_list = images.to_str() ?? ""
+    "$head\"atoms\":{\"ids\":[$id_list],\"species_index\":[$zero_list],\"positions\":[$point_list],\"images\":[$image_list]},\"provenance\":$tail"
+}
+
+test "all_malformed_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bad")?
+        defer t.close() ?? ()
+        let valid = "$BAD/valid.json"
+        let good = std.path.join(t.path(), "good")
+        assert refused_with(["run", "--config", valid.clone(), "--out", good.clone()]) == ""
+
+        let list = cases()
+        assert list.len() == 24
+        for c in list {
+            let out = std.path.join(t.path(), c.0)
+            let code = refused_with(["run", "--config", "$BAD/${c.0}.json", "--out", out.clone()])
+            std.test.assert_eq(c.0, code, c.1)
+            assert no_result(out)?
+        }
+
+        // 40000 atoms
+        let big = put(t.path(), "big.json", too_many_atoms(std.sys.Fs.read_text(valid)?))?
+        let big_out = std.path.join(t.path(), "big")
+        assert refused_with(["run", "--config", big, "--out", big_out.clone()]) == "budget_exceeded"
+        assert no_result(big_out)?
+
+        // corrupt checkpoint
+        let stopped = std.path.join(t.path(), "stopped")
+        assert refused_with(["run", "--config", valid.clone(), "--out", stopped.clone(), "--stop-after", "3"]) == ""
+        let checkpoint = std.path.join(stopped, "checkpoint.bin")
+        let bytes = std.sys.Fs.read(checkpoint)?
+        bytes[100] = bytes[100] ^ 1
+        std.sys.Fs.write(checkpoint, bytes)?
+        let resumed = std.path.join(t.path(), "resumed")
+        assert refused_with(["resume", "--checkpoint", checkpoint.clone(), "--config", valid.clone(), "--out", resumed.clone()]) == "incompatible_checkpoint"
+        assert no_result(resumed)?
+
+        // one byte changed in a staged input artifact
+        std.sys.write_text(std.path.join(good, "positions.bsar"), "x")?
+        let analysis = std.path.join(t.path(), "analysis")
+        assert refused_with(["analyze", "--run", good.clone(), "--config", valid.clone(), "--observables", "rdf", "--out", analysis.clone()]) == "input_integrity"
+        assert no_result(std.path.join(analysis, "rdf"))?
+
+        // changed config digest
+        let out = std.path.join(t.path(), "digest")
+        std.sys.Fs.make_dir_all(out)?
+        let in_dir = std.path.join(t.path(), "in")
+        std.sys.Fs.make_dir_all(in_dir)?
+        let _ = put(in_dir, "config.json", std.sys.Fs.read_text(valid)?)?
+        provide { std.sys.Stdio.Capture } {
+            std.sys.Stdio.Capture.feed_text("{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r\",\"action\":\"run\",\"job_id\":\"j\",\"attempt_id\":\"a\",\"config_ref\":\"config.json\",\"config_sha256\":\"00\",\"inputs\":[],\"memory_budget_mib\":2048}\n")
+            assert run_cli(["worker", "--in", in_dir.clone(), "--out", out.clone()].to_vec()) == 0
+            assert std.sys.Stdio.Capture.stdout_text()?.contains("\"code\":\"config_digest_mismatch\"")
+        }
+        assert no_result(out)?
+    }
+}

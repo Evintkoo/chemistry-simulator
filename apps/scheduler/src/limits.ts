@@ -61,14 +61,21 @@ export function isGone(e: unknown): boolean {
 
 export type Scan = { readonly pids: readonly number[]; readonly vanished: boolean };
 
-/** One pass over `procDir`: who runs as `uid`, and whether a listed process was gone before it could be read. */
-export async function scanSlot(uid: number, procDir = "/proc"): Promise<Scan> {
+/**
+ * One pass over `procDir`: who runs as `uid`, and whether a listed process was gone before it could be read.
+ * Synchronous from the listing to the last read, and `found` is called as each one is seen: a chain of processes
+ * that fork and exit lives milliseconds, and an asynchronous read of `/proc` takes longer than that.
+ */
+export function scanSlot(uid: number, procDir = "/proc", found?: (pid: number) => void): Scan {
   const pids: number[] = [];
   let vanished = false;
-  for await (const entry of Deno.readDir(procDir)) {
+  for (const entry of Deno.readDirSync(procDir)) {
     if (!/^[0-9]+$/.test(entry.name)) continue;
     try {
-      if (runsAs(await Deno.readTextFile(`${procDir}/${entry.name}/status`), uid)) pids.push(Number(entry.name));
+      if (runsAs(Deno.readTextFileSync(`${procDir}/${entry.name}/status`), uid)) {
+        pids.push(Number(entry.name));
+        found?.(Number(entry.name));
+      }
     } catch (e) {
       // Anything else means we cannot know, and must not say "empty".
       if (!isGone(e)) throw e;
@@ -78,8 +85,7 @@ export async function scanSlot(uid: number, procDir = "/proc"): Promise<Scan> {
   return { pids, vanished };
 }
 
-export const pidsRunningAs = async (uid: number, procDir = "/proc"): Promise<readonly number[]> =>
-  (await scanSlot(uid, procDir)).pids;
+export const pidsRunningAs = (uid: number, procDir = "/proc"): readonly number[] => scanSlot(uid, procDir).pids;
 
 export const CLEAN_SCANS = 3;
 
@@ -102,24 +108,11 @@ function signal(pid: number, uid: number, what: Deno.Signal): void {
   }
 }
 
-/** `work`, or an error at `until` (a `performance.now` time). */
-async function before<T>(until: number, work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, fail) =>
-    timer = setTimeout(() => fail(new Error("the slot deadline passed")), Math.max(until - performance.now(), 0))
-  );
-  try {
-    return await Promise.race([work, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * Empties the slot from the root side and proves it; no helper runs as the slot uid, where the worker could stop it.
- * First every process found is stopped, until a scan finds none that was not: a stopped process cannot fork, which
- * ends a fork race. Then all are killed. CLEAN_SCANS scans in a row that found nothing and lost nothing mean empty.
- * One deadline covers all of it: when it passes this throws and the slot stays closed.
+ * Every process is stopped the moment a scan sees it, round after round until one sees nothing new: a stopped process
+ * cannot fork, which ends a fork race. Then all are killed. CLEAN_SCANS scans in a row that found nothing and lost
+ * nothing mean empty. One deadline covers all of it: when it passes this throws and the slot stays closed.
  *
  * The number of processes is bounded by RLIMIT_NPROC 64, which `limitArgv` sets for everything run as the slot uid,
  * so the stopping rounds cannot be outrun by numbers.
@@ -130,21 +123,20 @@ export async function reapSlot(slot: number, limitMs = 2000): Promise<void> {
   const stopped = new Set<number>();
   let clean = 0;
   for (;;) {
-    const scan = await before(until, scanSlot(uid));
+    let news = 0;
+    const scan = scanSlot(uid, "/proc", (pid) => {
+      if (stopped.has(pid)) return;
+      signal(pid, uid, "SIGSTOP");
+      stopped.add(pid);
+      news++;
+    });
     clean = cleanScans(clean, scan);
     if (clean === CLEAN_SCANS) return;
-    if (performance.now() >= until) throw new Error(`slot ${slot} is not proven empty`);
-    const running = scan.pids.filter((pid) => !stopped.has(pid));
-    if (running.length > 0) {
-      for (const pid of running) {
-        signal(pid, uid, "SIGSTOP");
-        stopped.add(pid);
-      }
-    } else {
-      for (const pid of scan.pids) signal(pid, uid, "SIGKILL");
-      stopped.clear();
-      await before(until, new Promise((done) => setTimeout(done, 10)));
-    }
+    if (performance.now() >= until) throw new Error(`slot ${slot} is not proven empty: ${scan.pids.length} processes`);
+    if (news > 0) continue;
+    for (const pid of scan.pids) signal(pid, uid, "SIGKILL");
+    stopped.clear();
+    await new Promise((done) => setTimeout(done, scan.pids.length > 0 ? 10 : 1));
   }
 }
 

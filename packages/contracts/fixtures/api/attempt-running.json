@@ -20,5 +20,5 @@
   "startedAt": "2026-12-30T10:00:05Z",
   "finishedAt": null,
   "resumeOf": null,
-  "studyId": null
+  "studyId": null, "live": false
 }

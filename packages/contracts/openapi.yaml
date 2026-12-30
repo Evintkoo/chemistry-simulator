@@ -611,6 +611,12 @@ paths:
         schema:
           type: string
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RerunRequest'
   /api/v1/attempts/{aid}/resume:
     post:
       responses:
@@ -639,6 +645,12 @@ paths:
         schema:
           type: string
       - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RerunRequest'
   /api/v1/attempts/{aid}/events:
     get:
       responses:
@@ -1971,6 +1983,12 @@ components:
           type: string
         live:
           type: boolean
+    RerunRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        live:
+          type: boolean
     LiveControlState:
       type: object
       additionalProperties: false
@@ -2021,7 +2039,10 @@ components:
       - finishedAt
       - resumeOf
       - studyId
+      - live
       properties:
+        live:
+          type: boolean
         id:
           type: string
         jobId:

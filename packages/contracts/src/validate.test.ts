@@ -9,7 +9,7 @@ const json = (relative: string): unknown => JSON.parse(readFileSync(path(relativ
 const CONTRACTS: ContractName[] = [
   "config", "structure-materials", "structure-quantum", "protocol", "bsar-header", "manifest", "probe-config",
   "create-project", "update-project", "put-draft", "import-options", "create-structure", "recipe-input", "submit-job",
-  "comparison-request", "study-request", "export-request", "update-preferences", "diagnostics-request", "live-control",
+  "comparison-request", "study-request", "export-request", "update-preferences", "diagnostics-request", "live-control", "rerun",
 ];
 
 function fixtures(kind: "valid" | "invalid"): { contract: ContractName; file: string }[] {
@@ -24,7 +24,7 @@ test("every schema has a valid and an invalid fixture", () => {
   const schemas = readdirSync(path("schemas")).map((f) => f.replace(/^api-/, "").replace(".schema.json", ""));
   expect(schemas.sort()).toEqual([...CONTRACTS].sort());
   for (const kind of ["valid", "invalid"] as const) {
-    expect(new Set(fixtures(kind).map((f) => f.contract)).size).toBe(20);
+    expect(new Set(fixtures(kind).map((f) => f.contract)).size).toBe(21);
   }
 });
 
@@ -81,7 +81,7 @@ test("every array of a request body has a maximum length", () => {
     for (const [key, value] of Object.entries(schema)) walk(value, `${where}/${key}`);
   };
   const bodies = readdirSync(path("schemas")).filter((f) => f.startsWith("api-") || f.startsWith("structure-"));
-  expect(bodies).toHaveLength(15);
+  expect(bodies).toHaveLength(16);
   for (const f of bodies) walk(json(`schemas/${f}`), f);
   expect(arrays).toBeGreaterThan(15);
 });

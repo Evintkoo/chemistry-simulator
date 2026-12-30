@@ -32,7 +32,8 @@ Header: `{seq, kind, action, step, total, values, arrays:[{name, shape}], ...}`
 
 ## L3. Scheduler and API
 - Scheduler: `<attempt>/live` belongs to the slot user, mode 0700, and is not part of `out`. While the worker runs it copies a new valid frame (regular file, not a link, size and header checked) to `/data/live/<attemptId>.bin` by rename, and writes `<in>/live.json` from `/data/live/<attemptId>.control.json`, applying the 10 s and 10 min rules. After the run and at start-up it removes live files. `purge`, `sweep` and backup ignore `/data/live`.
-- `POST .../jobs` takes an optional `live: true` (outside the recipe and its hash): the control file is created before the job is visible, with the default speed.
+- `POST .../jobs` takes an optional `live: true` (outside the recipe and its hash): the control file is created before the job is visible, with the default speed. `retry` and `resume` take the same, in an optional body `{live?}`.
+- Every `AttemptSnapshot` has `live`: the attempt was queued as a live run.
 - `GET /api/v1/attempts/:id/live`: `application/octet-stream`, a stream of messages: u32 length and one frame, newest first and only when `seq` changed; a length of 0 is a heartbeat every 2 s. It waits while the run is queued. At most 4 streams at once, one frame buffered per stream. An open stream counts as watching.
   A message is one of four things, told apart by the length and the first byte:
   - length 0: heartbeat;

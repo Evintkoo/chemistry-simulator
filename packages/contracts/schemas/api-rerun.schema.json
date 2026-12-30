@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bstudio.invalid/schemas/api-rerun.schema.json",
+  "title": "RerunBody",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "live": {
+      "type": "boolean"
+    }
+  }
+}

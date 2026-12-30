@@ -42,6 +42,8 @@ export interface RecipeValidation { ok: boolean; issues: Issue[]; estimate: Reso
 export interface RecipeSummary { id: string; structureId: string; action: string; configSha256: string; createdAt: string }
 export interface RecipeRevision extends RecipeSummary { projectId: string; config: Record<string, unknown>; estimate: ResourceEstimate }
 export interface SubmitJobRequest { recipeId: string; live?: boolean }
+/** Body of retry and resume, which may also be left empty. */
+export interface RerunRequest { live?: boolean }
 // Live preview (docs/specs/2026-12-30-live-simulation.md, L2 and L3). Nothing here is a stored result.
 /** PUT /attempts/:aid/live-control; `stepsPerSecond` 0 is full speed, at most LIVE_MAX_STEPS_PER_SECOND. */
 export interface LiveControl { paused: boolean; stepsPerSecond: number }
@@ -60,7 +62,9 @@ export interface LiveDensityHeader extends LiveHeaderBase { kind: "density"; act
 export type LiveHeader = LiveAtomsHeader | LiveDensityHeader;
 export interface AttemptSnapshot { id: string; jobId: string; projectId: string; projectName: string; recipeId: string; edition: Edition; action: string; attemptNo: number;
   state: AttemptState; validity: Validity | null; errorCode: string | null; seq: number; progress: { step: number; total: number | null } | null;
-  phase: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; resumeOf: string | null; studyId: string | null }
+  phase: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; resumeOf: string | null; studyId: string | null;
+  /** The attempt was queued as a live run: repeating it the same way means `live: true`. */
+  live: boolean }
 export interface JobResponse { jobId: string; attempt: AttemptSnapshot }
 export interface JobListResponse { items: JobResponse[]; nextCursor: string | null }
 export interface JobsQuery { state?: AttemptState; edition?: Edition; projectId?: string; studyId?: string; cursor?: string }

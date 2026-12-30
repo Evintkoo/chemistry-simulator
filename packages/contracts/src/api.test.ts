@@ -19,7 +19,7 @@ const openapi = parse(readFileSync(join(root, "openapi.yaml"), "utf8")) as {
 
 const REQUESTS: ContractName[] = [
   "create-project", "update-project", "put-draft", "import-options", "create-structure", "recipe-input", "submit-job",
-  "comparison-request", "study-request", "export-request", "update-preferences", "diagnostics-request", "live-control",
+  "comparison-request", "study-request", "export-request", "update-preferences", "diagnostics-request", "live-control", "rerun",
 ];
 
 const FIXTURES: Readonly<Record<string, string>> = {
@@ -77,7 +77,7 @@ test("ROUTES has the rows of the plan's table", () => {
 });
 
 test("every request schema rejects an extra property", () => {
-  expect(REQUESTS).toHaveLength(13);
+  expect(REQUESTS).toHaveLength(14);
   for (const name of REQUESTS) {
     const body = json(`fixtures/valid/${name}/request.json`) as Record<string, unknown>;
     expect(validateContract(name, body), name).toEqual({ ok: true });

@@ -872,7 +872,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RerunRequest"];
+                };
+            };
             responses: {
                 /** @description success */
                 202: {
@@ -922,7 +926,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RerunRequest"];
+                };
+            };
             responses: {
                 /** @description success */
                 202: {
@@ -2096,6 +2104,9 @@ export interface components {
             recipeId: string;
             live?: boolean;
         };
+        RerunRequest: {
+            live?: boolean;
+        };
         LiveControlState: {
             live: boolean;
             paused: boolean;
@@ -2106,6 +2117,7 @@ export interface components {
             stepsPerSecond: number;
         };
         AttemptSnapshot: {
+            live: boolean;
             id: string;
             jobId: string;
             projectId: string;

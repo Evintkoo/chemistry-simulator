@@ -1,0 +1,131 @@
+namespace mat.bench
+
+// E-M04 snapshot and settings: perfect FCC at this density, force_shift at rc, Verlet skin.
+priv const DENSITY: f64 = 0.8
+priv const RC: f64 = 2.5
+priv const SKIN: f64 = 0.3
+priv const DT: f64 = 0.002
+priv const TEMPERATURE: f64 = 1.2
+priv const WARMUP: u64 = 3
+// Direct evaluation is quadratic, so it stops here.
+priv const DIRECT_MAX: u64 = 4000
+
+@derive(std.Json)
+priv struct Samples {
+    list_build: Vec<u64>,
+    force: Vec<u64>,
+    step: Vec<u64>,
+}
+
+@derive(std.Json)
+priv struct Line {
+    atoms: u64,
+    mode: str,
+    samples_ns: Samples,
+    energy: f64,
+    repeats: u64,
+}
+
+// One mode's trajectory for the step timer; `list` is `.None` for direct evaluation.
+priv struct Run {
+    pos: Vec<f64>,
+    images: Vec<i32>,
+    vel: Vec<f64>,
+    force: mat.forces.ForceResult,
+    list: Option<mat.neighbors.Verlet>,
+    line: Line,
+}
+
+priv fn start(listed: bool, s: mat.structure.Structure, lj: mat.lj.Lj, vel: [f64], repeats: u64) -> Run fails { core.errors.SimError } {
+    let force = mat.forces.ForceResult.new(s.n())
+    let list: Option<mat.neighbors.Verlet> = .None
+    if listed {
+        let v = mat.neighbors.build(s.cell, RC, SKIN, s.pos, s.images)?
+        mat.neighbors.forces(s.cell, lj, s.pos, v, mut force)?
+        list = .Some(move v)
+    } else {
+        mat.forces.direct(s.cell, lj, s.pos, mut force)?
+    }
+    let samples = Samples { list_build: Vec.new<u64>(), force: Vec.new<u64>(), step: Vec.new<u64>() }
+    Run {
+        pos: s.pos.clone(),
+        images: s.images.clone(),
+        vel: vel.to_vec(),
+        force,
+        list,
+        line: Line { atoms: s.n(), mode: if listed { "verlet" } else { "direct" }, samples_ns: samples, energy: 0.0, repeats },
+    }
+}
+
+// One iteration: list build and force on the fixed snapshot, then one velocity-Verlet step.
+priv fn measure(mut r: Run, s: mat.structure.Structure, lj: mat.lj.Lj, keep: bool) fails { core.errors.SimError } {
+    let out = mat.forces.ForceResult.new(s.n())
+    if r.list is .Some(_) {
+        let t0 = std.perf.now_ns()
+        let v = mat.neighbors.build(s.cell, RC, SKIN, s.pos, s.images)?
+        let t1 = std.perf.now_ns()
+        mat.neighbors.forces(s.cell, lj, s.pos, v, mut out)?
+        let t2 = std.perf.now_ns()
+        if keep {
+            r.line.samples_ns.list_build.push(t1 - t0)
+            r.line.samples_ns.force.push(t2 - t1)
+        }
+    } else {
+        let t0 = std.perf.now_ns()
+        mat.forces.direct(s.cell, lj, s.pos, mut out)?
+        let t1 = std.perf.now_ns()
+        if keep { r.line.samples_ns.force.push(t1 - t0) }
+    }
+    r.line.energy = out.potential
+
+    let t0 = std.perf.now_ns()
+    mat.nve.half_kick_drift(mut r.vel, mut r.pos, mut r.images, r.force.f, s.mass, DT, s.cell)
+    let stale = false
+    if r.list is .Some(v) { stale = mat.neighbors.needs_rebuild(v, s.cell, r.pos, r.images, SKIN) }
+    if stale { r.list = .Some(mat.neighbors.build(s.cell, RC, SKIN, r.pos, r.images)?) }
+    if r.list is .Some(v) {
+        mat.neighbors.forces(s.cell, lj, r.pos, v, mut r.force)?
+    } else {
+        mat.forces.direct(s.cell, lj, r.pos, mut r.force)?
+    }
+    mat.nve.half_kick(mut r.vel, r.force.f, s.mass, DT)
+    let t1 = std.perf.now_ns()
+    if keep { r.line.samples_ns.step.push(t1 - t0) }
+}
+
+/// Neighbor scaling timings for `bmat benchmark`: one JSON object per line and mode
+/// (`verlet`, and `direct` up to 4000 atoms). `atoms` must be an FCC count 4 k^3.
+pub fn report(atoms: u64, repeats: u64) -> str fails { core.errors.SimError } {
+    if repeats == 0 { fail core.errors.SimError.InvalidShape { at: "repeats" } }
+    if atoms > mat.structure.MAX_ATOMS {
+        fail core.errors.SimError.BudgetExceeded { need: atoms, limit: mat.structure.MAX_ATOMS }
+    }
+    let k: u64 = 1
+    while 4 * k * k * k < atoms { k = k + 1 }
+    if 4 * k * k * k != atoms { fail core.errors.SimError.InvalidShape { at: "atoms" } }
+    let s = mat.structure.build(mat.structure.Lattice.Fcc, [k, k, k], DENSITY, 1.0)?
+    s.cell.check_cutoff(RC, SKIN)?
+    let lj = mat.lj.Lj.new(1.0, 1.0, RC, mat.lj.Cutoff.ForceShift)?
+    let rng = core.random.Stream.open(atoms, core.random.VELOCITY)
+    let vel = mat.velocity.initialize(atoms, s.mass, TEMPERATURE, true, mut rng)?
+
+    let runs: Vec<Run> = Vec.new<Run>()
+    runs.push(start(true, s, lj, vel, repeats)?)
+    if atoms <= DIRECT_MAX { runs.push(start(false, s, lj, vel, repeats)?) }
+    let modes = runs.len()
+    for i in 0..WARMUP + repeats {
+        // The mode order alternates so that neither always runs on a warm cache.
+        for m in 0..modes {
+            let at = if i % 2 == 0 { m } else { modes - 1 - m }
+            measure(mut runs[at], s, lj, i >= WARMUP)?
+        }
+    }
+
+    let text = ""
+    for r in runs {
+        let line = std.json.encode(r.line)
+        text.push(line)
+        text.push("\n")
+    }
+    text
+}

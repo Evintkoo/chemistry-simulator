@@ -1,0 +1,40 @@
+namespace mat.bench
+
+priv fn lines(atoms: u64, repeats: u64) -> Vec<Line> fails { core.errors.SimError, std.json.Bad } {
+    let out: Vec<Line> = Vec.new<Line>()
+    for text in mat.bench.report(atoms, repeats)?.lines() {
+        out.push(std.json.decode<Line>(text)?)
+    }
+    out
+}
+
+priv fn all_positive(samples: [u64]) -> bool {
+    for x in samples {
+        if x == 0 { return false }
+    }
+    samples.len() == 10
+}
+
+test "benchmark_outputs_agree" {
+    let out = lines(256, 10)?
+    assert out.len() == 2
+    assert out[0].mode == "verlet" && out[1].mode == "direct"
+    assert core.testkit.close(out[0].energy, out[1].energy, 0.0, 1e-10)
+    for line in out {
+        assert line.atoms == 256 && line.repeats == 10
+        assert all_positive(line.samples_ns.force)
+        assert all_positive(line.samples_ns.step)
+    }
+    assert all_positive(out[0].samples_ns.list_build)
+    // Direct evaluation builds no list.
+    assert out[1].samples_ns.list_build.len() == 0
+}
+
+test "benchmark_rejects_bad_sizes" {
+    let odd = try mat.bench.report(100, 1)
+    assert odd is .Err(.InvalidShape { .. })
+    let small = try mat.bench.report(108, 1)
+    assert small is .Err(.InvalidCell { .. })
+    let none = try mat.bench.report(256, 0)
+    assert none is .Err(.InvalidShape { .. })
+}

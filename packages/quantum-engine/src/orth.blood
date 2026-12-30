@@ -1,0 +1,45 @@
+namespace qc.orth
+
+/// `x` has one column per kept overlap eigenvector: x^T S x = I.
+pub struct Orthogonalizer { x: core.matrix.Matrix, rank: u64, smallest: f64 }
+
+priv fn product(a: core.matrix.Matrix, ta: blas.Transpose, b: core.matrix.Matrix) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let m = if ta is .NoTrans { a.rows() } else { a.cols() }
+    let k = if ta is .NoTrans { a.cols() } else { a.rows() }
+    let n = b.cols()
+    let c = core.matrix.Matrix.new(m, n, qc.memory.MAX_LEN)?
+    provide { blas.Ref } {
+        try {
+            blas.Blas.dgemm(ta, blas.Transpose.NoTrans, m, n, k, 1.0, a.data, a.cols(), b.data, n, 0.0, mut c.data, n)?
+        } catch { _ => { fail core.errors.SimError.InvalidShape { at: "dgemm" } } }
+    }
+    c
+}
+
+/// Canonical orthogonalization: keep eigenvalues above `threshold`, column k is u_k / sqrt(s_k).
+pub fn canonical(s: core.matrix.Matrix, threshold: f64, n_occ: u64) -> qc.orth.Orthogonalizer fails { core.errors.SimError } {
+    let e = qc.eigen.symmetric(s)?
+    let n = s.rows()
+    let smallest = e.values[0]
+    if smallest < -threshold { fail core.errors.SimError.SingularOverlap { at: "negative_eigenvalue" } }
+    let kept: Vec<u64> = []
+    for i in 0..n {
+        if e.values[i] > threshold { kept.push(i) }
+    }
+    let rank = kept.len()
+    if rank < n_occ || rank == 0 { fail core.errors.SimError.SingularOverlap { at: "rank" } }
+    let x = core.matrix.Matrix.new(n, rank, qc.memory.MAX_LEN)?
+    for col in 0..rank {
+        let scale = 1.0 / e.values[kept[col]].sqrt()
+        for i in 0..n { x.set(i, col, e.vectors.get(i, kept[col]) * scale) }
+    }
+    qc.orth.Orthogonalizer { x, rank, smallest }
+}
+
+/// Eigenpairs of F in the basis of `x`, with the coefficients C = X C'.
+pub fn solve(f: core.matrix.Matrix, x: core.matrix.Matrix) -> qc.eigen.Eig fails { core.errors.SimError } {
+    let fx = product(f, blas.Transpose.NoTrans, x)?
+    let e = qc.eigen.symmetric(product(x, blas.Transpose.Trans, fx)?)?
+    let c = product(x, blas.Transpose.NoTrans, e.vectors)?
+    qc.eigen.Eig { values: e.values.clone(), vectors: c, sweeps: e.sweeps }
+}

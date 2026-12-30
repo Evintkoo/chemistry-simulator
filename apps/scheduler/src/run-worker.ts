@@ -120,6 +120,8 @@ export type WorkerSpec = {
   readonly timeoutMs: number;
   /** While this answers true (a live run paced or paused), time does not count toward `timeoutMs`. */
   readonly held?: () => boolean;
+  /** Kills the run after this long, held or not. */
+  readonly maxMs?: number;
   /** Where the `cancel` file is written on abort. */
   readonly inDir: string;
   /** Kills at once, without asking the worker first. */
@@ -205,7 +207,7 @@ export async function runWorker(
     if (!holding && !wasHeld) spent += now - checked;
     wasHeld = holding;
     checked = now;
-    if (spent >= spec.timeoutMs) {
+    if (spent >= spec.timeoutMs || now - began >= (spec.maxMs ?? Infinity)) {
       clearInterval(timeout);
       timedOut = true;
       kill();

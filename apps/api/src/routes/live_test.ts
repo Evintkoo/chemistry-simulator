@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { liveControlPath, liveDir, liveFramePath, liveWatchedPath, parseControl } from "@bstudio/server-kit";
+import {
+  controlText,
+  liveControlPath,
+  liveDir,
+  liveFramePath,
+  liveStatePath,
+  liveWatchedPath,
+  parseControl,
+  writeLiveControl,
+} from "@bstudio/server-kit";
 import { startApi } from "../../../../tests/backend/helpers/api.ts";
 import { makeWorld, type World } from "../../../../tests/backend/helpers/world.ts";
 import { jobs } from "./jobs.ts";
@@ -21,11 +30,16 @@ function frame(seq: number): Uint8Array {
 function messages(response: Response) {
   const reader = response.body!.getReader();
   let buffer = new Uint8Array(0);
+  const END = new TextEncoder().encode("END");
   return {
     async next(): Promise<Uint8Array | null> {
       for (;;) {
         if (buffer.length >= 4) {
           const length = new DataView(buffer.buffer, buffer.byteOffset).getUint32(0, true);
+          if (length === 0xffffffff) {
+            buffer = buffer.slice(4);
+            return END;
+          }
           if (buffer.length >= 4 + length) {
             const out = buffer.slice(4, 4 + length);
             buffer = buffer.slice(4 + length);
@@ -67,25 +81,78 @@ Deno.test("a message is a little-endian length and the bytes", () => {
   assert.deepEqual(message(new Uint8Array(0)), new Uint8Array([0, 0, 0, 0]));
 });
 
-Deno.test("the stream waits, sends each new frame once, beats, counts as watching and ends with the run", () =>
+const text = (bytes: Uint8Array | null) => bytes === null ? null : new TextDecoder().decode(bytes);
+
+/** The next message that is not a heartbeat. */
+async function nextOf(stream: ReturnType<typeof messages>) {
+  for (;;) {
+    const bytes = await stream.next();
+    if (bytes === null || bytes.length > 0) return bytes;
+  }
+}
+
+Deno.test("the stream says what holds, sends each new frame once, beats, and ends with an end message", () =>
   withApi(async (world, api) => {
     const { id } = await attempt(world, "queued");
+    await writeLiveControl(world.dataDir, id, { paused: false, stepsPerSecond: 600 });
     const stream = messages(await api.request(`/api/v1/attempts/${id}/live`));
+    assert.equal(text(await nextOf(stream)), '{"live":true,"paused":false,"stepsPerSecond":600}');
     assert.deepEqual(await stream.next(), new Uint8Array(0)); // queued: heartbeats only
     assert.ok(Date.now() - (await Deno.stat(liveWatchedPath(world.dataDir, id))).mtime!.getTime() < 5000);
-    const next = async () => {
-      for (;;) {
-        const bytes = await stream.next();
-        if (bytes === null || bytes.length > 0) return bytes;
-      }
-    };
     await Deno.writeFile(liveFramePath(world.dataDir, id), frame(1));
-    assert.deepEqual(await next(), frame(1));
+    assert.deepEqual(await nextOf(stream), frame(1));
     assert.deepEqual(await stream.next(), new Uint8Array(0)); // the same frame is not sent again
+    // A rule overruled the wish: the viewers hear it.
+    await Deno.writeTextFile(liveStatePath(world.dataDir, id), controlText({ paused: false, stepsPerSecond: 0 }));
+    assert.equal(text(await nextOf(stream)), '{"live":true,"paused":false,"stepsPerSecond":0}');
     await Deno.writeFile(liveFramePath(world.dataDir, id), frame(2));
     await world.sql`update app.attempts set state = 'cancelled' where id = ${id}`;
-    assert.deepEqual(await next(), frame(2)); // the last one, then the end
-    assert.equal(await next(), null);
+    const rest = [];
+    for (let bytes = await nextOf(stream); bytes !== null; bytes = await nextOf(stream)) rest.push(bytes);
+    assert.deepEqual(rest.at(-1), new TextEncoder().encode("END"));
+    assert.ok(rest.some((m) => m.length === frame(2).length), "the last frame comes before the end");
+  }));
+
+Deno.test("a failed state read keeps the stream; shutdown breaks it instead of ending it", async () => {
+  const world = await makeWorld(import.meta.url);
+  const shutdown = new AbortController();
+  const api = startApi(world, [live], { liveHeartbeatMs: 100, shutdown: shutdown.signal });
+  try {
+    const { id } = await attempt(world, "running");
+    const stream = messages(await api.request(`/api/v1/attempts/${id}/live`));
+    await nextOf(stream); // the control state
+    await world.sql`alter table app.attempts rename to attempts_away`;
+    await new Promise((done) => setTimeout(done, 1200)); // two state reads fail
+    await world.sql`alter table app.attempts_away rename to attempts`;
+    await Deno.writeFile(liveFramePath(world.dataDir, id), frame(1));
+    assert.deepEqual(await nextOf(stream), frame(1));
+    shutdown.abort();
+    await assert.rejects(async () => {
+      for (;;) if (await stream.next() === null) return;
+    }, "the stream ended as if the run had");
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});
+
+Deno.test("GET live-control says what holds: the wish while queued, the state while running, nothing when final", () =>
+  withApi(async (world, api) => {
+    const get = async (id: string) => await (await api.request(`/api/v1/attempts/${id}/live-control`)).json();
+    const none = { live: false, paused: false, stepsPerSecond: 0 };
+    const queued = await attempt(world, "queued");
+    assert.deepEqual(await get(queued.id), none);
+    await writeLiveControl(world.dataDir, queued.id, { paused: true, stepsPerSecond: 30 });
+    assert.deepEqual(await get(queued.id), { live: true, paused: true, stepsPerSecond: 30 });
+    // Running without a live picture (a retry, a sweep): a control file alone does not make it live.
+    const running = await attempt(world, "running");
+    await writeLiveControl(world.dataDir, running.id, { paused: true, stepsPerSecond: 30 });
+    assert.deepEqual(await get(running.id), none);
+    await Deno.writeTextFile(liveStatePath(world.dataDir, running.id), controlText({ paused: false, stepsPerSecond: 0 }));
+    assert.deepEqual(await get(running.id), { live: true, paused: false, stepsPerSecond: 0 });
+    await world.sql`update app.attempts set state = 'cancelled' where id = ${running.id}`;
+    assert.deepEqual(await get(running.id), none);
+    assert.equal((await api.request(`/api/v1/attempts/${crypto.randomUUID()}/live-control`)).status, 404);
   }));
 
 Deno.test("at most 4 streams; a closed one frees its place", () =>
@@ -124,6 +191,8 @@ Deno.test("live-control writes the wish, refuses a final run, a bad body and an 
     });
     assert.equal(await put(done.id, { paused: true, stepsPerSecond: 30 }), 409);
     assert.equal(await put(running.id, { paused: true, stepsPerSecond: 1000001 }), 400);
+    assert.equal(await put(running.id, { paused: true, stepsPerSecond: 0.001 }), 400);
+    assert.equal(await put(running.id, { paused: true, stepsPerSecond: 0.01 }), 204);
     assert.equal(await put(crypto.randomUUID(), { paused: true, stepsPerSecond: 1 }), 404);
   }));
 

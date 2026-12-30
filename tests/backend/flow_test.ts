@@ -120,6 +120,7 @@ Deno.test("every route: foreign origin changes nothing, a deleted project is gon
       "POST /attempts/:aid/resume": () => ({ path: `${a}/resume`, key: "flow-resume-key" }),
       "GET /attempts/:aid/events": () => ({ path: `${a}/events` }),
       "GET /attempts/:aid/live": () => ({ path: `${a}/live` }),
+      "GET /attempts/:aid/live-control": () => ({ path: `${a}/live-control` }),
       "PUT /attempts/:aid/live-control": () => ({ path: `${a}/live-control`, json: { paused: false, stepsPerSecond: 0 } }),
       "GET /attempts/:aid/artifacts": () => ({ path: `${a}/artifacts` }),
       "GET /artifacts/:id/data": () => ({ path: `/artifacts/${run.artifacts["a.bin"]}/data` }),

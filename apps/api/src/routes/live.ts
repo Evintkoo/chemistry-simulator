@@ -1,12 +1,22 @@
 // The live preview of one attempt: the newest frame the scheduler copied out, and the viewer's control.
-import { API_PREFIX, type AttemptState, type LiveControl } from "@bstudio/contracts";
+import {
+  API_PREFIX,
+  type AttemptState,
+  LIVE_END,
+  type LiveControl,
+  type LiveControlState,
+} from "@bstudio/contracts";
 import { isTerminal } from "@bstudio/domain-core/attempt";
 import {
+  liveControlPath,
   liveDir,
   liveFramePath,
   liveFrameSeq,
+  liveStatePath,
   liveWatchedPath,
   makeStoreDir,
+  parseControl,
+  Refusal,
   refuse,
   writeLiveControl,
 } from "@bstudio/server-kit";
@@ -18,6 +28,7 @@ export const HEARTBEAT_MS = 2000;
 const FRAME_POLL_MS = 30;
 const STATE_POLL_MS = 500;
 const WATCHED_EVERY_MS = 1000;
+const CONTROL_POLL_MS = 100;
 
 /** A u32 length (little endian) and that many bytes of one frame; no bytes is the heartbeat. */
 export function message(frame: Uint8Array): Uint8Array {
@@ -25,6 +36,28 @@ export function message(frame: Uint8Array): Uint8Array {
   new DataView(out.buffer).setUint32(0, frame.length, true);
   out.set(frame, 4);
   return out;
+}
+
+/** The message that says the run is final and everything has been sent. */
+const END = (() => {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, LIVE_END, true);
+  return out;
+})();
+
+const NOT_LIVE: LiveControlState = { live: false, paused: false, stepsPerSecond: 0 };
+
+/**
+ * What holds now. The scheduler publishes it for every live run it supervises; before that, the wish of a run
+ * submitted live is all there is.
+ */
+export async function controlState(dataDir: string, id: string, state: AttemptState): Promise<LiveControlState> {
+  if (isTerminal(state)) return NOT_LIVE;
+  const read = (path: string) => Deno.readTextFile(path).then(parseControl, () => null);
+  const inForce = await read(liveStatePath(dataDir, id));
+  const control = inForce ??
+    (state === "queued" || state === "starting" ? await read(liveControlPath(dataDir, id)) : null);
+  return control === null ? NOT_LIVE : { live: true, ...control };
 }
 
 export const live: Mount = (app, deps: Deps) => {
@@ -77,18 +110,30 @@ export const live: Mount = (app, deps: Deps) => {
       streams--;
     };
     let seq: number | null = null;
+    let told = "";
     let sentAt = performance.now();
     let stateAt = sentAt;
+    let toldAt = -Infinity;
     let watchedAt = -Infinity;
+    let done = false;
 
     // One message per pull: nothing is read ahead, so a slow viewer skips frames and never lags.
     const next = async (): Promise<Uint8Array | null> => {
-      while (!stopped && !deps.shutdown?.aborted) {
+      while (!stopped && !done) {
         const now = performance.now();
         const ended = isTerminal(state);
         if (!ended && now - watchedAt >= WATCHED_EVERY_MS) {
           watchedAt = now;
           await watching(id);
+        }
+        if (now - toldAt >= CONTROL_POLL_MS) {
+          toldAt = now;
+          const control = JSON.stringify(await controlState(config.dataDir, id, state));
+          if (control !== told) {
+            told = control;
+            sentAt = now;
+            return message(new TextEncoder().encode(control));
+          }
         }
         const frame = await readFrame(id);
         if (frame !== null && frame.seq !== seq) {
@@ -96,38 +141,65 @@ export const live: Mount = (app, deps: Deps) => {
           sentAt = now;
           return message(frame.bytes);
         }
-        // The last frame has gone out: a final run has nothing more.
-        if (ended) return null;
+        // The last frame has gone out: a final run has only its end left to say.
+        if (ended) {
+          done = true;
+          return END;
+        }
         if (now - sentAt >= heartbeatMs) {
           sentAt = now;
           return message(new Uint8Array(0));
         }
-        await new Promise((done) => setTimeout(done, FRAME_POLL_MS));
+        await new Promise((r) => setTimeout(r, FRAME_POLL_MS));
         if (performance.now() - stateAt >= STATE_POLL_MS) {
           stateAt = performance.now();
-          state = await stateOf(id).catch(() => "cancelled" as const); // hidden meanwhile
+          try {
+            state = await stateOf(id);
+          } catch (e) {
+            if (e instanceof Refusal) throw e; // the project went to the bin: not an end either
+            // the database did not answer; try again
+          }
         }
       }
       return null;
     };
 
+    // A stream that stops before the end message must look lost, not finished: it is broken, never closed.
+    let abort = () => {};
     const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        abort = () => {
+          release();
+          controller.error(new Error("the server is stopping"));
+        };
+        deps.shutdown?.addEventListener("abort", abort, { once: true });
+      },
       async pull(controller) {
         try {
           const bytes = await next();
           if (stopped) return;
           if (bytes === null) {
             release();
+            deps.shutdown?.removeEventListener("abort", abort);
             controller.close();
           } else controller.enqueue(bytes);
         } catch (e) {
           release();
-          throw e;
+          deps.shutdown?.removeEventListener("abort", abort);
+          controller.error(e);
         }
       },
-      cancel: release,
+      cancel() {
+        release();
+        deps.shutdown?.removeEventListener("abort", abort);
+      },
     }, { highWaterMark: 0 });
     return new Response(body, { headers: { "content-type": "application/octet-stream" } });
+  });
+
+  app.get(`${API_PREFIX}/attempts/:aid/live-control`, async (c) => {
+    const id = uuidParam(c, "aid");
+    return c.json(await controlState(config.dataDir, id, await stateOf(id)));
   });
 
   app.put(`${API_PREFIX}/attempts/:aid/live-control`, async (c) => {

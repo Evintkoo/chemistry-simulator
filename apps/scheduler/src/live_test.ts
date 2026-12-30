@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
-import { liveControlPath, liveDir, liveFramePath, liveWatchedPath, writeLiveControl } from "@bstudio/server-kit";
-import { cleanLive, effectiveControl, readFrame, startLive } from "./live.ts";
+import {
+  liveControlPath,
+  liveDir,
+  liveFramePath,
+  liveStatePath,
+  liveWatchedPath,
+  writeLiveControl,
+} from "@bstudio/server-kit";
+import { cleanLive, effectiveControl, holdsClock, readFrame, startLive } from "./live.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
 import { seedAttempt } from "./testdata/output.ts";
 
@@ -21,6 +28,20 @@ Deno.test("full speed after 10 s unwatched or 10 min paused, else the viewer's w
   for (const [name, wish, watchedAt, changedAt, expected] of table) {
     assert.deepEqual(effectiveControl(wish, { now, watchedAt, changedAt }), expected, name);
   }
+});
+
+Deno.test("the wall clock stops only while paused, or paced with the step still advancing", () => {
+  const paused = { paused: true, stepsPerSecond: 600 };
+  const paced = { paused: false, stepsPerSecond: 600 };
+  const now = 1_000_000;
+  const table = [
+    ["paused", paused, -Infinity, true],
+    ["paced, a step 9.999 s ago", paced, now - 9_999, true],
+    ["paced, no step for 10 s", paced, now - 10_000, false],
+    ["paced, no step yet", paced, -Infinity, false],
+    ["full speed", full, now, false],
+  ] as const;
+  for (const [name, control, advancedAt, held] of table) assert.equal(holdsClock(control, advancedAt, now), held, name);
 });
 
 /** A whole frame of two atoms, seq as given. */
@@ -83,9 +104,12 @@ Deno.test("startLive passes the control in, copies good frames out and says when
     const live = await startLive({ dataDir, attemptId: "a", uid, liveDir: workerDir, inDir });
     // Before the worker starts, and before anyone watches: a new run has 10 s of grace.
     assert.equal(await told(), '{"v":1,"paused":false,"steps_per_second":600}');
-    assert.equal(live.held(), true);
+    assert.equal(live.held(), false); // paced, but no step seen: the clock runs
+    const inForce = () => Deno.readTextFile(liveStatePath(dataDir, "a"));
+    assert.equal(await inForce(), '{"v":1,"paused":false,"steps_per_second":600}');
 
     await Deno.writeFile(`${workerDir}/frame.bin`, frame(1));
+    await until(async () => live.held());
     await until(async () => (await copied()).length === frame(1).length);
     await Deno.writeFile(`${workerDir}/frame.bin`, frame(2).subarray(0, 20)); // half a frame is not passed on
     await new Promise((done) => setTimeout(done, 150));

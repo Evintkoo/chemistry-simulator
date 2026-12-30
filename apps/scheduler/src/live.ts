@@ -7,7 +7,8 @@ import {
   liveControlPath,
   liveDir,
   liveFramePath,
-  liveFrameSeq,
+  liveStatePath,
+  liveFrameInfo,
   liveWatchedPath,
   makeStoreDir,
   parseControl,
@@ -17,6 +18,10 @@ import {
 
 export const UNWATCHED_MS = 10_000;
 export const PAUSE_LIMIT_MS = 10 * 60_000;
+/** A paced run whose step stood still this long counts toward its wall limit again. */
+export const STALLED_MS = 10_000;
+/** The absolute limit of a live run. */
+export const LIVE_MAX_MS = 12 * 60 * 60_000;
 const TICK_MS = 30;
 const FULL_SPEED: LiveControl = { paused: false, stepsPerSecond: 0 };
 
@@ -31,6 +36,11 @@ export function effectiveControl(
   if (wish === null || at.now - at.watchedAt >= UNWATCHED_MS) return FULL_SPEED;
   if (wish.paused && at.now - at.changedAt >= PAUSE_LIMIT_MS) return FULL_SPEED;
   return wish;
+}
+
+/** Whether the wall limit stops counting: paused, or paced while the frames still advance. */
+export function holdsClock(control: LiveControl, advancedAt: number, now: number): boolean {
+  return control.paused || (control.stepsPerSecond > 0 && now - advancedAt < STALLED_MS);
 }
 
 /**
@@ -71,7 +81,7 @@ export type LiveRun = {
 };
 
 export type Live = {
-  /** True while the worker is paced or paused, so the wall limit must not count. */
+  /** True while the run is paused, or paced and going on, so the wall limit must not count (`holdsClock`). */
   held(): boolean;
   /** Stops and copies the last frame; call once the worker is gone. */
   stop(): Promise<void>;
@@ -81,7 +91,9 @@ export type Live = {
 export async function startLive(run: LiveRun): Promise<Live> {
   const started = Date.now();
   let told = "";
-  let held = false;
+  let inForce = FULL_SPEED;
+  let step = -1;
+  let advancedAt = -Infinity;
   let seq: number | null = null;
   let stopped = false;
 
@@ -95,20 +107,27 @@ export async function startLive(run: LiveRun): Promise<Live> {
     );
     // A run starts with its grace: a viewer has 10 s to arrive.
     const next = effectiveControl(wish, { now: Date.now(), watchedAt: Math.max(started, watched), changedAt });
-    held = next.paused || next.stepsPerSecond > 0;
+    inForce = next;
     const text = controlText(next);
     if (text === told) return;
     await replaceFile(`${run.inDir}/live.json`, text, 0o444);
+    // What holds now, for the viewers: a rule may have overruled the wish.
+    await makeStoreDir(liveDir(run.dataDir));
+    await replaceFile(liveStatePath(run.dataDir, run.attemptId), text, 0o640);
     told = text;
   };
   const frame = async () => {
     const bytes = await readFrame(`${run.liveDir}/frame.bin`, run.uid);
     if (bytes === null) return;
-    const next = liveFrameSeq(bytes);
-    if (next === null || next === seq) return;
+    const next = liveFrameInfo(bytes);
+    if (next === null || next.seq === seq) return;
     await makeStoreDir(liveDir(run.dataDir));
     await replaceFile(liveFramePath(run.dataDir, run.attemptId), bytes, 0o640);
-    seq = next;
+    seq = next.seq;
+    if (next.step > step) {
+      step = next.step;
+      advancedAt = Date.now();
+    }
   };
   const round = async () => {
     await control().catch(() => {});
@@ -123,7 +142,7 @@ export async function startLive(run: LiveRun): Promise<Live> {
     }
   })();
   return {
-    held: () => held,
+    held: () => holdsClock(inForce, advancedAt, Date.now()),
     async stop() {
       stopped = true;
       await loop;

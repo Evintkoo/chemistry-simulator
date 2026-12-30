@@ -116,6 +116,7 @@ async function run(
   onEvent: (e: WorkerEvent) => Promise<void> = async () => {},
   timeoutMs = 10_000,
   held?: () => boolean,
+  maxMs?: number,
 ) {
   const inDir = await Deno.makeTempDir();
   const spec: WorkerSpec = {
@@ -126,6 +127,7 @@ async function run(
     attemptId: "a",
     timeoutMs,
     held,
+    maxMs,
     inDir,
   };
   try {
@@ -210,6 +212,13 @@ Deno.test("the wall limit does not count while a run is held", async () => {
   const late = await run(["/bin/sleep", "5"], async () => {}, 300, () => performance.now() - began < 600);
   assert.equal(late.timedOut, true);
   assert.ok(performance.now() - began >= 850, "stopped before the held time and the limit had passed");
+});
+
+Deno.test("a live run ends at its absolute limit however long it is held", async () => {
+  const began = performance.now();
+  const result = await run(["/bin/sleep", "5"], async () => {}, 100, () => true, 500);
+  assert.equal(result.timedOut, true);
+  assert.ok(performance.now() - began >= 500 && performance.now() - began < 3000);
 });
 
 Deno.test("what the database refuses is a violation: a NUL in a string, a body over 8192 bytes", async () => {

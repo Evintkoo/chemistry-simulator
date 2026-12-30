@@ -4,7 +4,7 @@ import { appendEvent, liveControlPath, openVerified } from "@bstudio/server-kit"
 import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { start } from "./claim.ts";
 import type { Checkpoint } from "./crash.ts";
-import { type Live, startLive } from "./live.ts";
+import { type Live, LIVE_MAX_MS, startLive } from "./live.ts";
 import { isGone, limitArgv, reapSlot, slotId, spawnOptions } from "./limits.ts";
 import { type Outcome, outcomeOf, runWorker, type TerminalLine, type WorkerEvent, type WorkerRun } from "./run-worker.ts";
 
@@ -349,6 +349,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
         attemptId: claim.attemptId,
         timeoutMs: staged.wallLimitS * 1000,
         held: live?.held,
+        maxMs: live === null ? undefined : LIVE_MAX_MS,
         inDir: staged.inDir,
         kill: kill.signal,
         onSpawn: (p) => pid = p,

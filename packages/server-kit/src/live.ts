@@ -6,6 +6,9 @@ export const liveDir = (dataDir: string): string => `${dataDir}/live`;
 export const liveFramePath = (dataDir: string, attemptId: string): string => `${liveDir(dataDir)}/${attemptId}.bin`;
 export const liveControlPath = (dataDir: string, attemptId: string): string =>
   `${liveDir(dataDir)}/${attemptId}.control.json`;
+/** Written by the scheduler for a live run: the control in force, after its rules (the form of the control file). */
+export const liveStatePath = (dataDir: string, attemptId: string): string =>
+  `${liveDir(dataDir)}/${attemptId}.state.json`;
 /** Touched by the API while a stream is open; the scheduler reads its time. */
 export const liveWatchedPath = (dataDir: string, attemptId: string): string =>
   `${liveDir(dataDir)}/${attemptId}.watched`;
@@ -44,7 +47,7 @@ export async function writeLiveControl(dataDir: string, attemptId: string, contr
 }
 
 export async function removeLive(dataDir: string, attemptId: string): Promise<void> {
-  for (const path of [liveFramePath, liveControlPath, liveWatchedPath]) {
+  for (const path of [liveFramePath, liveControlPath, liveStatePath, liveWatchedPath]) {
     await Deno.remove(path(dataDir, attemptId)).catch((e) => {
       if (!(e instanceof Deno.errors.NotFound)) throw e;
     });
@@ -53,11 +56,13 @@ export async function removeLive(dataDir: string, attemptId: string): Promise<vo
 
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
+export const liveFrameSeq = (bytes: Uint8Array): number | null => liveFrameInfo(bytes)?.seq ?? null;
+
 /**
- * The `seq` of a whole, well formed BSLV frame; null for anything else. The bytes come from a worker: magic,
+ * The `seq` and `step` of a whole, well formed BSLV frame; null for anything else. The bytes come from a worker: magic,
  * version, sizes and that the arrays fill the file exactly are all checked.
  */
-export function liveFrameSeq(bytes: Uint8Array): number | null {
+export function liveFrameInfo(bytes: Uint8Array): { seq: number; step: number } | null {
   if (bytes.length < 12 || bytes.length > LIVE_MAX_FRAME_BYTES) return null;
   if (new TextDecoder().decode(bytes.subarray(0, 4)) !== LIVE_MAGIC) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -80,5 +85,5 @@ export function liveFrameSeq(bytes: Uint8Array): number | null {
     if (typeof array?.name !== "string" || !Array.isArray(shape) || !shape.every(isCount)) return null;
     size += 4 * shape.reduce((n: number, d: number) => n * d, 1);
   }
-  return size === bytes.length ? header.seq : null;
+  return size === bytes.length ? { seq: header.seq, step: header.step } : null;
 }

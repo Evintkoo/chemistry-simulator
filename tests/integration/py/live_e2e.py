@@ -7,6 +7,7 @@ Prints what it measured as JSON lines and exits 1 when a check fails. Never poin
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import random
 import struct
@@ -94,13 +95,16 @@ def _compose_env(plan: str) -> dict[str, str]:
 
 
 class Watcher(threading.Thread):
-    """Reads the live stream; keeps (time, header, size) of every frame."""
+    """Reads the live stream as the browser does: it reconnects until the end message or a refusal."""
 
     def __init__(self, api: Api, attempt_id: str) -> None:
         super().__init__(daemon=True)
         self.api, self.attempt_id = api, attempt_id
         self.frames: list[tuple[float, dict, int]] = []
+        self.controls: list[tuple[float, dict]] = []
         self.heartbeats = 0
+        self.lost = 0  # streams that stopped without the end message
+        self.clean_losses = 0  # ... of those, closed as if complete
         self.ended: float | None = None
         self.status: int | None = None
         self._closed = threading.Event()
@@ -108,29 +112,50 @@ class Watcher(threading.Thread):
         self.start()
 
     def run(self) -> None:
-        try:
-            with self.api.request("GET", f"/attempts/{self.attempt_id}/live", timeout=20) as reply:
-                self.status = reply.status
-                while not self._closed.is_set():
-                    head = reply.read(4)
-                    if len(head) < 4:
+        while not self._closed.is_set():
+            try:
+                with self.api.request("GET", f"/attempts/{self.attempt_id}/live", timeout=10) as reply:
+                    self.status = reply.status
+                    if self._read(reply):
                         break
-                    length = struct.unpack("<I", head)[0]
-                    if length == 0:
-                        self.heartbeats += 1
-                        continue
-                    frame = reply.read(length)
-                    if len(frame) < length:
+                    if self._closed.is_set():
                         break
-                    header_length = struct.unpack_from("<I", frame, 8)[0]
-                    assert frame[:4] == b"BSLV" and struct.unpack_from("<I", frame, 4)[0] == 1
-                    header = json.loads(frame[12:12 + header_length])
-                    floats = sum(_size(a["shape"]) for a in header["arrays"])
-                    assert 12 + header_length + 4 * floats == length
-                    self.frames.append((time.monotonic(), header, length))
-        except (urllib.error.URLError, OSError) as error:
-            self.status = getattr(error, "code", self.status)
+                    self.lost += 1
+                    self.clean_losses += 1
+            except urllib.error.HTTPError as error:
+                self.status = error.code
+                if error.code != 429 and error.code < 500:
+                    break
+            except (urllib.error.URLError, OSError, http.client.HTTPException):
+                self.lost += 1
+            time.sleep(0.2)
         self.ended = time.monotonic()
+
+    def _read(self, reply) -> bool:
+        """True at the end message."""
+        while not self._closed.is_set():
+            head = reply.read(4)
+            if len(head) < 4:
+                return False
+            length = struct.unpack("<I", head)[0]
+            if length == 0xFFFFFFFF:
+                return True
+            if length == 0:
+                self.heartbeats += 1
+                continue
+            frame = reply.read(length)
+            if len(frame) < length:
+                return False
+            if frame[:1] == b"{":
+                self.controls.append((time.monotonic(), json.loads(frame)))
+                continue
+            header_length = struct.unpack_from("<I", frame, 8)[0]
+            assert frame[:4] == b"BSLV" and struct.unpack_from("<I", frame, 4)[0] == 1
+            header = json.loads(frame[12:12 + header_length])
+            floats = sum(_size(a["shape"]) for a in header["arrays"])
+            assert 12 + header_length + 4 * floats == length
+            self.frames.append((time.monotonic(), header, length))
+        return False
 
     def close(self) -> None:
         self._closed.set()
@@ -418,25 +443,29 @@ def identical(api: Api) -> None:
 
 
 def restarts(api: Api) -> None:
+    """One watcher across an app restart, then across an engine restart."""
     attempt = submit(api, recipe(api, md(1_000_000)), True)
     watcher = Watcher(api, attempt)
     check(watcher.wait_frames(3), "no frames before the app restart")
     api.stack("stop", "app")
+    before = len(watcher.frames)
     api.stack("start", "app")
     began = time.monotonic()
     state = api.wait(attempt, ("running",) + TERMINAL)["state"]
-    again = Watcher(api, attempt)
-    check(again.wait_frames(3), "no frames after the app restart")
-    report("app restart", state=state, frames_again=len(again.frames), answered_after_s=round(time.monotonic() - began, 1))
+    check(watcher.wait_frames(before + 3), "the same watcher got no frames after the app restart")
+    report("app restart", state=state, frames_again=len(watcher.frames) - before, streams_lost=watcher.lost,
+           closed_as_if_complete=watcher.clean_losses, frames_back_after_s=round(time.monotonic() - began, 1))
     check(state == "running", f"the run did not survive the app restart: {state}")
+    check(watcher.lost >= 1 and watcher.clean_losses == 0 and watcher.ended is None,
+          "the app restart did not look like a lost connection")
     api.stack("kill", "engine")
     api.stack("start", "engine")
     final = api.wait(attempt, timeout=240)
-    again.join(timeout=20)
-    report("engine restart", state=final["state"], code=final["errorCode"], stream_ended=again.ended is not None)
+    watcher.join(timeout=20)
+    report("engine restart", state=final["state"], code=final["errorCode"], stream_ended=watcher.ended is not None)
     check((final["state"], final["errorCode"]) == ("interrupted", "scheduler_restart"), f"engine restart: {final['state']}")
-    check(again.ended is not None, "the stream did not end after the engine restart")
-    again.close()
+    check(watcher.ended is not None, "the stream did not end after the engine restart")
+    watcher.close()
 
 
 def clean(api: Api) -> None:

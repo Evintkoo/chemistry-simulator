@@ -1,5 +1,6 @@
 [
   {"stage": "unit", "name": "quantum-steps", "argv": ["uv", "run", "pytest", "tests/e2e/quantum"], "heavy": false, "stack": false},
+  {"stage": "unit", "name": "quantum-gate-rows", "argv": ["pnpm", "vitest", "run", "--root", "tests/e2e/quantum/support"], "heavy": false, "stack": false},
   {"stage": "e2e", "name": "quantum-build", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "molecule.spec", "designer.spec"], "heavy": true, "stack": true},
   {"stage": "e2e", "name": "quantum-scf", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "scf.spec", "energy.spec"], "heavy": true, "stack": true},
   {"stage": "e2e", "name": "quantum-field", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "field.spec"], "heavy": true, "stack": true},

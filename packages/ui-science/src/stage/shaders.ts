@@ -11,7 +11,7 @@ vec3 shade(vec3 base, vec3 n, vec3 p) {
   float sky = 0.5 + 0.5 * n.y;
   vec3 color = base * (0.22 + 0.2 * sky + 0.68 * diffuse + 0.16 * fill);
   color += vec3(1.0, 0.97, 0.92) * pow(max(dot(n, normalize(key + v)), 0.0), 56.0) * 0.45;
-  color += vec3(0.45, 0.6, 1.0) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22;
+  color += vec3(0.45, 0.6, 1.0) * pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.07;
   float fade = smoothstep(uFog.x, uFog.y, -p.z);
   return mix(color, uBackground, fade * 0.62);
 }
@@ -151,16 +151,52 @@ void main() {
 }
 `;
 
-/** Background, plus ambient occlusion from the depth of the neighbouring pixels. */
-export const COMPOSITE_FRAGMENT = /* glsl */ `
-uniform sampler2D uColorMap;
+/** Ambient occlusion at half size, from the depth of the neighbouring pixels. */
+export const OCCLUSION_FRAGMENT = /* glsl */ `
 uniform sampler2D uDepthMap;
-uniform vec3 uBackground;
 uniform vec2 uSize;
 uniform float uNear;
 uniform float uFar;
 uniform float uRadius;
 uniform float uPixels;
+varying vec2 vUv;
+
+float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
+
+void main() {
+  float depth = texture2D(uDepthMap, vUv).x;
+  if (depth >= 1.0) {
+    gl_FragColor = vec4(1.0);
+    return;
+  }
+  float z = viewZ(depth);
+  float radius = clamp(uRadius * uPixels / z, 3.0, 160.0);
+  // A 4 x 4 pattern of turns: the composite blurs over exactly 4 x 4, so no grain is left.
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+  float phase = mod(cell.x * 5.0 + cell.y * 11.0, 16.0) / 16.0;
+  float occlusion = 0.0;
+  const int SAMPLES = 20;
+  for (int i = 0; i < SAMPLES; i++) {
+    float r = (float(i) + 0.5) / float(SAMPLES);
+    float angle = phase * 6.2831853 + float(i) * 2.39996323;
+    vec2 at = vUv + vec2(cos(angle), sin(angle)) * (0.2 + 2.2 * r) * radius / uSize;
+    float closer = z - viewZ(texture2D(uDepthMap, at).x);
+    occlusion += smoothstep(0.35 * uRadius, 1.4 * uRadius, closer) * (1.0 - smoothstep(4.0 * uRadius, 11.0 * uRadius, closer));
+  }
+  gl_FragColor = vec4(vec3(1.0 - min(1.7 * occlusion / float(SAMPLES), 1.0)), 1.0);
+}
+`;
+
+/** Backdrop, and the atoms darkened where they are occluded. */
+export const COMPOSITE_FRAGMENT = /* glsl */ `
+uniform sampler2D uColorMap;
+uniform sampler2D uDepthMap;
+uniform sampler2D uOcclusionMap;
+uniform vec3 uBackground;
+uniform vec2 uSize;
+uniform float uNear;
+uniform float uFar;
+uniform float uRadius;
 varying vec2 vUv;
 
 float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
@@ -173,26 +209,65 @@ void main() {
   vec3 backdrop = mix(vec3(0.078, 0.106, 0.173), vec3(0.020, 0.027, 0.047), smoothstep(0.0, 1.05, length(q)));
   // Dither, so that the slow gradient shows no bands.
   backdrop += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-  if (depth >= 1.0) {
-    // Edge pixels hold a mix of atom and clear color: move only their clear part onto the backdrop.
-    gl_FragColor = vec4(color.rgb + backdrop - uBackground, 1.0);
+  // An edge pixel mixes two surfaces but holds the depth of one. Light it with the darker of its own
+  // occlusion and that of the nearest surface next to it, so that no bright seam appears.
+  vec2 pixel = 1.0 / uSize;
+  float nearest = min(depth, min(
+    min(texture2D(uDepthMap, vUv + vec2(pixel.x, 0.0)).x, texture2D(uDepthMap, vUv - vec2(pixel.x, 0.0)).x),
+    min(texture2D(uDepthMap, vUv + vec2(0.0, pixel.y)).x, texture2D(uDepthMap, vUv - vec2(0.0, pixel.y)).x)));
+  if (nearest >= 1.0) {
+    gl_FragColor = vec4(color.rgb + (backdrop - uBackground), 1.0);
     gl_FragDepth = 1.0;
     return;
   }
-  float z = viewZ(depth);
-  float radius = clamp(uRadius * uPixels / z, 2.0, 80.0);
-  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 1.4;
-  float occlusion = 0.0;
-  const int SAMPLES = 24;
-  for (int i = 0; i < SAMPLES; i++) {
-    float r = (float(i) + 0.5) / float(SAMPLES);
-    float angle = turn + float(i) * 2.39996323;
-    vec2 at = vUv + vec2(cos(angle), sin(angle)) * (0.25 + 1.9 * r) * radius / uSize;
-    float closer = z - viewZ(texture2D(uDepthMap, at).x);
-    occlusion += smoothstep(0.55 * uRadius, 1.7 * uRadius, closer) * (1.0 - smoothstep(3.0 * uRadius, 9.0 * uRadius, closer));
+  float own = viewZ(min(depth, 0.999999));
+  float front = viewZ(nearest);
+  vec4 sum = vec4(0.0); // occlusion and weight, for own depth and for the nearest one
+  for (int x = 0; x < 4; x++) {
+    for (int y = 0; y < 4; y++) {
+      vec2 at = vUv + (vec2(float(x), float(y)) - 1.5) * 2.0 * pixel;
+      // Neighbours on another atom or the background do not count.
+      float z = viewZ(texture2D(uDepthMap, at).x);
+      float ao = texture2D(uOcclusionMap, at).x;
+      float a = max(0.0, 1.0 - abs(z - own) / uRadius) + 1e-4;
+      float b = max(0.0, 1.0 - abs(z - front) / uRadius) + 1e-4;
+      sum += vec4(ao * a, a, ao * b, b);
+    }
   }
-  float ao = 1.0 - 0.75 * min(1.6 * occlusion / float(SAMPLES), 1.0);
+  float ao = 0.22 + 0.78 * min(sum.x / sum.y, sum.z / sum.w);
+  if (depth >= 1.0) {
+    gl_FragColor = vec4(color.rgb * ao + (backdrop - uBackground), 1.0);
+    gl_FragDepth = 1.0;
+    return;
+  }
   gl_FragColor = vec4(color.rgb * ao, 1.0);
   gl_FragDepth = depth;
+}
+`;
+
+/** The edges of the periodic cell: thin rods, strong in front and faint behind. */
+export const CELL_VERTEX = /* glsl */ `
+attribute vec3 iStart;
+attribute vec3 iEnd;
+uniform float uRodRadius;
+varying float vDepth;
+void main() {
+  vec3 axis = iEnd - iStart;
+  vec3 a = normalize(axis);
+  vec3 side = normalize(cross(a, abs(a.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 other = cross(side, a);
+  vec3 p = iStart + axis * (position.y + 0.5) + (side * position.x + other * position.z) * uRodRadius;
+  vec4 view = modelViewMatrix * vec4(p, 1.0);
+  vDepth = -view.z;
+  gl_Position = projectionMatrix * view;
+}
+`;
+
+export const CELL_FRAGMENT = /* glsl */ `
+uniform vec2 uFog;
+varying float vDepth;
+void main() {
+  float back = smoothstep(uFog.x, uFog.y, vDepth);
+  gl_FragColor = vec4(0.62, 0.72, 0.95, mix(0.72, 0.16, back));
 }
 `;

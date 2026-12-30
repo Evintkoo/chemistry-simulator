@@ -17,9 +17,23 @@ async function mesh(client: Client, field: Field, signal: AbortSignal): Promise<
   return surfaces.filter((s) => s !== null);
 }
 
+/** How long the cloud takes to take its next shape. */
+const MORPH_MS = 450;
+
+/** Both fields on the same grid, so that one can turn into the other. */
+export function sameGrid(a: Field, b: Field): boolean {
+  return a.signed === b.signed && a.values.length === b.values.length && JSON.stringify(a.grid) === JSON.stringify(b.grid);
+}
+
+export function blend(a: ArrayLike<number>, b: ArrayLike<number>, t: number): Float64Array {
+  const out = new Float64Array(b.length);
+  for (let i = 0; i < out.length; i += 1) out[i] = a[i]! + (b[i]! - a[i]!) * t;
+  return out;
+}
+
 /**
- * Meshes the field in a worker and hands the surfaces on. While one field is being meshed only the
- * newest later one is kept, so a fast calculation never builds a queue.
+ * Meshes the field in a worker and hands the surfaces on. A new field on the same grid is reached
+ * through blends of the two, as many as the worker manages. Only the newest field is kept.
  */
 export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Surface[]) => void) | null): void {
   const worker = useRef<{ client: Client; abort: AbortController } | null>(null);
@@ -27,6 +41,7 @@ export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Sur
   const busy = useRef(false);
   const target = useRef(apply);
   target.current = apply;
+  const shown = useRef<Field | null>(null);
 
   useEffect(() => () => {
     worker.current?.abort.abort();
@@ -38,6 +53,7 @@ export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Sur
   useEffect(() => {
     next.current = field;
     if (field === null) {
+      shown.current = null;
       target.current?.([]);
       return;
     }
@@ -47,13 +63,25 @@ export function useSurfaces(field: Field | null, apply: ((surfaces: readonly Sur
       abort: new AbortController(),
     };
     const { client, abort } = worker.current;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const run = async () => {
       busy.current = true;
       let done: Field | null = null;
       while (next.current !== null && next.current !== done) {
-        done = next.current;
-        const surfaces = await mesh(client, done, abort.signal);
-        if (next.current !== null) target.current?.(surfaces);
+        const to: Field = (done = next.current);
+        const from = shown.current;
+        const morph = !calm && from !== null && sameGrid(from, to);
+        const start = performance.now();
+        for (let t = morph ? 0 : 1; ; ) {
+          if (morph) t = Math.min((performance.now() - start) / MORPH_MS, 1);
+          const current: Field = t === 1 ? to : { ...to, values: blend(from!.values, to.values, t) };
+          const surfaces = await mesh(client, current, abort.signal);
+          if (next.current === null) break;
+          shown.current = current;
+          target.current?.(surfaces);
+          // A newer field takes over from the blend on screen.
+          if (t === 1 || next.current !== to) break;
+        }
       }
       busy.current = false;
     };

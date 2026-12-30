@@ -9,10 +9,10 @@ import {
 import { basis, type Camera, fitCamera, FOV, pan, rotate, zoom } from "./camera.ts";
 import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
 import { pickAtom, separation } from "./measure.ts";
-import { extent, type Model } from "./model.ts";
+import { extent, type Model, outline } from "./model.ts";
 import { frameInterval, moveAtoms, planMotion } from "./motion.ts";
 import {
-  BOND_FRAGMENT, BOND_VERTEX, COMPOSITE_FRAGMENT, SCREEN_VERTEX, SPHERE_FRAGMENT, SPHERE_VERTEX, SURFACE_FRAGMENT,
+  BOND_FRAGMENT, BOND_VERTEX, CELL_FRAGMENT, CELL_VERTEX, COMPOSITE_FRAGMENT, OCCLUSION_FRAGMENT, SCREEN_VERTEX, SPHERE_FRAGMENT, SPHERE_VERTEX, SURFACE_FRAGMENT,
   SURFACE_VERTEX,
 } from "./shaders.ts";
 
@@ -48,6 +48,8 @@ export class StageEngine {
   private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly opaque = new Scene();
   private readonly composite = new Scene();
+  private readonly occlusion = new Scene();
+  private readonly occlusionTarget = new WebGLRenderTarget(1, 1, { depthBuffer: false });
   private readonly over = new Scene();
   private readonly target: WebGLRenderTarget;
   private readonly uniforms = { uBackground: { value: new Color().setRGB(...BACKGROUND) }, uFog: { value: new Vector2(0, 1) } };
@@ -56,7 +58,8 @@ export class StageEngine {
   private readonly bondMaterial: ShaderMaterial;
   private spheres: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
   private bonds: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
-  private cell: LineSegments | null = null;
+  private cell: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
+  private readonly cellMaterial: ShaderMaterial;
   private lines: LineSegments | null = null;
   private surfaces: Mesh<BufferGeometry, ShaderMaterial>[] = [];
   private from = new Float32Array(0);
@@ -90,7 +93,12 @@ export class StageEngine {
     this.bondMaterial = new ShaderMaterial({
       uniforms: { ...this.uniforms, uBondRadius: { value: 0.2 } }, vertexShader: BOND_VERTEX, fragmentShader: BOND_FRAGMENT,
     });
+    this.cellMaterial = new ShaderMaterial({
+      uniforms: { uFog: this.uniforms.uFog, uRodRadius: { value: 0.01 } },
+      vertexShader: CELL_VERTEX, fragmentShader: CELL_FRAGMENT, transparent: true, depthWrite: false,
+    });
     this.compositeUniforms = {
+      uOcclusionMap: { value: this.occlusionTarget.texture },
       uColorMap: { value: this.target.texture },
       uDepthMap: { value: this.target.depthTexture },
       uBackground: this.uniforms.uBackground,
@@ -105,6 +113,12 @@ export class StageEngine {
     }));
     screen.frustumCulled = false;
     this.composite.add(screen);
+    const shade = new Mesh(screen.geometry, new ShaderMaterial({
+      uniforms: this.compositeUniforms, vertexShader: SCREEN_VERTEX, fragmentShader: OCCLUSION_FRAGMENT,
+      depthTest: false, depthWrite: false,
+    }));
+    shade.frustumCulled = false;
+    this.occlusion.add(shade);
     canvas.addEventListener("webglcontextlost", this.lost);
   }
 
@@ -119,6 +133,7 @@ export class StageEngine {
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
     this.target.setSize(Math.round(width * ratio), Math.round(height * ratio));
+    this.occlusionTarget.setSize(Math.ceil((width * ratio) / 2), Math.ceil((height * ratio) / 2));
     this.compositeUniforms.uSize.value.set(width * ratio, height * ratio);
     this.three.aspect = width / height;
     this.invalidate();
@@ -166,9 +181,9 @@ export class StageEngine {
   fit(): void {
     if (this.model === null) return;
     const { center, radius } = extent(this.model);
+    const { points, pad } = outline(this.model);
     this.radius = radius;
-    // A periodic box is seen as a cube, which fills less than its bounding sphere.
-    this.camera = fitCamera(center, radius * (this.model.box === null ? 1.08 : 0.94), this.size.width / this.size.height);
+    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height);
     this.fitted = this.camera.distance;
     this.invalidate();
   }
@@ -321,6 +336,8 @@ export class StageEngine {
     this.renderer.setClearColor(0x090c14, 1);
     this.renderer.clear();
     this.renderer.render(this.opaque, this.three);
+    this.renderer.setRenderTarget(this.occlusionTarget);
+    this.renderer.render(this.occlusion, this.flat);
     this.renderer.setRenderTarget(null);
     this.renderer.clear();
     this.renderer.render(this.composite, this.flat);
@@ -360,18 +377,9 @@ export class StageEngine {
     this.opaque.add(this.spheres);
 
     this.drop(this.cell);
-    this.cell = null;
-    if (model.edges !== null) {
-      const corner = (bits: number) => [0, 1, 2].map((d) =>
-        (bits & 1) * model.edges![0][d]! + ((bits >> 1) & 1) * model.edges![1][d]! + ((bits >> 2) & 1) * model.edges![2][d]!);
-      const points: number[] = [];
-      for (let bits = 0; bits < 8; bits += 1) {
-        for (const axis of [1, 2, 4]) if ((bits & axis) === 0) points.push(...corner(bits), ...corner(bits | axis));
-      }
-      this.cell = this.segments(points, "#8FA6D8", 0.38, true);
-    }
+    this.cell = model.edges === null ? null : this.cellRods(model.edges);
     const mean = model.count === 0 ? 0.4 : model.radius.reduce((a, b) => a + b, 0) / model.count;
-    this.compositeUniforms.uRadius.value = mean * 1.2;
+    this.compositeUniforms.uRadius.value = mean * 1.1;
   }
 
   private buildBonds(model: Model): void {
@@ -405,20 +413,47 @@ export class StageEngine {
     this.opaque.add(this.bonds);
   }
 
-  private segments(points: number[], color: string, opacity: number, depthTest: boolean): LineSegments {
+  private cellRods(edges: NonNullable<Model["edges"]>): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+    const corner = (bits: number) => [0, 1, 2].map((d) =>
+      (bits & 1) * edges[0][d]! + ((bits >> 1) & 1) * edges[1][d]! + ((bits >> 2) & 1) * edges[2][d]!);
+    const start: number[] = [];
+    const end: number[] = [];
+    for (let bits = 0; bits < 8; bits += 1) {
+      for (const axis of [1, 2, 4]) {
+        if ((bits & axis) !== 0) continue;
+        start.push(...corner(bits));
+        end.push(...corner(bits | axis));
+      }
+    }
+    const rod = new CylinderGeometry(1, 1, 1, 6, 1, true);
+    const geometry = new InstancedBufferGeometry();
+    geometry.setAttribute("position", rod.getAttribute("position"));
+    geometry.setIndex(rod.getIndex());
+    this.instanced("iStart", 3, Float32Array.from(start), geometry);
+    this.instanced("iEnd", 3, Float32Array.from(end), geometry);
+    geometry.instanceCount = 12;
+    this.cellMaterial.uniforms["uRodRadius"]!.value = this.radius * 0.0022;
+    const mesh = new Mesh(geometry, this.cellMaterial);
+    mesh.frustumCulled = false;
+    this.over.add(mesh);
+    return mesh;
+  }
+
+  private segments(points: number[], color: string, opacity: number): LineSegments {
     const geometry = new BufferGeometry().setAttribute("position", new BufferAttribute(Float32Array.from(points), 3));
-    const material = new LineBasicMaterial({ color, transparent: true, opacity, depthTest, depthWrite: false });
+    const material = new LineBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
     const lines = new LineSegments(geometry, material);
     lines.frustumCulled = false;
     this.over.add(lines);
     return lines;
   }
 
-  private drop(lines: LineSegments | null): void {
-    if (lines === null) return;
-    this.over.remove(lines);
-    lines.geometry.dispose();
-    (lines.material as LineBasicMaterial).dispose();
+  private drop(object: LineSegments | Mesh<InstancedBufferGeometry, ShaderMaterial> | null): void {
+    if (object === null) return;
+    this.over.remove(object);
+    object.geometry.dispose();
+    // The rods share one material, which lives as long as the engine.
+    if (object instanceof LineSegments) (object.material as LineBasicMaterial).dispose();
   }
 
   private uploadPositions(): void {
@@ -449,11 +484,14 @@ export class StageEngine {
     // An angle is drawn from its middle atom.
     const pairs = this.picked.length === 2 ? [[this.picked[0]!, this.picked[1]!]] : [[this.picked[1]!, this.picked[0]!], [this.picked[1]!, this.picked[2]!]];
     for (const [a, b] of pairs) {
-      const start = [0, 1, 2].map((d) => this.positions[3 * a! + d]!);
-      const step = separation(this.positions, a!, b!, this.model.box);
-      points.push(...start, ...start.map((v, d) => v + step[d]!));
+      // From both ends: across a periodic boundary each atom shows the way to the other's image.
+      for (const [from, to] of [[a!, b!], [b!, a!]] as const) {
+        const start = [0, 1, 2].map((d) => this.positions[3 * from + d]!);
+        const step = separation(this.positions, from, to, this.model.box);
+        points.push(...start, ...start.map((v, d) => v + step[d]!));
+      }
     }
-    this.lines = this.segments(points, "#FFD84D", 0.95, false);
+    this.lines = this.segments(points, "#FFD84D", 0.95);
   }
 
   dispose(): void {
@@ -468,6 +506,8 @@ export class StageEngine {
     this.bonds?.geometry.dispose();
     this.sphereMaterial.dispose();
     this.bondMaterial.dispose();
+    this.cellMaterial.dispose();
+    this.occlusionTarget.dispose();
     this.target.dispose();
     this.target.depthTexture?.dispose();
     this.renderer.dispose();

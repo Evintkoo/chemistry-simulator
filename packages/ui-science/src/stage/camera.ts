@@ -7,10 +7,33 @@ export const FOV = 32;
 const TAN = Math.tan((FOV * Math.PI) / 360);
 const MAX_PITCH = 1.45;
 
-/** A three-quarter view that shows a sphere of `radius` around `center`. */
-export function fitCamera(center: Vec3, radius: number, aspect: number): Camera {
-  const distance = (radius / TAN) * Math.max(1, 1 / aspect);
-  return { yaw: 0.6, pitch: 0.32, distance, target: [center[0], center[1], center[2]] };
+const YAW = 0.6;
+const PITCH = 0.32;
+/** Share of the half width and half height a fitted view may use; the legend and tools sit at the bottom. */
+const FILL_X = 0.9;
+const FILL_Y = 0.84;
+
+/**
+ * A three-quarter view that keeps every point, with `pad` around it, inside the picture.
+ * It holds for every turn about the vertical axis, so the idle orbit never cuts anything off.
+ */
+export function fitCamera(center: Vec3, points: ArrayLike<number>, pad: ArrayLike<number>, aspect: number): Camera {
+  const camera: Camera = { yaw: YAW, pitch: PITCH, distance: 1, target: [center[0], center[1], center[2]] };
+  let distance = 0;
+  for (let turn = 0; turn < 24; turn += 1) {
+    const { right, up, back } = basis({ ...camera, yaw: YAW + (turn * Math.PI) / 12 });
+    for (let i = 0; i < pad.length; i += 1) {
+      const x = points[3 * i]! - center[0];
+      const y = points[3 * i + 1]! - center[1];
+      const z = points[3 * i + 2]! - center[2];
+      const near = x * back[0] + y * back[1] + z * back[2];
+      const across = Math.abs(x * right[0] + y * right[1] + z * right[2]) + pad[i]!;
+      const high = Math.abs(x * up[0] + y * up[1] + z * up[2]) + pad[i]!;
+      distance = Math.max(distance, near + pad[i]! + across / (TAN * aspect * FILL_X), near + pad[i]! + high / (TAN * FILL_Y));
+    }
+  }
+  camera.distance = distance > 0 ? distance : 10;
+  return camera;
 }
 
 export function rotate(c: Camera, yaw: number, pitch: number): void {

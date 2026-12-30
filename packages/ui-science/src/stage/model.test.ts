@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { element, elementBySymbol } from "./elements.ts";
+import { outline, toModel } from "./model.ts";
+import { surfaceLevels } from "./surfaces.ts";
+import type { StageFrame } from "./types.ts";
+
+const atoms: StageFrame = {
+  header: { seq: 1, kind: "atoms", step: 0, total: 10, cell: [4, 4, 4], scalar_name: "speed", arrays: [] },
+  arrays: { positions: Float32Array.of(0, 0, 0, 1, 1, 1), scalar: Float32Array.of(1, 2) },
+};
+const water = [{ z: 8, position: [0, 0, 0] as const }, { z: 1, position: [1.81, 0, 0] as const }, { z: 1, position: [-0.45, 1.75, 0] as const }];
+
+describe("toModel", () => {
+  it("reads a particle frame", () => {
+    const model = toModel({ kind: "frame", frame: atoms });
+    expect(model.count).toBe(2);
+    expect(model.box).toEqual([4, 4, 4]);
+    expect(model.scalarName).toBe("speed");
+    expect(model.bonds).toHaveLength(0);
+    expect(outline(model).points).toHaveLength(24);
+  });
+
+  it("draws balls and bonds for a molecule, and full spheres on request", () => {
+    const ball = toModel({ kind: "molecule", unit: "bohr", atoms: water });
+    const sphere = toModel({ kind: "molecule", unit: "bohr", atoms: water }, "sphere");
+    expect(ball.bonds).toHaveLength(4);
+    expect(sphere.bonds).toHaveLength(0);
+    expect(sphere.radius[0]).toBeGreaterThan(ball.radius[0]!);
+    expect(ball.labels).toEqual(["O", "H", "H"]);
+  });
+
+  it("reads a density frame with its grid", () => {
+    const model = toModel({
+      kind: "frame",
+      frame: {
+        header: { seq: 1, kind: "density", step: 1, total: null, atoms: [{ z: 8, xyz_bohr: [0, 0, 0] }], origin: [-4, -4, -4], spacing: 0.5, arrays: [{ name: "density", shape: [2, 3, 4] }] },
+        arrays: { density: new Float32Array(24) },
+      },
+    });
+    expect(model.field?.grid).toEqual({ origin: [-4, -4, -4], axes: [[0.5, 0, 0], [0, 0.5, 0], [0, 0, 0.5]], shape: [2, 3, 4] });
+    expect(model.unit).toBe("bohr");
+  });
+
+  it("keeps the ids of an edited structure", () => {
+    const model = toModel({ kind: "structure", unit: "sigma", cell: [[3, 0, 0], [0, 3, 0], [0, 0, 3]], atoms: [{ id: 7, position: [1, 1, 1], species: "Ar", colorIndex: 0, radius: 0.5 }] });
+    expect(model.ids).toEqual([7]);
+    expect(model.box).toEqual([3, 3, 3]);
+  });
+
+  it("knows the elements", () => {
+    expect(element(8).symbol).toBe("O");
+    expect(elementBySymbol("C")?.radius).toBe(0.76);
+    expect(element(99).symbol).toBe("?");
+    expect(elementBySymbol("Xx")).toBeNull();
+  });
+
+  it("chooses surfaces for densities and orbitals", () => {
+    expect(surfaceLevels(false, null).map((l) => l.iso)).toEqual([0.02, 0.15]);
+    expect(surfaceLevels(true, null).map((l) => l.negate)).toEqual([false, true]);
+    expect(surfaceLevels(false, 0.1)).toHaveLength(1);
+  });
+});

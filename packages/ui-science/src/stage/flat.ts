@@ -3,7 +3,7 @@ import { basis, type Camera, fitCamera, pan, project, ray, rotate, zoom } from "
 import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
 import type { ColorMode, StageEngine } from "./engine.ts";
 import { pickAtom, separation } from "./measure.ts";
-import { extent, type Model } from "./model.ts";
+import { extent, type Model, outline } from "./model.ts";
 
 /** What the stage needs from a view; `StageEngine` and `FlatView` both offer it. */
 export type StageView = Pick<
@@ -64,8 +64,9 @@ export class FlatView implements StageView {
 
   fit(): void {
     if (this.model === null) return;
-    const { center, radius } = extent(this.model);
-    this.camera = fitCamera(center, radius, this.size.width / this.size.height);
+    const { center } = extent(this.model);
+    const { points, pad } = outline(this.model);
+    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height);
     this.fitted = this.camera.distance;
     this.invalidate();
   }

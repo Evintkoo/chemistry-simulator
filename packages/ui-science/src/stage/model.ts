@@ -179,3 +179,19 @@ export function extent(model: Model): { center: [number, number, number]; radius
   // A density reaches about 2 bohr beyond the outer nuclei.
   return { center, radius: model.unit === "bohr" ? half + 1.6 : half };
 }
+
+/** The points the camera must keep in view, each with the room around it. */
+export function outline(model: Model): { points: Float32Array; pad: Float32Array } {
+  if (model.box !== null) {
+    // Wrapped atoms stay in the box, so its corners and one radius around them are enough.
+    const points = new Float32Array(24);
+    for (let bits = 0; bits < 8; bits += 1) {
+      for (let d = 0; d < 3; d += 1) points[3 * bits + d] = ((bits >> d) & 1) * model.box[d]!;
+    }
+    const radius = model.radius.reduce((a, b) => Math.max(a, b), 0);
+    return { points, pad: new Float32Array(8).fill(radius * 0.6) };
+  }
+  // A density reaches about 2 bohr beyond the outer nuclei.
+  const cloud = model.field === null ? 0 : 2.4;
+  return { points: model.positions, pad: model.radius.map((r) => r + cloud) };
+}

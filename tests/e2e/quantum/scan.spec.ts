@@ -57,6 +57,7 @@ test("T-Q-D06 T-Q-A20 scan converged", async ({ page }) => {
   const done = await settled(studyId);
   expect(done.map((p) => p.attempt.state)).toEqual(SORTED.map(() => "succeeded"));
   await page.reload();
+  await page.getByText("All points", { exact: true }).click();
 
   converged = { iterations: [], energies: [] };
   const hashes = new Set<string>();
@@ -140,6 +141,7 @@ test("T-Q-D06 scan cancelled point", async ({ page }) => {
   await settled(studyId);
 
   await page.goto(`/quantum/studies/${studyId}`);
+  await page.getByText("All points", { exact: true }).click();
   await expect(cell(page, 3, "energy")).toHaveText("—");
   await expect(page.getByText("1 excluded", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();

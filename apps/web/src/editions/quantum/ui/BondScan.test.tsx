@@ -24,3 +24,14 @@ it("asks for relative energies", async () => {
   await userEvent.click(page.getByLabelText("Energies relative to the lowest point"));
   expect(chosen).toContain("minimum");
 });
+
+it("puts the molecule at the chosen distance beside the curve, and folds the table", async () => {
+  const view = render(<BondScan {...scan} relativeTo="none" onRelativeTo={() => {}} onDownload={() => {}} />);
+  // The point of lowest energy is shown first; the slider moves along the distances.
+  const distance = page.getByRole("group", { name: "Distance" });
+  const lowest = await distance.element().textContent;
+  await expect.element(page.getByRole("region", { name: "Molecule at the chosen distance" })).toBeVisible();
+  await page.getByRole("slider", { name: "Frame" }).fill("0");
+  await expect.poll(() => distance.element().textContent).not.toBe(lowest);
+  expect(view.container.querySelector("details")!.open).toBe(false);
+});

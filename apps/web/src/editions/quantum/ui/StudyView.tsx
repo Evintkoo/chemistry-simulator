@@ -21,14 +21,20 @@ function Study(p: StudyViewProps & StudyData) {
   const [filter, setFilter] = useState<AttemptState | "all">("all");
   const [relativeTo, setRelativeTo] = useState<RelativeTo>("none");
   const rows = scanRows(p);
+  const { excluded } = scanSeries(p.study, p.summaries, "none");
   return (
-    <ScientificStudyPanel title="H2 bond scan" excluded={scanSeries(p.study, p.summaries, "none").excluded} filter={filter}
-      onFilter={setFilter} canRetry onRetry={(index) => p.onRetry(rows.find((r) => r.index === index)!.attemptId)}
-      points={rows.map((r) => ({
-        index: r.index, label: `Point ${r.index + 1}: ${r.distanceBohr} bohr`, state: r.state, validity: r.validity, href: r.href,
-      }))}>
+    <>
       <BondScan study={p.study} summaries={p.summaries} relativeTo={relativeTo} onRelativeTo={setRelativeTo} onDownload={p.onDownload} />
-    </ScientificStudyPanel>
+      {/* Open when there is something to do: a point that is left out can be retried here. */}
+      <details open={excluded > 0}>
+        <summary>Runs of this study</summary>
+        <ScientificStudyPanel title="H2 bond scan" excluded={excluded} filter={filter}
+          onFilter={setFilter} canRetry onRetry={(index) => p.onRetry(rows.find((r) => r.index === index)!.attemptId)}
+          points={rows.map((r) => ({
+            index: r.index, label: `Point ${r.index + 1}: ${r.distanceBohr} bohr`, state: r.state, validity: r.validity, href: r.href,
+          }))}>{null}</ScientificStudyPanel>
+      </details>
+    </>
   );
 }
 

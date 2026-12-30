@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Issue } from "@bstudio/contracts";
-import { Button, ErrorText, Heading, Input, Label, Select, Text } from "@bstudio/ui";
+import { Button, ErrorText, Input, Label, Panel, Select, Text } from "@bstudio/ui";
 import type { ApiError } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import type { Gate } from "../../../app/editionKit.ts";
@@ -27,10 +27,10 @@ export function ScanStartView(p: ScanStartViewProps) {
     if (distances.ok) p.onSubmit(distances.value);
   };
   return (
-    <div className="ui-stack">
-      <Heading level={2}>Bond scan</Heading>
+    <Panel title="Bond scan">
+      <div className="ui-stack">
       {p.error && <RouteError error={p.error} onRetry={p.onReload} />}
-      <Text>Runs this recipe once for each H-H distance.</Text>
+      <Text>Pull the two hydrogen atoms apart and together: the same calculation runs once at each distance and draws the energy curve.</Text>
       <Label htmlFor="quantum-distances">Distances</Label>
       <Input id="quantum-distances" value={raw} onChange={setRaw} invalid={issues.length > 0} />
       <Label htmlFor="quantum-distance-unit">Distance unit</Label>
@@ -42,6 +42,7 @@ export function ScanStartView(p: ScanStartViewProps) {
         onPress={submit}>
         Start bond scan
       </Button>
-    </div>
+      </div>
+    </Panel>
   );
 }

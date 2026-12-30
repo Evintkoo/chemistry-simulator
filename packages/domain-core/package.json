@@ -1,0 +1,22 @@
+{
+  "name": "@bstudio/domain-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/base/index.ts",
+    "./base": "./src/base/index.ts",
+    "./structure": "./src/structure/index.ts",
+    "./recipe": "./src/recipe/index.ts",
+    "./study": "./src/study/index.ts",
+    "./export": "./src/export/index.ts",
+    "./attempt": "./src/attempt.ts",
+    "./data/basis-catalog.json": "./data/basis-catalog.json"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bstudio/contracts": "workspace:0.0.0"
+  }
+}

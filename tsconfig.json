@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "packages/contracts/src",
+    "packages/domain-core/src",
+    "packages/design-tokens/src",
+    "packages/web-client/src",
+    "packages/ui/src",
+    "packages/ui-science/src",
+    "apps/web/src",
+    "tests/web"
+  ]
+}

@@ -1,0 +1,39 @@
+[project]
+name = "bstudio-tools"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+
+[dependency-groups]
+dev = [
+    "basis-set-exchange==0.12",
+    "coverage==7.18.1",
+    "jsonschema==4.26.0",
+    "mpmath==1.4.1",
+    "psycopg[binary]==3.3.11",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "PyYAML==6.0.5",
+    "rfc8785==0.1.4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["tools"]
+testpaths = ["tools/tests"]
+markers = [
+    "heavy: uses Docker or a Blood binary",
+    "timing: time limits",
+    "science: long runs that prove physics",
+]
+
+[tool.coverage.run]
+branch = true
+patch = ["subprocess"]
+source = ["tools", "tests", "reference"]
+
+[tool.coverage.report]
+show_missing = true
+exclude_lines = []
+exclude_also = []

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.dev/
+build_info.blood
+__pycache__/
+test-results/
+playwright-report/
+.claude/
+.DS_Store
+.venv/
+.pytest_cache/
+.coverage
+.coverage.*

@@ -1,0 +1,23 @@
+{
+  "name": "@bstudio/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./constants.json": "./constants.json"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "generate": "deno run -A src/generate.ts"
+  },
+  "dependencies": {
+    "ajv": "8.21.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "json-schema-to-typescript": "18.2.0",
+    "openapi-typescript": "7.13.0",
+    "yaml": "2.9.1"
+  }
+}

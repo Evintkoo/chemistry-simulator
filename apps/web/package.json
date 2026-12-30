@@ -1,0 +1,44 @@
+{
+  "name": "@bstudio/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@bstudio/contracts": "workspace:0.0.0",
+    "@bstudio/design-tokens": "workspace:0.0.0",
+    "@bstudio/domain-core": "workspace:0.0.0",
+    "@bstudio/ui": "workspace:0.0.0",
+    "@bstudio/ui-science": "workspace:0.0.0",
+    "@bstudio/web-client": "workspace:0.0.0",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "@tanstack/react-query": "5.109.0",
+    "@tanstack/react-router": "1.172.1",
+    "@tanstack/react-table": "9.3.8",
+    "@tanstack/react-virtual": "3.15.5",
+    "ajv": "8.21.0",
+    "echarts": "6.1.0",
+    "radix-ui": "1.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.94.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "11.1.2",
+    "@storybook/addon-vitest": "11.1.2",
+    "@storybook/react-vite": "11.1.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "storybook": "11.1.2",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.6"
+  }
+}

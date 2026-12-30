@@ -1,0 +1,66 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@bstudio/contracts": [
+        "./packages/contracts/src/index.ts"
+      ],
+      "@bstudio/contracts/constants.json": [
+        "./packages/contracts/constants.json"
+      ],
+      "@bstudio/domain-core": [
+        "./packages/domain-core/src/base/index.ts"
+      ],
+      "@bstudio/domain-core/base": [
+        "./packages/domain-core/src/base/index.ts"
+      ],
+      "@bstudio/domain-core/structure": [
+        "./packages/domain-core/src/structure/index.ts"
+      ],
+      "@bstudio/domain-core/recipe": [
+        "./packages/domain-core/src/recipe/index.ts"
+      ],
+      "@bstudio/domain-core/study": [
+        "./packages/domain-core/src/study/index.ts"
+      ],
+      "@bstudio/domain-core/export": [
+        "./packages/domain-core/src/export/index.ts"
+      ],
+      "@bstudio/domain-core/attempt": [
+        "./packages/domain-core/src/attempt.ts"
+      ],
+      "@bstudio/domain-core/data/basis-catalog.json": [
+        "./packages/domain-core/data/basis-catalog.json"
+      ],
+      "@bstudio/server-kit": [
+        "./packages/server-kit/src/index.ts"
+      ],
+      "@bstudio/web-client": [
+        "./packages/web-client/src/index.ts"
+      ],
+      "@bstudio/design-tokens": [
+        "./packages/design-tokens/src/index.ts"
+      ],
+      "@bstudio/ui": [
+        "./packages/ui/src/index.ts"
+      ],
+      "@bstudio/ui-science": [
+        "./packages/ui-science/src/index.ts"
+      ]
+    }
+  }
+}

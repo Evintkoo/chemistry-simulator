@@ -69,7 +69,7 @@ export function composeFeatures(found: Record<string, { default: Feature }>): { 
   const Experiment = slot(experiment, "experiment designer");
   const module: EditionModule = {
     edition: "materials",
-    title: "Materials",
+    title: "B-Mat",
     summary: "Lennard-Jones structures, dynamics, Monte Carlo and studies in reduced units.",
     navItems: () => [{ label: "Reference", to: "/materials/reference" }],
     starters: features.flatMap((f) => f.starters ?? []),

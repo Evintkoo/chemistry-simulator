@@ -44,3 +44,7 @@ it("the real module has every workflow and every materials component has a story
     expect(stories.some((text) => text.includes(`title: "DS-DM0${n}/`)), `DS-DM0${n}`).toBe(true);
   }
 });
+
+it("is called by its plan name", () => {
+  expect(composeFeatures({}).module.title).toBe("B-Mat");
+});

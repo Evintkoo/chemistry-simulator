@@ -135,7 +135,8 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, machine: str | Non
     else:
         native = True
 
-    for name in names:
+    # All of them, whatever is built: Blood loads the whole workspace, and a fresh clone has none.
+    for name in APPS:
         write_build_info(root, name, git, target)
     if args.info_only:
         return 0

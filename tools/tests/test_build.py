@@ -80,10 +80,11 @@ def test_git_argument_used_verbatim(repo):
     assert git_line(repo) == "v9-from-the-host"
 
 
-def test_names_limit_what_is_written(repo):
+def test_one_name_still_writes_every_file(repo):
     assert build.main(["blood-probe", "--info-only"], root=repo) == 0
     assert (repo / "apps/blood-probe/src/build_info.blood").is_file()
-    assert not (repo / "apps/bmat-cli/src/build_info.blood").exists()
+    assert (repo / "apps/bmat-cli/src/build_info.blood").is_file()
+    assert (repo / "apps/bqchem-cli/src/build_info.blood").is_file()
 
 
 @pytest.mark.parametrize("argv", [["nope"], ["--target", "windows-amd64"]])

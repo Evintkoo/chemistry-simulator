@@ -1,0 +1,89 @@
+import { useQuery } from "@tanstack/react-query";
+import type { JobListResponse, ProjectDetail, ProjectListProps } from "@bstudio/contracts";
+import { Link, ProjectList, ProjectTemplate, RunQueue, Spinner } from "@bstudio/ui";
+import { sendOnce, type ApiError } from "@bstudio/web-client";
+import { useState } from "react";
+import { ActionError } from "../../app/ActionError.tsx";
+import { RouteEmpty, RouteError } from "../../app/errors.tsx";
+import { useApi, useCapabilities } from "../../app/providers.tsx";
+import { useAction } from "../../app/useAction.ts";
+import { jobsQuery } from "../../features/jobs/api/queries.ts";
+import { toQueueRows } from "../../features/jobs/model/viewModels.ts";
+import { projectIntents, projectQuery } from "../../features/projects/api/queries.ts";
+
+export type ProjectViewProps = Omit<ProjectListProps, "items"> & {
+  readonly project: ProjectDetail;
+  readonly jobs: JobListResponse | null;
+  readonly hasEditionPages: boolean;
+  readonly actionError: ApiError | null;
+  onReload(): void;
+  onOpenRun(attemptId: string): void;
+  onCancelRun(attemptId: string): void;
+  onRetryRun(attemptId: string): void;
+  onResumeRun(attemptId: string): void;
+};
+
+function Rows({ title, rows }: { readonly title: string; readonly rows: readonly { id: string; text: string; href?: string }[] }) {
+  return (
+    <section aria-label={title}>
+      <h2>{title}</h2>
+      {rows.length === 0 ? <p>None yet.</p> : (
+        <ul>{rows.map((r) => <li key={r.id}>{r.href ? <Link href={r.href}>{r.text}</Link> : r.text}</li>)}</ul>
+      )}
+    </section>
+  );
+}
+
+export function ProjectView(p: ProjectViewProps) {
+  const { project } = p;
+  const base = `/${project.edition}/projects/${project.id}`;
+  return (
+    <ProjectTemplate heading={project.name}>
+      <ActionError error={p.actionError} onReload={p.onReload} />
+      <ProjectList items={[project]} retentionDays={p.retentionDays} onOpen={p.onOpen} onRename={p.onRename}
+        onDuplicate={p.onDuplicate} onArchive={p.onArchive} onDelete={p.onDelete} onRestore={p.onRestore} />
+      {p.hasEditionPages ? (
+        <nav aria-label="Project pages">
+          <Link href={`${base}/structure`}>Structure</Link> <Link href={`${base}/experiments/new`}>New experiment</Link>
+        </nav>
+      ) : null}
+      <Rows title="Structures" rows={project.structures.map((s) => ({ id: s.id, text: `${s.atomCount} atoms, ${s.createdAt}` }))} />
+      <Rows title="Recipes" rows={project.recipes.map((r) => ({ id: r.id, text: `${r.action}, ${r.createdAt}` }))} />
+      <Rows title="Studies" rows={project.studies.map((s) => ({ id: s.id, text: `${s.kind}, ${s.createdAt}`, href: `/${project.edition}/studies/${s.id}` }))} />
+      <section aria-label="Runs">
+        <h2>Runs</h2>
+        {p.jobs === null ? <Spinner label="Loading" /> : null}
+        {p.jobs?.items.length === 0 ? <RouteEmpty title="No runs" body="Submitted runs appear here." /> : null}
+        {p.jobs && p.jobs.items.length > 0 ? (
+          <RunQueue rows={toQueueRows(p.jobs)} onOpen={p.onOpenRun} onCancel={p.onCancelRun} onRetry={p.onRetryRun} onResume={p.onResumeRun} />
+        ) : null}
+      </section>
+    </ProjectTemplate>
+  );
+}
+
+type Props = { readonly projectId: string; readonly hasEditionPages: boolean; onNavigate(to: string): void };
+
+export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) {
+  const api = useApi();
+  const action = useAction();
+  const capabilities = useCapabilities();
+  const [intents] = useState(() => new Map<string, string>());
+  const project = useQuery(projectQuery(api, projectId));
+  const jobs = useQuery(jobsQuery(api, { projectId }));
+  const error = (project.error ?? capabilities.error) as ApiError | null;
+  if (error) return <RouteError error={error} onRetry={action.reload} />;
+  if (!project.data || !capabilities.data) return <Spinner label="Loading" />;
+  const detail = project.data;
+  return (
+    <ProjectView project={detail} jobs={jobs.data ?? null} hasEditionPages={hasEditionPages}
+      retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}
+      onOpen={() => onNavigate(`/${detail.edition}/projects/${detail.id}`)}
+      {...projectIntents(api, action, [detail])}
+      onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/"))}
+      onOpenRun={(aid) => onNavigate(`/${detail.edition}/runs/${aid}`)}
+      onCancelRun={(aid) => void action.run(() => api.cancelAttempt(aid))}
+      onRetryRun={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey })))}
+      onResumeRun={(aid) => void action.run(() => sendOnce(intents, `resume:${aid}`, (idempotencyKey) => api.resumeAttempt(aid, { idempotencyKey })))} />
+  );
+}

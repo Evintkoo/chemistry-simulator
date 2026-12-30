@@ -42,7 +42,7 @@ print(json.dumps(out))
 `;
 
 type Reference = { atoms: { z: number; xyz_bohr: number[] }[]; charge: number; basis: string; e_total: number };
-const reference = (name: string): Reference => JSON.parse(readFileSync(`${ROOT}/fixtures/reference/quantum/${name}.json`, "utf-8")) as Reference;
+const reference = (name: string): Reference => JSON.parse(readFileSync(`${ROOT}/fixtures/reference/quantum/pyscf/${name}.json`, "utf-8")) as Reference;
 
 const structureOf = (r: Reference): QuantumStructure =>
   ({ schema: "structure.quantum/1", atoms: r.atoms.map((a, i) => ({ id: i + 1, z: a.z, xyz_bohr: a.xyz_bohr })), charge: r.charge, multiplicity: 1 }) as QuantumStructure;

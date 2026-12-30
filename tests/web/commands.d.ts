@@ -1,3 +1,5 @@
+// Gives `cdp()` its Playwright type.
+import type {} from "@vitest/browser-playwright";
 import type { RecordedRequest, Routes } from "./testServer.ts";
 
 declare module "vitest/browser" {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { MaterialsStructure } from "@bstudio/contracts";
 import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { PeriodicCellEditor } from "./PeriodicCellEditor.tsx";
@@ -41,4 +41,17 @@ it("says so when there is no structure", async () => {
   renderThemed(<PeriodicCellEditor structure={null} saveState="saved" canUndo={false} canRedo={false} deleteBlocked={null}
     onChange={none} onInvalid={none} onDelete={none} onUndo={none} onRedo={none} onSave={none} onReload={none} />);
   await expect.element(page.getByText("No structure yet. Generate a lattice or import a file.")).toBeVisible();
+});
+
+it("stops counting a bad field when an undo puts a number back", async () => {
+  const invalid: number[] = [];
+  const editor = (structure: MaterialsStructure) => (
+    <PeriodicCellEditor structure={structure} saveState="saved" canUndo deleteBlocked={null} canRedo={false}
+      onChange={none} onInvalid={(n) => invalid.push(n)} onDelete={none} onUndo={none} onRedo={none} onSave={none} onReload={none} />
+  );
+  const view = renderThemed(editor(lattice()));
+  await userEvent.fill(page.getByRole("textbox", { name: "Cell x (sigma)" }), "abc");
+  await expect.poll(() => invalid.at(-1)).toBe(1);
+  view.rerender(editor(lattice()));
+  await expect.poll(() => invalid.at(-1)).toBe(0);
 });

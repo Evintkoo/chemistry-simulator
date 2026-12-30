@@ -1,4 +1,4 @@
-import { useMemo, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import type { MaterialsStructure, RowEdit, SaveStateProps, ViewScene } from "@bstudio/contracts";
 import { Button, FormField, NumericInput, Spinner } from "@bstudio/ui";
 import { StructureEditor } from "@bstudio/ui-science";
@@ -43,36 +43,34 @@ export function PeriodicCellEditor(p: PeriodicCellEditorProps) {
     unit: "sigma",
   }), [s]);
 
-  if (p.loading) return <Spinner label="Loading" />;
-  if (s === null) return <p>No structure yet. Generate a lattice or import a file.</p>;
-
   const errors: Record<string, string> = {};
-  const rows = s.atoms.ids.map((id, i) => ({
+  const rows = (s?.atoms.ids ?? []).map((id, i) => ({
     id,
-    species: s.species[0]!,
+    species: s!.species[0]!,
     raw: AXES.map((axis, a) => {
       const key = `${id}.${axis}`;
-      const raw = shownRaw(typed[key], s.atoms.positions[i]![a]!, s);
+      const raw = shownRaw(typed[key], s!.atoms.positions[i]![a]!, s!);
       if (!Number.isFinite(toNumber(raw))) errors[key] = "not a number";
       return raw;
     }) as [string, string, string],
   }));
-  const cell = AXES.map((axis, a) => {
+  const cell = s === null ? [] : AXES.map((axis, a) => {
     const raw = shownRaw(typed[`cell.${axis}`], s.cell[a]!, s);
     return { axis, raw, error: toNumber(raw) > 0 ? undefined : "must be a positive number" };
   });
   const invalid = Object.keys(errors).length + cell.filter((c) => c.error !== undefined).length;
+  // Counted from what is on screen, so an undo or a reload that replaces a bad text is noticed too.
+  useEffect(() => { p.onInvalid(invalid); }, [invalid]);
 
-  // The count of bad fields follows the edit that causes or cures them.
-  const note = (key: string, raw: string, bad: boolean, was: boolean) => {
-    setTyped({ ...typed, [key]: { raw, of: s } });
-    p.onInvalid(invalid + Number(bad) - Number(was));
-  };
+  if (p.loading) return <Spinner label="Loading" />;
+  if (s === null) return <p>No structure yet. Generate a lattice or import a file.</p>;
+
+  const note = (key: string, raw: string) => setTyped({ ...typed, [key]: { raw, of: s } });
 
   const editCell = (a: number, raw: string) => {
     const value = toNumber(raw);
     const ok = value > 0 && Number.isFinite(value);
-    note(`cell.${AXES[a]}`, raw, !ok, cell[a]!.error !== undefined);
+    note(`cell.${AXES[a]}`, raw);
     if (ok) p.onChange({ ...s, cell: s.cell.map((edge, i) => (i === a ? value : edge)) as MaterialsStructure["cell"] });
   };
 
@@ -81,7 +79,7 @@ export function PeriodicCellEditor(p: PeriodicCellEditorProps) {
     const a = AXES.indexOf(e.field);
     const value = toNumber(e.raw);
     const key = `${e.id}.${e.field}`;
-    note(key, e.raw, !Number.isFinite(value), key in errors);
+    note(key, e.raw);
     if (!Number.isFinite(value)) return;
     const row = s.atoms.ids.indexOf(e.id);
     const positions = s.atoms.positions.map((position, i) =>

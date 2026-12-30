@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
+import type { ValidityState } from "@bstudio/contracts";
 import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { VacancyCompare, type VacancyCompareProps } from "./VacancyCompare.tsx";
 
@@ -21,4 +22,13 @@ it("shows the engine's energy at full precision in epsilon", () => {
   const element = view.container.querySelector("[data-testid=vacancy_formation_energy]")!;
   expect(element.getAttribute("data-value")).toBe("0.30000000000000004");
   expect(element.textContent).toContain("epsilon");
+});
+
+it("gives displacements the worst validity of the two relaxations, with the reason", async () => {
+  const run = (title: string, validity: ValidityState) =>
+    ({ title, attemptId: title, validity, limitations: [], trace: null, geometry: null, viewport: null });
+  renderThemed(<VacancyCompare {...props} runs={[run("Pristine", "accepted"), run("Vacancy", "nonconverged")]}
+    displacements={[{ id: 1, distance: 1, displacement: 0.2 }]} />);
+  await expect.element(page.getByText("The vacancy relaxation is not converged.")).toBeVisible();
+  await expect.element(page.getByRole("table", { name: /^Displacements.*Not converged/ })).toBeVisible();
 });

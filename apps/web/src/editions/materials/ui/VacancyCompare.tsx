@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { SeriesTable, ValidityState } from "@bstudio/contracts";
 import { Button, EmptyState, ValidityBadge } from "@bstudio/ui";
 import { ResultsTable, ScientificChart } from "@bstudio/ui-science";
+import { worstValidity } from "../../../features/results/model/viewModels.ts";
 import { limits } from "../content.ts";
 import { FORMATION_KEY, type Displacement } from "../model/vacancy.ts";
 import { unitLabel } from "../model/units.ts";
@@ -72,6 +73,7 @@ function displacementTable(rows: readonly Displacement[]): SeriesTable {
 
 export function VacancyCompare(p: VacancyCompareProps) {
   const f = p.formation;
+  const moved = worstValidity(p.runs.map((r) => ({ name: `The ${r.title.toLowerCase()} relaxation`, validity: r.validity })));
   return (
     <div className="ui-stack">
       <section className="ui-panel ui-stack" aria-label="Formation energy">
@@ -95,8 +97,11 @@ export function VacancyCompare(p: VacancyCompareProps) {
       </section>
       {p.runs.map((run) => <RelaxResult key={run.attemptId} run={run} onCsv={p.onCsv} onPng={p.onPng} />)}
       {p.displacements.length > 0 ? (
-        <ResultsTable caption="Displacements" table={displacementTable(p.displacements)} validity="accepted"
-          onDownloadCsv={(csv) => p.onCsv(p.runs.at(-1)!.attemptId, "displacements", csv)} />
+        <div className="ui-stack">
+          {moved.reason === null ? null : <p>{moved.reason}</p>}
+          <ResultsTable caption="Displacements" table={displacementTable(p.displacements)} validity={moved.validity}
+            onDownloadCsv={(csv) => p.onCsv(p.runs.at(-1)!.attemptId, "displacements", csv)} />
+        </div>
       ) : null}
     </div>
   );

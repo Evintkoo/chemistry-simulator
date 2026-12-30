@@ -111,7 +111,8 @@ test("T-Q-A18 field surfaces", async ({ page }) => {
   await expect(meshes(page)).toHaveCount(1);
   const before = await jobs();
   const counts: number[] = [];
-  for (const iso of [0.02, 0.05]) {
+  // 0.02 is what the page starts with, so it is asked for second: only a change reaches the URL.
+  for (const iso of [0.05, 0.02]) {
     await page.getByLabel("Isovalue (bohr^-3)").fill(String(iso));
     await expect(page).toHaveURL(new RegExp(`iso=${iso}`));
     await expect(meshes(page)).toHaveCount(1);

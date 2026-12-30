@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { api, newProject, settle, submit, unwrap } from "../helpers/api.ts";
 import { fcc, mdParameters } from "../helpers/examples.ts";
-import { openRun, waitForState } from "../helpers/page.ts";
+import { openRun, waitForState, stateBadge } from "../helpers/page.ts";
 import { stack } from "../helpers/stack.ts";
 
 /** The page lists metrics events as "Step N"; their `seq` is not rendered. */
@@ -71,7 +71,7 @@ test("W06-03 a finished run streams once and survives reload, back and reopening
   await page.close();
   const reopened = await context.newPage();
   await openRun(reopened, "materials", attemptId);
-  await expect(reopened.locator(".ui-badge", { hasText: /^(Running|Succeeded)$/ }).first()).toBeVisible();
+  await expect(stateBadge(reopened, "running").or(stateBadge(reopened, "succeeded")).first()).toBeVisible();
   await unwrap(api().cancelAttempt(attemptId));
   await settle(attemptId, 30_000);
 

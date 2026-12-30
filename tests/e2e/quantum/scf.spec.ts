@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { settle } from "../../integration/helpers/api.ts";
-import { openRun, waitForState } from "../../integration/helpers/page.ts";
+import { openRun, waitForState, openDetails } from "../../integration/helpers/page.ts";
 import { example, raw, seedMolecule, submitScf } from "./support/helpers.ts";
 
 const reference = JSON.parse(
@@ -33,6 +33,7 @@ test("T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cance
   const { projectId, structureId } = await seedMolecule(example("h32_lines_bohr.xyz"), "bohr");
   const attemptId = await submitScf(structureId, projectId, { basis: "6-31g", provider: "direct", maxIterations: "73" });
   await openRun(page, "quantum", attemptId);
+  await openDetails(page);
   await page.getByRole("tab", { name: "SCF" }).click();
   const monitor = page.getByRole("region", { name: "SCF monitor" });
   await expect(monitor).toContainText("of at most 73", { timeout: 120_000 });

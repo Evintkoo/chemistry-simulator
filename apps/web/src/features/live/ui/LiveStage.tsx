@@ -80,7 +80,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
       readouts,
       // The one place that says what the run is doing.
       badge: (
-        <span className="live-badge" role="status">
+        <span className="live-badge" role="status" data-state={snapshot.state}>
           <span className="live-dot" aria-hidden="true" />
           {word}
         </span>

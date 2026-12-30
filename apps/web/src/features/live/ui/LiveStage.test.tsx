@@ -34,6 +34,7 @@ it("offers Play and the chosen speed for a run that is held", async () => {
 it("shows the progress of a run without a live picture and no pacing controls", async () => {
   stage({ pictured: false }, "working");
   await expect.element(page.getByRole("status")).toHaveTextContent("Running");
+  await expect.element(page.getByRole("status")).toHaveAttribute("data-state", "running");
   await expect.element(page.getByRole("group", { name: "Step" })).toHaveTextContent("Step400of 1000");
   await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();

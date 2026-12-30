@@ -15,6 +15,10 @@ const STATE_WORDS: Record<AttemptState, string> = {
   succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", nonconverged: "Not converged",
 };
 
+/** The run's state: a badge in words, or the live stage's badge, which keeps its own words and carries the state. */
+export const stateBadge = (page: Page, state: AttemptState) =>
+  page.locator(".ui-badge", { hasText: new RegExp(`^${STATE_WORDS[state]}$`) }).or(page.locator(`.live-badge[data-state="${state}"]`)).first();
+
 /** Call before the first navigation: the origin of the first request is the only one allowed. */
 export function watchPage(page: Page): { assertClean(): void } {
   const problems: string[] = [];
@@ -53,9 +57,15 @@ export async function expectAccessible(page: Page): Promise<void> {
 
 export async function openRun(page: Page, edition: Edition, attemptId: string): Promise<void> {
   await page.goto(`${baseUrl}/${edition}/runs/${attemptId}`);
-  await page.locator(".ui-badge").first().waitFor({ timeout: RUN_TIMEOUT_MS });
+  await page.locator(".ui-badge:visible, .live-badge").first().waitFor({ timeout: RUN_TIMEOUT_MS });
+}
+
+/** While a run is on, the views are folded under Details. */
+export async function openDetails(page: Page): Promise<void> {
+  const details = page.locator('section[aria-label="Details"] > details');
+  if ((await details.getAttribute("open")) === null) await details.locator(":scope > summary").click();
 }
 
 export async function waitForState(page: Page, state: AttemptState, timeoutMs: number): Promise<void> {
-  await page.locator(".ui-badge", { hasText: new RegExp(`^${STATE_WORDS[state]}$`) }).first().waitFor({ timeout: timeoutMs });
+  await stateBadge(page, state).waitFor({ timeout: timeoutMs });
 }

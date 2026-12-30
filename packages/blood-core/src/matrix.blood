@@ -1,0 +1,68 @@
+namespace core.matrix
+
+pub fn checked_mul(a: u64, b: u64) -> u64 fails { core.errors.SimError } {
+    if a != 0 && b > std.u64.MAX / a {
+        fail core.errors.SimError.BudgetExceeded { need: std.u64.MAX, limit: std.u64.MAX }
+    }
+    a * b
+}
+
+pub fn checked_add(a: u64, b: u64) -> u64 fails { core.errors.SimError } {
+    if b > std.u64.MAX - a {
+        fail core.errors.SimError.BudgetExceeded { need: std.u64.MAX, limit: std.u64.MAX }
+    }
+    a + b
+}
+
+/// Dense row-major matrix.
+pub struct Matrix {
+    priv rows: u64,
+    priv cols: u64,
+    pub data: Vec<f64>,
+}
+
+/// A zero matrix of at most `max_len` elements.
+pub fn Matrix.new(rows: u64, cols: u64, max_len: u64) -> Matrix fails { core.errors.SimError } {
+    let len = checked_mul(rows, cols)?
+    if len > max_len { fail core.errors.SimError.BudgetExceeded { need: len, limit: max_len } }
+    Matrix { rows, cols, data: Vec.filled<f64>(len, 0.0) }
+}
+
+pub fn Matrix.from_vec(rows: u64, cols: u64, move data: Vec<f64>) -> Matrix fails { core.errors.SimError } {
+    let len = checked_mul(rows, cols)?
+    if data.len() != len { fail core.errors.SimError.InvalidShape { at: "matrix" } }
+    Matrix { rows, cols, data }
+}
+
+pub fn Matrix.rows(m: Matrix) -> u64 { m.rows }
+
+pub fn Matrix.cols(m: Matrix) -> u64 { m.cols }
+
+pub fn Matrix.get(m: Matrix, i: u64, j: u64) -> f64 requires i < m.rows && j < m.cols {
+    m.data[i * m.cols + j]
+}
+
+pub fn Matrix.set(mut m: Matrix, i: u64, j: u64, v: f64) requires i < m.rows && j < m.cols {
+    m.data[i * m.cols + j] = v
+}
+
+pub fn Matrix.row(m: Matrix, i: u64) -> [f64] requires i < m.rows {
+    m.data[i * m.cols..(i + 1) * m.cols]
+}
+
+pub fn Matrix.transpose(m: Matrix) -> Matrix {
+    let data: Vec<f64> = Vec.with_capacity<f64>(m.data.len())
+    for j in 0..m.cols {
+        for i in 0..m.rows {
+            data.push(m.data[i * m.cols + j])
+        }
+    }
+    Matrix { rows: m.cols, cols: m.rows, data }
+}
+
+pub fn Matrix.is_finite(m: Matrix) -> bool {
+    for i in 0..m.data.len() {
+        if !m.data[i].is_finite() { return false }
+    }
+    true
+}

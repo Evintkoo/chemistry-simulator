@@ -1,0 +1,99 @@
+namespace core.matrix
+
+fn budget(need_new: u64, max_len: u64) -> str {
+    try {
+        let _ = Matrix.new(1, need_new, max_len)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+fn mul_code(a: u64, b: u64) -> str {
+    try {
+        let _ = checked_mul(a, b)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "checked_mul_rejects_overflow" {
+    assert mul_code(1 << 40, 1 << 40) == "\"budget_exceeded\""
+    assert checked_mul(3, 4)? == 12
+    assert checked_mul(0, std.u64.MAX)? == 0
+}
+
+test "add_overflow" {
+    let got = try {
+        let _ = checked_add(std.u64.MAX, 1)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+    assert got == "\"budget_exceeded\""
+    assert checked_add(std.u64.MAX - 1, 1)? == std.u64.MAX
+}
+
+test "new_over_max_len_is_budget" {
+    assert budget(6, 5) == "\"budget_exceeded\""
+}
+
+test "new_at_max_len_ok" {
+    let m = Matrix.new(2, 3, 6)?
+    assert m.rows() == 2 && m.cols() == 3
+    assert m.data.len() == 6
+}
+
+test "shape_mismatch_rejected" {
+    let data: Vec<f64> = Vec.filled<f64>(5, 0.0)
+    let got = try {
+        let _ = Matrix.from_vec(2, 3, move data)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+    assert got == "\"invalid_shape\""
+}
+
+fn two_by_three() -> Matrix fails { core.errors.SimError } {
+    let data: Vec<f64> = Vec.new<f64>()
+    for i in 1..7 {
+        data.push(i.to_f64())
+    }
+    Matrix.from_vec(2, 3, move data)?
+}
+
+test "row_major_layout" {
+    let m = two_by_three()?
+    assert m.get(1, 0) == 4.0
+    let row = m.row(1)
+    assert row.len() == 3
+    assert row[0] == 4.0 && row[1] == 5.0 && row[2] == 6.0
+}
+
+test "set_then_get" {
+    let m = two_by_three()?
+    m.set(1, 2, 9.5)
+    assert m.get(1, 2) == 9.5
+    assert m.data[5] == 9.5
+}
+
+test "transpose_2x3_values" {
+    let t = two_by_three()?.transpose()
+    assert t.rows() == 3 && t.cols() == 2
+    let want: [f64; 6] = [1.0, 4.0, 2.0, 5.0, 3.0, 6.0]
+    assert t.data.len() == 6
+    for i in 0..6 {
+        assert t.data[i] == want[i]
+    }
+}
+
+test "is_finite_table" {
+    let m = two_by_three()?
+    assert m.is_finite()
+    m.set(0, 1, std.f64.NAN)
+    assert !m.is_finite()
+    m.set(0, 1, std.f64.INFINITY)
+    assert !m.is_finite()
+}

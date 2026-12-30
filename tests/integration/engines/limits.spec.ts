@@ -106,9 +106,12 @@ test("E06 T-M-S22 estimates cover real use", async () => {
   await measure("vacancy_formation", materials, input(movedId, "analyze", analyze({ kind: "vacancy_formation" }),
     [{ name: "pristine", attemptId: pristine }, { name: "vacancy", attemptId: defect }]));
 
-  const big = await addStructure(quantum, hydrogens());
+  // 64 AOs from 32 atoms in 6-31g: the same arrays as 64 atoms in sto-3g with a quarter of the primitive work.
+  const big = await addStructure(quantum, hydrogens(32));
   for (const provider of ["dense", "packed", "direct"]) {
-    await measure(`scf 64 ${provider}`, quantum, input(big, "scf", { ...scfParameters(), integrals: { provider, screening_threshold: 0 } }));
+    const parameters = { ...scfParameters(), basis: { name: "6-31g" }, integrals: { provider, screening_threshold: 0 } };
+    await measure(`scf 64 ${provider}`, quantum, input(big, "scf", parameters));
+    expect(rows.at(-1)!.outputBytes, "64 basis functions").toBe(32 * 64 * 64 + 8 * MIB);
   }
   const small = await addStructure(quantum, h2());
   const scf = await run(quantum, input(small, "scf", scfParameters()), "succeeded", 900_000);
@@ -125,14 +128,18 @@ test("E06 T-M-S22 estimates cover real use", async () => {
   expect(refused.issues.map((i) => i.code)).toContain("budget_exceeded");
 });
 
+/** Below the size of either binary, so nothing can be loaded: the bisection has a real lower bound (F6). */
+const LOWER_BYTES = 512 * 1024;
+
 test("E07 each worker succeeds with --as at the estimate plus 512 MiB", async () => {
   expect(cases.length).toBeGreaterThan(0);
   for (const [i, c] of cases.entries()) {
     const input = await workerInput(c.attemptId, c.input.inputs);
     // F6: the lower bound is asserted to fail inside minimalPassing.
-    const minimal = await minimalPassing((bytes) => workerSucceeds(input, bytes), 16 * MIB, (c.memoryMib + HEADROOM_MIB) * MIB, 16 * MIB);
+    const minimal = await minimalPassing((bytes) => workerSucceeds(input, bytes), LOWER_BYTES, (c.memoryMib + HEADROOM_MIB) * MIB, 16 * MIB);
     rows[i].minimalAsMib = minimal / MIB;
     expect(minimal, c.name).toBeLessThanOrEqual((c.memoryMib + HEADROOM_MIB) * MIB);
+    console.log(`${c.name}: smallest --as ${minimal / MIB} MiB, estimate ${c.memoryMib} MiB`);
   }
   // The tightest budget the platform can set for the biggest case of each edition.
   for (const edition of ["md 32768", "scf 64 dense"]) {

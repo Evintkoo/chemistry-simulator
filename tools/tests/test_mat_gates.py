@@ -94,6 +94,8 @@ def test_a_verify_that_breaks_down_is_refused(tmp_path):
 
 
 def test_the_test_report_is_saved_with_its_commit(tmp_path, monkeypatch):
+    # run_tests goes through heavy.py: its own lock here, so it never waits for the machine's.
+    monkeypatch.setenv("BSTUDIO_HEAVY_LOCK", str(tmp_path / "heavy.lock"))
     bin_dir = tmp_path / "bin"
     program(bin_dir, "blood", "echo '{\"choices\":[]}'")
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")

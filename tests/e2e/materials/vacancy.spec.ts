@@ -8,10 +8,9 @@ type Started = { pid: string; studyId: string; pristine: string; vacancy: string
 
 /** Starts a vacancy study of atom 1 from the designer and waits for both relaxations. */
 async function start(page: Page, change: (page: Page) => Promise<void> = async () => {}, pid?: string): Promise<Started> {
-  if (pid === undefined) {
-    pid = (await newProject("materials")).id;
-    await seedStructure(pid);
-  }
+  pid ??= (await newProject("materials")).id;
+  // The designer starts from the newest structure, and an earlier study left one with an atom removed.
+  await seedStructure(pid);
   await page.goto(`${baseUrl}/materials/projects/${pid}/experiments/new`);
   await page.getByLabel("Template").selectOption("relax");
   await page.getByText("Studies: run many at once, or remove an atom").click();

@@ -1,0 +1,30 @@
+namespace core.sums
+
+/// Neumaier compensated sum: `lo` carries what `hi` rounded away.
+@derive(Copy)
+pub struct Sum {
+    pub hi: f64,
+    pub lo: f64,
+}
+
+pub fn Sum.zero() -> Sum { Sum { hi: 0.0, lo: 0.0 } }
+
+pub fn Sum.add(mut s: Sum, x: f64) {
+    let t = s.hi + x
+    if s.hi.abs() >= x.abs() {
+        s.lo = s.lo + ((s.hi - t) + x)
+    } else {
+        s.lo = s.lo + ((x - t) + s.hi)
+    }
+    s.hi = t
+}
+
+pub fn Sum.value(s: Sum) -> f64 { s.hi + s.lo }
+
+pub fn total(xs: [f64]) -> f64 {
+    let s = Sum.zero()
+    for i in 0..xs.len() {
+        s.add(xs[i])
+    }
+    s.value()
+}

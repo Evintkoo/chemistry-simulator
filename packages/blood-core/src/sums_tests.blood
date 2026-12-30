@@ -1,0 +1,10 @@
+namespace core.sums
+
+test "neumaier_recovers_lost_term" {
+    assert total([1.0, 1e100, 1.0, -1e100]) == 2.0
+}
+
+test "tenths" {
+    let xs: Vec<f64> = Vec.filled<f64>(1000000, 0.1)
+    assert core.testkit.close(total(xs), 1e5, 1e-9, 0.0)
+}

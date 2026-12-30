@@ -1,7 +1,7 @@
 // The only file that knows the router (W10). Routes are the C6 list; the shell owns every one (W13).
 import { useEffect, useRef, type MouseEvent } from "react";
 import {
-  createRootRoute, createRoute, createRouter, lazyRouteComponent, notFound, Outlet, useLocation, useNavigate,
+  createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, useLocation, useNavigate,
   useRouter, type RouterHistory,
 } from "@tanstack/react-router";
 import type { Edition } from "@bstudio/contracts";
@@ -24,10 +24,7 @@ type Modules = ReadonlyMap<Edition, EditionModule>;
 const Run = lazyRouteComponent(() => import("../routes/edition/Run.tsx"), "RunRoute");
 const Compare = lazyRouteComponent(() => import("../routes/edition/Compare.tsx"), "CompareRoute");
 
-const asEdition = (v: string): Edition => {
-  if (v !== "materials" && v !== "quantum") throw notFound();
-  return v;
-};
+const isEdition = (v: string): v is Edition => v === "materials" || v === "quantum";
 
 function Shell({ modules }: { readonly modules: Modules }) {
   const router = useRouter();
@@ -120,72 +117,69 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
     createRoute({ getParentRoute: getRoot, path: "/about", component: About }),
   ];
 
-  // A page that needs the edition's own components does not exist without its module.
-  const needsModule = ({ params }: { params: { edition: string } }) => {
-    if (!modules.has(asEdition(params.edition))) throw notFound();
-  };
-  const anyEdition = ({ params }: { params: { edition: string } }) => void asEdition(params.edition);
-
   const project = createRoute({
-    getParentRoute: getRoot, path: "/$edition/projects/$pid", beforeLoad: anyEdition,
+    getParentRoute: getRoot, path: "/$edition/projects/$pid",
     component: function ProjectPage() {
       const navigate = useNavigate();
       const { edition, pid } = project.useParams();
-      return <Project key={pid} projectId={pid} hasEditionPages={modules.has(edition as Edition)} onNavigate={(to) => void navigate({ to })} />;
+      if (!isEdition(edition)) return <NotFoundPage />;
+      return <Project key={pid} projectId={pid} hasEditionPages={modules.has(edition)} onNavigate={(to) => void navigate({ to })} />;
     },
   });
   const structure = createRoute({
-    getParentRoute: getRoot, path: "/$edition/projects/$pid/structure", beforeLoad: needsModule,
+    getParentRoute: getRoot, path: "/$edition/projects/$pid/structure",
     component: function StructurePage() {
       const { edition, pid } = structure.useParams();
-      const Page = modules.get(edition as Edition)?.pages.structure;
+      const Page = (isEdition(edition) ? modules.get(edition) : undefined)?.pages.structure;
       return Page ? <Page key={pid} projectId={pid} /> : <NotFoundPage />;
     },
   });
   const experiment = createRoute({
-    getParentRoute: getRoot, path: "/$edition/projects/$pid/experiments/new", beforeLoad: needsModule,
+    getParentRoute: getRoot, path: "/$edition/projects/$pid/experiments/new",
     component: function ExperimentPage() {
       const { edition, pid } = experiment.useParams();
-      const Page = modules.get(edition as Edition)?.pages.experiment;
+      const Page = (isEdition(edition) ? modules.get(edition) : undefined)?.pages.experiment;
       return Page ? <Page key={pid} projectId={pid} /> : <NotFoundPage />;
     },
   });
   const study = createRoute({
-    getParentRoute: getRoot, path: "/$edition/studies/$sid", beforeLoad: needsModule,
+    getParentRoute: getRoot, path: "/$edition/studies/$sid",
     component: function StudyPage() {
       const { edition, sid } = study.useParams();
-      const Page = modules.get(edition as Edition)?.pages.study;
+      const Page = (isEdition(edition) ? modules.get(edition) : undefined)?.pages.study;
       return Page ? <Page key={sid} studyId={sid} /> : <NotFoundPage />;
     },
   });
   const reference = createRoute({
-    getParentRoute: getRoot, path: "/$edition/reference", beforeLoad: needsModule,
+    getParentRoute: getRoot, path: "/$edition/reference",
     component: function ReferencePage() {
       const { edition } = reference.useParams();
-      const Page = modules.get(edition as Edition)?.pages.reference;
+      const Page = (isEdition(edition) ? modules.get(edition) : undefined)?.pages.reference;
       return Page ? <Page /> : <NotFoundPage />;
     },
   });
   const run = createRoute({
-    getParentRoute: getRoot, path: "/$edition/runs/$aid", beforeLoad: anyEdition,
+    getParentRoute: getRoot, path: "/$edition/runs/$aid",
     validateSearch: (q: Record<string, unknown>) => parseRunRouteSearch(q, modules),
     component: function RunPage() {
       const navigate = useNavigate();
       const { edition, aid } = run.useParams();
       const search = run.useSearch();
-      return <Run key={aid} edition={edition as Edition} attemptId={aid} view={search.view} module={modules.get(edition as Edition)}
+      if (!isEdition(edition)) return <NotFoundPage />;
+      return <Run key={aid} edition={edition} attemptId={aid} view={search.view} module={modules.get(edition)}
         onView={(view) => void navigate({ to: ".", search: { ...search, view }, replace: true })}
         onNavigate={(to) => void navigate({ to })} />;
     },
   });
   const compare = createRoute({
-    getParentRoute: getRoot, path: "/$edition/compare", beforeLoad: anyEdition,
+    getParentRoute: getRoot, path: "/$edition/compare",
     validateSearch: (q: Record<string, unknown>) => parseCompareRouteSearch(q, modules),
     component: function ComparePage() {
       const navigate = useNavigate();
       const { edition } = compare.useParams();
       const search = compare.useSearch();
-      return <Compare key={edition} edition={edition as Edition} runs={search.runs} module={modules.get(edition as Edition)}
+      if (!isEdition(edition)) return <NotFoundPage />;
+      return <Compare key={edition} edition={edition} runs={search.runs} module={modules.get(edition)}
         onRuns={(runs) => void navigate({ to: ".", search: { ...search, runs }, replace: true })} />;
     },
   });

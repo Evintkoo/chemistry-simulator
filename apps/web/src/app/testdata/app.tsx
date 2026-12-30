@@ -1,4 +1,5 @@
 // Browser test helper: the real providers in front of the scripted HTTP server of tests/web.
+/// <reference path="../../../../../tests/web/commands.d.ts" />
 import type { ReactNode } from "react";
 import { commands } from "vitest/browser";
 import { capabilities, health, preferences } from "../../../../../tests/web/fixtures.ts";

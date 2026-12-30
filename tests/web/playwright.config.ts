@@ -17,5 +17,11 @@ export default defineConfig({
       cwd: fileURLToPath(new URL("../../", import.meta.url)),
       url: "http://localhost:8085",
     },
+    {
+      command: "pnpm --filter web exec vite build -c ../../tests/web/harness/vite.config.ts && " +
+        "pnpm --filter web exec vite preview -c ../../tests/web/harness/vite.config.ts",
+      cwd: fileURLToPath(new URL("../../", import.meta.url)),
+      url: "http://localhost:4185",
+    },
   ],
 });

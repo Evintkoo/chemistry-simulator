@@ -40,9 +40,13 @@ it("sets the temperature from a preset in plain words", async () => {
   expect(changes).toEqual(["2.5"]);
 });
 
-it("keeps Run live and Validate together at the end of the panel, always in view", () => {
+it("keeps Run live and Validate together, in view beside the stage and in the flow below it", async () => {
   const view = renderThemed(<LJRecipeForm {...props} />);
   const bar = view.container.querySelector(".ui-run-bar")!;
   expect([...bar.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Run live", "Validate"]);
+  await page.viewport(1280, 900);
   expect(getComputedStyle(bar).position).toBe("sticky");
+  // Below the stage it would float over the fields.
+  await page.viewport(768, 900);
+  expect(getComputedStyle(bar).position).toBe("static");
 });

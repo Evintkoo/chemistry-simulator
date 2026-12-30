@@ -70,6 +70,8 @@ form.ui-panel > details[open] > summary { margin-bottom: var(--space-4); }
   .ui-reference td:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
 
-/* The way to run a form stays in view however long the settings are. */
-.ui-run-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
-  padding: var(--space-2) 0; background: var(--raised); border-top: 1px solid var(--border); }
+.ui-run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; }
+/* Beside the stage the way to run stays in view however long the settings are (the width StageLayout puts them there). */
+@media (min-width: 1100px) {
+  .ui-run-bar { position: sticky; bottom: 0; z-index: 2; background: var(--raised); border-top: 1px solid var(--border); }
+}

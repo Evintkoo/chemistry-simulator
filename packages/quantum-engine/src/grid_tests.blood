@@ -173,3 +173,110 @@ test "density_integral_refines" {
         assert fine < 0.02
     }
 }
+
+priv fn json_numbers(v: std.json.Value) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..v.len() {
+        if v.at_view(i) is .Some(x) {
+            if x.as_f64() is .Some(n) { out.push(n) }
+        }
+    }
+    out
+}
+
+priv fn json_member(v: std.json.Value, key: str) -> std.json.Value fails { std.NotFound } {
+    let .Some(x) = v.get_view(key) else { fail std.NotFound {} }
+    x.to_owned()
+}
+
+priv fn json_item(v: std.json.Value, i: u64) -> std.json.Value fails { std.NotFound } {
+    let .Some(x) = v.at_view(i) else { fail std.NotFound {} }
+    x.to_owned()
+}
+
+priv fn reference_file(name: str) -> std.json.Value
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad }
+{
+    std.json.Value.parse(std.sys.Fs.read_text("fixtures/reference/quantum/pyscf/$name.json")?)?
+}
+
+priv fn json_point(v: std.json.Value) -> core.vec3.Vec3 {
+    let n = json_numbers(v)
+    vec(n[0], n[1], n[2])
+}
+
+priv fn reference_grid(field: std.json.Value) -> qc.grid.Grid fails { std.NotFound } {
+    let g = json_member(field, "grid")?
+    let axes = json_member(g, "axes")?
+    let shape = json_numbers(json_member(g, "shape")?)
+    qc.grid.Grid {
+        origin: json_point(json_member(g, "origin")?),
+        axes: [json_point(json_item(axes, 0)?), json_point(json_item(axes, 1)?), json_point(json_item(axes, 2)?)],
+        shape: [shape[0].to_u64(), shape[1].to_u64(), shape[2].to_u64()],
+    }
+}
+
+/// The molecule of a PySCF reference case.
+priv fn reference_molecule(case: std.json.Value) -> qc.domain.Molecule fails { std.NotFound } {
+    let list = json_member(case, "atoms")?
+    let atoms: Vec<qc.domain.Atom> = []
+    for i in 0..list.len() {
+        let a = json_item(list, i)?
+        let .Some(z) = json_member(a, "z")?.as_u64() else { fail std.NotFound {} }
+        atoms.push(qc.domain.Atom { id: i + 1, z, pos: json_point(json_member(a, "xyz_bohr")?) })
+    }
+    qc.domain.Molecule { atoms, charge: 0, multiplicity: 1 }
+}
+
+priv fn max_scaled_error(got: [f64], want: [f64]) -> f64 {
+    let worst = 0.0f64
+    let scale = 0.0f64
+    for i in 0..got.len() {
+        worst = std.num.max(worst, (got[i] - want[i]).abs())
+        scale = std.num.max(scale, want[i].abs())
+    }
+    worst / scale
+}
+
+priv fn reference_options() -> qc.scf.Options {
+    qc.scf.Options {
+        energy_tol: 1.0e-10, density_rms_tol: 1.0e-8, residual_tol: 1.0e-8, max_iterations: 100, damping: 0.0,
+        diis: true, diis_max_coefficient: 1.0e4, overlap_threshold: 1.0e-8, provider: qc.eri.Provider.Dense,
+        screening_threshold: 0.0,
+    }
+}
+
+/// Density from the reference matrix and every orbital of our own SCF, on the reference grid.
+priv fn compare_field(field_name: str, density_tol: f64)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { core.errors.SimError, qc.job.Cancelled, std.sys.IoError, std.Malformed, std.json.Bad, std.NotFound }
+{
+    let field = reference_file(field_name)?
+    let .Some(case_name) = json_member(field, "case")?.as_str() else { fail std.NotFound {} }
+    let case = reference_file(case_name)?
+    let m = reference_molecule(case)?
+    let aos = qc.basis.build(m, qc.basis.pinned("sto-3g")?)?
+    let n = aos.len()
+    let g = reference_grid(field)?
+    let ctx = context()
+    let dm = core.matrix.Matrix.from_vec(n, n, json_numbers(json_member(case, "dm")?))?
+    let rho = density(aos, dm, g, mut ctx)?
+    let want_rho = json_numbers(json_member(field, "rho")?)
+    assert rho.len() == want_rho.len()
+    assert max_scaled_error(rho, want_rho) <= density_tol
+    let r = qc.scf.run(m, qc.basis.pinned("sto-3g")?, reference_options(), 2048, mut ctx)?
+    let orbitals = json_member(field, "orbitals")?
+    assert orbitals.len() == n
+    for i in 0..n {
+        let psi = orbital(aos, r.coefficients, i, g, mut ctx)?
+        assert aligned_error(psi, json_numbers(json_item(orbitals, i)?)) <= density_tol
+    }
+}
+
+test "field_matches_pyscf" {
+    provide { std.sys.Host } { compare_field("field-h2", 1.0e-6)? }
+}
+
+test "field_h2o_matches_pyscf" {
+    provide { std.sys.Host } { compare_field("field-h2o", 1.0e-6)? }
+}

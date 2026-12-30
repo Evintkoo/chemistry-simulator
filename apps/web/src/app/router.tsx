@@ -74,7 +74,10 @@ function Shell({ modules }: { readonly modules: Modules }) {
     { label: "Settings", href: "/settings" },
     { label: "Documentation", href: "/docs" },
     { label: "About", href: "/about" },
-  ].map((item) => ({ ...item, current: item.href === pathname }));
+  ]
+    // An edition may list a page the shell lists too.
+    .filter((item, i, all) => all.findIndex((other) => other.href === item.href) === i)
+    .map((item) => ({ ...item, current: item.href === pathname }));
 
   return (
     <div onClick={follow}>

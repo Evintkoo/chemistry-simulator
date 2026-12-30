@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ComparePanelProps, ComparisonResponse, Edition } from "@bstudio/contracts";
-import { Button, Checkbox, ComparePanel, CompareTemplate, MetricValue, Spinner } from "@bstudio/ui";
+import { Checkbox, ComparePanel, CompareTemplate, MetricValue, Spinner } from "@bstudio/ui";
 import type { ApiError } from "@bstudio/web-client";
 import type { EditionModule } from "../../app/editionRegistry.ts";
 import { RouteEmpty, RouteError } from "../../app/errors.tsx";
@@ -51,8 +51,7 @@ export function CompareView(p: CompareViewProps) {
         ) : null}
       </ComparePanel>
       <Checkbox id="allow-model-differences" label="Allow model differences" checked={allow} onChange={setAllow} />
-      {canCompare(selected) ? null : <p>Select 2 to 16 runs.</p>}
-      {issues.length > 0 ? <Button variant="secondary" onPress={() => p.onCompare(allow)}>Compare again</Button> : null}
+      <p>Select 2 to 16 runs.</p>
     </CompareTemplate>
   );
 }

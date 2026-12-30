@@ -48,11 +48,13 @@ const rows: Row[] = [
   { route: "GET /preferences", call: (a) => a.getPreferences(), path: "/preferences" },
   { route: "PATCH /preferences", call: (a) => a.updatePreferences({ theme: "dark" }, { ifMatch: 1 }), path: "/preferences", headers: { "if-match": "1" }, body: { theme: "dark" } },
   { route: "POST /diagnostics/export", call: (a) => a.exportDiagnostics({ attemptIds: [] }), path: "/diagnostics/export", body: { attemptIds: [] } },
+  { route: "PUT /attempts/:aid/live-control", call: (a) => a.setLiveControl("a1", { paused: true, stepsPerSecond: 0 }), path: "/attempts/a1/live-control", body: { paused: true, stepsPerSecond: 0 } },
   { route: "GET /health/live", call: (a) => a.healthLive(), path: "/health/live" },
   { route: "GET /health/ready", call: (a) => a.healthReady(), path: "/health/ready" },
 ];
 const builders: Record<string, (api: Api) => string> = {
   "GET /attempts/:aid/events": (a) => a.eventsUrl("a1", 4),
+  "GET /attempts/:aid/live": (a) => a.liveUrl("a1"),
   "GET /artifacts/:id/data": (a) => a.artifactDataUrl("f1", 1, 2),
   "GET /exports/:id/download": (a) => a.exportDownloadUrl("x1"),
 };
@@ -93,9 +95,10 @@ describe("endpoints", () => {
     expect(sent?.body).toContain('{"format":"xyz","units":"lj_reduced"}');
   });
 
-  it("builds the three URLs", () => {
+  it("builds the URLs", () => {
     const at = (route: string) => builders[route]?.(api).replace(server.url, "");
     expect(at("GET /attempts/:aid/events")).toBe("/api/v1/attempts/a1/events?after=4");
+    expect(at("GET /attempts/:aid/live")).toBe("/api/v1/attempts/a1/live");
     expect(at("GET /artifacts/:id/data")).toBe("/api/v1/artifacts/f1/data?offset=1&count=2");
     expect(at("GET /exports/:id/download")).toBe("/api/v1/exports/x1/download");
   });

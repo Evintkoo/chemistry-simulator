@@ -1,12 +1,13 @@
 import type {
   AttemptSnapshot, ArtifactListResponse, CapabilitiesResponse, ComparisonRequest, ComparisonResponse, CreateProjectRequest,
   CreateStructureRequest, DiagnosticsBundle, DiagnosticsRequest, ExportRequest, ExportResponse, HealthResponse, ImportOptions,
-  ImportPreview, JobListResponse, JobResponse, JobsQuery, PreferencesResponse, ProjectDetail, ProjectDraft, ProjectListResponse,
+  ImportPreview, JobListResponse, JobResponse, JobsQuery, LiveControl, PreferencesResponse, ProjectDetail, ProjectDraft, ProjectListResponse,
   ProjectsQuery, PutDraftRequest, RecipeInput, RecipeRevision, RecipeValidation, StructureRevision, StudyRequest, StudyResponse,
   SubmitJobRequest, UpdatePreferencesRequest, UpdateProjectRequest,
 } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
 import type { ClientLog } from "../clientLog.ts";
+import { liveUrl } from "../live/watchLive.ts";
 import { createHttp, type HttpOptions } from "./http.ts";
 import type { ApiError } from "./problem.ts";
 import { queryString } from "./request.ts";
@@ -50,9 +51,12 @@ export type Api = {
   getPreferences(o?: CallOptions): Reply<PreferencesResponse>;
   updatePreferences(body: UpdatePreferencesRequest, o: MatchOptions): Reply<PreferencesResponse>;
   exportDiagnostics(body: DiagnosticsRequest, o?: CallOptions): Reply<DiagnosticsBundle>;
+  setLiveControl(aid: string, body: LiveControl, o?: CallOptions): Reply<void>;
   healthLive(o?: CallOptions): Reply<HealthResponse>;
   healthReady(o?: CallOptions): Reply<HealthResponse>;
   eventsUrl(aid: string, after: number): string;
+  /** The binary stream; read it with `watchLive`. */
+  liveUrl(aid: string): string;
   artifactDataUrl(id: string, offset: number, count: number): string;
   exportDownloadUrl(id: string): string;
 };
@@ -123,9 +127,11 @@ export function createApi(o: HttpOptions): Api {
     getPreferences: (c) => call("GET", "/preferences", [], {}, c),
     updatePreferences: (body, c) => call("PATCH", "/preferences", [], { body }, c),
     exportDiagnostics: (body, c) => call("POST", "/diagnostics/export", [], { body }, c),
+    setLiveControl: (aid, body, c) => call("PUT", "/attempts/:aid/live-control", [aid], { body }, c),
     healthLive: (c) => call("GET", "/health/live", [], { health: true }, c),
     healthReady: (c) => call("GET", "/health/ready", [], { health: true }, c),
     eventsUrl: (aid, after) => `${root}/attempts/${encodeURIComponent(aid)}/events${queryString({ after })}`,
+    liveUrl: (aid) => liveUrl(aid, o.baseUrl),
     artifactDataUrl: (id, offset, count) => `${root}/artifacts/${encodeURIComponent(id)}/data${queryString({ offset, count })}`,
     exportDownloadUrl: (id) => `${root}/exports/${encodeURIComponent(id)}/download`,
   };

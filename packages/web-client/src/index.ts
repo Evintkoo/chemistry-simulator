@@ -8,3 +8,6 @@ export * from "./event-stream/reconcileEvent.ts";
 export * from "./event-stream/connectivity.ts";
 export * from "./event-stream/streamStep.ts";
 export * from "./event-stream/eventStream.ts";
+export * from "./live/decodeLive.ts";
+export * from "./live/watchLive.ts";
+export * from "./live/setLiveControl.ts";

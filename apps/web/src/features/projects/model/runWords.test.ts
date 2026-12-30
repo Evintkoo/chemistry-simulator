@@ -14,7 +14,7 @@ it("picks the key numbers in order of interest", () => {
   };
   expect(keyResults({ summary } as unknown as ResultManifest)).toEqual([
     { label: "Total energy", value: -1.1, unit: "hartree" },
-    { label: "Iterations", value: 9, unit: "1" },
+    { label: "Iterations", value: 9, unit: "" },
   ]);
   expect(keyResults(null)).toEqual([]);
 });

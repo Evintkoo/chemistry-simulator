@@ -1,0 +1,175 @@
+namespace qc.grid
+
+priv fn vec(x: f64, y: f64, z: f64) -> core.vec3.Vec3 { core.vec3.Vec3 { x, y, z } }
+
+priv fn context() -> qc.job.Ctx { qc.job.Ctx.new(core.cancel.Poll.never(), .None) }
+
+priv fn skewed() -> qc.grid.Grid {
+    qc.grid.Grid { origin: vec(0.0, 0.0, 0.0), axes: [vec(2.0, 0.0, 0.0), vec(1.0, 1.0, 0.0), vec(0.0, 0.0, -1.0)], shape: [2, 2, 2] }
+}
+
+priv fn cube(shape: [u64; 3]) -> qc.grid.Grid {
+    qc.grid.Grid { origin: vec(0.0, 0.0, 0.0), axes: [vec(0.1, 0.0, 0.0), vec(0.0, 0.1, 0.0), vec(0.0, 0.0, 0.1)], shape }
+}
+
+priv fn primitive(px: u64, py: u64, pz: u64) -> qc.basis.Ao {
+    qc.basis.Ao { atom: 0, center: vec(0.0, 0.0, 0.0), powers: [px, py, pz], exps: [0.5], coefs: [1.0] }
+}
+
+priv fn refused(g: qc.grid.Grid) -> bool {
+    try {
+        validate(g)?
+        false
+    } catch {
+        core.errors.SimError.InvalidShape { .. } => true,
+        _ => false,
+    }
+}
+
+test "p_primitive_on_skewed_grid" {
+    provide { std.sys.Host } {
+        let c = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+        // (x, y, z) powers and the factor at point (1,1,1), where r = (3, 1, -1).
+        for (px, py, pz, at_last) in [(0u64, 0u64, 0u64, 1.0f64), (1, 0, 0, 3.0), (0, 1, 0, 1.0), (0, 0, 1, -1.0)] {
+            let ctx = context()
+            let got = orbital([primitive(px, py, pz)], c, 0, skewed(), mut ctx)?
+            assert got.len() == 8
+            for i in 0..2u64 {
+                for j in 0..2u64 {
+                    for k in 0..2u64 {
+                        let x = (2 * i + j).to_f64()
+                        let y = j.to_f64()
+                        let z = -k.to_f64()
+                        let factor = (if px == 1 { x } else { 1.0 }) * (if py == 1 { y } else { 1.0 }) * (if pz == 1 { z } else { 1.0 })
+                        let want = factor * (-(x * x + y * y + z * z) / 2.0).exp()
+                        assert core.testkit.close(got[i * 4 + j * 2 + k], want, 1.0e-15, 0.0)
+                    }
+                }
+            }
+            assert core.testkit.close(got[7], at_last * (-5.5f64).exp(), 1.0e-15, 0.0)
+        }
+        assert integral([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], skewed()) == 16.0
+    }
+}
+
+test "aligned_error_values" {
+    assert aligned_error([1.0, 2.0], [1.0, 4.0]) == 0.5
+    assert aligned_error([-1.0, -4.0], [1.0, 4.0]) == 0.0
+}
+
+test "orbital_index_out_of_range" {
+    provide { std.sys.Host } {
+        let ctx = context()
+        let c = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+        let rejected = try {
+            let _ = orbital([primitive(0, 0, 0)], c, 1, skewed(), mut ctx)?
+            false
+        } catch {
+            core.errors.SimError.InvalidShape { at } => at == "orbital_index",
+            _ => false,
+        }
+        assert rejected
+    }
+}
+
+test "zero_shape_rejected" { assert refused(cube([0, 2, 2])) }
+
+test "shape_129_rejected" {
+    assert refused(cube([2, 129, 2]))
+    assert !refused(cube([128, 1, 128]))
+}
+
+test "zero_determinant_rejected" {
+    let g = cube([2, 2, 2])
+    g.axes = [vec(1.0, 0.0, 0.0), vec(2.0, 0.0, 0.0), vec(0.0, 0.0, 1.0)]
+    assert refused(g)
+}
+
+test "negative_density_rejected" {
+    provide { std.sys.Host } {
+        let ctx = context()
+        let p = core.matrix.Matrix.from_vec(1, 1, [-1.0])?
+        let rejected = try {
+            let _ = density([primitive(0, 0, 0)], p, skewed(), mut ctx)?
+            false
+        } catch {
+            core.errors.SimError.NonFinite { at, step: _ } => at == "density_negative",
+            _ => false,
+        }
+        assert rejected
+    }
+}
+
+test "grid_row_major_order" {
+    provide { std.sys.Host } {
+        let ctx = context()
+        let c = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+        let g = cube([2, 3, 4])
+        let got = orbital([primitive(1, 0, 0)], c, 0, g, mut ctx)?
+        assert got.len() == 24
+        // psi = x exp(-r^2/2): zero on the first x plane, not on the second.
+        for i in 0..12u64 { assert got[i] == 0.0 && got[12 + i] > 0.0 }
+    }
+}
+
+test "check_counts_grid" {
+    provide { std.sys.Host } {
+        let p = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+        let ctx = context()
+        let _ = density([primitive(0, 0, 0)], p, cube([128, 64, 1]), mut ctx)?
+        assert ctx.checks == 2
+        let dir = std.r#test.TempDir.with_prefix("qc-grid")?
+        std.sys.write_text(dir.join("cancel")?, "")?
+        let stopped = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
+        let cancelled = try {
+            let _ = density([primitive(0, 0, 0)], p, cube([128, 64, 1]), mut stopped)?
+            false
+        } catch {
+            qc.job.Cancelled { .. } => true,
+            _ => false,
+        }
+        dir.close()?
+        assert cancelled
+    }
+}
+
+priv fn h2(edge_basis: str) -> Vec<qc.basis.Ao> fails { core.errors.SimError } {
+    let m = qc.domain.Molecule {
+        atoms: [
+            qc.domain.Atom { id: 1, z: 1, pos: vec(0.0, 0.0, 0.0) },
+            qc.domain.Atom { id: 2, z: 1, pos: vec(0.0, 0.0, 1.4) },
+        ],
+        charge: 0,
+        multiplicity: 1,
+    }
+    qc.basis.build(m, qc.basis.pinned(edge_basis)?)?
+}
+
+/// Integral of the H2 density over a cube of edge 12 bohr around the molecule, step `h`.
+priv fn electrons_on_grid(h: f64) -> f64
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let aos = h2("sto-3g")?
+    let t = qc.oneint.pair_table(aos)
+    let s = qc.oneint.overlap(aos, t)?
+    // The bonding orbital (chi1 + chi2) / sqrt(2 (1 + S12)), doubly occupied.
+    let v = 1.0 / (1.0 + s.get(0, 1))
+    let p = core.matrix.Matrix.from_vec(2, 2, [v, v, v, v])?
+    let n = (12.0 / h).to_u64()
+    let g = qc.grid.Grid {
+        origin: vec(-6.0 + h / 2.0, -6.0 + h / 2.0, -5.3 + h / 2.0),
+        axes: [vec(h, 0.0, 0.0), vec(0.0, h, 0.0), vec(0.0, 0.0, h)],
+        shape: [n, n, n],
+    }
+    let ctx = context()
+    integral(density(aos, p, g, mut ctx)?, g)
+}
+
+test "density_integral_refines" {
+    provide { std.sys.Host } {
+        let coarse = (electrons_on_grid(0.4)? - 2.0).abs()
+        let fine = (electrons_on_grid(0.2)? - 2.0).abs()
+        assert fine < coarse
+        assert fine < 0.02
+    }
+}

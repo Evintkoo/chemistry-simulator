@@ -2,6 +2,7 @@ import type { AttemptSnapshot, ExecutionMonitorProps, MetricValueProps, ResultMa
 import type { MetricsSample, StreamView } from "@bstudio/web-client";
 import { canSubmit } from "@bstudio/web-client";
 import { allowedActions, canResume } from "../../../app/attemptActions.ts";
+import { summaryLabel } from "./summary.ts";
 import { progressFraction } from "../../jobs/model/viewModels.ts";
 
 export type MonitorProps = Omit<ExecutionMonitorProps, "onCancel" | "onRetry" | "onResume">;
@@ -16,7 +17,7 @@ export function toMonitorProps(view: StreamView): MonitorProps {
     phase: snapshot.phase,
     progress: progressFraction(snapshot.progress),
     // Stream events carry no units.
-    lastMetrics: last && "values" in last ? Object.entries(last.values).map(([label, value]) => ({ label, value, unit: "" })) : [],
+    lastMetrics: last && "values" in last ? Object.entries(last.values).map(([key, value]) => ({ label: summaryLabel(key), value, unit: "" })) : [],
     events: series.map((s) => ({ seq: s.seq, text: "gap" in s ? "Updates were missed" : `Step ${s.step}` })),
     network: connectivity,
     canCancel: online && allowed.cancel,

@@ -3,7 +3,7 @@ import type { MetricValueProps } from "@bstudio/contracts";
 
 const NAMES: Readonly<Record<string, string>> = {
   e_total: "Total energy", e_electronic: "Electronic energy", e_nuclear: "Nuclear repulsion energy",
-  potential: "Potential energy", temperature: "Temperature", pressure: "Pressure",
+  potential: "Potential energy", energy_potential: "Potential energy", energy_total: "Total energy", temperature: "Temperature", pressure: "Pressure",
   nve_max_energy_dev_over_max_e0_k0: "Largest relative energy drift", energy_potential_final: "Final potential energy",
   mc_acceptance: "Acceptance ratio", vacancy_formation_energy: "Vacancy formation energy", virial_pristine: "Pristine cell virial",
   diffusion: "Diffusion coefficient", diffusion_stderr: "Diffusion coefficient standard error",

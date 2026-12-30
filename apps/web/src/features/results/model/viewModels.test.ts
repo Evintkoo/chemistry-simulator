@@ -47,3 +47,9 @@ describe("toMonitorProps", () => {
       .toMatchObject({ canCancel: false, canRetry: false, canResume: false, denyReason: "Server not reachable" });
   });
 });
+
+it("names the live metrics in words", () => {
+  const series = [{ seq: 1, step: 10, values: { energy_total: -1, energy_potential: -2, temperature: 0.5 } }];
+  const props = toMonitorProps(frozen({ ...view({}), series }));
+  expect(props.lastMetrics.map((m) => m.label)).toEqual(["Total energy", "Potential energy", "Temperature"]);
+});

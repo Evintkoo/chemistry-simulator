@@ -1,0 +1,13 @@
+[
+  {"stage": "unit", "name": "quantum-steps", "argv": ["uv", "run", "pytest", "tests/e2e/quantum"], "heavy": false, "stack": false},
+  {"stage": "e2e", "name": "quantum-build", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "molecule.spec", "designer.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-scf", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "scf.spec", "energy.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-field", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "field.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-scan", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "scan.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-reference", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "reference.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-compare", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "interpretation.spec", "replay.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-journey", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "journey.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-checks", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "parity.spec", "cross.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-a11y", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=chromium", "a11y.spec"], "heavy": true, "stack": true},
+  {"stage": "e2e", "name": "quantum-browsers", "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/e2e/quantum/quantum.config.ts", "--project=firefox", "--project=webkit", "journey.spec"], "heavy": true, "stack": true}
+]

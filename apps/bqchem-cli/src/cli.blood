@@ -7,7 +7,7 @@ pub fn main() -> u8 {
 namespace app.bqchem
 
 priv const MAX_CONFIG_BYTES: u64 = 67108864
-priv const USAGE: str = "usage: bqchem validate|estimate --config F | energy --config F --out D | field --config F --scf D --out D | inspect --run D | basis --name N --elements Z,.. | worker --in D --out D"
+priv const USAGE: str = "usage: bqchem validate|estimate --config F | energy --config F --out D | benchmark --config F --repeats N | field --config F --scf D --out D | inspect --run D | basis --name N --elements Z,.. | worker --in D --out D"
 
 /// What a run produced.
 pub struct Done { outcome: core.protocol.Outcome, manifest_sha256: str, iterations: u64 }
@@ -167,6 +167,86 @@ priv fn inspect(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.error
     try { std.sys.Stdio.write_out(bytes)? } catch { e => { fail core.errors.from_io(e) } }
 }
 
+@derive(std.Json)
+priv struct Sample {
+    n_ao: u64,
+    provider: str,
+    t_one_ms: f64,
+    t_eri_ms: f64,
+    t_fock_ms: f64,
+    t_eigen_ms: f64,
+    t_total_ms: f64,
+    e_total: f64,
+    skipped: u64,
+}
+
+priv fn milliseconds(since_ns: u64) -> f64 needs { std.sys.Clock } { (std.perf.now_ns() - since_ns).to_f64() / 1.0e6 }
+
+/// One timed pass: the one-electron integrals, the ERIs, one Fock build, one diagonalization,
+/// then a whole SCF run.
+priv fn sample(c: app.bqchem.config.RunConfig) -> Sample
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+    let aos = qc.basis.build(c.molecule, c.basis)?
+    let n = aos.len()
+    let _ = qc.memory.preflight(n, c.options.provider, c.budget_mib)?
+
+    let started = std.perf.now_ns()
+    let pairs = qc.oneint.pair_table(aos)
+    let s = qc.oneint.overlap(aos, pairs)?
+    let h = qc.oneint.kinetic(aos, pairs)?
+    let v = qc.oneint.attraction(aos, pairs, c.molecule.atoms)?
+    for i in 0..h.data.len() { h.data[i] = h.data[i] + v.data[i] }
+    let t_one_ms = milliseconds(started)
+
+    let eri_started = std.perf.now_ns()
+    let eri = qc.eri.build(pairs, c.options.provider, c.options.screening_threshold, mut ctx)?
+    let t_eri_ms = milliseconds(eri_started)
+
+    let n_occ = qc.domain.validate(c.molecule)?.n_occ
+    let x = qc.orth.canonical(s, c.options.overlap_threshold, n_occ)?.x
+    let p = qc.fock.density(qc.orth.solve(h, x)?.vectors, n_occ)?
+
+    let fock_started = std.perf.now_ns()
+    let j = core.matrix.Matrix.new(n, n, qc.memory.MAX_LEN)?
+    let k = core.matrix.Matrix.new(n, n, qc.memory.MAX_LEN)?
+    qc.eri.jk(eri, pairs, p, mut j, mut k, mut ctx)?
+    let f = qc.fock.fock(h, j, k)?
+    let t_fock_ms = milliseconds(fock_started)
+
+    let eigen_started = std.perf.now_ns()
+    let _ = qc.orth.solve(f, x)?
+    let t_eigen_ms = milliseconds(eigen_started)
+
+    let total_started = std.perf.now_ns()
+    let r = qc.scf.run(c.molecule, c.basis, c.options, c.budget_mib, mut ctx)?
+    let t_total_ms = milliseconds(total_started)
+    if !r.converged { fail core.errors.SimError.UnsupportedModel { at: "benchmark_nonconverged" } }
+
+    let provider = match c.options.provider {
+        qc.eri.Provider.Dense => "dense",
+        qc.eri.Provider.Packed => "packed",
+        qc.eri.Provider.Direct => "direct",
+    }
+    Sample { n_ao: n, provider, t_one_ms, t_eri_ms, t_fock_ms, t_eigen_ms, t_total_ms, e_total: r.e_total, skipped: eri.skipped }
+}
+
+/// One JSON line per repeat, after one discarded warm-up.
+priv fn benchmark(path: str, repeats: u64) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    try {
+        let (c, _) = load(path)?
+        if action_name(c.action) != "scf" { fail core.errors.SimError.UnsupportedModel { at: "action" } }
+        let _ = check(c)?
+        let _ = sample(c)?
+        for _ in 0..repeats { print(std.json.encode(sample(c)?))? }
+        0u8
+    } catch {
+        qc.job.Cancelled { .. } => 1u8,
+        e => report(e),
+    }
+}
+
 /// `energy` and `field`.
 priv fn compute(o: Map<str, str>, field: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
@@ -229,6 +309,12 @@ pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
         "energy" => {
             let .Some(o) = options(args, ["--config", "--out"]) else { return usage() }
             compute(o, false)
+        }
+        "benchmark" => {
+            let .Some(o) = options(args, ["--config", "--repeats"]) else { return usage() }
+            let repeats = try { std.num.parse_u64(option(o, "--repeats"))? } catch { _ => 0u64 }
+            if repeats == 0 { return usage() }
+            benchmark(option(o, "--config"), repeats)
         }
         "field" => {
             let .Some(o) = options(args, ["--config", "--scf", "--out"]) else { return usage() }

@@ -149,3 +149,21 @@ test "log_events_redacted" {
         }
     }
 }
+
+test "benchmark_prints_repeats" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let path = std.path.join(dir.path(), "h2.json")
+        std.sys.write_text(path, h2()?)?
+        let r = cli(["benchmark", "--config", path.clone(), "--repeats", "2"])?
+        assert r.code == 0
+        let lines = r.out.trim().split("\n")
+        assert lines.len() == 2
+        for line in lines {
+            assert line.starts_with("{\"n_ao\":2,\"provider\":\"dense\",\"t_one_ms\":")
+            assert line.contains("\"t_eigen_ms\":") && line.ends_with("\"skipped\":0}")
+        }
+        assert cli(["benchmark", "--config", path.clone(), "--repeats", "0"])?.code == 2
+    }
+}

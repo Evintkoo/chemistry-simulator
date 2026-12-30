@@ -110,6 +110,9 @@ function readExtended(comment: string, warnings: Issue[]): [number, number, numb
 
 function materials(lines: string[], options: Extract<ImportOptions, { units: "lj_reduced" }>, warnings: Issue[]): MaterialsStructure {
   const { comment, rows } = readFrame(lines, MAX_MATERIALS_ATOMS);
+  if (options.format === "xyz" && /\bLattice\s*=/.test(comment)) {
+    warnings.push({ path: "/line/2", code: "ignored_key", message: "plain XYZ ignores Lattice; the typed cell is used" });
+  }
   const cell = (options.format === "extxyz" ? readExtended(comment, warnings) : null) ?? options.cell;
   if (cell === undefined) {
     throw new Refused("scientific_validation", "/cell", "cell_required", "this file has no lattice; give the cell");
@@ -129,6 +132,10 @@ function materials(lines: string[], options: Extract<ImportOptions, { units: "lj
     for (let a = 0; a < 3; a++) {
       let shift = Math.floor(row.xyz[a] / cell[a]);
       let x = row.xyz[a] - shift * cell[a];
+      if (x < 0) { // the quotient rounded up to the next whole box
+        x += cell[a];
+        shift -= 1;
+      }
       if (x >= cell[a]) { // a tiny negative coordinate rounds up to the far face
         x = 0;
         shift += 1;

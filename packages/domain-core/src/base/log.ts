@@ -14,7 +14,9 @@ export function logLine(
   fields: Readonly<Record<string, string | number | boolean | null>>,
   base: { ts: string; service: "app" | "engine"; version: string; trace_id: string },
 ): string {
-  const allowed = Object.fromEntries(Object.entries(fields).filter(([key]) => LOG_FIELDS.includes(key)));
+  const allowed: Record<string, string | number | boolean | null> = Object.fromEntries(Object.entries(fields).filter(([key]) => LOG_FIELDS.includes(key)));
+  // `version` of this event is the migration number; the common field of that name is the app's.
+  if (event === "migration_applied" && fields.version !== undefined) allowed.migration_version = fields.version;
   const { ts, service, version, trace_id } = base;
   return JSON.stringify({ ts, level, event, service, version, trace_id, ...allowed });
 }

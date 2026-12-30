@@ -137,3 +137,16 @@ it("takes molecule coordinates in bohr unchanged", () => {
 it("does not turn a programming error into a refusal", () => {
   expect(() => parseStructure(null as unknown as Uint8Array, XYZ)).toThrow(TypeError);
 });
+
+it("never stores a negative position when the box count rounds up", () => {
+  const { structure } = materials(file([`A ${7 * 1.1 - 8.9e-16} 0 0`]), { format: "xyz", units: "lj_reduced", cell: [1.1, 1.1, 1.1] });
+  expect(structure.atoms.positions[0][0]).toBeGreaterThanOrEqual(0);
+  expect(structure.atoms.positions[0][0]).toBeLessThan(1.1);
+  expect(structure.atoms.images[0][0]).toBe(6);
+});
+
+it("warns that plain XYZ ignores a Lattice", () => {
+  const { structure, warnings } = materials(file(["A 1 1 1"], 'Lattice="5 0 0 0 5 0 0 0 5"'), { format: "xyz", units: "lj_reduced", cell: [9, 9, 9] });
+  expect(structure.cell).toEqual([9, 9, 9]);
+  expect(warnings).toEqual([{ path: "/line/2", code: "ignored_key", message: "plain XYZ ignores Lattice; the typed cell is used" }]);
+});

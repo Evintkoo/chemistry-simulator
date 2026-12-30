@@ -19,3 +19,9 @@ test("LOG_FIELDS is the planned list", () => {
     "engine_version, digest, state, bytes, project_id, count, line",
   );
 });
+
+test("the migration number is not lost behind the app version", () => {
+  const line = logLine("info", "migration_applied", { version: "7", duration_ms: 3 }, base);
+  expect(JSON.parse(line)).toMatchObject({ version: "1", migration_version: "7", duration_ms: 3 });
+  expect(JSON.parse(logLine("info", "http_request", { version: "7" }, base))).not.toHaveProperty("migration_version");
+});

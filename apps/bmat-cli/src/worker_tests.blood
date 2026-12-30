@@ -55,3 +55,11 @@ test "a_line_that_is_not_a_request_ends_the_worker_with_2" {
         assert served("in", "out", "nonsense\n").0 == 2
     }
 }
+
+test "a_line_longer_than_the_protocol_allows_ends_the_worker_with_2" {
+    provide { std.sys.Host } {
+        let line = std.bytes.Bytes.new()
+        for _ in 0..262146 { line.push_byte('x') }
+        assert served("/nonexistent", "/nonexistent", line.to_str()?).0 == 2
+    }
+}

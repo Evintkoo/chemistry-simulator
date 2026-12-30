@@ -755,3 +755,20 @@ test "a_vacancy_run_that_is_partial_or_of_other_atoms_is_refused" {
         assert code_of(formation_request(p.bulk, t.path(), "c", p.pristine, uneven)) == "invalid_shape"
     }
 }
+
+test "analyze_without_events_and_an_input_whose_summary_is_no_object" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = single()?
+        let dir = std.path.join(t.path(), "inputs/run")
+        let digest = write_run(dir, s, walk(5), 1, 0.002)?
+        let quiet = analyze(one_input(rdf_of(s, digest), t.path(), "quiet", digest))?
+        assert quiet.manifest_sha256.len() == 64
+        let manifest = core.manifest.read_verified(dir, digest)?
+        manifest.summary_json = "3"
+        let changed = commit_manifest(dir, manifest)?
+        assert code_of(one_input(rdf_of(s, changed), t.path(), "summary", changed)) == "invalid_shape"
+    }
+}
+

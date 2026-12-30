@@ -331,3 +331,30 @@ test "the_last_line_is_left_out_or_too_long_when_asked" {
         assert long.stdout.contains("\"code\":\"oversized\"") && long.stdout.contains("\"outcome\":\"succeeded\"")
     }
 }
+
+test "a config that is not text is a shape error" {
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let (in_dir, out_dir) = case_dir(t.path(), GOOD)?
+            let bytes = [255u8, 254u8].to_vec()
+            std.sys.Fs.write("$in_dir/config.json", bytes)?
+            let ran = drive(in_dir, out_dir, request("config.json", core.protocol.sha256_hex(bytes.view_of()), "[]"))?
+            assert ran.stdout.contains("\"code\":\"invalid_shape\"")
+        }
+    }
+}
+
+test "a manifest that cannot be written fails the attempt" {
+    provide { std.sys.Host } {
+        provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+            let t = std.r#test.TempDir.with_prefix("worker")?
+            defer t.close() ?? ()
+            let (in_dir, out_dir) = case_dir(t.path(), GOOD)?
+            std.sys.Fs.make_dir_all("$out_dir/manifest.json/held")?
+            let ran = drive(in_dir, out_dir, request_for(GOOD))?
+            assert ran.stdout.contains("\"outcome\":\"failed\"") && ran.stdout.contains("\"code\":\"io_error\"")
+        }
+    }
+}

@@ -128,3 +128,15 @@ test "each_value_outside_its_range_is_refused" {
     assert refusal(config([1.0e200, 0.0, 0.0], CutoffMode.Truncate)) == "\"non_finite\""
     assert refusal(config([1.0e-30, 0.0, 0.0], CutoffMode.Truncate)) == "\"non_finite\""
 }
+
+test "a force too large for a number is refused though the energy is one" {
+    // At r = 1e-25 the energy is about 4e300 and energy over r is past the largest f64.
+    let refused = try {
+        let _ = pair(config([0.0000000000000000000000001, 0.0, 0.0], CutoffMode.Truncate))?
+        false
+    } catch {
+        core.errors.SimError.NonFinite { at, .. } => at == "energy",
+        _ => false,
+    }
+    assert refused
+}

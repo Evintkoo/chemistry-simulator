@@ -108,3 +108,30 @@ test "decode_rejects_sha_mismatch" {
         assert refused
     }
 }
+
+test "every_key_of_the_run_and_its_field_is_checked" {
+    assert after("\"schema_version\":\"1.0\"", "\"schema_version\":\"2.0\"")? == "unsupported_model"
+    assert after("\"edition\":\"quantum\"", "\"edition\":\"materials\"")? == "unsupported_model"
+    assert after("\"action\":\"scf\"", "\"action\":\"optimize\"")? == "unsupported_model"
+    assert after("structure.quantum/1", "structure.quantum/2")? == "unsupported_model"
+    assert after("[0,0,1.4]", "[0,0]")? == "invalid_shape"
+    assert after("\"method\":\"rhf\"", "\"method\":\"rhf\",\"orbital_index\":0")? == "invalid_shape"
+    assert after("\"method\":\"rhf\"", "\"method\":\"rhf\",\"grid\":{\"origin\":[0,0,0],\"axes\":[],\"shape\":[]}")? == "invalid_shape"
+    let field = sample_field(sample_h2()?, "orbital", 0, SAMPLE_AXES, "[2,2,2]")
+    assert refusal(field) == ""
+    for (old, new) in [
+        ("\"quantity\":\"orbital\",", ""),
+        ("\"orbital_index\":0,", ""),
+        ("\"grid\":", "\"provenance\":"),
+        ("\"shape\":[2,2,2]", "\"shape\":[2,2]"),
+        ("\"origin\":[-1.0,-1.0,-1.0]", "\"origin\":[0]"),
+        ("[0.5,0,0]", "[0.5,0]"),
+        ("[0,0.5,0]", "[0,0.5]"),
+        ("[0,0,0.5]", "[0,0]"),
+    ] {
+        let changed = field.replace(old, new)
+        assert changed != field
+        assert refusal(changed) == "invalid_shape"
+    }
+    assert refusal(field.replace("\"grid\":{", "\"gridx\":{")) == "invalid_shape"
+}

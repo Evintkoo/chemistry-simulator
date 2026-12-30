@@ -403,3 +403,88 @@ test "field_refuses_to_overwrite_its_scf" {
         assert core.protocol.sha256_hex(std.sys.Fs.read(manifest)?) == before
     }
 }
+
+priv fn hydrogens() -> Vec<qc.domain.Atom> {
+    [
+        qc.domain.Atom { id: 1, z: 1, pos: core.vec3.Vec3 { x: 0.0, y: 0.0, z: 0.0 } },
+        qc.domain.Atom { id: 2, z: 1, pos: core.vec3.Vec3 { x: 0.0, y: 0.0, z: 1.4 } },
+    ]
+}
+
+/// The nucleus scalars of `hydrogens`, as an scf manifest holds them.
+priv fn nuclei() -> str {
+    let out = "{\"n_electrons\":{\"value\":2.0,\"units\":\"1\"}"
+    for i in 0..2u64 {
+        let z: str = if i == 0 { "0.0" } else { "1.4" }
+        out.push(",\"nucleus.$i.charge\":{\"value\":1.0,\"units\":\"1\"},\"nucleus.$i.x\":{\"value\":0.0,\"units\":\"1\"}")
+        out.push(",\"nucleus.$i.y\":{\"value\":0.0,\"units\":\"1\"},\"nucleus.$i.z\":{\"value\":$z,\"units\":\"1\"}")
+    }
+    out.push("}")
+    out
+}
+
+priv fn mismatch(summary_json: str) -> str {
+    try {
+        same_molecule(summary_json, hydrogens(), 2)?
+        ""
+    } catch {
+        core.errors.SimError.InputIntegrity { at } => at.clone(),
+        _ => "other",
+    }
+}
+
+test "an_scf_summary_that_does_not_name_the_same_nuclei_and_electrons_is_refused" {
+    let good = nuclei()
+    assert mismatch(good) == ""
+    assert mismatch("{") == "nuclei"
+    assert mismatch("{}") == "nuclei"
+    for (old, new, at) in [
+        ("\"n_electrons\":{\"value\":2.0", "\"n_electrons\":{\"other\":2.0", "nuclei"),
+        ("\"n_electrons\":{\"value\":2.0", "\"n_electrons\":{\"value\":\"2\"", "nuclei"),
+        ("\"n_electrons\":{\"value\":2.0", "\"n_electrons\":{\"value\":3.0", "charge"),
+        ("\"nucleus.1.z\":{\"value\":1.4", "\"nucleus.1.z\":{\"value\":1.5", "nuclei"),
+        ("\"nucleus.1.z\"", "\"nucleus.1.w\"", "nuclei"),
+        ("{\"n_electrons\"", "{\"nucleus.2.charge\":{\"value\":1.0},\"n_electrons\"", "nuclei"),
+    ] {
+        let changed = good.replace(old, new)
+        assert changed != good
+        assert mismatch(changed) == at
+    }
+}
+
+priv fn bytes_artifact(name: str, bytes: [u8]) -> core.protocol.Artifact {
+    core.protocol.Artifact {
+        name: name.clone(), kind: "array", path: "$name.bsar", sha256: core.protocol.sha256_hex(bytes),
+        bytes: bytes.len(), dtype: "f64", shape: [2u64], units: "1",
+    }
+}
+
+priv fn refused_array(dir: str, a: core.protocol.Artifact, name: str, shape: [u64]) -> bool needs { std.sys.Fs } {
+    let m = core.protocol.Manifest {
+        schema: "manifest/1", engine: engine(), config_sha256: "ab", inputs: [], seed: .None, backend: "scalar",
+        threads: 1, outcome: core.protocol.Outcome.Succeeded, validity: "accepted", artifacts: [a.clone()],
+        summary_json: "{}", limitations: [],
+    }
+    try {
+        let _ = input_array(dir, m, name, shape)?
+        false
+    } catch {
+        core.errors.SimError.InputIntegrity { .. } => true,
+        _ => false,
+    }
+}
+
+test "an_scf_array_that_is_not_the_expected_one_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bqchem-art")?
+        defer t.close() ?? ()
+        let good = core.arrayio.encode_f64("density", "1", [2], [1.0, 2.0])?
+        std.sys.Fs.write(std.path.join(t.path(), "density.bsar"), good)?
+        std.sys.Fs.write(std.path.join(t.path(), "text.bsar"), std.bytes.of_str("x"))?
+        assert !refused_array(t.path(), bytes_artifact("density", good), "density", [2])
+        assert refused_array(t.path(), bytes_artifact("density", good), "overlap", [2])
+        assert refused_array(t.path(), bytes_artifact("density", good), "density", [2, 1])
+        assert refused_array(t.path(), bytes_artifact("density", good), "density", [3])
+        assert refused_array(t.path(), bytes_artifact("text", std.bytes.of_str("x")), "text", [1])
+    }
+}

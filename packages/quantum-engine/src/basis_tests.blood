@@ -162,3 +162,49 @@ test "contraction_renormalized" {
     }
     assert (overlap - 1.0).abs() <= 1.0e-12
 }
+
+priv fn parsed(text: str) -> str {
+    try {
+        let _ = parse("n", "v", "s", "h", text)?
+        ""
+    } catch {
+        core.errors.SimError.UnsupportedModel { at } => at.clone(),
+        _ => "other",
+    }
+}
+
+/// Basis data whose element 1 has these shells.
+priv fn hydrogen(shells: str) -> str { "{\"elements\":{\"1\":{\"electron_shells\":$shells}}}" }
+
+priv fn one_shell(momenta: str, exponents: str, coefficients: str) -> str {
+    hydrogen("[{\"angular_momentum\":$momenta,\"exponents\":$exponents,\"coefficients\":$coefficients}]")
+}
+
+test "basis_data_that_does_not_have_its_form_is_refused" {
+    let good = "[\"1.0\"]"
+    let rows = "[[\"1.0\"]]"
+    for text in [
+        "{".clone(),
+        "{}".clone(),
+        hydrogen("[1]"),
+        "{\"elements\":{}}".clone(),
+        one_shell("[0]", "[1]", rows),
+        one_shell("[0]", "[\"x\"]", rows),
+        one_shell("[0]", good, "[]"),
+        one_shell("[\"s\"]", good, rows),
+        one_shell("[2]", good, rows),
+    ] {
+        assert parsed(text) == "basis_data"
+    }
+}
+
+test "an_element_the_basis_lacks_or_a_momentum_it_cannot_do_is_refused" {
+    let s = pinned("sto-3g")?
+    let none = qc.basis.Snapshot { name: s.name.clone(), version: s.version.clone(), source: s.source.clone(), sha256: s.sha256.clone(), shells: [] }
+    let lacking = try { let _ = build(h2(), none)?; "" } catch { core.errors.SimError.UnsupportedModel { at } => at.clone(), _ => "other" }
+    assert lacking == "basis_element"
+    let high = pinned("sto-3g")?
+    for i in 0..high.shells.len() { high.shells[i].l = 2 }
+    let momentum = try { let _ = build(h2(), high)?; "" } catch { core.errors.SimError.UnsupportedModel { at } => at.clone(), _ => "other" }
+    assert momentum == "angular_momentum"
+}

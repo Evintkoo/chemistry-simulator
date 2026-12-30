@@ -9,6 +9,7 @@ import { useApi } from "../../app/providers.tsx";
 import { useComparison } from "../../features/comparison/api/queries.ts";
 import { canCompare, toggleRun } from "../../features/comparison/model/viewModels.ts";
 import { jobsQuery } from "../../features/jobs/api/queries.ts";
+import { summaryLabel } from "../../features/results/model/summary.ts";
 import { validityOf } from "../../features/results/model/viewModels.ts";
 
 export type CompareViewProps = {
@@ -37,7 +38,7 @@ export function CompareView(p: CompareViewProps) {
               <section key={s.attemptId} aria-label={`Run ${s.attemptId}`}>
                 <h2>Run {s.attemptId}</h2>
                 {Object.entries(s.summary).map(([label, { value, units }]) => (
-                  <MetricValue key={label} label={label} value={value} unit={units}
+                  <MetricValue key={label} label={summaryLabel(label)} value={value} unit={units}
                     status={p.candidates?.find((c) => c.id === s.attemptId)?.validity ?? "unavailable"} />
                 ))}
               </section>

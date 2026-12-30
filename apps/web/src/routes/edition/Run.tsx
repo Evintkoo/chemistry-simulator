@@ -7,11 +7,12 @@ import { sendOnce, type ApiError, type StreamView } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
 import { download, figureName } from "../../app/editionKit.ts";
 import type { EditionModule } from "../../app/editionRegistry.ts";
-import { RouteEmpty, RouteError, RouteNotFound } from "../../app/errors.tsx";
+import { RouteEmpty, PageError, RouteNotFound } from "../../app/errors.tsx";
 import { useApi } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useExport } from "../../features/export/api/queries.ts";
 import { artifactsQuery, attemptQuery, useAttemptStream } from "../../features/results/api/queries.ts";
+import { arrangeSummary } from "../../features/results/model/summary.ts";
 import { seriesToTable, toMetricRows, toMonitorProps, validityOf } from "../../features/results/model/viewModels.ts";
 
 export type RunViewProps = {
@@ -42,6 +43,22 @@ function provenance(snapshot: AttemptSnapshot, manifest: ResultManifest | null) 
   ];
 }
 
+function SummaryValues({ rows }: { readonly rows: readonly MetricValueProps[] }) {
+  const { main, details } = arrangeSummary(rows);
+  const value = ({ name, ...row }: (typeof main)[number]) => <MetricValue key={name} {...row} />;
+  return (
+    <>
+      {main.map(value)}
+      {details.length > 0 && (
+        <details>
+          <summary>Bookkeeping values</summary>
+          {details.map(value)}
+        </details>
+      )}
+    </>
+  );
+}
+
 export function RunView(p: RunViewProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const [selected, setSelected] = useState(true);
@@ -59,7 +76,7 @@ export function RunView(p: RunViewProps) {
       <ExecutionMonitor {...toMonitorProps(p.stream)} onCancel={p.onCancel} onRetry={p.onRetry} onResume={p.onResume} />
       <h2>Results</h2>
       {rows.length === 0 ? <RouteEmpty title="No values yet" body="Values appear when the run has stored them." />
-        : rows.map((row) => <MetricValue key={row.label} {...row} />)}
+        : <SummaryValues rows={rows} />}
       <Button variant="secondary" onPress={() => setExportOpen(true)}>Export</Button>
       <ExportDialog open={exportOpen} attempts={[{ id: snapshot.id, label: `${snapshot.projectName} ${snapshot.action}`, selected }]}
         status={p.exportState.status} sha256={p.exportState.sha256} href={p.exportState.href} onToggle={() => setSelected((s) => !s)}
@@ -115,7 +132,7 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate 
     ...artifactsQuery(api, attemptId, stream?.snapshot.state ?? ""),
     enabled: stream !== null,
   });
-  if (attempt.error) return <RouteError error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
+  if (attempt.error) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
   if (!stream) return <Spinner label="Loading" />;
   if (stream.snapshot.edition !== edition) return <RouteNotFound />;
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(

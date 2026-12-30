@@ -36,7 +36,7 @@ async function summaryMatches(page: Page, aid: string): Promise<void> {
     for (const suffix of ["mean", "stderr", "tau_int", "blocks"]) {
       const name = `${quantity}_${suffix}`;
       if (summary[name]) expect(await shown(page.getByTestId(name)), name).toBe(summary[name].value);
-      else await expect(page.getByText(`${quantity}: uncertainty not available`)).toBeVisible();
+      else await expect(page.getByText(`${quantity[0]!.toUpperCase()}${quantity.slice(1)}: uncertainty not available`)).toBeVisible();
     }
   }
 }

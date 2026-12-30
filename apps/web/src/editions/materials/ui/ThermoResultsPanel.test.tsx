@@ -14,7 +14,7 @@ it("shows mean, standard error, tau_int and blocks, and says when the error is m
   const c = panel(md);
   expect(["potential_mean", "potential_stderr", "potential_tau_int", "potential_blocks"].map((n) => shown(c, n)))
     .toEqual(["-4.75", "0.25", "1.5", "32"]);
-  expect(c.textContent).toContain("temperature: uncertainty not available");
+  expect(c.textContent).toContain("Temperature: uncertainty not available");
   expect([shown(c, "potential_last"), shown(c, "total_last")]).toEqual(["-4.5", "-3"]);
 });
 

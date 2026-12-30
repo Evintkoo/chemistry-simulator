@@ -3,6 +3,7 @@ import type { ValidityState } from "@bstudio/contracts";
 import { Button, Heading, ValidityBadge } from "@bstudio/ui";
 import { ScientificChart } from "@bstudio/ui-science";
 import type { CompareViewProps } from "../model/compare.ts";
+import { summaryLabel } from "../../../features/results/model/summary.ts";
 import { ModelLimits } from "./ModelLimits.tsx";
 import { Scalar } from "./Scalar.tsx";
 
@@ -30,11 +31,11 @@ export function MaterialsCompareView(p: MaterialsCompareViewProps) {
         <tbody>
           {p.summary.map((row) => (
             <tr key={row.name}>
-              <th scope="row">{row.name}</th>
+              <th scope="row">{summaryLabel(row.name)}</th>
               {row.values.map((value, i) => (
                 <td key={p.runs[i]}>
                   {value === null ? "Not available"
-                    : <Scalar name={`${row.name}:${p.runs[i]}`} label={row.unit === "1" ? `${row.name} (1)` : row.name} value={value} unit={row.unit} status={p.validity} />}
+                    : <Scalar name={`${row.name}:${p.runs[i]}`} label={summaryLabel(row.name)} value={value} unit={row.unit} status={p.validity} />}
                 </td>
               ))}
             </tr>

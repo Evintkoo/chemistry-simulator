@@ -6,6 +6,7 @@ import type { diffusionText, PanelState } from "../model/analysis.ts";
 import { unitLabel } from "../model/units.ts";
 import { ModelLimits } from "./ModelLimits.tsx";
 import { Scalar } from "./Scalar.tsx";
+import { summaryLabel } from "../../../features/results/model/summary.ts";
 
 export type AnalysisPanelProps = {
   readonly kind: "rdf" | "msd";
@@ -49,7 +50,7 @@ export function AnalysisPanel(p: AnalysisPanelProps) {
           {d && ("reason" in d
             ? <p>{`Diffusion coefficient: Not available: ${d.reason}`}</p>
             : DIFFUSION.map(([name, key]) => (
-              <Scalar key={name} name={name} label={name} value={d[key]} unit={name === "diffusion_stderr" ? unitLabel("diffusion") : unitLabel(name)}
+              <Scalar key={name} name={name} label={summaryLabel(name)} value={d[key]} unit={name === "diffusion_stderr" ? unitLabel("diffusion") : unitLabel(name)}
                 status={p.validity} />
             )))}
           <ModelLimits limitations={p.limitations} />

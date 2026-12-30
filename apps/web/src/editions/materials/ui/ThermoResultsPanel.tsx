@@ -2,6 +2,7 @@
 import type { ResultManifest, SeriesTable, ValidityState } from "@bstudio/contracts";
 import { ValidityBadge } from "@bstudio/ui";
 import { ResultsTable, ScientificChart } from "@bstudio/ui-science";
+import { summaryLabel } from "../../../features/results/model/summary.ts";
 import { invalidCount } from "../model/thermo.ts";
 import { unitLabel } from "../model/units.ts";
 import { ModelLimits } from "./ModelLimits.tsx";
@@ -31,8 +32,7 @@ export function ThermoResultsPanel(p: ThermoResultsPanelProps) {
   const gaps = Object.entries(invalidCount(p.table)).filter(([, n]) => n > 0);
   const scalar = (name: string, value = summary[name]?.value) =>
     value === undefined ? null : (
-      // UnitText leaves the dimensionless unit out, so the label carries it.
-      <Scalar key={name} name={name} label={unitLabel(name) === "1" ? `${name} (1)` : name} value={value} unit={unitLabel(name)}
+      <Scalar key={name} name={name} label={summaryLabel(name)} value={value} unit={unitLabel(name)}
         status={p.validity} />
     );
   const lastOf = (id: string) => (p.table.y.find((c) => c.id === id)?.values as ArrayLike<number | null> | undefined)?.[p.table.x.values.length - 1];
@@ -51,9 +51,9 @@ export function ThermoResultsPanel(p: ThermoResultsPanelProps) {
       })}
       <h3>Summary</h3>
       {AVERAGED.map((x) => (summary[`${x}_mean`] === undefined ? null : (
-        <div key={x} role="group" aria-label={`${x} summary`}>
+        <div key={x} role="group" aria-label={`${summaryLabel(x)} summary`}>
           {scalar(`${x}_mean`)}
-          {scalar(`${x}_stderr`) ?? <p>{`${x}: uncertainty not available`}</p>}
+          {scalar(`${x}_stderr`) ?? <p>{`${summaryLabel(x)}: uncertainty not available`}</p>}
           {scalar(`${x}_tau_int`)}
           {scalar(`${x}_blocks`)}
         </div>
@@ -64,7 +64,7 @@ export function ThermoResultsPanel(p: ThermoResultsPanelProps) {
       {["potential", "total"].map((id) => {
         const value = lastOf(id);
         return value === null || value === undefined ? null
-          : <Scalar key={id} name={`${id}_last`} label={`${id}, last row`} value={value} unit={unitLabel(id)} status={p.validity} />;
+          : <Scalar key={id} name={`${id}_last`} label={`${id === "total" ? "Total energy" : summaryLabel(id)}, last row`} value={value} unit={unitLabel(id)} status={p.validity} />;
       })}
       <ResultsTable caption="Thermodynamic rows" table={p.table} validity={p.validity} onDownloadCsv={(csv) => p.onExportCsv("thermo", csv)} />
       <ModelLimits limitations={p.limitations} />

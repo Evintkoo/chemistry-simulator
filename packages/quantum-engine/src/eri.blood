@@ -1,3 +1,188 @@
 namespace qc.eri
 
+priv const CHECK_EVERY: u64 = 256
+
+@derive(Copy, Eq, Show)
 pub enum Provider { Dense, Packed, Direct }
+
+/// `bound[ij]` = sqrt|(ij|ij)|. `values` is empty for the direct provider.
+pub struct Eri {
+    provider: qc.eri.Provider,
+    n: u64,
+    values: Vec<f64>,
+    bound: Vec<f64>,
+    threshold: f64,
+    unique: u64,
+    skipped: u64,
+}
+
+pub fn pair_index(i: u64, j: u64) -> u64 requires i >= j { i * (i + 1) / 2 + j }
+
+priv fn any_pair(i: u64, j: u64) -> u64 { if i >= j { pair_index(i, j) } else { pair_index(j, i) } }
+
+/// One primitive quartet (ab|cd), with both weights.
+priv fn primitive(x: qc.oneint.PrimPair, y: qc.oneint.PrimPair) -> f64 {
+    // The highest t, u, v of each side, read from the table shapes.
+    let ax = x.ex.imax + x.ex.jmax
+    let ay = x.ey.imax + x.ey.jmax
+    let az = x.ez.imax + x.ez.jmax
+    let bx = y.ex.imax + y.ex.jmax
+    let by = y.ey.imax + y.ey.jmax
+    let bz = y.ez.imax + y.ez.jmax
+    let r = qc.hermite.r_table(ax + ay + az + bx + by + bz, x.p * y.p / (x.p + y.p), x.center.sub(y.center))
+    let sum = 0.0f64
+    for t in 0..(ax + 1) {
+        for u in 0..(ay + 1) {
+            for v in 0..(az + 1) {
+                let bra = x.ex.get(x.ex.imax, x.ex.jmax, t) * x.ey.get(x.ey.imax, x.ey.jmax, u) * x.ez.get(x.ez.imax, x.ez.jmax, v)
+                let ket = 0.0f64
+                for s in 0..(bx + 1) {
+                    for w in 0..(by + 1) {
+                        for z in 0..(bz + 1) {
+                            let sign = if (s + w + z) % 2 == 0 { 1.0 } else { -1.0 }
+                            ket = ket + sign * y.ex.get(y.ex.imax, y.ex.jmax, s) * y.ey.get(y.ey.imax, y.ey.jmax, w)
+                                * y.ez.get(y.ez.imax, y.ez.jmax, z) * r.get(t + s, u + w, v + z)
+                        }
+                    }
+                }
+                sum = sum + bra * ket
+            }
+        }
+    }
+    let pi = std.f64.PI
+    x.weight * y.weight * 2.0 * pi * pi * pi.sqrt() / (x.p * y.p * (x.p + y.p).sqrt()) * sum
+}
+
+/// (ij|kl) over contracted AOs, chemists' order.
+pub fn integral(t: qc.oneint.PairTable, i: u64, j: u64, k: u64, l: u64) -> f64 {
+    let bra = any_pair(i, j)
+    let ket = any_pair(k, l)
+    let sum = 0.0f64
+    for m in 0..t.pairs[bra].len() {
+        for n in 0..t.pairs[ket].len() { sum = sum + primitive(t.pairs[bra][m], t.pairs[ket][n]) }
+    }
+    sum
+}
+
+/// (i, j) of every pair index, in order.
+priv fn pair_list(n: u64) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for i in 0..n {
+        for j in 0..(i + 1) { out.push((i, j)) }
+    }
+    out
+}
+
+/// The eight index permutations of a quartet, duplicates removed.
+priv fn permutations(a: u64, b: u64, c: u64, d: u64) -> Vec<[u64; 4]> {
+    let all: [[u64; 4]; 8] = [[a, b, c, d], [b, a, c, d], [a, b, d, c], [b, a, d, c], [c, d, a, b], [d, c, a, b], [c, d, b, a], [d, c, b, a]]
+    let out: Vec<[u64; 4]> = []
+    for q in all {
+        let seen = false
+        for o in out {
+            if o[0] == q[0] && o[1] == q[1] && o[2] == q[2] && o[3] == q[3] { seen = true }
+        }
+        if !seen { out.push(q) }
+    }
+    out
+}
+
+/// Computes the values (dense, packed) and the Schwarz bounds, and counts the screened quartets.
+pub fn build(t: qc.oneint.PairTable, provider: qc.eri.Provider, threshold: f64, mut ctx: qc.job.Ctx) -> qc.eri.Eri
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let n = t.n
+    let pairs = pair_list(n)
+    let m = pairs.len()
+    let bound = Vec.with_capacity<f64>(m)
+    for p in pairs { bound.push(integral(t, p.0, p.1, p.0, p.1).abs().sqrt()) }
+    let unique = m * (m + 1) / 2
+    let size: u64 = match provider {
+        .Dense => n * n * n * n,
+        .Packed => unique,
+        .Direct => 0,
+    }
+    let values = Vec.filled(size, 0.0f64)
+    let at: u64 = 0
+    let skipped: u64 = 0
+    for ij in 0..m {
+        for kl in 0..(ij + 1) {
+            if at % CHECK_EVERY == 0 { ctx.check()? }
+            at = at + 1
+            if bound[ij] * bound[kl] < threshold {
+                skipped = skipped + 1
+                continue
+            }
+            match provider {
+                .Direct => {},
+                .Packed => { values[pair_index(ij, kl)] = integral(t, pairs[ij].0, pairs[ij].1, pairs[kl].0, pairs[kl].1) },
+                .Dense => {
+                    let v = integral(t, pairs[ij].0, pairs[ij].1, pairs[kl].0, pairs[kl].1)
+                    for q in permutations(pairs[ij].0, pairs[ij].1, pairs[kl].0, pairs[kl].1) {
+                        values[((q[0] * n + q[1]) * n + q[2]) * n + q[3]] = v
+                    }
+                },
+            }
+        }
+    }
+    qc.eri.Eri { provider, n, values, bound, threshold, unique, skipped }
+}
+
+/// The stored value of (ij|kl), for the dense and packed providers.
+priv fn stored(e: qc.eri.Eri, i: u64, j: u64, k: u64, l: u64) -> f64 {
+    let n = e.n
+    match e.provider {
+        .Dense => e.values[((i * n + j) * n + k) * n + l],
+        _ => e.values[any_pair(any_pair(i, j), any_pair(k, l))],
+    }
+}
+
+/// J[m,n] = sum P[l,s] (mn|ls) and K[m,n] = sum P[l,s] (ml|ns).
+pub fn jk(e: qc.eri.Eri, t: qc.oneint.PairTable, p: core.matrix.Matrix, mut j: core.matrix.Matrix, mut k: core.matrix.Matrix, mut ctx: qc.job.Ctx)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let n = e.n
+    for i in 0..j.data.len() { j.data[i] = 0.0 }
+    for i in 0..k.data.len() { k.data[i] = 0.0 }
+    if e.provider is .Direct {
+        direct_jk(e, t, p, mut j, mut k, mut ctx)?
+        return
+    }
+    for m in 0..n {
+        ctx.check()?
+        for v in 0..n {
+            let coulomb = 0.0f64
+            let exchange = 0.0f64
+            for l in 0..n {
+                for s in 0..n {
+                    coulomb = coulomb + p.get(l, s) * stored(e, m, v, l, s)
+                    exchange = exchange + p.get(l, s) * stored(e, m, l, v, s)
+                }
+            }
+            j.set(m, v, coulomb)
+            k.set(m, v, exchange)
+        }
+    }
+}
+
+priv fn direct_jk(e: qc.eri.Eri, t: qc.oneint.PairTable, p: core.matrix.Matrix, mut j: core.matrix.Matrix, mut k: core.matrix.Matrix, mut ctx: qc.job.Ctx)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let n = e.n
+    let pairs = pair_list(n)
+    let at: u64 = 0
+    for ij in 0..pairs.len() {
+        for kl in 0..(ij + 1) {
+            if at % CHECK_EVERY == 0 { ctx.check()? }
+            at = at + 1
+            if e.bound[ij] * e.bound[kl] < e.threshold { continue }
+            let v = integral(t, pairs[ij].0, pairs[ij].1, pairs[kl].0, pairs[kl].1)
+            for q in permutations(pairs[ij].0, pairs[ij].1, pairs[kl].0, pairs[kl].1) {
+                let coulomb = q[0] * n + q[1]
+                let exchange = q[0] * n + q[2]
+                j.data[coulomb] = j.data[coulomb] + p.get(q[2], q[3]) * v
+                k.data[exchange] = k.data[exchange] + p.get(q[1], q[3]) * v
+            }
+        }
+    }
+}

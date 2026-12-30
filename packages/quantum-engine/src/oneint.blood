@@ -1,0 +1,143 @@
+namespace qc.oneint
+
+/// One primitive product; `weight` is d_a d_b and `ex`, `ey`, `ez` go up to j = l_b.
+pub struct PrimPair {
+    p: f64,
+    center: core.vec3.Vec3,
+    weight: f64,
+    ex: qc.hermite.ETable,
+    ey: qc.hermite.ETable,
+    ez: qc.hermite.ETable,
+    a: f64,
+    b: f64,
+}
+
+/// Primitive products of AOs i >= j at index i(i+1)/2 + j.
+pub struct PairTable { n: u64, pairs: Vec<Vec<PrimPair>> }
+
+priv fn prim_pair(x: qc.basis.Ao, y: qc.basis.Ao, m: u64, n: u64) -> qc.oneint.PrimPair {
+    let a = x.exps[m]
+    let b = y.exps[n]
+    let p = a + b
+    qc.oneint.PrimPair {
+        p,
+        center: x.center.scale(a / p).add(y.center.scale(b / p)),
+        weight: x.coefs[m] * y.coefs[n],
+        ex: qc.hermite.e_table(x.powers[0], y.powers[0], a, b, x.center.x, y.center.x),
+        ey: qc.hermite.e_table(x.powers[1], y.powers[1], a, b, x.center.y, y.center.y),
+        ez: qc.hermite.e_table(x.powers[2], y.powers[2], a, b, x.center.z, y.center.z),
+        a,
+        b,
+    }
+}
+
+pub fn pair_table(aos: [qc.basis.Ao]) -> qc.oneint.PairTable {
+    let pairs: Vec<Vec<qc.oneint.PrimPair>> = []
+    for i in 0..aos.len() {
+        for j in 0..(i + 1) {
+            let prims: Vec<qc.oneint.PrimPair> = []
+            for m in 0..aos[i].exps.len() {
+                for n in 0..aos[j].exps.len() { prims.push(prim_pair(aos[i], aos[j], m, n)) }
+            }
+            pairs.push(move prims)
+        }
+    }
+    qc.oneint.PairTable { n: aos.len(), pairs }
+}
+
+priv fn set_symmetric(mut m: core.matrix.Matrix, i: u64, j: u64, v: f64) {
+    m.set(i, j, v)
+    m.set(j, i, v)
+}
+
+pub fn overlap(aos: [qc.basis.Ao], t: qc.oneint.PairTable) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let s = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    for i in 0..t.n {
+        for j in 0..(i + 1) {
+            let x = aos[i].powers
+            let y = aos[j].powers
+            let sum = 0.0f64
+            for k in 0..t.pairs[i * (i + 1) / 2 + j].len() {
+                let q = std.f64.PI / t.pairs[i * (i + 1) / 2 + j][k].p
+                let e = t.pairs[i * (i + 1) / 2 + j][k].ex.get(x[0], y[0], 0)
+                    * t.pairs[i * (i + 1) / 2 + j][k].ey.get(x[1], y[1], 0)
+                    * t.pairs[i * (i + 1) / 2 + j][k].ez.get(x[2], y[2], 0)
+                sum = sum + t.pairs[i * (i + 1) / 2 + j][k].weight * e * q * q.sqrt()
+            }
+            set_symmetric(mut s, i, j, sum)
+        }
+    }
+    s
+}
+
+/// T1(i,j) = -2 b^2 S1(i,j+2) + b (2j+1) S1(i,j) - j (j-1)/2 S1(i,j-2), without the sqrt(pi/p).
+priv fn kinetic_1d(e: qc.hermite.ETable, i: u64, j: u64, b: f64) -> f64 {
+    let t = -2.0 * b * b * e.get(i, j + 2, 0) + b * (2 * j + 1).to_f64() * e.get(i, j, 0)
+    if j >= 2 { t = t - 0.5 * (j * (j - 1)).to_f64() * e.get(i, j - 2, 0) }
+    t
+}
+
+pub fn kinetic(aos: [qc.basis.Ao], t: qc.oneint.PairTable) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let out = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    for i in 0..t.n {
+        for j in 0..(i + 1) {
+            let x = aos[i].powers
+            let y = aos[j].powers
+            let sum = 0.0f64
+            let at = i * (i + 1) / 2 + j
+            for k in 0..t.pairs[at].len() {
+                let a = t.pairs[at][k].a
+                let b = t.pairs[at][k].b
+                // These need j = l_b + 2, which the pair table does not keep.
+                let ex = qc.hermite.e_table(x[0], y[0] + 2, a, b, aos[i].center.x, aos[j].center.x)
+                let ey = qc.hermite.e_table(x[1], y[1] + 2, a, b, aos[i].center.y, aos[j].center.y)
+                let ez = qc.hermite.e_table(x[2], y[2] + 2, a, b, aos[i].center.z, aos[j].center.z)
+                let sx = ex.get(x[0], y[0], 0)
+                let sy = ey.get(x[1], y[1], 0)
+                let sz = ez.get(x[2], y[2], 0)
+                let v = kinetic_1d(ex, x[0], y[0], b) * sy * sz
+                    + sx * kinetic_1d(ey, x[1], y[1], b) * sz
+                    + sx * sy * kinetic_1d(ez, x[2], y[2], b)
+                let q = std.f64.PI / t.pairs[at][k].p
+                sum = sum + t.pairs[at][k].weight * v * q * q.sqrt()
+            }
+            set_symmetric(mut out, i, j, sum)
+        }
+    }
+    out
+}
+
+priv fn attraction_prim(q: qc.oneint.PrimPair, x: [u64; 3], y: [u64; 3], atoms: [qc.domain.Atom]) -> f64 {
+    let lx = x[0] + y[0]
+    let ly = x[1] + y[1]
+    let lz = x[2] + y[2]
+    let sum = 0.0f64
+    for c in 0..atoms.len() {
+        let r = qc.hermite.r_table(lx + ly + lz, q.p, q.center.sub(atoms[c].pos))
+        let s = 0.0f64
+        for t in 0..(lx + 1) {
+            for u in 0..(ly + 1) {
+                for v in 0..(lz + 1) {
+                    s = s + q.ex.get(x[0], y[0], t) * q.ey.get(x[1], y[1], u) * q.ez.get(x[2], y[2], v) * r.get(t, u, v)
+                }
+            }
+        }
+        sum = sum - atoms[c].z.to_f64() * s
+    }
+    q.weight * 2.0 * std.f64.PI / q.p * sum
+}
+
+pub fn attraction(aos: [qc.basis.Ao], t: qc.oneint.PairTable, atoms: [qc.domain.Atom]) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let out = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    for i in 0..t.n {
+        for j in 0..(i + 1) {
+            let at = i * (i + 1) / 2 + j
+            let sum = 0.0f64
+            for k in 0..t.pairs[at].len() {
+                sum = sum + attraction_prim(t.pairs[at][k], aos[i].powers, aos[j].powers, atoms)
+            }
+            set_symmetric(mut out, i, j, sum)
+        }
+    }
+    out
+}

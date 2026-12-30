@@ -1,0 +1,30 @@
+namespace qc.boys
+
+priv const SWITCH: f64 = 35.0
+
+/// out[m] = F_m(x) = integral_0^1 t^(2m) exp(-x t^2) dt.
+pub fn fill(x: f64, mut out: [f64]) requires x >= 0.0 && out.len() <= 9 {
+    if out.is_empty() { return }
+    let top = out.len() - 1
+    let e = (-x).exp()
+    if x < SWITCH {
+        // Series of positive terms for the highest order, then downward recursion.
+        let odd = (2 * top + 1).to_f64()
+        let term = 1.0 / odd
+        let sum = term
+        let k = 0.0f64
+        while term >= 1.0e-17 * sum {
+            k = k + 1.0
+            term = term * 2.0 * x / (odd + 2.0 * k)
+            sum = sum + term
+        }
+        out[top] = e * sum
+        for back in 0..top {
+            let m = top - 1 - back
+            out[m] = (2.0 * x * out[m + 1] + e) / (2 * m + 1).to_f64()
+        }
+    } else {
+        out[0] = 0.5 * (std.f64.PI / x).sqrt()
+        for m in 0..top { out[m + 1] = ((2 * m + 1).to_f64() * out[m] - e) / (2.0 * x) }
+    }
+}

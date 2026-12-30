@@ -1,0 +1,86 @@
+namespace qc.hermite
+
+/// McMurchie-Davidson expansion coefficients E^{ij}_t of one dimension.
+pub struct ETable { imax: u64, jmax: u64, data: Vec<f64> }
+
+priv fn e_index(imax: u64, jmax: u64, i: u64, j: u64, t: u64) -> u64 {
+    (i * (jmax + 1) + j) * (imax + jmax + 1) + t
+}
+
+pub fn ETable.get(e: qc.hermite.ETable, i: u64, j: u64, t: u64) -> f64 {
+    if t > i + j { return 0.0 }
+    e.data[e_index(e.imax, e.jmax, i, j, t)]
+}
+
+/// E^{ij}_t for exponents `a` at `ax` and `b` at `bx`, i <= imax, j <= jmax.
+pub fn e_table(imax: u64, jmax: u64, a: f64, b: f64, ax: f64, bx: f64) -> qc.hermite.ETable {
+    let p = a + b
+    let mu = a * b / p
+    let center = (a * ax + b * bx) / p
+    let pa = center - ax
+    let pb = center - bx
+    let half = 1.0 / (2.0 * p)
+    let e = qc.hermite.ETable { imax, jmax, data: Vec.filled((imax + 1) * (jmax + 1) * (imax + jmax + 1), 0.0f64) }
+    e.data[0] = (-mu * (ax - bx) * (ax - bx)).exp()
+    for i in 0..(imax + 1) {
+        for j in 0..(jmax + 1) {
+            if i == 0 && j == 0 { continue }
+            // Raise j from (i, j-1), or i from (i-1, 0) when j is 0.
+            let raise_i = j == 0
+            let pi = if raise_i { i - 1 } else { i }
+            let pj = if raise_i { j } else { j - 1 }
+            let shift = if raise_i { pa } else { pb }
+            for t in 0..(i + j + 1) {
+                let below = if t == 0 { 0.0 } else { e.get(pi, pj, t - 1) }
+                let v = half * below + shift * e.get(pi, pj, t) + (t + 1).to_f64() * e.get(pi, pj, t + 1)
+                e.data[e_index(imax, jmax, i, j, t)] = v
+            }
+        }
+    }
+    e
+}
+
+/// Hermite Coulomb integrals R^0_{tuv} with t + u + v <= lmax.
+pub struct RTable { lmax: u64, data: Vec<f64> }
+
+pub fn RTable.get(r: qc.hermite.RTable, t: u64, u: u64, v: u64) -> f64 {
+    let n = r.lmax + 1
+    r.data[(t * n + u) * n + v]
+}
+
+pub fn r_table(lmax: u64, alpha: f64, r: core.vec3.Vec3) -> qc.hermite.RTable requires lmax <= 4 {
+    let n = lmax + 1
+    let f = Vec.filled(n, 0.0f64)
+    qc.boys.fill(alpha * r.norm2(), mut f)
+    // `next` holds R^{order+1}; each pass builds R^{order} from it.
+    let next = Vec.filled(n * n * n, 0.0f64)
+    let cur = Vec.filled(n * n * n, 0.0f64)
+    for back in 0..n {
+        let order = lmax - back
+        let scale = 1.0f64
+        for _ in 0..order { scale = scale * (-2.0 * alpha) }
+        cur[0] = scale * f[order]
+        for t in 0..(back + 1) {
+            for u in 0..(back + 1 - t) {
+                for v in 0..(back + 1 - t - u) {
+                    if t + u + v == 0 { continue }
+                    let at = (t * n + u) * n + v
+                    let value = 0.0f64
+                    if t > 0 {
+                        value = r.x * next[at - n * n]
+                        if t > 1 { value = value + (t - 1).to_f64() * next[at - 2 * n * n] }
+                    } else if u > 0 {
+                        value = r.y * next[at - n]
+                        if u > 1 { value = value + (u - 1).to_f64() * next[at - 2 * n] }
+                    } else {
+                        value = r.z * next[at - 1]
+                        if v > 1 { value = value + (v - 1).to_f64() * next[at - 2] }
+                    }
+                    cur[at] = value
+                }
+            }
+        }
+        for k in 0..cur.len() { next[k] = cur[k] }
+    }
+    qc.hermite.RTable { lmax, data: next }
+}

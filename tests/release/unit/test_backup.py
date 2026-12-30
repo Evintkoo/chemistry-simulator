@@ -1,5 +1,4 @@
 import json
-import threading
 
 import psycopg
 import pytest
@@ -22,7 +21,7 @@ def test_backup_holds_dump_every_file_and_manifest(world, capsys):
     assert backup.NAME.match(path.name)
     assert {f["sha256"] for f in manifest["files"]} == {
         world.artifact_sha, world.original_sha, world.export_sha}
-    assert (manifest["format"], manifest["kind"], manifest["corrupt"]) == (1, "manual", [])
+    assert (manifest["format"], manifest["kind"], manifest["damaged"]) == (1, "manual", [])
     assert manifest["schema_version"] == max(
         v for (v,) in world.query("select version from app.schema_migrations"))
     (done,) = events(capsys.readouterr().out)
@@ -63,31 +62,19 @@ def test_low_space_refused(world, capsys):
     with pytest.raises(backup.BackupError) as raised:
         make(world)
     assert raised.value.code == "low_space"
-    assert list(world.backups.iterdir()) == []
+    assert [p.name for p in world.backups.iterdir()] == [".lock"]
     (failed,) = events(capsys.readouterr().out)
     assert (failed["event"], failed["level"], failed["code"]) == ("backup_failed", "error",
                                                                   "low_space")
     assert len(failed["fingerprint"]) == 12
 
 
-@pytest.mark.parametrize("damage, code", [
-    (lambda path: path.write_bytes(b"flipped"), "digest_mismatch"),
-    (lambda path: path.unlink(), "missing_object"),
-])
-def test_unflagged_mismatch_or_missing_object_fails(world, damage, code):
-    damage(world.path(world.artifact_sha))
-    with pytest.raises(backup.BackupError) as raised:
-        make(world)
-    assert raised.value.code == code
-    assert backup.names(world.backups) == []
-    assert list(world.backups.iterdir()) == []
-
-
-def test_flagged_corrupt_still_backs_up(world):
+def test_flagged_and_damaged_is_listed_as_damaged(world):
     world.path(world.artifact_sha).write_bytes(b"flipped")
     world.query("update app.artifacts set corrupt_at = clock_timestamp()")
     manifest = backup.verify(make(world))
-    assert manifest["corrupt"] == [world.artifact_sha]
+    assert [(d["sha256"], d["problem"]) for d in manifest["damaged"]] == [
+        (world.artifact_sha, "changed")]
     assert len(manifest["files"]) == 3
 
 
@@ -113,21 +100,6 @@ def test_backup_during_sweep_holds_the_store(world):
     assert held == [False, False, False]
     sweep("after")
     assert held[-1] is True
-
-
-def test_partial_directory_never_listed(world):
-    stop = threading.Event()
-
-    def die(step):
-        if step == "copying":
-            stop.set()
-            raise KeyboardInterrupt  # as a killed process: no cleanup handler for BaseException
-
-    with pytest.raises(KeyboardInterrupt):
-        make(world, die)
-    assert stop.is_set()
-    assert len(list(world.backups.glob("*.partial"))) == 1
-    assert backup.names(world.backups) == []
 
 
 def test_ops_list_verify_delete(world, capsys, monkeypatch):

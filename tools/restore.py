@@ -29,12 +29,13 @@ def make_store_dir(path: Path) -> None:
 
 
 def add_missing(source_root: Path, data_dir: Path, manifest: dict) -> None:
-    """Copy the files the store lacks or holds damaged. Nothing is ever deleted."""
+    """Copy the files the store lacks or holds damaged. Nothing is ever deleted, and a copy that
+    was already damaged when saved never replaces a file that is there."""
     make_store_dir(data_dir / "objects")
     for entry in manifest["files"]:
         sha = entry["sha256"]
         target = backup.object_path(data_dir, sha)
-        if target.is_file() and (sha in manifest["corrupt"] or backup.file_digest(target) == sha):
+        if target.is_file() and ("stored_sha256" in entry or backup.readable_digest(target) == sha):
             continue
         make_store_dir(target.parent)
         temp = target.parent / f".{uuid.uuid4().hex}"
@@ -54,18 +55,24 @@ def apply_sql(db_url: str, file: Path) -> None:
                   "restore_failed")
 
 
-def check_rows(db_url: str, data_dir: Path) -> tuple[int, int]:
-    """(rows that refer to a file, referenced files the store does not hold)."""
+def check_rows(db_url: str, data_dir: Path) -> tuple[int, list[dict]]:
+    """(rows that refer to a file, the referenced files the store lacks or holds damaged)."""
     with psycopg.connect(db_url) as conn:
         if conn.execute("select to_regclass('app.artifacts') is null").fetchone()[0]:
-            return 0, 0
+            return 0, []
         rows = conn.execute(backup.FILES_SQL).fetchall()
-    missing = sum(1 for sha, corrupt in rows
-                  if not corrupt and not backup.object_path(data_dir, sha).is_file())
-    return len(rows), missing
+    damaged = []
+    for sha, label in rows:
+        file = backup.object_path(data_dir, sha)
+        if backup.readable_digest(file) != sha:
+            problem = "changed" if file.is_file() else "missing"
+            damaged.append({"sha256": sha, "name": label, "problem": problem})
+    return len(rows), damaged
 
 
-def restore(name: str, db_url: str, data_dir: Path, out_dir: Path) -> None:
+def restore(name: str, db_url: str, data_dir: Path, out_dir: Path) -> list[dict]:
+    """Returns the files that are still missing or damaged afterwards: none, unless the backup
+    itself was incomplete."""
     started = time.monotonic()
     path = backup.backup_dir(out_dir, name)
     if other_sessions(db_url):
@@ -74,20 +81,23 @@ def restore(name: str, db_url: str, data_dir: Path, out_dir: Path) -> None:
     manifest = backup.verify(path)
     with psycopg.connect(db_url) as conn:
         has_data = conn.execute("select to_regnamespace('app') is not null").fetchone()[0]
-    if has_data:
-        backup.backup(db_url, data_dir, out_dir, "pre_restore")
-    add_missing(path, data_dir, manifest)
-    # On the backup volume: /tmp is memory.
-    script = out_dir / f".restore-{uuid.uuid4().hex}.sql"
-    try:
-        backup.run_pg(db_url, ["pg_restore", "-f", str(script), str(path / "db.dump")],
-                      "restore_failed")
-        apply_sql(db_url, script)
-    finally:
-        script.unlink(missing_ok=True)
-    rows, mismatches = check_rows(db_url, data_dir)
-    backup.log("info", "restore_verified", rows_checked=rows,
-               files_checked=len(manifest["files"]), mismatches=mismatches,
+    with backup.volume_lock(out_dir):
+        if has_data:
+            # Goes on even when this one is incomplete: the restore is the repair.
+            backup.backup(db_url, data_dir, out_dir, "pre_restore")
+        add_missing(path, data_dir, manifest)
+        # On the backup volume: /tmp is memory.
+        script = out_dir / f".restore-{uuid.uuid4().hex}.sql"
+        try:
+            backup.run_pg(db_url, ["pg_restore", "-f", str(script), str(path / "db.dump")],
+                          "restore_failed")
+            apply_sql(db_url, script)
+        finally:
+            script.unlink(missing_ok=True)
+    rows, damaged = check_rows(db_url, data_dir)
+    backup.log("warn" if damaged else "info", "restore_verified", rows_checked=rows,
+               files_checked=len(manifest["files"]), mismatches=len(damaged),
                duration_ms=round((time.monotonic() - started) * 1000))
-    if mismatches:
-        raise BackupError("missing_object", f"{mismatches} referenced files are missing")
+    if damaged:
+        backup.warning("the data was restored, but the backup was incomplete", damaged)
+    return damaged

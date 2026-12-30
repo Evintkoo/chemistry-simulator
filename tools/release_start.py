@@ -141,11 +141,16 @@ def preflight(data_dir: Path, backups_dir: Path, migrations: Path, meminfo: Path
         return fail(found)
     if needs_backup(applied, shipped):
         try:
-            backup.verify(backup.backup(url, data_dir, backups_dir, "pre_upgrade"))
+            made = backup.verify(backup.backup(url, data_dir, backups_dir, "pre_upgrade"))
         except backup.BackupError as error:
             return fail(Problem("backup_failed", error.code, "verified backup",
                                 "The backup before the upgrade failed, so nothing was changed: "
                                 "see docs/user/troubleshooting.md, heading backup_failed."))
+        if made["damaged"]:
+            # Refusing would leave an app that does not start and nothing better to save.
+            print("WARNING: the upgrade goes on, but its safety backup is incomplete. Restore an "
+                  "earlier good backup to repair: see docs/user/backup-upgrade.md.",
+                  file=sys.stderr, flush=True)
     return 0
 
 
@@ -169,6 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--migrations", type=Path, default=ROOT / "database" / "migrations")
     parser.add_argument("--meminfo", type=Path, default=Path("/proc/meminfo"))
     args = parser.parse_args(argv)
+    if args.command is None and not args.build_check:
+        import backup
+        backup.stop_on_signals()
     if args.build_check:
         return build_check()
     if args.command == "init-secret":

@@ -25,8 +25,7 @@ docker compose run --rm ops restore <name of a pre_upgrade backup>
 ## backup_failed
 
 The backup that must precede a database change failed, so nothing was changed. `docker compose logs preflight` has a
-`backup_failed` line with a `code`: `low_space` (free disk space, or delete old backups), `missing_object` or
-`digest_mismatch` (a stored file is missing or damaged; run the old version again and check the health page),
+`backup_failed` line with a `code`: `low_space` (free disk space, or delete old backups),
 `dump_failed` (the database could not be dumped; see `docker compose logs postgres`).
 
 ## database

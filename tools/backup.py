@@ -1,20 +1,27 @@
 """Back up the database and the stored files into one directory per backup (program R7).
 
     backup.py backup | list | verify NAME | restore NAME | delete NAME
+
+Exit 3 is a warning: it was done, but stored files are missing or damaged and are listed.
+A damaged store never stops a backup or a restore: that would also stop its repair.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
+import errno
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,12 +33,15 @@ FORMAT = 1
 SPARE_BYTES = 1024 ** 3
 CHUNK = 1024 * 1024
 DUMP_LOCK_WAIT_MS = 60_000  # pg_dump ignores lock_timeout; without this it could wait for ever
-# Every stored file a row refers to, and whether it is already known to be damaged.
+EXIT_WARNING = 3
+# Every stored file a row refers to, with words that tell a person which one it is.
 FILES_SQL = """
-select sha, bool_or(corrupt) from (
-    select sha256 as sha, corrupt_at is not null as corrupt from app.artifacts
-    union all select original_sha256, false from app.structure_revisions where original_sha256 is not null
-    union all select sha256, false from app.exports where state = 'succeeded' and sha256 is not null
+select sha, string_agg(label, ', ' order by label) from (
+    select sha256 as sha, format('artifact %s of attempt %s', name, attempt_id) as label from app.artifacts
+    union all select original_sha256, format('uploaded original of structure %s in project %s', id, project_id)
+        from app.structure_revisions where original_sha256 is not null
+    union all select sha256, format('export %s', id) from app.exports
+        where state = 'succeeded' and sha256 is not null
 ) referenced group by sha order by sha
 """
 
@@ -102,6 +112,58 @@ def fsync_path(path: Path) -> None:
         os.close(fd)
 
 
+def readable_digest(path: Path) -> str | None:
+    """None when there is no file or the disk will not give its bytes."""
+    try:
+        return file_digest(path)
+    except OSError as error:
+        if error.errno in (errno.ENOENT, errno.EIO, errno.EACCES):
+            return None
+        raise
+
+
+def warning(title: str, damaged: list[dict]) -> None:
+    """On screen, never in the log events, which carry counts only."""
+    print(f"WARNING: {title}: {len(damaged)} stored file(s) are missing or damaged.",
+          file=sys.stderr)
+    for entry in damaged:
+        print(f"  {entry['problem']}: {entry['name']}, expected sha256 {entry['sha256']}",
+              file=sys.stderr)
+    sys.stderr.flush()
+
+
+@contextlib.contextmanager
+def volume_lock(out_dir: Path) -> Iterator[None]:
+    """Held while writing to the backup volume. Whoever finds it free removes what a killed
+    process left behind; finished backups are never touched."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fd = os.open(out_dir / ".lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            for stale in out_dir.glob("*.partial"):
+                shutil.rmtree(stale)
+            for stale in out_dir.glob(".restore-*.sql"):
+                stale.unlink()
+        fcntl.flock(fd, fcntl.LOCK_SH)
+        yield
+    finally:
+        os.close(fd)
+
+
+def stop_on_signals() -> None:
+    """Turn a stop request into an exception, so that cleanup runs. As the first process of a
+    container, SIGTERM would otherwise be ignored."""
+    def stop(number: int, frame: object) -> None:
+        raise SystemExit(128 + number)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+
 def copy_hashed(source: Path, target: Path) -> tuple[str, int]:
     """Copy and sync, returning the digest and size of the bytes copied."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -124,26 +186,34 @@ def backup_name(kind: str, now: datetime | None = None) -> str:
 
 def backup(db_url: str, data_dir: Path, out_dir: Path, kind: str,
            on_step: Callable[[str], None] = lambda name: None) -> Path:
-    """One verified backup directory; raises BackupError and leaves no listed backup."""
+    """One backup directory. A damaged store still gives one, listing what is wrong in the
+    manifest's `damaged`. Raises BackupError and leaves no listed backup."""
     started = time.monotonic()
     name = backup_name(kind)
     if not NAME.match(name):
         raise BackupError("name", f"unknown backup kind {kind!r}")
     partial = out_dir / f"{name}.partial"
     try:
-        manifest = _write(db_url, data_dir, partial, kind, on_step)
-        partial.rename(out_dir / name)
-        fsync_path(out_dir)
+        with volume_lock(out_dir):
+            try:
+                manifest = _write(db_url, data_dir, partial, kind, on_step)
+                partial.rename(out_dir / name)
+                fsync_path(out_dir)
+            except BaseException:
+                shutil.rmtree(partial, ignore_errors=True)
+                raise
     except Exception as error:
-        shutil.rmtree(partial, ignore_errors=True)
         code = error.code if isinstance(error, BackupError) else type(error).__name__
         log("error", "backup_failed", code=code, fingerprint=fingerprint(str(error)))
         if isinstance(error, BackupError):
             raise
         raise BackupError(code, str(error)) from error
-    log("info", "backup_done", kind=kind, files=len(manifest["files"]),
-        bytes=sum(f["bytes"] for f in manifest["files"]), corrupt_count=len(manifest["corrupt"]),
+    log("warn" if manifest["damaged"] else "info", "backup_done", kind=kind,
+        files=len(manifest["files"]), bytes=sum(f["bytes"] for f in manifest["files"]),
+        corrupt_count=len(manifest["damaged"]),
         duration_ms=round((time.monotonic() - started) * 1000))
+    if manifest["damaged"]:
+        warning(f"backup {name} is INCOMPLETE", manifest["damaged"])
     return out_dir / name
 
 
@@ -178,24 +248,32 @@ def _write(db_url: str, data_dir: Path, partial: Path, kind: str,
             fsync_path(dump)
             on_step("dumped")
         on_step("copying")
-        files, corrupt = [], []
-        for sha, flagged in referenced:
+        files, damaged = [], []
+        for sha, label in referenced:
             source = object_path(data_dir, sha)
-            if flagged:
-                corrupt.append(sha)
+            target = object_path(partial, sha)
             if not source.is_file():
-                if flagged:
-                    continue
-                raise BackupError("missing_object", f"stored file {sha} is missing")
-            copied, length = copy_hashed(source, object_path(partial, sha))
-            if copied != sha and not flagged:
-                raise BackupError("digest_mismatch", f"stored file {sha} does not match its name")
-            files.append({"sha256": sha, "bytes": length})
+                damaged.append({"sha256": sha, "name": label, "problem": "missing"})
+                continue
+            try:
+                copied, length = copy_hashed(source, target)
+            except OSError as error:
+                if error.errno not in (errno.EIO, errno.EACCES):
+                    raise
+                target.unlink(missing_ok=True)
+                damaged.append({"sha256": sha, "name": label, "problem": "unreadable"})
+                continue
+            entry = {"sha256": sha, "bytes": length}
+            if copied != sha:
+                # Kept as it is: damaged data may still be worth something.
+                entry["stored_sha256"] = copied
+                damaged.append({"sha256": sha, "name": label, "problem": "changed"})
+            files.append(entry)
     manifest = {"format": FORMAT, "kind": kind,
                 "created": datetime.now(timezone.utc).isoformat(),
                 "app_version": os.environ.get("APP_VERSION") or "dev",
                 "schema_version": version, "dump_sha256": file_digest(dump),
-                "files": files, "corrupt": corrupt}
+                "files": files, "damaged": damaged}
     text = partial / "manifest.json"
     text.write_text(json.dumps(manifest, separators=(",", ":")), encoding="utf-8")
     fsync_path(text)
@@ -222,11 +300,14 @@ def names(out_dir: Path) -> list[str]:
 
 
 def verify(path: Path) -> dict:
-    """The manifest, after the dump and every file have been re-read and compared."""
+    """The manifest, after the dump and every file have been re-read and compared.
+
+    Raises when the backup differs from what was written. A non-empty `damaged` in the
+    result means it was written from a damaged store and is not intact."""
     try:
         manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
         known = manifest["format"] == FORMAT
-        files, corrupt = manifest["files"], set(manifest["corrupt"])
+        files, damaged = manifest["files"], manifest["damaged"]
         dump_sha = manifest["dump_sha256"]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise BackupError("manifest", f"unreadable manifest in {path.name}") from error
@@ -241,10 +322,10 @@ def verify(path: Path) -> dict:
         file = object_path(path, sha)
         if not file.is_file():
             raise BackupError("missing_object", f"file {sha} is missing from {path.name}")
-        # A file that was already damaged when it was saved can only be checked by its size.
-        same = file.stat().st_size == entry["bytes"] if sha in corrupt else file_digest(file) == sha
-        if not same:
+        # A file that was already damaged when it was saved is compared with what was copied.
+        if file_digest(file) != entry.get("stored_sha256", sha):
             raise BackupError("digest_mismatch", f"file {sha} in {path.name} does not match")
+    manifest["damaged"] = damaged
     return manifest
 
 
@@ -261,24 +342,31 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if (args.name is None) == (args.command in ("verify", "restore", "delete")):
         parser.error(f"{args.command} takes {'a' if args.name is None else 'no'} backup name")
+    stop_on_signals()
+    damaged: list[dict] = []
     try:
         if args.command == "backup":
-            print(backup(database_url(), args.data, args.backups, "manual").name)
+            path = backup(database_url(), args.data, args.backups, "manual")
+            damaged = json.loads((path / "manifest.json").read_text(encoding="utf-8"))["damaged"]
+            print(path.name)
         elif args.command == "list":
             for name in names(args.backups):
                 print(name)
         elif args.command == "verify":
-            verify(backup_dir(args.backups, args.name))
-            print(f"{args.name} is complete")
+            damaged = verify(backup_dir(args.backups, args.name))["damaged"]
+            if damaged:
+                warning(f"backup {args.name} is INCOMPLETE", damaged)
+            else:
+                print(f"{args.name} is complete")
         elif args.command == "delete":
             delete(args.backups, args.name)
         else:
             import restore
-            restore.restore(args.name, database_url(), args.data, args.backups)
+            damaged = restore.restore(args.name, database_url(), args.data, args.backups)
     except (BackupError, psycopg.Error, OSError) as error:
         print(f"ops {args.command}: {error}", file=sys.stderr)
         return 1
-    return 0
+    return EXIT_WARNING if damaged else 0
 
 
 if __name__ == "__main__":

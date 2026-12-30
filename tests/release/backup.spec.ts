@@ -202,19 +202,21 @@ test("test_full_backup_volume_aborts_restore", async () => {
   }
 });
 
-test("test_unflagged_mismatch_fails and test_flagged_corrupt_still_backs_up", async () => {
+test("a damaged store is backed up with a warning and repaired by restore", async () => {
+  const good = await backup();
   const sha = (await stack("sql", "select sha256 from app.artifacts order by sha256 limit 1")).trim();
   await stack("corrupt", sha);
-  const before = await list();
-  const failed = await ops(["backup"]);
-  expect(failed.code).toBe(1);
-  expect(failed.stdout).toContain('"code":"digest_mismatch"');
-  expect(await list()).toEqual(before);
-  await stack("sql", `update app.artifacts set corrupt_at = clock_timestamp() where sha256 = '${sha}'`);
-  const name = await backup();
-  expect(await python(`import json; print(json.load(open("/backups/${name}/manifest.json"))["corrupt"])`)).toContain(sha);
-  await stack("corrupt", sha); // flips the same byte back
-  await stack("sql", `update app.artifacts set corrupt_at = null where sha256 = '${sha}'`);
+  const incomplete = await ops(["backup"]);
+  expect(incomplete.code, incomplete.stderr).toBe(3);
+  expect(incomplete.stderr).toContain("INCOMPLETE");
+  expect(incomplete.stderr).toContain(sha);
+  const name = incomplete.stdout.trim().split("\n").at(-1)!;
+  expect((await ops(["verify", name])).code).toBe(3);
+  await stopApp();
+  const repaired = await restore(good);
+  expect(repaired.code, repaired.stderr).toBe(0);
+  await startApp();
+  expect((await ops(["backup"])).code).toBe(0);
 });
 
 test("test_partial_directory_never_listed", async () => {

@@ -19,6 +19,16 @@ docker compose run --rm ops list
 docker compose run --rm ops verify <name>
 ```
 
+## When a stored file is lost or damaged
+
+A backup still completes, and so do a restore and the automatic backup before an upgrade: stopping would also stop the
+repair. `ops backup` and `ops verify` then end with exit code 3, say the backup is INCOMPLETE, and name each missing or
+damaged file with the SHA-256 it should have. The same list is in the backup's `manifest.json` under `damaged`.
+
+To repair, [restore](#restore) a backup that was complete (`ops verify <name>` says `is complete`). Restore first saves
+the current data, incomplete or not, and then puts the missing and changed files back. It never deletes a backup. Keep
+your last complete backup until you have a newer complete one. A restored incomplete backup also ends with exit code 3.
+
 ## Copy a backup out, and back
 
 ```sh
@@ -50,7 +60,9 @@ git pull
 docker compose up -d
 ```
 
-When the new version needs to change the database, a `pre_upgrade` backup is made and verified first. If that backup
+When the new version needs to change the database, a `pre_upgrade` backup is made and verified first. If stored files
+are already missing or damaged, the upgrade goes on and `docker compose logs preflight` shows a WARNING with the list;
+repair as above with an earlier complete backup. If the backup
 fails, nothing is changed and the app does not start (see [troubleshooting](troubleshooting.md), backup_failed). Runs
 in progress during an upgrade are marked interrupted; retry them.
 

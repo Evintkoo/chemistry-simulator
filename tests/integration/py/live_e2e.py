@@ -468,6 +468,36 @@ def restarts(api: Api) -> None:
     watcher.close()
 
 
+def queued(api: Api) -> None:
+    """A paused run holds the slot while it is watched; once nobody watches and a run waits, it goes on within 2 s."""
+    first = submit(api, recipe(api, md(1_000_000)), True)
+    watcher = Watcher(api, first)
+    check(watcher.wait_frames(3), "no frames from the first run")
+    api.control(first, True, 600)
+    second = submit(api, recipe(api, md(1000)), True)
+    time.sleep(5)
+    waiting = api.attempt(second)
+    held = api.call("GET", f"/attempts/{first}/live-control")
+    report("watched and paused, a run waiting", second=waiting["state"], first=held,
+           waiting_for=waiting.get("waitingFor"))
+    check(waiting["state"] == "queued" and held["paused"], f"a watched pause was not kept: {held}")
+    ahead = waiting.get("waitingFor") or {}
+    check(ahead.get("attemptId") == first and ahead.get("state") == "running" and ahead.get("paused") is True,
+          f"the queued run does not say what it waits for: {ahead}")
+    watcher.close()
+    left = time.monotonic()
+    while time.monotonic() - left < 20 and api.call("GET", f"/attempts/{first}/live-control")["stepsPerSecond"] != 0:
+        time.sleep(0.05)
+    seconds = time.monotonic() - left
+    report("unwatched, a run waiting", full_speed_after_s=round(seconds, 2))
+    check(seconds <= 5, f"full speed only after {seconds:.1f} s")
+    cancel(api, first)
+    began = time.monotonic()
+    state = api.wait(second)["state"]
+    report("the waiting run", state=state, seconds_after_the_slot_was_free=round(time.monotonic() - began, 2))
+    check(state == "succeeded", f"the waiting run: {state}")
+
+
 def clean(api: Api) -> None:
     time.sleep(17)  # the scheduler sweeps live files every 10 s, 5 s after a run has ended
     left = live_files(api)
@@ -476,7 +506,7 @@ def clean(api: Api) -> None:
 
 
 CHECKS = {"stream": stream, "control": control, "pause_cancel": pause_cancel, "two_watchers": two_watchers,
-          "identical": identical, "restarts": restarts, "clean": clean}
+          "identical": identical, "queued": queued, "restarts": restarts, "clean": clean}
 
 
 def main(argv: list[str] | None = None) -> int:

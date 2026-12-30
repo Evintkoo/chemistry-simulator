@@ -4,7 +4,7 @@ import { appendEvent, liveControlPath, openVerified } from "@bstudio/server-kit"
 import { fingerprint, sha256Hex } from "@bstudio/domain-core/base";
 import { start } from "./claim.ts";
 import type { Checkpoint } from "./crash.ts";
-import { type Live, LIVE_MAX_MS, startLive } from "./live.ts";
+import { type Live, liveLimits, startLive } from "./live.ts";
 import { isGone, limitArgv, reapSlot, slotId, spawnOptions } from "./limits.ts";
 import { type Outcome, outcomeOf, runWorker, type TerminalLine, type WorkerEvent, type WorkerRun } from "./run-worker.ts";
 
@@ -25,6 +25,8 @@ export type Deps = {
   readonly slot: number;
   readonly pollMs: number;
   readonly oomEventsPath: string;
+  /** Shortens the absolute limit of a live run (12 h); for tests. */
+  readonly liveMaxMs?: number;
 };
 
 export const POLL_MS = 500;
@@ -274,6 +276,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
   const kill = new AbortController();
   let overOutput = false;
   let cancelRequested = false;
+  let waiting = false; // another run is queued: an unwatched live run then has 2 s, not 10
   let pid: number | null = null;
   let rss: number | null = null;
   let pollError: unknown = null;
@@ -282,8 +285,11 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
   let polling = Promise.resolve();
 
   const poll = async () => {
-    const [row] = await deps.sql<{ requested: boolean }[]>`
-      select cancel_requested_at is not null as requested from app.attempts where id = ${claim.attemptId}`;
+    const [row] = await deps.sql<{ requested: boolean; waiting: boolean }[]>`
+      select cancel_requested_at is not null as requested,
+             exists (select 1 from app.attempts where state = 'queued') as waiting
+        from app.attempts where id = ${claim.attemptId}`;
+    waiting = row?.waiting ?? false;
     if (row?.requested) {
       cancelRequested = true;
       cancel.abort();
@@ -325,6 +331,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
       uid,
       liveDir,
       inDir: staged.inDir,
+      waiting: () => waiting,
     });
     command.push("--live", liveDir);
   }
@@ -348,8 +355,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
         jobId: claim.jobId,
         attemptId: claim.attemptId,
         timeoutMs: staged.wallLimitS * 1000,
-        held: live?.held,
-        maxMs: live === null ? undefined : LIVE_MAX_MS,
+        ...liveLimits(live, deps.liveMaxMs),
         inDir: staged.inDir,
         kill: kill.signal,
         onSpawn: (p) => pid = p,

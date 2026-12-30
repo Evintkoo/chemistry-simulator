@@ -27,7 +27,7 @@ export const MAX_STREAMS = 4;
 export const HEARTBEAT_MS = 2000;
 const FRAME_POLL_MS = 30;
 const STATE_POLL_MS = 500;
-const WATCHED_EVERY_MS = 1000;
+const WATCHED_EVERY_MS = 500; // well inside the 2 s the scheduler allows while a run waits
 const CONTROL_POLL_MS = 100;
 
 /** A u32 length (little endian) and that many bytes of one frame; no bytes is the heartbeat. */

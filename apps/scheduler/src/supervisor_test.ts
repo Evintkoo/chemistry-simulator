@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { Claim, Deps, WorkerResult } from "./supervisor.ts";
 import { directoryBytes, OOM_EVENTS_PATH, parseOomKills, parseVmHwm, readOr, supervise } from "./supervisor.ts";
-import { cancelAttempt } from "@bstudio/server-kit";
+import { cancelAttempt, writeLiveControl } from "@bstudio/server-kit";
 import { pidsRunningAs, slotId } from "./limits.ts";
 import { queueRun, states, until } from "../../../tests/backend/helpers/queue.ts";
 import { makeWorld, type ProbeOptions, type World } from "../../../tests/backend/helpers/world.ts";
@@ -152,6 +152,17 @@ Deno.test("linux: F8 a run past its wall limit is interrupted", () =>
     const result = await supervise(await claimed(world, { holdMs: 60_000, wallLimitS: 1 }), deps());
     assert.deepEqual(ended(result), { state: "interrupted", code: "wall_timeout" });
     assert.ok(result.wallMs < 5000, `${result.wallMs} ms`);
+  }));
+
+Deno.test("linux: a paused live run is still ended by the absolute limit of a live run", () =>
+  withWorld(async ({ world, deps }) => {
+    const job = await claimed(world, { finish: "hang", wallLimitS: 1 });
+    await writeLiveControl(world.dataDir, job.attemptId, { paused: true, stepsPerSecond: 30 });
+    const live = world.engines.map((e) => ({ ...e, features: [...e.features, "live"] }));
+    // The pause holds the 1 s wall limit, so only the live limit, shortened from 12 h, can end this.
+    const result = await supervise(job, { ...deps(), engines: live, liveMaxMs: 3000 });
+    assert.deepEqual(ended(result), { state: "interrupted", code: "wall_timeout" });
+    assert.ok(result.wallMs >= 3000 && result.wallMs < 8000, `${result.wallMs} ms`);
   }));
 
 Deno.test("linux: cancel stops a polite worker within 5 s and a hanging one after 3 s", () =>

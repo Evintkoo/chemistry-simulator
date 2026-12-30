@@ -257,3 +257,24 @@ Deno.test("retry and resume take live like submit, and every snapshot says wheth
     });
     assert.equal(bad.status, 400);
   }));
+
+Deno.test("a queued attempt says what it waits for, the paused run first", () =>
+  withApi(async (world, api) => {
+    const get = async (id: string) => await (await api.request(`/api/v1/attempts/${id}`)).json();
+    const queued = await attempt(world, "queued");
+    assert.equal((await get(queued.id)).waitingFor, undefined); // nothing is ahead of it
+    const older = await attempt(world, "running");
+    const paused = await attempt(world, "running");
+    await world.sql`update app.attempts set started_at = clock_timestamp() - interval '1 hour' where id = ${older.id}`;
+    await world.sql`update app.attempts set started_at = clock_timestamp() where id = ${paused.id}`;
+    const first = (await get(queued.id)).waitingFor;
+    assert.deepEqual([first.attemptId, first.state, first.paused], [older.id, "running", false]);
+    assert.equal(typeof first.projectName, "string");
+    await Deno.mkdir(liveDir(world.dataDir), { recursive: true });
+    await Deno.writeTextFile(liveStatePath(world.dataDir, paused.id), controlText({ paused: true, stepsPerSecond: 600 }));
+    const second = (await get(queued.id)).waitingFor;
+    assert.deepEqual([second.attemptId, second.paused], [paused.id, true]);
+    const list = await (await api.request("/api/v1/jobs?state=queued")).json();
+    assert.equal(list.items[0].attempt.waitingFor.attemptId, paused.id);
+    assert.equal((await get(older.id)).waitingFor, undefined);
+  }));

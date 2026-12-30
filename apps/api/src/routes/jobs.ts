@@ -6,6 +6,7 @@ import {
   type JobListResponse,
   type JobResponse,
   type RerunRequest,
+  type WaitingFor,
   LIVE_DEFAULT_SPEED,
   type SubmitJobRequest,
   type Validity,
@@ -17,6 +18,7 @@ import { type Ctx, type Deps, idempotencyKey, isUuid, type Mount, uuidParam } fr
 import { jsonBody, optionalBody } from "../body.ts";
 import { diskFreeBytes, readEngines } from "../capabilities.ts";
 import { DISK_FLOOR_BYTES } from "./health.ts";
+import { controlState } from "./live.ts";
 import { decodeCursor, encodeCursor } from "./projects.ts";
 
 export const MAX_QUEUED = 64;
@@ -80,6 +82,29 @@ const select = (q: Q) =>
     from app.attempts a join app.jobs j on j.id = a.job_id join app.projects p on p.id = j.project_id
     join app.recipe_revisions r on r.id = j.recipe_id
     where p.deleted_at is null`;
+
+/**
+ * Says what the queued snapshots wait for: the paused run if there is one, else the oldest started. `paused` is what
+ * the scheduler last published for it.
+ */
+async function withWaiting(deps: Deps, snapshots: readonly AttemptSnapshot[]): Promise<void> {
+  const queued = snapshots.filter((s) => s.state === "queued");
+  if (queued.length === 0) return;
+  const rows = await deps.sql<Omit<WaitingFor, "paused">[]>`
+    select a.id as "attemptId", a.job_id as "jobId", j.project_id as "projectId", p.name as "projectName",
+           p.edition, r.action, a.state
+      from app.attempts a join app.jobs j on j.id = a.job_id join app.projects p on p.id = j.project_id
+      join app.recipe_revisions r on r.id = j.recipe_id
+     where a.state in ('starting','running','cancelling','finalizing') and p.deleted_at is null
+     order by a.started_at, a.id`;
+  const ahead: WaitingFor[] = [];
+  for (const row of rows) {
+    const control = await controlState(deps.config.dataDir, row.attemptId, row.state);
+    ahead.push({ ...row, paused: control.paused });
+  }
+  const waitingFor = ahead.find((w) => w.paused) ?? ahead[0];
+  if (waitingFor !== undefined) { for (const s of queued) s.waitingFor = waitingFor; }
+}
 
 export async function readSnapshot(q: Q, attemptId: string): Promise<AttemptSnapshot> {
   const [row] = await q<SnapshotRow[]>`${select(q)} and a.id = ${attemptId}`;
@@ -228,6 +253,7 @@ async function submit(deps: Deps, c: Ctx) {
     logRefusal(deps, c, about.edition, about.action, e);
     throw e;
   }
+  await withWaiting(deps, [result.response.attempt]);
   if (result.created) {
     log({ event: "job_submitted", ...about, job_id: result.response.jobId, trace_id: c.get("traceId") });
   }
@@ -296,6 +322,7 @@ async function again(deps: Deps, c: Ctx, kind: "retry" | "resume") {
     logRefusal(deps, c, about.edition, about.action, e);
     throw e;
   }
+  await withWaiting(deps, [response.attempt]);
   return c.json(response, 202);
 }
 
@@ -324,15 +351,21 @@ export const jobs: Mount = (app, deps) => {
       order by j.created_at desc, j.id desc limit ${limit + 1}`;
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    const items = page.map((r) => ({ jobId: r.job_id, attempt: snapshot(r) }));
+    await withWaiting(deps, items.map((i) => i.attempt));
     return c.json(
       {
-        items: page.map((r) => ({ jobId: r.job_id, attempt: snapshot(r) })),
+        items,
         nextCursor: rows.length > limit ? encodeCursor(last.cursor_at, last.job_id) : null,
       } satisfies JobListResponse,
     );
   });
 
-  app.get(`${API_PREFIX}/attempts/:aid`, async (c) => c.json(await readSnapshot(sql, uuidParam(c, "aid"))));
+  app.get(`${API_PREFIX}/attempts/:aid`, async (c) => {
+    const attempt = await readSnapshot(sql, uuidParam(c, "aid"));
+    await withWaiting(deps, [attempt]);
+    return c.json(attempt);
+  });
 
   app.post(`${API_PREFIX}/attempts/:aid/cancel`, async (c) => {
     const id = uuidParam(c, "aid");

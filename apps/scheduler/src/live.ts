@@ -17,6 +17,8 @@ import {
 } from "@bstudio/server-kit";
 
 export const UNWATCHED_MS = 10_000;
+/** The same, while another run waits for the slot. */
+export const UNWATCHED_WAITING_MS = 2_000;
 export const PAUSE_LIMIT_MS = 10 * 60_000;
 /** A paced run whose step stood still this long counts toward its wall limit again. */
 export const STALLED_MS = 10_000;
@@ -26,14 +28,16 @@ const TICK_MS = 30;
 const FULL_SPEED: LiveControl = { paused: false, stepsPerSecond: 0 };
 
 /**
- * What the worker is told: the viewer's wish, or full speed when nobody has watched for 10 s or the run has been
- * paused for 10 minutes. Times are epoch milliseconds; `changedAt` is when the wish was last written.
+ * What the worker is told: the viewer's wish, or full speed when nobody has watched for 10 s (2 s while a run is
+ * waiting) or the run has been paused for 10 minutes. Times are epoch milliseconds; `changedAt` is when the wish was
+ * last written.
  */
 export function effectiveControl(
   wish: LiveControl | null,
-  at: { now: number; watchedAt: number; changedAt: number },
+  at: { now: number; watchedAt: number; changedAt: number; waiting?: boolean },
 ): LiveControl {
-  if (wish === null || at.now - at.watchedAt >= UNWATCHED_MS) return FULL_SPEED;
+  const unwatchedMs = at.waiting ? UNWATCHED_WAITING_MS : UNWATCHED_MS;
+  if (wish === null || at.now - at.watchedAt >= unwatchedMs) return FULL_SPEED;
   if (wish.paused && at.now - at.changedAt >= PAUSE_LIMIT_MS) return FULL_SPEED;
   return wish;
 }
@@ -78,6 +82,8 @@ export type LiveRun = {
   /** `<attempt>/live`, the worker's; `<attempt>/in`, read-only for it. */
   readonly liveDir: string;
   readonly inDir: string;
+  /** Whether another run is queued, as last seen. */
+  readonly waiting?: () => boolean;
 };
 
 export type Live = {
@@ -105,8 +111,9 @@ export async function startLive(run: LiveRun): Promise<Live> {
       (info) => info.mtime?.getTime() ?? 0,
       () => 0,
     );
-    // A run starts with its grace: a viewer has 10 s to arrive.
-    const next = effectiveControl(wish, { now: Date.now(), watchedAt: Math.max(started, watched), changedAt });
+    // A run starts with its grace: a viewer has that long to arrive.
+    const at = { now: Date.now(), watchedAt: Math.max(started, watched), changedAt, waiting: run.waiting?.() };
+    const next = effectiveControl(wish, at);
     inForce = next;
     const text = controlText(next);
     if (text === told) return;
@@ -149,6 +156,11 @@ export async function startLive(run: LiveRun): Promise<Live> {
       await frame().catch(() => {});
     },
   };
+}
+
+/** What `runWorker` gets for a live run, and for an ordinary one (`live` null). */
+export function liveLimits(live: Live | null, maxMs = LIVE_MAX_MS) {
+  return { held: live?.held, maxMs: live === null ? undefined : maxMs };
 }
 
 /**

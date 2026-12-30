@@ -7,7 +7,7 @@ import {
   liveWatchedPath,
   writeLiveControl,
 } from "@bstudio/server-kit";
-import { cleanLive, effectiveControl, holdsClock, readFrame, startLive } from "./live.ts";
+import { cleanLive, effectiveControl, holdsClock, LIVE_MAX_MS, liveLimits, readFrame, startLive } from "./live.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
 import { seedAttempt } from "./testdata/output.ts";
 
@@ -42,6 +42,30 @@ Deno.test("the wall clock stops only while paused, or paced with the step still 
     ["full speed", full, now, false],
   ] as const;
   for (const [name, control, advancedAt, held] of table) assert.equal(holdsClock(control, advancedAt, now), held, name);
+});
+
+Deno.test("with a run waiting, an unwatched run goes to full speed after 2 s, a watched pause stays", () => {
+  const wish = { paused: true, stepsPerSecond: 600 };
+  const now = 1_000_000;
+  const table = [
+    ["no queue, unwatched 9.999 s", false, 9_999, 0, wish],
+    ["no queue, unwatched 10 s", false, 10_000, 0, full],
+    ["queue, unwatched 1.999 s", true, 1_999, 0, wish],
+    ["queue, unwatched 2 s", true, 2_000, 0, full],
+    ["queue, watched, paused 9 min", true, 500, 9 * 60_000, wish],
+    ["queue, watched, paused 10 min", true, 500, 10 * 60_000, full],
+  ] as const;
+  for (const [name, waiting, unwatched, paused, expected] of table) {
+    const at = { now, watchedAt: now - unwatched, changedAt: now - paused, waiting };
+    assert.deepEqual(effectiveControl(wish, at), expected, name);
+  }
+});
+
+Deno.test("a live run has the 12 hour limit and its clock hold; an ordinary run has neither", () => {
+  const held = () => true;
+  assert.equal(LIVE_MAX_MS, 12 * 3_600_000);
+  assert.deepEqual(liveLimits({ held, stop: async () => {} }), { held, maxMs: LIVE_MAX_MS });
+  assert.deepEqual(liveLimits(null), { held: undefined, maxMs: undefined });
 });
 
 /** A whole frame of two atoms, seq as given. */

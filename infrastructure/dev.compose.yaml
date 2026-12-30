@@ -1,0 +1,27 @@
+# One Postgres per plan for tests, started by tools/devstack.py (project bstudio-NN).
+services:
+  postgres:
+    # Same pin as architecture/versions.json.
+    image: postgres@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_USER: bstudio
+      POSTGRES_PASSWORD: ${PGPASSWORD}
+      POSTGRES_DB: bstudio
+    ports:
+      - "127.0.0.1:${PGPORT}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the temporary server of the first initialisation only listens on the socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bstudio", "-d", "bstudio"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:

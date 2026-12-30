@@ -13,6 +13,7 @@ import { speedChoices, speedWords } from "../model/transport.ts";
 import { REDUCED_UNITS } from "../model/units.ts";
 import { LiveChart } from "./LiveChart.tsx";
 import { RunStage } from "./RunStage.tsx";
+import { WaitingPanel } from "./WaitingPanel.tsx";
 import "./live.css";
 
 type Chart = { readonly title: string; readonly unit: string; readonly ids: readonly string[]; readonly scale: Scale };
@@ -48,13 +49,17 @@ type Props = {
   readonly monitor: MonitorProps;
   /** The starting structure, shown until the first picture arrives. */
   readonly start?: StageData | null;
+  /** What a queued run waits for, with its panel's actions. */
+  readonly queue?: Parameters<typeof WaitingPanel>[0] | undefined;
   onCancel(): void;
 };
 
-export function LiveStage({ label, snapshot, phase, live, monitor, start = null, onCancel }: Props) {
+export function LiveStage({ label, snapshot, phase, live, monitor, start = null, queue, onCancel }: Props) {
   const { frame, history, control } = live;
   const newest = history.frames.at(-1);
-  const paced = live.pictured === true;
+  // Nothing runs yet, so there is nothing to pace.
+  const queued = phase === "queued";
+  const paced = live.pictured === true && !queued;
   const shown = newest ? tiles(newest) : progressTiles(snapshot.action, snapshot.progress);
   const readouts = shown.length > 0 && (
     <div className="live-readouts">
@@ -81,7 +86,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
         </span>
       ),
       transport: (
-        <TransportBar paused={control.paused} progress={done}
+        <TransportBar paused={control.paused} {...(queued ? {} : { progress: done })}
           {...(paced ? {
             onPausedChange: (paused: boolean) => live.send({ type: paused ? "pause" : "resume" }),
             speed: {
@@ -93,7 +98,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
           {monitor.canCancel && <Button variant="danger" onPress={onCancel}>Cancel</Button>}
         </TransportBar>
       ),
-      panel: phase === "working" ? (
+      panel: queued && queue ? <WaitingPanel {...queue} /> : phase === "working" ? (
         <Panel title="Progress">
           <p>This run has no live picture. The bar under the stage shows how far it is; the results appear when it ends.</p>
           {monitor.denyReason !== null && <p className="live-note">{monitor.denyReason}</p>}

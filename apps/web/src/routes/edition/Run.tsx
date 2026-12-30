@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import type { Result } from "@bstudio/domain-core";
 import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, JobResponse, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
 import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, RunStatus, Spinner } from "@bstudio/ui";
 import { Tabs } from "radix-ui";
@@ -184,7 +185,11 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
   const action = useAction();
   const exporter = useExport(api);
   const [intents] = useState(() => new Map<string, string>());
-  const attempt = useQuery(attemptQuery(api, attemptId));
+  const attempt = useQuery({
+    ...attemptQuery(api, attemptId),
+    // What a queued run waits for changes without an event of its own.
+    refetchInterval: (query) => (query.state.data?.state === "queued" ? 2000 : false),
+  });
   const stream = useAttemptStream(api, attempt.data);
   const artifacts = useQuery({
     ...artifactsQuery(api, attemptId, stream?.snapshot.state ?? ""),
@@ -198,6 +203,10 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
   if (!stream) return <Spinner label="Loading" />;
   const { snapshot } = stream;
   if (snapshot.edition !== edition) return <RouteNotFound />;
+  const freeSlot = (ask: (attemptId: string) => Promise<Result<unknown, ApiError>>) => {
+    const other = attempt.data?.waitingFor?.attemptId;
+    if (other !== undefined) void action.run(() => ask(other), () => void attempt.refetch());
+  };
   const open = (job: JobResponse) => onNavigate(`/${edition}/runs/${job.attempt.id}`);
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(
     () => sendOnce(intents, `${path}:${attemptId}`, (idempotencyKey) => api[path](attemptId, { idempotencyKey, live: rerunLive(snapshot) })),
@@ -234,7 +243,12 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
     ? (phase === "replay" && module?.replay?.(snapshot, { autoPlay: replayStartsItself(live.seen), last: live.frame, show: ended }))
       || ended({ data: live.frame ? { kind: "frame", frame: live.frame } : null,
         empty: phase === "failed" ? "The run failed, so there is no picture." : "This run has no picture. Its results are below." })
-    : <LiveStage label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} start={start} onCancel={actions.onCancel} />;
+    : <LiveStage label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} start={start} onCancel={actions.onCancel}
+      queue={{
+        waiting: attempt.data?.waitingFor,
+        onFullSpeed: () => freeSlot((id) => api.setLiveControl(id, { paused: false, stepsPerSecond: 0 })),
+        onCancel: () => freeSlot((id) => api.cancelAttempt(id)),
+      }} />;
   return (
     <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView} stage={stage}
       artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}

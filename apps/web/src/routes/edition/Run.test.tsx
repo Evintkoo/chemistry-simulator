@@ -170,3 +170,29 @@ it("shows the live frames with their numbers and sends pause, speed and cancel",
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect.poll(async () => (await sent(app, "POST", `${base}/cancel`)).length).toBe(1);
 });
+
+it("says why a queued run waits and lets the other one finish, with no pause or speed of its own", async () => {
+  const waitingFor = { attemptId: "00000000-0000-4000-8000-000000000009", jobId: jobResponse.jobId, projectId: attemptSucceeded.projectId,
+    projectName: "Hot gas of atoms", edition: "materials" as const, action: "md", state: "running" as const, paused: true };
+  const queued = { ...attemptSucceeded, state: "queued" as const, validity: null, action: "md", live: true, waitingFor };
+  const other = `/api/v1/attempts/${waitingFor.attemptId}/live-control`;
+  const app = await renderApp(
+    <RunRoute edition={queued.edition} attemptId={queued.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: queued }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`GET ${base}/live`]: [{ status: 200, live: { files: [], everyMs: 1, control: { live: true, paused: false, stepsPerSecond: 600 } } }],
+      [`PUT ${other}`]: [{ status: 204 }],
+    },
+  );
+  await expect.element(page.getByText("Waiting for: Hot gas of atoms, paused")).toBeVisible();
+  expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();
+  expect(page.getByRole("radio", { name: "Full speed" }).query()).toBeNull();
+  expect(page.getByRole("progressbar").query()).toBeNull();
+  await page.getByRole("button", { name: "Let it finish at full speed" }).click();
+  await expect.poll(async () => (await sent(app, "PUT", other)).length).toBe(1);
+  expect((await app.requests()).find((r) => r.method === "PUT")!.body).toEqual({ paused: false, stepsPerSecond: 0 });
+  // The wait is read again, so that the page moves on when the slot frees.
+  await expect.poll(async () => (await sent(app, "GET", base)).length, { timeout: 10_000 }).toBeGreaterThan(1);
+});

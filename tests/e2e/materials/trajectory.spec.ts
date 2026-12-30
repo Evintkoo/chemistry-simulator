@@ -106,7 +106,7 @@ test("T-M-D04 the frames of a cancelled run are marked Partial", async ({ page }
   await unwrap(api().cancelAttempt(attempt.id));
   expect((await settle(attempt.id, RUN_MS)).state).toBe("cancelled");
   await openView(page, attempt.id, "Trajectory");
-  await expect(page.getByRole("region", { name: "Frame" }).getByText("Partial", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Frame" }).getByText(/^◐?Partial$/).first()).toBeVisible();
 });
 
 test("T-M-A17 a corrupted positions file is refused and nothing is drawn", async ({ page }) => {

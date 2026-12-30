@@ -115,5 +115,5 @@ test("T-M-D03 a drifting run warns and is Partial", async ({ page }) => {
   await page.getByRole("tab", { name: "Diagnostics" }).click();
   await expect(page.getByRole("main")).toContainText("nve_drift");
   await page.getByRole("tab", { name: "Results" }).click();
-  await expect(page.getByRole("region", { name: "Thermodynamics" }).getByText("Partial", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Thermodynamics" }).getByText(/^◐?Partial$/).first()).toBeVisible();
 });

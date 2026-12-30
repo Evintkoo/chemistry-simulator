@@ -5,7 +5,7 @@ import type { StudyKind, StudyResponse } from "@bstudio/contracts";
 import { isTerminal } from "@bstudio/domain-core/attempt";
 import { Spinner, StudyTemplate } from "@bstudio/ui";
 import { keys, type ApiError } from "@bstudio/web-client";
-import { RouteEmpty, RouteError } from "../../../app/errors.tsx";
+import { RouteEmpty, PageError } from "../../../app/errors.tsx";
 import { useApi } from "../../../app/providers.tsx";
 import { unwrap } from "../../../app/query.ts";
 
@@ -19,7 +19,7 @@ export function Study({ studyId, kinds }: { readonly studyId: string; readonly k
     // Points change state while the worker runs them.
     refetchInterval: (query) => (query.state.data?.points.every((p) => isTerminal(p.attempt.state)) ? false : 5000),
   });
-  if (study.error) return <RouteError error={study.error as unknown as ApiError} onRetry={() => void study.refetch()} />;
+  if (study.error) return <PageError heading="Study" error={study.error as unknown as ApiError} onRetry={() => void study.refetch()} />;
   if (!study.data) return <Spinner label="Loading" />;
   const View = kinds[study.data.kind];
   return (

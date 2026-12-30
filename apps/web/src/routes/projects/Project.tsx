@@ -4,7 +4,7 @@ import { Link, ProjectList, ProjectTemplate, RunQueue, Spinner } from "@bstudio/
 import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { useState } from "react";
 import { ActionError } from "../../app/ActionError.tsx";
-import { RouteEmpty, RouteError } from "../../app/errors.tsx";
+import { RouteEmpty, PageError } from "../../app/errors.tsx";
 import { useApi, useCapabilities } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { jobsQuery } from "../../features/jobs/api/queries.ts";
@@ -72,7 +72,7 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
   const project = useQuery(projectQuery(api, projectId));
   const jobs = useQuery(jobsQuery(api, { projectId }));
   const error = (project.error ?? capabilities.error) as ApiError | null;
-  if (error) return <RouteError error={error} onRetry={action.reload} />;
+  if (error) return <PageError heading="Project" error={error} onRetry={action.reload} />;
   if (!project.data || !capabilities.data) return <Spinner label="Loading" />;
   const detail = project.data;
   return (

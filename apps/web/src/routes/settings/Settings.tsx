@@ -5,7 +5,7 @@ import { Button, Checkbox, Select, SettingsPanel, SettingsTemplate, Spinner } fr
 import type { ApiError, ClientEvent } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
 import { download } from "../../app/editionKit.ts";
-import { RouteError } from "../../app/errors.tsx";
+import { PageError } from "../../app/errors.tsx";
 import { useApi, useCapabilities } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { jobsQuery } from "../../features/jobs/api/queries.ts";
@@ -73,7 +73,7 @@ export function SettingsRoute() {
   const capabilities = useCapabilities();
   const jobs = useQuery(jobsQuery(api, {}));
   const error = (preferences.error ?? capabilities.error) as ApiError | null;
-  if (error) return <RouteError error={error} onRetry={action.reload} />;
+  if (error) return <PageError heading="Settings" error={error} onRetry={action.reload} />;
   const current = preferences.data;
   if (!current || !capabilities.data) return <Spinner label="Loading" />;
   return (

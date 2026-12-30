@@ -6,7 +6,7 @@ import { buildLattice, validateStructure } from "@bstudio/domain-core/structure"
 import { Spinner } from "@bstudio/ui";
 import type { Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
-import { RouteError } from "../../../app/errors.tsx";
+import { PageError } from "../../../app/errors.tsx";
 import { perform, runFlow, type Flow } from "../../../app/flow.ts";
 import { useApi } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
@@ -46,7 +46,7 @@ export function Structure({ projectId }: { readonly projectId: string }) {
   const [generation, setGeneration] = useState(0);
   const flow = useMemo(() => structureFlow(projectId), [projectId, generation]);
   const loaded = useFlow(flow);
-  if (loaded.state === "error") return <RouteError error={loaded.error} onRetry={() => setGeneration((n) => n + 1)} />;
+  if (loaded.state === "error") return <PageError heading="Structure" error={loaded.error} onRetry={() => setGeneration((n) => n + 1)} />;
   if (loaded.state === "loading") return <Spinner label="Loading" />;
   // A commit makes a new base revision, so the editor and its draft sync start over.
   return <Editor key={generation} projectId={projectId} loaded={loaded.value} onCommitted={() => setGeneration((n) => n + 1)} />;

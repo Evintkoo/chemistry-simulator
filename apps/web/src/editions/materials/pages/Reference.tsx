@@ -7,7 +7,7 @@ import recipe from "../../../../../../examples/materials/two-particle.json?url&n
 import starterMc from "../../../../../../examples/materials/starter-mc.json?url&no-inline";
 import starterNve from "../../../../../../examples/materials/starter-nve.json?url&no-inline";
 import { ActionError } from "../../../app/ActionError.tsx";
-import { RouteError } from "../../../app/errors.tsx";
+import { PageError } from "../../../app/errors.tsx";
 import { useApi, useCapabilities } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { referenceEntries } from "../model/reference.ts";
@@ -35,7 +35,7 @@ export function ReferencePage({ navigate }: { navigate(to: string): void }) {
   const api = useApi();
   const action = useAction();
   const capabilities = useCapabilities();
-  if (capabilities.error) return <RouteError error={capabilities.error as ApiError} onRetry={() => void capabilities.refetch()} />;
+  if (capabilities.error) return <PageError heading="Materials reference" error={capabilities.error as ApiError} onRetry={() => void capabilities.refetch()} />;
   if (!capabilities.data) return <Spinner label="Loading" />;
   const digest = capabilities.data.editions.find((e) => e.edition === "materials")?.workerDigest ?? "";
   const actions = referenceActions(api, navigate);

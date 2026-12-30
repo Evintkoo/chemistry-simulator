@@ -7,7 +7,7 @@ import { Spinner } from "@bstudio/ui";
 import { sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction, gateIssues } from "../../../app/editionKit.ts";
-import { RouteError } from "../../../app/errors.tsx";
+import { PageError } from "../../../app/errors.tsx";
 import { perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
@@ -43,7 +43,7 @@ export function Designer({ projectId }: { readonly projectId: string }) {
 export function DesignerPage({ projectId, navigate }: { readonly projectId: string; navigate(to: string): void }) {
   const flow = useMemo(() => structureFlow(projectId), [projectId]);
   const loaded = useFlow(flow);
-  if (loaded.state === "error") return <RouteError error={loaded.error} />;
+  if (loaded.state === "error") return <PageError heading="New experiment" error={loaded.error} />;
   if (loaded.state === "loading") return <Spinner label="Loading" />;
   return <Editor projectId={projectId} loaded={loaded.value} navigate={navigate} />;
 }

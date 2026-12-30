@@ -2,8 +2,8 @@ import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { UnitText } from "@bstudio/ui";
 import type { Api } from "@bstudio/web-client";
-import { artifactListMd, preferences } from "../../../../tests/web/fixtures.ts";
-import { useApi, useArtifactClient } from "./providers.tsx";
+import { artifactListMd, capabilities, preferences } from "../../../../tests/web/fixtures.ts";
+import { useApi, useArtifactClient, useCapabilities } from "./providers.tsx";
 import { cleanupApp, renderApp } from "./testdata/app.tsx";
 
 afterEach(cleanupApp);
@@ -47,4 +47,20 @@ it("logs a new server version once and shows the banner", async () => {
   await expect.element(page.getByText(/A new version is available/)).toBeVisible();
   await api.healthLive();
   expect(api.log.entries().filter((e) => e.event === "client_update_available")).toHaveLength(1);
+});
+
+function Queue() {
+  const queue = useCapabilities().data?.queue;
+  return <p>{queue ? `${queue.running} running, ${queue.queued} queued` : "loading"}</p>;
+}
+
+it("reads the queue again until it is empty", async () => {
+  const busy = { ...capabilities, queue: { ...capabilities.queue, running: 0, queued: 1 } };
+  const idle = { ...capabilities, queue: { ...capabilities.queue, running: 0, queued: 0 } };
+  const app = await renderApp(<Queue />, { "GET /api/v1/capabilities": [{ status: 200, json: busy }, { status: 200, json: idle }] });
+  await expect.element(page.getByText("0 running, 1 queued")).toBeVisible();
+  await expect.element(page.getByText("0 running, 0 queued"), { timeout: 8000 }).toBeVisible();
+  const reads = (await app.requests()).filter((r) => r.path === "/api/v1/capabilities").length;
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  expect((await app.requests()).filter((r) => r.path === "/api/v1/capabilities")).toHaveLength(reads);
 });

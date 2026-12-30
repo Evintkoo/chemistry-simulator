@@ -75,7 +75,7 @@ priv fn neighbor_case(mut t: std.Tape) -> bool {
     // Every active pair is listed exactly once.
     for pair in brute_pairs(cell, pos, rc) {
         let i = pair.0.to_u64()
-        let count = 0
+        let count: u64 = 0
         for k in v.start[i]..v.start[i + 1] {
             if v.j[k] == pair.1 { count = count + 1 }
         }

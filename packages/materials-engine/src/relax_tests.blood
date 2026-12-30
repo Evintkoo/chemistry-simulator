@@ -16,8 +16,9 @@ priv fn run(
     max_steps: u64,
 ) -> mat.relax.Outcome fails { core.errors.SimError } {
     let trace: Vec<f64> = Vec.new<f64>()
-    provide { std.sys.Host } {
-        mat.relax.minimize(mut pos, mut images, cell, lj, force_tol, energy_tol, max_steps, core.cancel.Poll.never(), mut trace)?
+    let never = core.cancel.Poll.never()
+    provide { std.sys.Fs.Empty } {
+        mat.relax.minimize(mut pos, mut images, cell, lj, force_tol, energy_tol, max_steps, mut never, mut trace)?
     }
 }
 
@@ -89,13 +90,14 @@ test "fire_caps_displacement" {
 test "cancel_stops_after_one_step" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("relax")?
+        defer dir.close() ?? ()
         std.sys.write_text(dir.join("cancel"), "")?
         let pos: [f64; 6] = [5.0, 5.0, 5.0, 6.4, 5.0, 5.0]
         let images: [i32; 6] = [0, 0, 0, 0, 0, 0]
         let trace: Vec<f64> = Vec.new<f64>()
-        let out = mat.relax.minimize(mut pos, mut images, cube(30.0), truncated()?, 1e-10, 1e-14, 100, core.cancel.Poll.new(dir.path(), 0), mut trace)?
+        let poll = core.cancel.Poll.new(dir.path(), 0)
+        let out = mat.relax.minimize(mut pos, mut images, cube(30.0), truncated()?, 1e-10, 1e-14, 100, mut poll, mut trace)?
         assert out.cancelled && !out.converged && out.steps == 1
         assert trace.len() == 3
-        dir.close()?
     }
 }

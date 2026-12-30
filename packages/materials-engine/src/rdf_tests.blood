@@ -35,7 +35,7 @@ test "two_atom_bin" {
 }
 
 test "pair_just_below_rmax" {
-    let below = std.f64.from_bits((4.0).to_bits() - 1)
+    let below = std.f64.from_bits(std.f64.to_bits(4.0) - 1u64)
     let pos: [f64; 6] = [0.0, 0.0, 0.0, below, 0.0, 0.0]
     let counts: [u64; 3] = [0, 0, 0]
     mat.rdf.histogram(cube(10.0), pos, 4.0, mut counts)

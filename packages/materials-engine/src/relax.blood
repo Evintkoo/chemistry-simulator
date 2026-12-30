@@ -82,7 +82,7 @@ pub fn minimize(
     let image: [i32; 3] = [0, 0, 0]
     let dt = DT0
     let alpha = ALPHA0
-    let downhill = 0
+    let downhill: u64 = 0
     let out = Outcome {
         converged: false,
         cancelled: false,

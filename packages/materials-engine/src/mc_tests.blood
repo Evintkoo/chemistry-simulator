@@ -1,6 +1,6 @@
 namespace mat.mc
 
-priv fn mc_config(n: u64, l: f64, pos: Vec<f64>, temperature: f64, warmup: u64, tune_moves: bool) -> mat.config.MatConfig {
+priv fn mc_config(n: u64, l: f64, move pos: Vec<f64>, temperature: f64, warmup: u64, tune_moves: bool) -> mat.config.MatConfig {
     let s = mat.structure.Structure {
         cell: mat.cell.Cell { lx: l, ly: l, lz: l },
         mass: 1.0,
@@ -68,8 +68,8 @@ test "three_state_boltzmann" {
     let energies: [f64; 3] = [0.0, 0.5, 1.5]
     let rng = core.random.Stream.open(5, core.random.TEST)
     let counts: [u64; 3] = [0, 0, 0]
-    let at = 0
-    let steps = 1000000
+    let at: u64 = 0
+    let steps: u64 = 1000000
     for _ in 0..steps {
         let other = (at + 1 + rng.below(2)) % 3
         if mat.mc.accept(energies[other] - energies[at], 1.0, rng.open_unit()) { at = other }
@@ -140,8 +140,8 @@ test "proposal_is_symmetric" {
     // A single atom accepts every move, so its unwrapped displacements are the proposals.
     let cfg = mc_config(1, 6.0, [3.0, 3.0, 3.0], 1.0, 0, false)
     let s = mat.mc.State.new([3.0, 3.0, 3.0], Vec.filled(3, 0i32), cfg)?
-    let up = 0
-    let moves = 100000
+    let up: u64 = 0
+    let moves: u64 = 100000
     let last = 3.0
     for _ in 0..moves {
         mat.mc.move_once(mut s, cfg)?

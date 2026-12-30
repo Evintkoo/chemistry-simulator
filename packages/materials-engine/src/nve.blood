@@ -110,7 +110,7 @@ pub fn step(mut s: State, cfg: mat.config.MatConfig) fails { core.errors.SimErro
         advance(mut s, cell, lj, cfg.skin(), cfg.structure.mass, dt)?
     } catch {
         e => match e {
-            .NonFinite { at, .. } => fail core.errors.SimError.NonFinite { at, step: next },
+            .NonFinite { at, .. } => fail core.errors.SimError.NonFinite { at: at.clone(), step: next },
             _ => fail e,
         }
     }

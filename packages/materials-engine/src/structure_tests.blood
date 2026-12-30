@@ -28,7 +28,7 @@ test "counts" {
 test "fcc_neighbor_shell" {
     let s = mat.structure.build(mat.structure.Lattice.Fcc, [4u64, 4u64, 4u64], 0.8, 1.0)?
     let shell = std.f64.cbrt(4.0 / 0.8) / std.f64.sqrt(2.0)
-    let found = 0
+    let found: u64 = 0
     for j in 1..s.n() {
         let d = s.cell.min_image(s.position(0).sub(s.position(j))).norm()
         assert d > shell - 1e-9

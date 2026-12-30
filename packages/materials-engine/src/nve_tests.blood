@@ -164,7 +164,7 @@ test "nonfinite_step_is_not_counted" {
     let a = start(4, mat.config.Neighbors.Direct, 1.0e3)?
     let s = move a.1
     let failed = false
-    let done = 0
+    let done: u64 = 0
     for _ in 0..20 {
         let r = try mat.nve.step(mut s, a.0)
         if r is .Err(_) {

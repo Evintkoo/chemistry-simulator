@@ -1,0 +1,75 @@
+namespace mat.neighbors
+
+priv fn cube(l: f64) -> mat.cell.Cell { mat.cell.Cell { lx: l, ly: l, lz: l } }
+
+priv fn pairs(v: mat.neighbors.Verlet, i: u64, j: u32) -> u64 {
+    let count = 0
+    for k in v.start[i]..v.start[i + 1] {
+        if v.j[k] == j { count = count + 1 }
+    }
+    count
+}
+
+test "verlet_matches_direct_small_box" {
+    // Edge 6 with rc + skin = 2.8 gives exactly two bins per axis.
+    let cell = cube(6.0)
+    let lj = mat.lj.Lj.new(1.0, 1.0, 2.5, mat.lj.Cutoff.Truncate)?
+    let pos: Vec<f64> = Vec.new<f64>()
+    for ix in 0..4 {
+        for iy in 0..4 {
+            for iz in 0..4 {
+                pos.push(1.5 * ix.to_f64() + 0.05 * iy.to_f64())
+                pos.push(1.5 * iy.to_f64() + 0.05 * iz.to_f64())
+                pos.push(1.5 * iz.to_f64() + 0.05 * ix.to_f64())
+            }
+        }
+    }
+    let images: Vec<i32> = Vec.filled(pos.len(), 0i32)
+    let v = mat.neighbors.build(cell, 2.5, 0.3, pos, images)?
+    for i in 0..64 {
+        for k in v.start[i]..v.start[i + 1] {
+            assert v.j[k].to_u64() > i
+            if k > v.start[i] { assert v.j[k] > v.j[k - 1] }
+        }
+    }
+    let a = mat.forces.ForceResult.new(64)
+    let b = mat.forces.ForceResult.new(64)
+    mat.forces.direct(cell, lj, pos, mut a)?
+    mat.neighbors.forces(cell, lj, pos, v, mut b)?
+    assert a.potential == b.potential
+    assert a.virial == b.virial
+}
+
+test "rebuild_threshold" {
+    let cell = cube(10.0)
+    let skin = 0.4
+    let pos: [f64; 6] = [1.0, 1.0, 1.0, 3.0, 3.0, 3.0]
+    let images: [i32; 6] = [0, 0, 0, 0, 0, 0]
+    let v = mat.neighbors.build(cell, 2.5, skin, pos, images)?
+    let near: [f64; 6] = [1.0 + 0.49 * skin, 1.0, 1.0, 3.0, 3.0, 3.0]
+    assert !mat.neighbors.needs_rebuild(v, cell, near, images, skin)
+    let far: [f64; 6] = [1.0 + 0.51 * skin, 1.0, 1.0, 3.0, 3.0, 3.0]
+    assert mat.neighbors.needs_rebuild(v, cell, far, images, skin)
+    let d = 0.3 * skin
+    let diagonal: [f64; 6] = [1.0 + d, 1.0 + d, 1.0 + d, 3.0, 3.0, 3.0]
+    assert mat.neighbors.needs_rebuild(v, cell, diagonal, images, skin)
+}
+
+test "rebuild_across_boundary" {
+    let cell = cube(10.0)
+    let pos: [f64; 6] = [9.95, 1.0, 1.0, 3.0, 3.0, 3.0]
+    let images: [i32; 6] = [0, 0, 0, 0, 0, 0]
+    let v = mat.neighbors.build(cell, 2.5, 0.4, pos, images)?
+    let after: [f64; 6] = [0.05, 1.0, 1.0, 3.0, 3.0, 3.0]
+    let crossed: [i32; 6] = [1, 0, 0, 0, 0, 0]
+    assert !mat.neighbors.needs_rebuild(v, cell, after, crossed, 0.4)
+}
+
+test "from_ref_keeps_reference_bits" {
+    let cell = cube(10.0)
+    let ref_pos: [f64; 6] = [-9.5, 1.0, 1.0, 11.0, 1.0, 1.0]
+    let v = mat.neighbors.from_ref(cell, 2.5, 0.3, ref_pos, 4)?
+    assert v.rebuilds == 4
+    for k in 0..6 { assert v.ref_pos[k] == ref_pos[k] }
+    assert pairs(v, 0, 1) == 1
+}

@@ -1,0 +1,102 @@
+namespace mat.neighbors
+
+// Its own minimum image: the shortest of the 27 periodic copies.
+priv fn brute_distance(cell: mat.cell.Cell, pos: [f64], i: u64, j: u64) -> f64 {
+    let best = std.f64.INFINITY
+    for sx in 0..3 {
+        for sy in 0..3 {
+            for sz in 0..3 {
+                let x = pos[3 * i] - pos[3 * j] + (sx.to_f64() - 1.0) * cell.lx
+                let y = pos[3 * i + 1] - pos[3 * j + 1] + (sy.to_f64() - 1.0) * cell.ly
+                let z = pos[3 * i + 2] - pos[3 * j + 2] + (sz.to_f64() - 1.0) * cell.lz
+                let d = std.f64.sqrt(x * x + y * y + z * z)
+                if d < best { best = d }
+            }
+        }
+    }
+    best
+}
+
+priv fn brute_pairs(cell: mat.cell.Cell, pos: [f64], rc: f64) -> Vec<(u32, u32)> {
+    let out: Vec<(u32, u32)> = Vec.new<(u32, u32)>()
+    let n = pos.len() / 3
+    for i in 0..n {
+        for j in i + 1..n {
+            if brute_distance(cell, pos, i, j) < rc { out.push((i.to_u32(), j.to_u32())) }
+        }
+    }
+    out
+}
+
+priv fn neighbor_case(mut t: std.Tape) -> bool {
+    let rc = 2.5
+    let skin = 0.3
+    let n = 2 + t.pick(199)
+    let rng = core.random.Stream.open(t.draw<u64>(), core.random.TEST)
+    let reach = rc + skin
+    let cell = mat.cell.Cell {
+        lx: reach * (2.0 + 4.0 * rng.open_unit()),
+        ly: reach * (2.0 + 4.0 * rng.open_unit()),
+        lz: reach * (2.0 + 4.0 * rng.open_unit()),
+    }
+    let side = 1
+    while side * side * side < n { side = side + 1 }
+    let pos: Vec<f64> = Vec.new<f64>()
+    for i in 0..n {
+        pos.push(cell.lx * ((i % side).to_f64() + 0.2 * rng.open_unit()) / side.to_f64())
+        pos.push(cell.ly * (((i / side) % side).to_f64() + 0.2 * rng.open_unit()) / side.to_f64())
+        pos.push(cell.lz * ((i / (side * side)).to_f64() + 0.2 * rng.open_unit()) / side.to_f64())
+    }
+    let images: Vec<i32> = Vec.filled(3 * n, 0i32)
+    let built = try mat.neighbors.build(cell, rc, skin, pos, images)
+    let v = match move built {
+        .Ok(list) => list,
+        .Err(_) => return false,
+    }
+
+    // Move every atom by less than skin/2 after the build.
+    let image: [i32; 3] = [0, 0, 0]
+    for i in 0..n {
+        let dx = 2.0 * rng.open_unit() - 1.0
+        let dy = 2.0 * rng.open_unit() - 1.0
+        let dz = 2.0 * rng.open_unit() - 1.0
+        let scale = 0.49 * skin / std.f64.sqrt(3.0)
+        image[0] = 0
+        image[1] = 0
+        image[2] = 0
+        let w = cell.wrap(core.vec3.Vec3 { x: pos[3 * i] + scale * dx, y: pos[3 * i + 1] + scale * dy, z: pos[3 * i + 2] + scale * dz }, mut image)
+        pos[3 * i] = w.x
+        pos[3 * i + 1] = w.y
+        pos[3 * i + 2] = w.z
+        for k in 0..3 { images[3 * i + k] = image[k] }
+    }
+    if mat.neighbors.needs_rebuild(v, cell, pos, images, skin) { return false }
+
+    // Every active pair is listed exactly once.
+    for pair in brute_pairs(cell, pos, rc) {
+        let i = pair.0.to_u64()
+        let count = 0
+        for k in v.start[i]..v.start[i + 1] {
+            if v.j[k] == pair.1 { count = count + 1 }
+        }
+        if count != 1 { return false }
+    }
+
+    let made = try mat.lj.Lj.new(1.0, 1.0, rc, mat.lj.Cutoff.ForceShift)
+    let lj = match made {
+        .Ok(p) => p,
+        .Err(_) => return false,
+    }
+    let a = mat.forces.ForceResult.new(n)
+    let b = mat.forces.ForceResult.new(n)
+    let direct = try mat.forces.direct(cell, lj, pos, mut a)
+    let listed = try mat.neighbors.forces(cell, lj, pos, v, mut b)
+    direct.is_ok() && listed.is_ok()
+        && core.testkit.close_scaled(b.f, a.f, 0.0, 1e-10)
+        && core.testkit.close(b.potential, a.potential, 0.0, 1e-10)
+        && core.testkit.close(b.virial, a.virial, 0.0, 1e-10)
+}
+
+test "verlet equals direct over 1000 cases" {
+    verify.property(seed: 4, trials: 1000) { mut t => neighbor_case(mut t) }
+}

@@ -32,7 +32,7 @@ pub fn Cell.min_image(c: Cell, d: core.vec3.Vec3) -> core.vec3.Vec3 {
 // that the caller's finite check reports it.
 priv fn wrap_axis(x: f64, l: f64) -> (f64, i32) {
     let k = std.f64.floor(x / l)
-    if !(k > -1.0e9 && k < 1.0e9) { return (std.f64.NAN, 0) }
+    if !(k > -1.0e6 && k < 1.0e6) { return (std.f64.NAN, 0) }
     let w = x - l * k
     if w < 0.0 {
         w = w + l

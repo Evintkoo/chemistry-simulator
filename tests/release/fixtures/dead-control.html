@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Crawl instrument</title>
+<main>
+  <h1>Controls</h1>
+  <section>
+    <button type="button" id="live">Works</button>
+    <button type="button" id="dead">Does nothing</button>
+    <button type="button" aria-disabled="true" aria-describedby="why">Blocked with a reason</button>
+    <span id="why">Select a run first</span>
+    <button type="button" aria-disabled="true">Blocked without a reason</button>
+    <a href="#there">Goes somewhere</a>
+    <a href="#missing">Goes nowhere</a>
+    <label>Name <input type="text"></label>
+    <label><input type="checkbox"> Choose</label>
+    <details><summary>More</summary><p>Details</p></details>
+  </section>
+  <p id="out"></p>
+</main>
+<script>
+  document.getElementById("live").addEventListener("click", () => {
+    document.getElementById("out").textContent += "clicked";
+  });
+  addEventListener("hashchange", () => {
+    if (location.hash === "#missing") document.querySelector("h1").textContent = "Page not found";
+  });
+</script>
+</html>

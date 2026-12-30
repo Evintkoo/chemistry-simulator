@@ -8,7 +8,9 @@ async function load(path: string, modules: ReadonlyMap<"materials" | "quantum", 
   const router = createAppRouter(modules, createMemoryHistory({ initialEntries: [path] }));
   await router.load();
   const matches = router.state.matches;
-  return { matches, notFound: matches.some((m) => m.status === "notFound" || (m as { globalNotFound?: boolean }).globalNotFound === true) };
+  // notFound() thrown before load is recorded on the match that will show the page.
+  const notFound = matches.some((m) => (m as { error?: { isNotFound?: boolean } }).error?.isNotFound === true);
+  return { router, matches, notFound };
 }
 
 describe("routes", () => {
@@ -23,9 +25,10 @@ describe("routes", () => {
     expect(found.matches.at(-1)?.routeId).toBe("/$edition/reference");
   });
 
-  it("validates the run search with the shared keys and the edition extras", async () => {
+  it("validates the run search with the shared keys and the edition extras", () => {
     const module = moduleWith({ parseRunExtras: (q): Record<string, number> => (q.iso !== undefined ? { iso: 2 } : {}) });
-    const found = await load("/materials/runs/a1?frame=-1&iso=1&junk=1", new Map([["materials", module]]));
-    expect(found.matches.at(-1)?.search).toMatchObject({ view: "status", frame: 0, iso: 2 });
+    const router = createAppRouter(new Map([["materials", module]]), createMemoryHistory());
+    const validate = router.routesById["/$edition/runs/$aid"].options.validateSearch as (q: Record<string, unknown>) => object;
+    expect(validate({ frame: "-1", iso: 1, junk: "1" })).toEqual({ view: "status", frame: 0, iso: 2 });
   });
 });

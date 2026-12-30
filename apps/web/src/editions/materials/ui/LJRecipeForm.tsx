@@ -20,9 +20,9 @@ export type LJRecipeFormProps = {
 type TextField = { [K in keyof LjRaw]: LjRaw[K] extends string ? K : never }[keyof LjRaw];
 
 const TEMPLATES = [
-  { value: "nve", label: "Watch atoms move (molecular dynamics)" },
-  { value: "mc", label: "Sample by random moves (Monte Carlo)" },
-  { value: "relax", label: "Let the atoms settle (relaxation)" },
+  { value: "nve", label: "Atoms in motion (MD)" },
+  { value: "mc", label: "Random moves (Monte Carlo)" },
+  { value: "relax", label: "Settling (relaxation)" },
 ];
 const TEMPERATURES = [{ value: "0.7", label: "Cool" }, { value: "1.2", label: "Warm" }, { value: "2.5", label: "Hot" }];
 const CUTOFF_MODES = [

@@ -186,7 +186,7 @@ export function structureData(s: CanonicalStructure | QuantumStructure): StageDa
     kind: "structure",
     unit: "sigma",
     cell: [[x, 0, 0], [0, y, 0], [0, 0, z]],
-    atoms: s.atoms.positions.map((position, i) => ({ id: s.atoms.ids[i]!, position, species: "X", colorIndex: 0, radius: 0.42 })),
+    atoms: s.atoms.positions.map((position, i) => ({ id: s.atoms.ids[i]!, position, species: "atom", colorIndex: 0, radius: 0.42 })),
   };
 }
 

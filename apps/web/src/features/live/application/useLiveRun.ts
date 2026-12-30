@@ -9,6 +9,9 @@ export type LiveRun = {
   readonly history: History;
   readonly watch: LiveState | null;
   readonly seen: { readonly firstFrameAt: number | null; readonly lastFrameAt: number | null };
+  /** Whether the run has a live picture; null until the server says. */
+  readonly pictured: boolean | null;
+  /** The pause and speed in force. */
   readonly control: Control;
   readonly error: ApiError | null;
   send(event: ControlEvent): void;
@@ -21,9 +24,10 @@ const nothing = { frame: null, history: emptyHistory, watch: null, seen: { first
 
 export function useLiveRun(api: Api, attemptId: string, action: string, running: boolean): LiveRun {
   const [got, setGot] = useState<Pick<LiveRun, "frame" | "history" | "watch" | "seen">>(nothing);
-  // Null until the viewer changes something: the action, and so the default speed, is not known at first.
-  const [chosen, setControl] = useState<Control | null>(null);
-  const control = chosen ?? startControl(action);
+  // Null until the server or the viewer says: the action, and so the default speed, is not known at first.
+  const [inForce, setControl] = useState<Control | null>(null);
+  const control = inForce ?? startControl(action);
+  const [pictured, setPictured] = useState<boolean | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const attempt = useRef(attemptId);
 
@@ -33,6 +37,7 @@ export function useLiveRun(api: Api, attemptId: string, action: string, running:
       attempt.current = attemptId;
       setGot(nothing);
       setControl(null);
+      setPictured(null);
       setError(null);
     }
     if (!running) return;
@@ -46,7 +51,14 @@ export function useLiveRun(api: Api, attemptId: string, action: string, running:
         };
       }),
       (watch) => setGot((was) => ({ ...was, watch })),
-      { baseUrl: originOf(api) });
+      {
+        baseUrl: originOf(api),
+        // What the server holds replaces what was asked: it may have resumed the run by itself.
+        onControl: ({ live, paused, stepsPerSecond }) => {
+          setPictured(live);
+          if (live) setControl({ paused, stepsPerSecond });
+        },
+      });
     return () => watcher.close();
   }, [api, attemptId, running]);
 
@@ -63,5 +75,5 @@ export function useLiveRun(api: Api, attemptId: string, action: string, running:
     });
   };
 
-  return { ...got, control, error, send };
+  return { ...got, pictured, control, error, send };
 }

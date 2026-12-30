@@ -13,6 +13,12 @@ describe("stagePhase", () => {
     expect(stagePhase(input({ paused: true }))).toBe("paused");
   });
 
+  it("says a run without a live picture is running, not starting", () => {
+    expect(stagePhase(input({ framesSeen: 0, pictured: false }))).toBe("working");
+    expect(stagePhase(input({ state: "queued", framesSeen: 0, pictured: false }))).toBe("queued");
+    expect(stagePhase(input({ framesSeen: 0, pictured: true }))).toBe("starting");
+  });
+
   it("says when the run is ending, and replays every run that stored something", () => {
     expect(stagePhase(input({ state: "cancelling" }))).toBe("ending");
     expect(stagePhase(input({ state: "finalizing" }))).toBe("ending");

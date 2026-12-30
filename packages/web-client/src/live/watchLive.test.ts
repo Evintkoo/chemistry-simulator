@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type Reply, startTestServer, type TestServer } from "../../../../tests/web/testServer.ts";
-import { atomsFrame, message } from "../testdata/liveFrame.ts";
+import { atomsFrame, controlMessage, endMessage, message } from "../testdata/liveFrame.ts";
 import { createLiveReader, type LiveState, watchLive } from "./watchLive.ts";
 
 let server: TestServer | undefined;
@@ -17,31 +17,52 @@ async function start(replies: Reply[], options: { silenceMs?: number } = {}) {
   server = await startTestServer({ "GET /api/v1/attempts/a1/live": replies });
   const seen: number[] = [];
   const states: LiveState[] = [];
-  watch = watchLive("a1", (f) => seen.push(f.header.seq), (s) => states.push(s), { baseUrl: server.url, retryMs: 10, ...options });
-  return { seen, states };
+  const controls: unknown[] = [];
+  watch = watchLive("a1", (f) => seen.push(f.header.seq), (s) => states.push(s),
+    { baseUrl: server.url, retryMs: 10, onControl: (c) => controls.push(c), ...options });
+  return { seen, states, controls };
 }
 
 describe("createLiveReader", () => {
   it("joins split chunks and keeps only the newest frame", () => {
     const read = createLiveReader();
     const bytes = join(message(null), message(atomsFrame(1)), message(atomsFrame(2)));
-    expect(read(bytes.subarray(0, 6))).toEqual({ messages: 1, frame: null });
+    expect(read(bytes.subarray(0, 6))).toEqual({ messages: 1, frame: null, controls: [], ended: false });
     const rest = read(bytes.subarray(6));
     expect(rest.messages).toBe(2);
     expect(rest.frame).toEqual(atomsFrame(2));
   });
 
+  it("reads the control state and the end of the run apart from the frames", () => {
+    const held = { live: true, paused: true, stepsPerSecond: 600 };
+    const got = createLiveReader()(join(controlMessage(held), message(atomsFrame(1)), endMessage()));
+    expect(got).toEqual({ messages: 3, frame: atomsFrame(1), controls: [held], ended: true });
+  });
+
   it("refuses an impossible length", () => {
-    expect(() => createLiveReader()(Uint8Array.of(255, 255, 255, 255))).toThrow();
+    expect(() => createLiveReader()(Uint8Array.of(254, 255, 255, 255))).toThrow();
   });
 });
 
 describe("watchLive", () => {
-  it("delivers each new frame once and ends with the stream", async () => {
-    const { seen, states } = await start([{ status: 200, bytes: [...join(message(null), message(atomsFrame(7)))] }]);
+  it("delivers each new frame once and ends at the end message", async () => {
+    const { seen, states } = await start([{ status: 200, bytes: [...join(message(null), message(atomsFrame(7)), endMessage())] }]);
     await expect.poll(() => states.at(-1)).toBe("ended");
     expect(seen).toEqual([7]);
     expect(states).toEqual(["connecting", "live", "ended"]);
+  });
+
+  it("treats a stream closed without the end message as lost, and does not deliver a frame twice", async () => {
+    const running = { live: true, paused: false, stepsPerSecond: 600 };
+    const resumed = { live: true, paused: false, stepsPerSecond: 0 };
+    const { seen, states, controls } = await start([
+      { status: 200, bytes: [...join(controlMessage(running), message(atomsFrame(1)))] },
+      { status: 200, bytes: [...join(controlMessage(resumed), message(atomsFrame(1)), message(atomsFrame(2)), endMessage())] },
+    ]);
+    await expect.poll(() => states.at(-1)).toBe("ended");
+    expect(states).toContain("reconnecting");
+    expect(seen).toEqual([1, 2]);
+    expect(controls).toEqual([running, resumed]);
   });
 
   it("retries a busy server and gives up on a refusal", async () => {
@@ -52,7 +73,7 @@ describe("watchLive", () => {
   });
 
   it("reconnects when the stream stays silent", async () => {
-    const { states } = await start([{ status: 200, hang: true }, { status: 200, bytes: [...message(atomsFrame(1))] }], { silenceMs: 50 });
+    const { states } = await start([{ status: 200, hang: true }, { status: 200, bytes: [...join(message(atomsFrame(1)), endMessage())] }], { silenceMs: 50 });
     await expect.poll(() => states.at(-1)).toBe("ended");
     expect(states).toEqual(["connecting", "reconnecting", "live", "ended"]);
   });

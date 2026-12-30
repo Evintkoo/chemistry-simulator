@@ -6,7 +6,8 @@ import "./molecules.css";
 
 export type TransportBarProps = {
   readonly paused: boolean;
-  onPausedChange(paused: boolean): void;
+  /** Absent: there is nothing to hold, so no Play or Pause button. */
+  onPausedChange?: ((paused: boolean) => void) | undefined;
   /** For example 0.5x, 1x, full speed. */
   readonly speed?: { readonly value: string; readonly options: readonly Option[]; onChange(value: string): void };
   /** Replay: a scrubber over stored frames. */
@@ -21,10 +22,12 @@ export type TransportBarProps = {
 export function TransportBar(p: TransportBarProps) {
   return (
     <div className="ui-transport" role="group" aria-label="Playback">
-      <button type="button" className="ui-btn ui-play" data-variant="primary" disabled={p.disabled} onClick={() => p.onPausedChange(!p.paused)}>
-        <span aria-hidden="true" className={p.paused ? "ui-icon-play" : "ui-icon-pause"} />
-        {p.paused ? "Play" : "Pause"}
-      </button>
+      {p.onPausedChange && (
+        <button type="button" className="ui-btn ui-play" data-variant="primary" disabled={p.disabled} onClick={() => p.onPausedChange?.(!p.paused)}>
+          <span aria-hidden="true" className={p.paused ? "ui-icon-play" : "ui-icon-pause"} />
+          {p.paused ? "Play" : "Pause"}
+        </button>
+      )}
       {p.scrubber ? (
         <label className="ui-scrubber">
           <span className="sr-only">Frame</span>

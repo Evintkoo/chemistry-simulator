@@ -4,7 +4,7 @@ import { allowedActions, canResume } from "./attemptActions.ts";
 
 it.each<[AttemptState, boolean, boolean]>([
   ["queued", true, false], ["starting", true, false], ["running", true, false], ["cancelling", false, false],
-  ["finalizing", false, false], ["succeeded", false, true], ["failed", false, true], ["cancelled", false, true],
+  ["finalizing", false, false], ["succeeded", false, false], ["failed", false, true], ["cancelled", false, true],
   ["interrupted", false, true], ["nonconverged", false, true],
 ])("%s", (state, cancel, retry) => {
   expect(allowedActions(state)).toEqual({ cancel, retry });

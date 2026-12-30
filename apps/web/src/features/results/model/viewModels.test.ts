@@ -37,7 +37,7 @@ describe("toMonitorProps", () => {
 
   it.each<[AttemptState, boolean, boolean, boolean]>([
     ["queued", true, false, false], ["running", true, false, false], ["cancelling", false, false, false],
-    ["succeeded", false, true, false], ["cancelled", false, true, true],
+    ["succeeded", false, false, false], ["cancelled", false, true, true],
   ])("%s", (state, canCancel, canRetry, canResume) => {
     expect(toMonitorProps(view({ state }))).toMatchObject({ canCancel, canRetry, canResume, denyReason: null });
   });

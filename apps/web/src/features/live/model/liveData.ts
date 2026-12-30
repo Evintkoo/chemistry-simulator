@@ -48,6 +48,12 @@ export function tiles(frame: FrameFacts): Tile[] {
   return [step, ...time, ...values];
 }
 
+/** What a run without a live picture can still say: how far it is. */
+export function progressTiles(action: string, progress: { step: number; total: number | null } | null): Tile[] {
+  if (progress === null) return [];
+  return [{ id: "step", label: STEP_NAME[action] ?? "Step", value: progress.step, unit: progress.total === null ? "" : `of ${progress.total}` }];
+}
+
 export type History = { readonly seq: number; readonly frames: readonly FrameFacts[] };
 export const emptyHistory: History = { seq: 0, frames: [] };
 const MOST = 600;

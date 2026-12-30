@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
+import { LIVE_DEFAULT_SPEED } from "@bstudio/contracts";
+import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, JobResponse, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
 import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, RunStatus, Spinner } from "@bstudio/ui";
 import { Tabs } from "radix-ui";
 import { ResultsTable, ScientificChart } from "@bstudio/ui-science";
@@ -195,9 +196,23 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
   if (!stream) return <Spinner label="Loading" />;
   const { snapshot } = stream;
   if (snapshot.edition !== edition) return <RouteNotFound />;
+  // A run a person starts is watched; only some actions have something to show.
+  const speed = Object.hasOwn(LIVE_DEFAULT_SPEED, snapshot.action)
+    ? LIVE_DEFAULT_SPEED[snapshot.action as keyof typeof LIVE_DEFAULT_SPEED] : null;
+  const open = (job: JobResponse) => onNavigate(`/${edition}/runs/${job.attempt.id}`);
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(
     () => sendOnce(intents, `${path}:${attemptId}`, (idempotencyKey) => api[path](attemptId, { idempotencyKey })),
-    (job) => onNavigate(`/${edition}/runs/${job.attempt.id}`),
+    async (job) => {
+      // Retry and resume take no live flag, so the picture is asked for while the new attempt waits. A refusal
+      // leaves a run without a picture, which the run page says.
+      if (speed !== null) await api.setLiveControl(job.attempt.id, { paused: false, stepsPerSecond: speed });
+      open(job);
+    },
+  );
+  const runAgain = () => void action.run(
+    () => sendOnce(intents, `again:${attemptId}`, (idempotencyKey) => api.submitJob(
+      snapshot.projectId, { recipeId: snapshot.recipeId, ...(speed === null ? {} : { live: true }) }, { idempotencyKey })),
+    open,
   );
   const { series, warnings, connectivity } = stream;
   const manifest = artifacts.data?.manifest ?? null;
@@ -207,12 +222,12 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
     onRetry: () => follow("retryAttempt"),
     onResume: () => follow("resumeAttempt"),
   };
-  const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused });
+  const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused, pictured: live.pictured });
   const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
   const ended = (parts: StageParts) => (
     <RunStage label={label} parts={{ ...parts, arrived: live.history.frames.length > 0, panel: (
       <>
-        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onCompare={onCompare}
+        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onAgain={runAgain} onCompare={onCompare}
           onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
         <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
         {parts.panel}

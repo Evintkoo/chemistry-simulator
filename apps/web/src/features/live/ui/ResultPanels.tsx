@@ -7,8 +7,10 @@ import { verdictOf } from "../model/runStage.ts";
 
 const MOST = 6;
 
-export function VerdictPanel({ snapshot, monitor, onRetry, onResume, onSettings, onCompare }: {
-  readonly snapshot: AttemptSnapshot; readonly monitor: MonitorProps; onRetry(): void; onResume(): void; onSettings(): void;
+export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, onSettings, onCompare }: {
+  readonly snapshot: AttemptSnapshot; readonly monitor: MonitorProps; onRetry(): void;
+  /** Submits the recipe of a succeeded run as a new job. */
+  onAgain(): void; onResume(): void; onSettings(): void;
   /** Absent where there is nothing to compare from. */
   onCompare?: (() => void) | undefined;
 }) {
@@ -19,11 +21,8 @@ export function VerdictPanel({ snapshot, monitor, onRetry, onResume, onSettings,
       <p role="status"><strong>{verdict.title}.</strong> {verdict.next}</p>
       <div className="ui-row">
         {monitor.canResume && <Button variant="primary" onPress={onResume}>Resume</Button>}
-        {monitor.canRetry && (
-          <Button variant={monitor.canResume ? "secondary" : "primary"} onPress={onRetry}>
-            {snapshot.state === "succeeded" ? "Run again" : "Retry"}
-          </Button>
-        )}
+        {monitor.canRetry && <Button variant={monitor.canResume ? "secondary" : "primary"} onPress={onRetry}>Retry</Button>}
+        {snapshot.state === "succeeded" && monitor.denyReason === null && <Button variant="primary" onPress={onAgain}>Run again</Button>}
         {snapshot.action !== "analyze" && snapshot.action !== "field" && <Button variant="secondary" onPress={onSettings}>Change settings</Button>}
         {onCompare && snapshot.validity === "accepted" && <Button variant="secondary" onPress={onCompare}>Compare</Button>}
       </div>

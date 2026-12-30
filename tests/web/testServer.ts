@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
-import type { StreamEvent } from "../../packages/contracts/src/api.ts";
+import type { LiveControlState, StreamEvent } from "../../packages/contracts/src/api.ts";
 
 /** One scripted answer. `bytes` may be a number array: browser tests cannot send typed arrays to the server. */
 export type Reply = {
@@ -12,8 +12,9 @@ export type Reply = {
   bytes?: Uint8Array | readonly number[];
   sse?: readonly StreamEvent[];
   hang?: true;
-  /** The live preview: these frame files (from the repository root), one every `everyMs`, then the stream stays open. */
-  live?: { files: readonly string[]; everyMs: number };
+  /** The live preview: the control state, then these frame files (from the repository root), one every `everyMs`,
+   *  then the end message if `end`, else the stream stays open. */
+  live?: { files: readonly string[]; everyMs: number; control?: LiveControlState; end?: true };
 };
 /** Keyed by "METHOD /path" (the literal path, no query). Replies are used in order; the last one repeats. */
 export type Routes = Record<string, readonly Reply[]>;
@@ -152,14 +153,19 @@ export async function startTestServer(routes: Routes): Promise<TestServer> {
       res.on("close", () => streams.delete(res));
       res.writeHead(reply.status, { "Content-Type": "application/octet-stream", ...headers });
       res.flushHeaders();
+      const send = (payload: Buffer, length = payload.length) => {
+        const prefix = Buffer.alloc(4);
+        prefix.writeUInt32LE(length);
+        res.write(Buffer.concat([prefix, payload]));
+      };
+      if (reply.live.control !== undefined) send(Buffer.from(JSON.stringify(reply.live.control)));
       for (const file of reply.live.files) {
         if (res.destroyed) return;
-        const frame = readFileSync(new URL(`../../${file}`, import.meta.url));
-        const length = Buffer.alloc(4);
-        length.writeUInt32LE(frame.length);
-        res.write(Buffer.concat([length, frame]));
+        send(readFileSync(new URL(`../../${file}`, import.meta.url)));
         await new Promise((resolve) => setTimeout(resolve, reply.live!.everyMs));
       }
+      // LIVE_END: the run is final.
+      if (reply.live.end) res.end(Buffer.from([255, 255, 255, 255]));
       return;
     }
     if (reply.bytes !== undefined) {

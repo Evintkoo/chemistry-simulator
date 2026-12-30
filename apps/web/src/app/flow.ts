@@ -5,7 +5,7 @@ import { err, ok, type Result } from "@bstudio/domain-core";
 import type { ReadErrorCode, createArtifactClient } from "@bstudio/ui-science";
 import type { Api, ApiError } from "@bstudio/web-client";
 
-export type ApiCall = Exclude<keyof Api, "log" | "eventsUrl" | "artifactDataUrl" | "exportDownloadUrl" | "liveUrl" | "setLiveControl">;
+export type ApiCall = Exclude<keyof Api, "log" | "eventsUrl" | "artifactDataUrl" | "exportDownloadUrl" | "liveUrl" | "getLiveControl" | "setLiveControl">;
 export type Effect = { call: ApiCall | "rows"; args: readonly unknown[] };
 export type Reply = Result<unknown, ApiError>;
 export type Flow<T> = (replies: readonly Reply[]) => { effect: Effect } | { done: T } | { error: ApiError };

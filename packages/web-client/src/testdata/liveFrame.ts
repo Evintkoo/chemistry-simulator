@@ -31,3 +31,9 @@ export function message(frame: Uint8Array | null): Uint8Array {
   if (frame !== null) bytes.set(frame, 4);
   return bytes;
 }
+
+/** The message that says the run is final (LIVE_END). */
+export const endMessage = (): Uint8Array => Uint8Array.of(255, 255, 255, 255);
+
+/** The control state in force, as it travels in the live stream. */
+export const controlMessage = (state: object): Uint8Array => message(new TextEncoder().encode(JSON.stringify(state)));

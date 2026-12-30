@@ -48,6 +48,7 @@ const rows: Row[] = [
   { route: "GET /preferences", call: (a) => a.getPreferences(), path: "/preferences" },
   { route: "PATCH /preferences", call: (a) => a.updatePreferences({ theme: "dark" }, { ifMatch: 1 }), path: "/preferences", headers: { "if-match": "1" }, body: { theme: "dark" } },
   { route: "POST /diagnostics/export", call: (a) => a.exportDiagnostics({ attemptIds: [] }), path: "/diagnostics/export", body: { attemptIds: [] } },
+  { route: "GET /attempts/:aid/live-control", call: (a) => a.getLiveControl("a1"), path: "/attempts/a1/live-control" },
   { route: "PUT /attempts/:aid/live-control", call: (a) => a.setLiveControl("a1", { paused: true, stepsPerSecond: 0 }), path: "/attempts/a1/live-control", body: { paused: true, stepsPerSecond: 0 } },
   { route: "GET /health/live", call: (a) => a.healthLive(), path: "/health/live" },
   { route: "GET /health/ready", call: (a) => a.healthReady(), path: "/health/ready" },

@@ -91,6 +91,62 @@ it("follows a retry and a resume to the new attempt", async () => {
   }
 });
 
+it("runs a finished run again as a new job of the same recipe, watched", async () => {
+  const run = { ...attemptSucceeded, action: "md" };
+  const went: string[] = [];
+  const app = await renderApp(
+    <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: run }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: artifactListMd }],
+      [`POST /api/v1/projects/${run.projectId}/jobs`]: [{ status: 202, json: jobResponse }],
+    },
+  );
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect.poll(() => went).toEqual([`/${run.edition}/runs/${jobResponse.attempt.id}`]);
+  const posts = (await app.requests()).filter((r) => r.method === "POST");
+  expect(posts.map((r) => [r.path, r.body])).toEqual([[`/api/v1/projects/${run.projectId}/jobs`, { recipeId: run.recipeId, live: true }]]);
+});
+
+it("asks for a live picture of a retried run", async () => {
+  const run = { ...attemptSucceeded, state: "failed" as const, validity: null, action: "md" };
+  const went: string[] = [];
+  const again = `/api/v1/attempts/${jobResponse.attempt.id}/live-control`;
+  const app = await renderApp(
+    <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: run }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`POST ${base}/retry`]: [{ status: 202, json: jobResponse }],
+      [`PUT ${again}`]: [{ status: 204 }],
+    },
+  );
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => went).toHaveLength(1);
+  expect((await sent(app, "PUT", again)).length).toBe(1);
+  expect((await app.requests()).find((r) => r.method === "PUT")!.body).toEqual({ paused: false, stepsPerSecond: 600 });
+});
+
+it("shows the progress of a run that has no live picture", async () => {
+  const running = { ...attemptSucceeded, action: "md", state: "running" as const, validity: null, progress: { step: 400, total: 1000 } };
+  await renderApp(
+    <RunRoute edition={running.edition} attemptId={running.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: running }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`GET ${base}/live`]: [{ status: 200, live: { files: [], everyMs: 1, control: { live: false, paused: false, stepsPerSecond: 0 } } }],
+    },
+  );
+  await expect.element(page.getByText("Running", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("group", { name: "Step" })).toHaveTextContent("Step400of 1000");
+  await expect.element(page.getByRole("progressbar", { name: "Run progress" })).toHaveAttribute("aria-valuenow", "0.4");
+  expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();
+  expect(page.getByRole("radio", { name: "Full speed" }).query()).toBeNull();
+});
+
 it("shows the live frames with their numbers and sends pause, speed and cancel", async () => {
   const running = { ...attemptSucceeded, edition: "quantum" as const, action: "scf" as const, state: "running" as const, validity: null };
   const frames = [1, 2, 3, 4, 5].map((n) => `fixtures/analytic/live/h2o-631g/frame-00${n}.bin`);
@@ -100,7 +156,7 @@ it("shows the live frames with their numbers and sends pause, speed and cancel",
       [`GET ${base}`]: [{ status: 200, json: running }],
       [`GET ${base}/events`]: [{ status: 200, sse: [] }],
       [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
-      [`GET ${base}/live`]: [{ status: 200, live: { files: frames, everyMs: 20 } }],
+      [`GET ${base}/live`]: [{ status: 200, live: { files: frames, everyMs: 20, control: { live: true, paused: false, stepsPerSecond: 1.5 } } }],
       [`PUT ${base}/live-control`]: [{ status: 204 }],
       [`POST ${base}/cancel`]: [{ status: 202, json: running }],
     },

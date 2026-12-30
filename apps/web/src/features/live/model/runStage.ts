@@ -1,14 +1,20 @@
 // What the run page's one stage is showing, and what to say about the result. Pure.
 import type { AttemptState, Validity, ValidityState } from "@bstudio/contracts";
 
-export type StagePhase = "queued" | "starting" | "live" | "paused" | "ending" | "replay" | "failed";
-export type StageInput = { readonly state: AttemptState; readonly framesSeen: number; readonly paused: boolean };
+export type StagePhase = "queued" | "starting" | "working" | "live" | "paused" | "ending" | "replay" | "failed";
+export type StageInput = {
+  readonly state: AttemptState; readonly framesSeen: number; readonly paused: boolean;
+  /** Whether the run has a live picture; null or absent until the server says. */
+  readonly pictured?: boolean | null;
+};
 
-export function stagePhase({ state, framesSeen, paused }: StageInput): StagePhase {
+export function stagePhase({ state, framesSeen, paused, pictured }: StageInput): StagePhase {
   switch (state) {
     case "queued": return "queued";
     case "starting": return "starting";
-    case "running": return framesSeen === 0 ? "starting" : paused ? "paused" : "live";
+    case "running":
+      if (pictured === false) return "working";
+      return framesSeen === 0 ? "starting" : paused ? "paused" : "live";
     case "cancelling":
     case "finalizing": return "ending";
     case "failed":

@@ -282,7 +282,8 @@ def execute(stack: Stack, args: argparse.Namespace) -> int:
             with tarfile.open(fileobj=buffer, mode="w") as tar:
                 for name, path in puts:
                     tar.add(path, arcname=name)
-            stack.checked(*in_engine, "tar", "-xf", "-", "-C", directory, input=buffer.getvalue())
+            # As root tar would hand the files to the host user, which it then may not chmod (no FOWNER).
+            stack.checked(*in_engine, "tar", "-xf", "-", "--no-same-owner", "-C", directory, input=buffer.getvalue())
         parents = [f"{directory}/{Path(name).parent}" for name, _ in gets]
         if parents:
             stack.checked(*in_engine, "mkdir", "-p", *parents)

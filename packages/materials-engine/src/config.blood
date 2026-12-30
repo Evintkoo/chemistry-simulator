@@ -192,7 +192,14 @@ priv fn check(c: MatConfig) fails { core.errors.SimError } {
 /// Decodes and validates config bytes.
 pub fn decode(bytes: [u8]) -> MatConfig fails { core.errors.SimError } {
     let text = try { std.text.from_utf8_slice(bytes)? } catch { _ => fail shape("config") }
-    let c: MatConfig = try { std.json.decode<MatConfig>(text)? } catch { _ => fail shape("config") }
+    // A number where an f64 is wanted is only refused when it overflows (1e400).
+    let c: MatConfig = try { std.json.decode<MatConfig>(text)? } catch {
+        e => if e.expected == "f64" && e.found is .Number {
+            fail core.errors.SimError.NonFinite { at: "config", step: 0 }
+        } else {
+            fail shape("config")
+        },
+    }
     check(c)?
     c
 }

@@ -112,3 +112,50 @@ test "nist_table" {
         }
     }
 }
+
+@derive(std.Json)
+priv struct ShortRun {
+    cell: Vec<f64>,
+    positions: Vec<Vec<f64>>,
+    velocities: Vec<Vec<f64>>,
+    dt: f64,
+    steps: u64,
+    final_positions: Vec<Vec<f64>>,
+    final_energy_total: f64,
+}
+
+test "lammps_short_nve" {
+    provide { std.sys.Host } {
+        let file = "fixtures/reference/materials/lammps/nve256_force_shift_rc2.5.json"
+        let f: ShortRun = std.json.decode<ShortRun>(std.sys.Fs.read_text(file)?)?
+        assert f.steps == 100
+        let box_ = mat.cell.Cell.new(f.cell)?
+        let lj = mat.lj.Lj.new(1.0, 1.0, 2.5, mat.lj.Cutoff.ForceShift)?
+        let pos = flat(f.positions)
+        let vel = flat(f.velocities)
+        let images: Vec<i32> = Vec.filled(pos.len(), 0i32)
+        let list = mat.neighbors.build(box_, 2.5, 0.3, pos, images)?
+        let force = mat.forces.ForceResult.new(pos.len() / 3)
+        mat.neighbors.forces(box_, lj, pos, list, mut force)?
+        for _ in 0..f.steps {
+            mat.nve.half_kick_drift(mut vel, mut pos, mut images, force.f, 1.0, f.dt, box_)
+            if mat.neighbors.needs_rebuild(list, box_, pos, images, 0.3) {
+                list = mat.neighbors.build(box_, 2.5, 0.3, pos, images)?
+            }
+            mat.neighbors.forces(box_, lj, pos, list, mut force)?
+            mat.nve.half_kick(mut vel, force.f, 1.0, f.dt)
+        }
+        let want = flat(f.final_positions)
+        assert want.len() == pos.len()
+        for i in 0..pos.len() / 3 {
+            let d = box_.min_image(core.vec3.Vec3 {
+                x: pos[3 * i] - want[3 * i],
+                y: pos[3 * i + 1] - want[3 * i + 1],
+                z: pos[3 * i + 2] - want[3 * i + 2],
+            })
+            assert d.norm() <= 1e-8
+        }
+        let total = force.potential + mat.observables.kinetic(vel, 1.0)
+        assert core.testkit.close(total, f.final_energy_total, 1e-10, 1e-8)
+    }
+}

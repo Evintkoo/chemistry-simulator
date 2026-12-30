@@ -50,7 +50,7 @@ async function activate(page: Page, name: string | RegExp, role: "button" | "lin
   await expect(target).toBeVisible();
   // WebKit reaches links with Alt+Tab.
   const tab = page.context().browser()!.browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
-  for (let i = 0; i < 200 && !(await target.evaluate("(node) => node === document.activeElement")); i++) await page.keyboard.press(tab);
+  for (let i = 0; i < 200 && !(await target.evaluate((node) => node === document.activeElement)); i++) await page.keyboard.press(tab);
   await expect(target).toBeFocused();
   await page.keyboard.press("Enter");
 }

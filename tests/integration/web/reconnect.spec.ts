@@ -12,10 +12,16 @@ const sent = async (attemptId: string) =>
   (await stack("sql", `select body->>'step' from app.events where attempt_id = '${attemptId}' and kind = 'metrics' order by seq`))
     .split("\n").filter((l) => l !== "").map((step) => `Step ${step}`);
 
+/** Minutes of work with few frames, so that it is still running after a 30 s outage. */
+const OUTLASTS_THE_TEST = {
+  ...mdParameters(1_000_000),
+  sampling: { warmup_steps: 0, thermo_stride: 1000, trajectory_stride: 10_000 },
+};
+
 async function start(seed: number) {
   const project = await newProject("materials", "W06-03");
   const structure = await unwrap(api().createStructure(project.id, { source: "inline", structure: fcc(4), parentId: null }));
-  const job = await submit(project.id, { structureId: structure.id, action: "md", seed, parameters: mdParameters(100_000), inputs: [] });
+  const job = await submit(project.id, { structureId: structure.id, action: "md", seed, parameters: OUTLASTS_THE_TEST, inputs: [] });
   return { projectId: project.id, attemptId: job.attempt.id };
 }
 

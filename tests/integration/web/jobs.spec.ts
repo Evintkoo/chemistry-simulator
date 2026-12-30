@@ -25,6 +25,8 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
   const molecule = await unwrap(api().createStructure(quantum.id, { source: "inline", structure: h2(), parentId: null }));
   const scf = (await submit(quantum.id, { structureId: molecule.id, action: "scf", seed: 1, parameters: scfParameters(), inputs: [] })).attempt.id;
 
+  // Cancelled while still queued: once the slot is free it would run, and then it could be resumed.
+  await unwrap(api().cancelAttempt(queued));
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await waitForState(page, "cancelled", 30_000);
   await page.getByRole("button", { name: "Resume" }).click();
@@ -34,7 +36,6 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
   const resumed = page.url().split("/").at(-1)!.split("?")[0];
   await unwrap(api().cancelAttempt(resumed));
 
-  await unwrap(api().cancelAttempt(queued));
   await openRun(page, "materials", queued);
   await waitForState(page, "cancelled", 30_000);
   const before = await jobs(materials.id);

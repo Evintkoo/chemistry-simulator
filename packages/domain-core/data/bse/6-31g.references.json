@@ -1,0 +1,310 @@
+[
+  {
+    "elements": [
+      "1"
+    ],
+    "reference_info": [
+      {
+        "reference_data": [
+          [
+            "ditchfield1971a",
+            {
+              "_entry_type": "article",
+              "authors": [
+                "Ditchfield, R.",
+                "Hehre, W. J.",
+                "Pople, J. A."
+              ],
+              "doi": "10.1063/1.1674902",
+              "journal": "J. Chem. Phys.",
+              "pages": "724-728",
+              "title": "Self-Consistent Molecular-Orbital Methods. IX. An Extended Gaussian-Type Basis for Molecular-Orbital Studies of Organic Molecules",
+              "volume": "54",
+              "year": "1971"
+            }
+          ]
+        ],
+        "reference_description": "31G Split-valence basis set for H,He"
+      }
+    ]
+  },
+  {
+    "elements": [
+      "2"
+    ],
+    "reference_info": [
+      {
+        "reference_data": [
+          [
+            "gaussian09e01",
+            {
+              "_entry_type": "misc",
+              "authors": [
+                "Frisch, M. J.",
+                "Trucks, G. W.",
+                "Schlegel, H. B.",
+                "Scuseria, G. E.",
+                "Robb, M. A.",
+                "Cheeseman, J. R.",
+                "Scalmani, G.",
+                "Barone, V.",
+                "Mennucci, B.",
+                "Petersson, G. A.",
+                "Nakatsuji, H.",
+                "Caricato, M.",
+                "Li, X.",
+                "Hratchian, H. P.",
+                "Izmaylov, A. F.",
+                "Bloino, J.",
+                "Zheng, G.",
+                "Sonnenberg, J. L.",
+                "Hada, M.",
+                "Ehara, M.",
+                "Toyota, K.",
+                "Fukuda, R.",
+                "Hasegawa, J.",
+                "Ishida, M.",
+                "Nakajima, T.",
+                "Honda, Y.",
+                "Kitao, O.",
+                "Nakai, H.",
+                "Vreven, T.",
+                "Montgomery, J. A., Jr.",
+                "Peralta, J. E.",
+                "Ogliaro, F.",
+                "Bearpark, M.",
+                "Heyd, J. J.",
+                "Brothers, E.",
+                "Kudin, K. N.",
+                "Staroverov, V. N.",
+                "Kobayashi, R.",
+                "Normand, J.",
+                "Raghavachari, K.",
+                "Rendell, A.",
+                "Burant, J. C.",
+                "Iyengar, S. S.",
+                "Tomasi, J.",
+                "Cossi, M.",
+                "Rega, N.",
+                "Millam, M. J.",
+                "Klene, M.",
+                "Knox, J. E.",
+                "Cross, J. B.",
+                "Bakken, V.",
+                "Adamo, C.",
+                "Jaramillo, J.",
+                "Gomperts, R.",
+                "Stratmann, R. E.",
+                "Yazyev, O.",
+                "Austin, A. J.",
+                "Cammi, R.",
+                "Pomelli, C.",
+                "Ochterski, J. W.",
+                "Martin, R. L.",
+                "Morokuma, K.",
+                "Zakrzewski, V. G.",
+                "Voth, G. A.",
+                "Salvador, P.",
+                "Dannenberg, J. J.",
+                "Dapprich, S.",
+                "Daniels, A. D.",
+                "Farkas, \u00d6.",
+                "Foresman, J. B.",
+                "Ortiz, J. V.",
+                "Cioslowski, J.",
+                "Fox, D. J."
+              ],
+              "note": "Gaussian, Inc., Wallingford, CT, 2009",
+              "title": "Gaussian 09 Revision E.01"
+            }
+          ]
+        ],
+        "reference_description": "31G Split-valence basis set for H,He"
+      }
+    ]
+  },
+  {
+    "elements": [
+      "3",
+      "5"
+    ],
+    "reference_info": [
+      {
+        "reference_data": [
+          [
+            "dill1975a",
+            {
+              "_entry_type": "article",
+              "authors": [
+                "Dill, James D.",
+                "Pople, John A."
+              ],
+              "doi": "10.1063/1.430801",
+              "journal": "J. Chem. Phys.",
+              "pages": "2921-2923",
+              "title": "Self-consistent molecular orbital methods. XV. Extended Gaussian-type basis sets for lithium, beryllium, and boron",
+              "volume": "62",
+              "year": "1975"
+            }
+          ]
+        ],
+        "reference_description": "6-31G Split-valence basis set"
+      }
+    ]
+  },
+  {
+    "elements": [
+      "4"
+    ],
+    "reference_info": [
+      {
+        "reference_data": [
+          [
+            "binkley1977a",
+            {
+              "_entry_type": "article",
+              "authors": [
+                "Binkley, J. Stephen",
+                "Pople, John A."
+              ],
+              "doi": "10.1063/1.433929",
+              "journal": "J. Chem. Phys.",
+              "pages": "879-880",
+              "title": "Self-consistent molecular orbital methods. XIX. Split-valence Gaussian-type basis sets for beryllium",
+              "volume": "66",
+              "year": "1977"
+            }
+          ]
+        ],
+        "reference_description": "6-31G Split-valence basis set"
+      }
+    ]
+  },
+  {
+    "elements": [
+      "6",
+      "7",
+      "8",
+      "9"
+    ],
+    "reference_info": [
+      {
+        "reference_data": [
+          [
+            "hehre1972a",
+            {
+              "_entry_type": "article",
+              "authors": [
+                "Hehre, W. J.",
+                "Ditchfield, R.",
+                "Pople, J. A."
+              ],
+              "doi": "10.1063/1.1677527",
+              "journal": "J. Chem. Phys.",
+              "pages": "2257-2261",
+              "title": "Self-Consistent Molecular Orbital Methods. XII. Further Extensions of Gaussian-Type Basis Sets for Use in Molecular Orbital Studies of Organic Molecules",
+              "volume": "56",
+              "year": "1972"
+            }
+          ]
+        ],
+        "reference_description": "6-31G Split-valence basis set"
+      }
+    ]
+  },
+  {
+    "elements": [
+      "10"
+    ],
+    "reference_info": [
+      {
+        "reference_data": [
+          [
+            "gaussian09e01",
+            {
+              "_entry_type": "misc",
+              "authors": [
+                "Frisch, M. J.",
+                "Trucks, G. W.",
+                "Schlegel, H. B.",
+                "Scuseria, G. E.",
+                "Robb, M. A.",
+                "Cheeseman, J. R.",
+                "Scalmani, G.",
+                "Barone, V.",
+                "Mennucci, B.",
+                "Petersson, G. A.",
+                "Nakatsuji, H.",
+                "Caricato, M.",
+                "Li, X.",
+                "Hratchian, H. P.",
+                "Izmaylov, A. F.",
+                "Bloino, J.",
+                "Zheng, G.",
+                "Sonnenberg, J. L.",
+                "Hada, M.",
+                "Ehara, M.",
+                "Toyota, K.",
+                "Fukuda, R.",
+                "Hasegawa, J.",
+                "Ishida, M.",
+                "Nakajima, T.",
+                "Honda, Y.",
+                "Kitao, O.",
+                "Nakai, H.",
+                "Vreven, T.",
+                "Montgomery, J. A., Jr.",
+                "Peralta, J. E.",
+                "Ogliaro, F.",
+                "Bearpark, M.",
+                "Heyd, J. J.",
+                "Brothers, E.",
+                "Kudin, K. N.",
+                "Staroverov, V. N.",
+                "Kobayashi, R.",
+                "Normand, J.",
+                "Raghavachari, K.",
+                "Rendell, A.",
+                "Burant, J. C.",
+                "Iyengar, S. S.",
+                "Tomasi, J.",
+                "Cossi, M.",
+                "Rega, N.",
+                "Millam, M. J.",
+                "Klene, M.",
+                "Knox, J. E.",
+                "Cross, J. B.",
+                "Bakken, V.",
+                "Adamo, C.",
+                "Jaramillo, J.",
+                "Gomperts, R.",
+                "Stratmann, R. E.",
+                "Yazyev, O.",
+                "Austin, A. J.",
+                "Cammi, R.",
+                "Pomelli, C.",
+                "Ochterski, J. W.",
+                "Martin, R. L.",
+                "Morokuma, K.",
+                "Zakrzewski, V. G.",
+                "Voth, G. A.",
+                "Salvador, P.",
+                "Dannenberg, J. J.",
+                "Dapprich, S.",
+                "Daniels, A. D.",
+                "Farkas, \u00d6.",
+                "Foresman, J. B.",
+                "Ortiz, J. V.",
+                "Cioslowski, J.",
+                "Fox, D. J."
+              ],
+              "note": "Gaussian, Inc., Wallingford, CT, 2009",
+              "title": "Gaussian 09 Revision E.01"
+            }
+          ]
+        ],
+        "reference_description": "6-31G Split-valence basis set"
+      }
+    ]
+  }
+]

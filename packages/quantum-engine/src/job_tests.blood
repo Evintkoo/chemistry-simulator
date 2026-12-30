@@ -28,6 +28,15 @@ test "ctx_cancel_sends_cancelling_once" {
     }
 }
 
+test "ctx_counts_iterations" {
+    provide { std.sys.Host } {
+        let c = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+        c.iteration(record(1))?
+        c.iteration(record(2))?
+        assert c.iterations == 2
+    }
+}
+
 test "ctx_metrics_rate_limited" {
     provide { std.sys.Host } {
         provide { std.sys.Stdio.Capture } {

@@ -156,9 +156,11 @@ priv fn summary_value(summary: std.json.Value, name: str) -> f64 fails { core.er
     x
 }
 
-/// The scf run must have the same nuclei as this config, bit for bit.
-priv fn same_nuclei(summary_json: str, atoms: [qc.domain.Atom]) fails { core.errors.SimError } {
+/// The scf run must be of the same molecule as this config: the same nuclei, bit for bit, and the same
+/// number of electrons, which is what a different charge changes.
+priv fn same_molecule(summary_json: str, atoms: [qc.domain.Atom], n_electrons: u64) fails { core.errors.SimError } {
     let summary = try { std.json.Value.parse(summary_json)? } catch { _ => { fail tampered("nuclei") } }
+    if summary_value(summary, "n_electrons")? != n_electrons.to_f64() { fail tampered("charge") }
     let n = atoms.len()
     if summary.get_view("nucleus.$n.charge") is .Some(_) { fail tampered("nuclei") }
     for i in 0..n {
@@ -175,7 +177,17 @@ priv fn same_nuclei(summary_json: str, atoms: [qc.domain.Atom]) fails { core.err
     }
 }
 
-/// A density or orbital grid from an accepted SCF run of the same molecule and basis.
+/// True when `dir` already holds the manifest with this digest.
+priv fn holds_manifest(dir: str, sha256: str) -> bool needs { std.sys.Fs } {
+    try {
+        core.protocol.sha256_hex(std.sys.Fs.read(std.path.join(dir, "manifest.json"))?) == sha256
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// A density or orbital grid from an accepted SCF run of the same molecule and basis. The basis is
+/// compared through the overlap matrix.
 pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig, scf_dir: str,
     scf_manifest_sha256: str, mut ctx: qc.job.Ctx) -> str
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
@@ -185,7 +197,9 @@ pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig
         app.bqchem.config.Action.Scf => { fail core.errors.SimError.UnsupportedModel { at: "action" } }
     }
     ctx.phase("validate")?
-    let _ = qc.domain.validate(c.molecule)?
+    // Writing over the input run would destroy it, however the two directories are spelled.
+    if holds_manifest(run.out_dir, scf_manifest_sha256) { fail core.errors.SimError.Io { at: "out" } }
+    let electrons = qc.domain.validate(c.molecule)?
     let zs: Vec<u64> = []
     for a in c.molecule.atoms { zs.push(a.z) }
     qc.basis.verify(c.basis, zs)?
@@ -199,7 +213,7 @@ pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig
     if m.validity != "accepted" { fail tampered("validity") }
     // Every listed artifact is read, so that any altered file refuses the run.
     for a in m.artifacts { let _ = core.manifest.read_artifact(scf_dir, a)? }
-    same_nuclei(m.summary_json, c.molecule.atoms)?
+    same_molecule(m.summary_json, c.molecule.atoms, electrons.n_electrons)?
     let overlap = qc.oneint.overlap(aos, qc.oneint.pair_table(aos))?
     let stored = input_array(scf_dir, m, "overlap", [n, n])?
     for i in 0..stored.len() {

@@ -18,10 +18,12 @@ pub struct Ctx {
     step: str,
     /// Print each phase as a `qc.phase` line on stderr (CLI `--log-level debug`).
     debug: bool,
+    /// SCF iterations recorded so far, for `qc.run_end`.
+    iterations: u64,
 }
 
 pub fn Ctx.new(move cancel: core.cancel.Poll, move emit: Option<core.protocol.Emitter>) -> qc.job.Ctx {
-    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, step: "validate", debug: false }
+    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, step: "validate", debug: false, iterations: 0 }
 }
 
 /// Fails `Cancelled` once a cancel request is seen; the first one is acknowledged with a phase line.
@@ -75,6 +77,7 @@ pub fn Ctx.diagnostic(mut c: qc.job.Ctx, event: str, names: [str], values: [f64]
 
 /// Records one SCF iteration; sends a `metrics` event at most 5 times a second.
 pub fn Ctx.iteration(mut c: qc.job.Ctx, rec: qc.job.IterationRecord) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError } {
+    c.iterations = rec.iter
     c.diagnostic("qc.scf_iteration", ["iter", "e_total", "delta_e", "delta_p", "residual", "diis_size"],
         [rec.iter.to_f64(), rec.e_total, rec.delta_e, rec.delta_p, rec.residual, rec.diis_size.to_f64()])
     if c.emit.take() is .Some(x) {

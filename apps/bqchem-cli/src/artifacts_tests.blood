@@ -371,3 +371,35 @@ test "inspect_rejects_tampered" {
         assert app.bqchem.has_code(r, "input_integrity")
     }
 }
+
+test "field_rejects_other_charge" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        defer dir.close() ?? ()
+        let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
+        assert app.bqchem.energy(dir.path(), "scf", app.bqchem.config.sample(water, 2, "sto-3g", [1, 8])?)?.code == 0
+        let neutral = app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?
+        let r = field(dir.path(), "field", density_field(neutral, "[2,2,2]"), "scf")?
+        assert app.bqchem.has_code(r, "input_integrity")
+        assert !std.sys.Fs.exists(std.path.join(dir.path(), "field/field.bsar"))?
+    }
+}
+
+test "field_refuses_to_overwrite_its_scf" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        defer dir.close() ?? ()
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let manifest = std.path.join(dir.path(), "scf/manifest.json")
+        let before = core.protocol.sha256_hex(std.sys.Fs.read(manifest)?)
+        let config = std.path.join(dir.path(), "density.json")
+        std.sys.write_text(config, density_field(h2()?, "[2,2,2]"))?
+        let scf = std.path.join(dir.path(), "scf")
+        // The same directory, also when it is spelled differently.
+        for out in [scf.clone(), std.path.join(dir.path(), "scf/../scf")] {
+            let r = app.bqchem.cli(["field", "--config", config.clone(), "--scf", scf.clone(), "--out", out.clone()])?
+            assert app.bqchem.has_code(r, "io_error")
+        }
+        assert core.protocol.sha256_hex(std.sys.Fs.read(manifest)?) == before
+    }
+}

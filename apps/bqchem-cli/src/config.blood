@@ -132,7 +132,6 @@ priv fn options(w: Wire) -> qc.scf.Options fails { core.errors.SimError } {
     require_positive(w.scf.density_rms_tol, "scf.density_rms_tol")?
     require_positive(w.scf.residual_tol, "scf.residual_tol")?
     require_positive(w.algebra.overlap_eigenvalue_threshold, "algebra.overlap_eigenvalue_threshold")?
-    if !(w.integrals.screening_threshold >= 0.0) { fail shape_error("integrals.screening_threshold") }
     if w.scf.max_iterations < 1 || w.scf.max_iterations > MAX_ITERATIONS { fail shape_error("scf.max_iterations") }
     let o = qc.scf.Options {
         energy_tol: w.scf.energy_tol_hartree,

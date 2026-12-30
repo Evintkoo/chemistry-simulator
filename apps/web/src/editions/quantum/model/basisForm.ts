@@ -1,7 +1,7 @@
 // The designer's numbers and the request they make. The accept or refuse rules are domain-core's, as in the API.
 import type { BasisSet, Issue, QuantumStructure, RecipeInput } from "@bstudio/contracts";
 import { err, ok, type Result } from "@bstudio/domain-core";
-import { estimateConfig, validateRecipe } from "@bstudio/domain-core/recipe";
+import { estimateConfig, MAX_SCREENING, validateRecipe } from "@bstudio/domain-core/recipe";
 import type { QcRaw } from "./starter.ts";
 
 const issue = (path: string, code: string, message: string): Issue => ({ path, code, message });
@@ -41,6 +41,9 @@ export function toRecipeInput(
   for (const [key, path] of NUMBERS) {
     value[key] = raw[key].trim() === "" ? NaN : Number(raw[key]);
     if (!Number.isFinite(value[key])) issues.push(issue(path, "non_finite", `${path.slice(1)} is not a finite number`));
+  }
+  if (value.screening < 0 || value.screening > MAX_SCREENING) {
+    issues.push(issue("/integrals/screening_threshold", "invalid_value", `the screening threshold must be from 0 to ${MAX_SCREENING}`));
   }
   const set = sets.find((s) => s.name === raw.basis);
   if (!set) issues.push(issue("/basis", "unsupported_model", "unknown basis"));

@@ -98,7 +98,9 @@ priv fn check(c: app.bqchem.config.RunConfig) -> (u64, u64) fails { core.errors.
     let zs: Vec<u64> = []
     for a in c.molecule.atoms { zs.push(a.z) }
     qc.basis.verify(c.basis, zs)?
-    (qc.basis.build(c.molecule, c.basis)?.len(), electrons.n_occ)
+    let n_ao = qc.basis.build(c.molecule, c.basis)?.len()
+    qc.domain.fits_basis(electrons.n_occ, n_ao)?
+    (n_ao, electrons.n_occ)
 }
 
 priv fn validate(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError } {
@@ -279,6 +281,7 @@ priv fn compute(o: Map<str, str>, field: bool) -> u8 needs { std.sys.Fs, std.sys
         qc.job.Cancelled { .. } => 1u8,
         e => {
             app.bqchem.log.error(e, ctx.step)
+            app.bqchem.log.run_end("failed", ctx.iterations, (std.perf.now_ns() - started) / 1000000)
             1u8
         }
     }

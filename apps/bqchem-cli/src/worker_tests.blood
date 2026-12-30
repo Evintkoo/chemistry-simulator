@@ -1,13 +1,13 @@
 namespace app.bqchem
 
-priv struct Spoken { code: u8, out: str }
+priv struct Spoken { code: u8, out: str, err: str }
 
 /// The worker in-process, over the real protocol on captured stdin and stdout.
 priv fn speak(in_dir: str, out_dir: str, requests: str) -> Spoken needs { std.sys.Fs, std.sys.Clock } fails { std.Malformed } {
     provide { std.sys.Stdio.Capture } {
         std.sys.Stdio.Capture.feed_text(requests)
         let code = worker(in_dir, out_dir)
-        Spoken { code, out: std.sys.Stdio.Capture.stdout_text()? }
+        Spoken { code, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
     }
 }
 
@@ -105,6 +105,7 @@ test "request_budget_caps_config" {
         let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
         let r = speak(in_dir, out_dir, run_request("j", config, "[]", 16))?
         assert r.out.contains("budget_exceeded")
+        assert r.err.contains("\"event\":\"qc.run_end\",\"outcome\":\"failed\"")
     }
 }
 

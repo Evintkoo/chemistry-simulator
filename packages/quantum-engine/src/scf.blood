@@ -2,6 +2,8 @@ namespace qc.scf
 
 priv const DIIS_CAP: u64 = 8
 priv const GATE_LIMIT: f64 = 1.0e-8
+/// Above this, screening drops integrals that change the energy visibly.
+pub const MAX_SCREENING: f64 = 1.0e-6
 
 pub struct Options {
     energy_tol: f64,
@@ -67,6 +69,9 @@ pub fn report_drops(mut ctx: qc.job.Ctx, before: u64, after: u64, history: u64)
 
 pub fn check_options(o: qc.scf.Options) fails { core.errors.SimError } {
     if !(o.damping >= 0.0 && o.damping < 1.0) { fail core.errors.SimError.InvalidShape { at: "damping" } }
+    if !(o.screening_threshold >= 0.0 && o.screening_threshold <= MAX_SCREENING) {
+        fail core.errors.SimError.InvalidShape { at: "integrals.screening_threshold" }
+    }
 }
 
 priv fn diff(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix {
@@ -150,6 +155,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
     let aos = qc.basis.build(m, basis)?
     let n = aos.len()
     ctx.diagnostic("qc.basis_built", ["n_ao", "n_occ"], [n.to_f64(), n_occ.to_f64()])
+    qc.domain.fits_basis(n_occ, n)?
     let need = qc.memory.preflight(n, o.provider, budget_mib)?
     ctx.diagnostic("qc.memory_preflight", ["estimate_bytes", "budget_bytes"], [need.to_f64(), (budget_mib * 1048576).to_f64()])
 
@@ -233,6 +239,8 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
                 e_total = e_final
                 residual = r_final
                 done = true
+            } else {
+                ctx.phase("scf_iterate")?
             }
         }
         if !done {

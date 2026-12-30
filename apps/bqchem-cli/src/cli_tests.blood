@@ -167,3 +167,28 @@ test "benchmark_prints_repeats" {
         assert cli(["benchmark", "--config", path.clone(), "--repeats", "0"])?.code == 2
     }
 }
+
+test "too_many_electrons_refused" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let path = std.path.join(dir.path(), "anion.json")
+        // Six electrons need three orbitals; H2 in STO-3G has two basis functions.
+        std.sys.write_text(path, h2()?.replace("\"charge\":0", "\"charge\":-4"))?
+        for verb in ["validate", "estimate"] {
+            assert has_code(cli([verb.clone(), "--config", path.clone()])?, "invalid_electronic_state")
+        }
+        let r = cli(["energy", "--config", path.clone(), "--out", std.path.join(dir.path(), "out")])?
+        assert has_code(r, "invalid_electronic_state")
+    }
+}
+
+test "failed_run_logs_run_end" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let r = energy(dir.path(), "bad", h2()?.replace("\"charge\":0", "\"charge\":1"))?
+        assert r.code == 1
+        assert r.err.contains("\"event\":\"qc.run_end\",\"outcome\":\"failed\",\"iterations\":0,")
+    }
+}

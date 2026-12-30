@@ -344,3 +344,39 @@ test "first_delta_e_is_nan_only" {
         for i in 1..r.trace.len() { assert r.trace[i].delta_e.is_finite() && r.trace[i].delta_e >= 0.0 }
     }
 }
+
+/// Linear H4 at 0.3 bohr in 6-31G: the step criteria hold while the rebuilt Fock matrix moves the
+/// density by more than its tolerance, so only the final gate keeps the run from being accepted.
+test "final_gate_rejects_linear_h4" {
+    provide { std.sys.Host } {
+        let m = qc.domain.Molecule {
+            atoms: [atom(1, 1, 0.0, 0.0, 0.0), atom(2, 1, 0.0, 0.0, 0.3), atom(3, 1, 0.0, 0.0, 0.6), atom(4, 1, 0.0, 0.0, 0.9)],
+            charge: 0,
+            multiplicity: 1,
+        }
+        let ctx = context()
+        let r = qc.scf.run(m, qc.basis.pinned("6-31g")?, options(), 2048, mut ctx)?
+        assert std.slice.any(ctx.diagnostics) { line => line.contains("qc.final_check") && line.contains("\"passed\":0") }
+        assert !r.converged
+        assert r.iterations == 100
+        // The phase goes back to the iterations after a rejected check.
+        assert ctx.step == "scf_iterate"
+    }
+}
+
+priv fn screening_refused(threshold: f64) -> bool {
+    let o = options()
+    o.screening_threshold = threshold
+    try {
+        check_options(o)?
+        false
+    } catch {
+        core.errors.SimError.InvalidShape { .. } => true,
+        _ => false,
+    }
+}
+
+test "screening_threshold_range" {
+    assert !screening_refused(0.0) && !screening_refused(1.0e-6)
+    assert screening_refused(1.01e-6) && screening_refused(0.1) && screening_refused(-1.0e-12)
+}

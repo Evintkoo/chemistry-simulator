@@ -12,6 +12,8 @@ export const MAX_MEMORY_MIB = 4096;
 export const MAX_OUTPUT_BYTES = 2 * 1024 ** 3;
 export const MAX_AO = 64;
 export const MAX_GRID = 128;
+/** A larger threshold drops integrals that change the energy visibly. */
+export const MAX_SCREENING = 1e-6;
 
 /**
  * An earlier run used as input. Pass only `succeeded` and `accepted` attempts; a named input without
@@ -99,6 +101,7 @@ function outOfRange(config: Record<string, unknown>): void {
   inside(sampler.moves, 1, Infinity, "/sampler/moves");
   inside(sampler.max_steps, 1, Infinity, "/sampler/max_steps");
   inside(record(config.scf).max_iterations, 1, 1000, "/scf/max_iterations");
+  inside(record(config.integrals).screening_threshold, 0, MAX_SCREENING, "/integrals/screening_threshold");
   const shape = record(config.grid).shape;
   if (Array.isArray(shape)) for (const n of shape) inside(n, 1, MAX_GRID, "/grid/shape");
 }

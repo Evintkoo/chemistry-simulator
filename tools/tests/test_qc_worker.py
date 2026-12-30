@@ -42,10 +42,11 @@ def staged(tmp_path, config: dict, name: str = "case"):
     return in_dir, out_dir, (json.dumps(request) + "\n").encode()
 
 
-def spawn(in_dir, out_dir, request: bytes) -> subprocess.Popen:
+def spawn(in_dir, out_dir, request: bytes, log=None) -> subprocess.Popen:
     process = subprocess.Popen(
         [str(bqchem_path()), "worker", "--in", str(in_dir), "--out", str(out_dir)],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL if log is None else log.open("wb"),
     )
     process.stdin.write(request)
     process.stdin.close()
@@ -65,7 +66,8 @@ def trace_rows(path) -> list[list[float]]:
 
 def test_worker_cancels(tmp_path):
     in_dir, out_dir, request = staged(tmp_path, h32_config())
-    process = spawn(in_dir, out_dir, request)
+    log = tmp_path / "stderr.log"
+    process = spawn(in_dir, out_dir, request, log)
     watchdog = threading.Timer(60, process.kill)
     watchdog.start()
     try:
@@ -84,6 +86,9 @@ def test_worker_cancels(tmp_path):
     manifest = json.loads((out_dir / "manifest.json").read_text())
     assert manifest["validity"] == "partial" and "e_total" not in manifest["summary"]
     assert process.returncode == 0
+    ends = [r for r in map(json.loads, log.read_text().splitlines()) if r["event"] == "qc.run_end"]
+    assert [r["outcome"] for r in ends] == ["cancelled"]
+    assert ends[0]["wall_ms"] > 0
 
 
 def test_scf_metrics_shape_and_rate(tmp_path):

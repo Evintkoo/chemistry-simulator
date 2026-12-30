@@ -30,6 +30,11 @@ pub fn validate(m: qc.domain.Molecule) -> qc.domain.Electrons fails { core.error
     qc.domain.Electrons { n_electrons: n, n_occ: n / 2 }
 }
 
+/// Closed shells put two electrons in an orbital, and there are as many orbitals as basis functions.
+pub fn fits_basis(n_occ: u64, n_ao: u64) fails { core.errors.SimError } {
+    if n_occ > n_ao { fail core.errors.SimError.InvalidElectronicState { at: "charge" } }
+}
+
 /// Sum of Z_a Z_b / r_ab over nuclear pairs, in hartree.
 pub fn nuclear_repulsion(atoms: [qc.domain.Atom]) -> f64 {
     let e = 0.0f64

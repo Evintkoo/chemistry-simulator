@@ -137,3 +137,45 @@ test "energies_match_pyscf" {
         }
     }
 }
+
+/// The energy of a direct run with the largest screening threshold a config may ask for.
+priv fn screened(m: qc.domain.Molecule, basis: str, threshold: f64) -> (f64, u64)
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let o = qc.scf.Options {
+        energy_tol: 1.0e-10, density_rms_tol: 1.0e-8, residual_tol: 1.0e-8, max_iterations: 100, damping: 0.0,
+        diis: true, diis_max_coefficient: 1.0e4, overlap_threshold: 1.0e-8, provider: qc.eri.Provider.Direct,
+        screening_threshold: threshold,
+    }
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+    let r = qc.scf.run(m, qc.basis.pinned(basis)?, o, 2048, mut ctx)?
+    assert r.converged
+    let skipped = 0u64
+    for line in ctx.diagnostics {
+        if line.contains("qc.integrals_done") && !line.contains("\"skipped_quartets\":0,") { skipped = 1 }
+    }
+    (r.e_total, skipped)
+}
+
+/// At 1e-6 the reference molecules stay within 1e-7 hartree of PySCF. None of them is large enough
+/// to skip a quartet, so two waters 12 bohr apart show the same bound where screening does act.
+@tag("slow")
+test "screening_limit_keeps_energies" {
+    provide { std.sys.Host } {
+        for name in case_names() {
+            let c = load_case(name)?
+            let (e, _) = screened(molecule(c), c.basis, 1.0e-6)?
+            assert core.testkit.close(e, c.e_total, 1.0e-7, 0.0)
+        }
+        let water = load_case("h2o-631g")?
+        let pair = molecule(water)
+        for i in 0..3u64 {
+            let p = pair.atoms[i].pos
+            pair.atoms.push(qc.domain.Atom { id: i + 4, z: pair.atoms[i].z, pos: core.vec3.Vec3 { x: p.x + 12.0, y: p.y, z: p.z } })
+        }
+        let (full, none) = screened(pair, "6-31g", 0.0)?
+        let (cut, some) = screened(pair, "6-31g", 1.0e-6)?
+        assert none == 0 && some == 1
+        assert core.testkit.close(cut, full, 1.0e-7, 0.0)
+    }
+}

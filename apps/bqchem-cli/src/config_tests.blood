@@ -80,6 +80,8 @@ test "decode_rejects" {
     assert after("\"residual_tol\":1e-8", "\"residual_tol\":0")? == "invalid_shape"
     assert after("\"screening_threshold\":0.0", "\"screening_threshold\":-1")? == "invalid_shape"
     assert after("\"overlap_eigenvalue_threshold\":1e-8", "\"overlap_eigenvalue_threshold\":0")? == "invalid_shape"
+    assert after("\"screening_threshold\":0.0", "\"screening_threshold\":1e-6")? == ""
+    assert after("\"screening_threshold\":0.0", "\"screening_threshold\":1.01e-6")? == "invalid_shape"
     let h2 = sample_h2()?
     let field = sample_field(h2, "density", 0, SAMPLE_AXES, "[1,2,128]")
     assert refusal(field) == ""

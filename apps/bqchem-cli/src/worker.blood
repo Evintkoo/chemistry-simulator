@@ -65,18 +65,23 @@ priv fn finish(mut ctx: qc.job.Ctx, outcome: core.protocol.Outcome, error: Optio
     1
 }
 
-priv fn failed(mut ctx: qc.job.Ctx, e: core.errors.SimError) -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+priv fn run_end(ctx: qc.job.Ctx, outcome: str, started_ns: u64) needs { std.sys.Stdio, std.sys.Clock } {
+    app.bqchem.log.run_end(outcome, ctx.iterations, (std.perf.now_ns() - started_ns) / 1000000)
+}
+
+priv fn failed(mut ctx: qc.job.Ctx, e: core.errors.SimError, started_ns: u64) -> u8 needs { std.sys.Stdio, std.sys.Clock } {
     app.bqchem.log.error(e, ctx.step)
+    run_end(ctx, "failed", started_ns)
     finish(mut ctx, core.protocol.Outcome.Failed, .Some(e.worker_error()), .None)
 }
 
-priv fn cancelled(job: Job, mut ctx: qc.job.Ctx) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+priv fn cancelled(job: Job, mut ctx: qc.job.Ctx, started_ns: u64) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     try {
         let sha = app.bqchem.artifacts.write_cancelled(job.run, job.config.seed, ctx.diagnostics)?
-        app.bqchem.log.run_end("cancelled", 0, 0)
+        run_end(ctx, "cancelled", started_ns)
         finish(mut ctx, core.protocol.Outcome.Cancelled, .None, .Some(sha))
     } catch {
-        e => failed(mut ctx, e),
+        e => failed(mut ctx, e, started_ns),
     }
 }
 
@@ -92,16 +97,16 @@ priv fn attempt(in_dir: str, out_dir: str, job_id: str, attempt_id: str, config_
         ctx.phase("validate")?
         prepare(in_dir, out_dir, config_ref, config_sha256, inputs, budget_mib)?
     } catch {
-        e => { return failed(mut ctx, e) }
+        e => { return failed(mut ctx, e, started) }
     }
     app.bqchem.log.run_start(action_name(job.config.action), job.config.molecule.atoms.len(), config_sha256)
     try {
         let done = execute(job.run, job.config, job.scf_dir, job.scf_sha256, mut ctx)?
-        app.bqchem.log.run_end(outcome_name(done.outcome), done.iterations, (std.perf.now_ns() - started) / 1000000)
+        run_end(ctx, outcome_name(done.outcome), started)
         finish(mut ctx, done.outcome, .None, .Some(done.manifest_sha256.clone()))
     } catch {
-        qc.job.Cancelled { .. } => cancelled(job, mut ctx),
-        e => failed(mut ctx, e),
+        qc.job.Cancelled { .. } => cancelled(job, mut ctx, started),
+        e => failed(mut ctx, e, started),
     }
 }
 
@@ -129,7 +134,7 @@ pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio
             core.protocol.Request.Run { job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib, .. } => {
                 let code = if ran {
                     let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new(job_id, attempt_id)))
-                    failed(mut ctx, core.errors.SimError.UnsupportedModel { at: "second_run" })
+                    failed(mut ctx, core.errors.SimError.UnsupportedModel { at: "second_run" }, std.perf.now_ns())
                 } else {
                     attempt(in_dir, out_dir, job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib)
                 }

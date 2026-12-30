@@ -20,6 +20,8 @@ export type HomeViewProps = Omit<ProjectListProps, "items"> & {
   readonly loadError: ApiError | null;
   readonly actionError: ApiError | null;
   readonly nextCursor: string | null;
+  /** An action is under way: nothing that creates may be pressed again. */
+  readonly busy?: boolean;
   onSearch(next: ProjectsSearch): void;
   onStart(card: StarterCard): void;
   onCreate(name: string, edition: Edition): void;
@@ -30,7 +32,7 @@ export function HomeView(p: HomeViewProps) {
   const [name, setName] = useState("");
   const [edition, setEdition] = useState<Edition>("materials");
   const offline = canSubmit(p.network) ? null : "Server not reachable";
-  const blocked = offline ? { disabled: true, disabledReason: offline } : {};
+  const blocked = offline ? { disabled: true, disabledReason: offline } : { busy: p.busy === true };
   const filter = (change: Partial<ProjectsSearch>) => {
     const { cursor: _, ...rest } = { ...p.search, ...change };
     p.onSearch(rest);
@@ -104,7 +106,7 @@ export function HomeRoute({ search, modules, onSearch, onNavigate }: Props) {
   return (
     <HomeView starters={starterCards(modules)} projects={rows} retentionDays={capabilities.data?.retentionDays ?? 0}
       search={search} network={network} loadError={(list.error ?? capabilities.error) as ApiError | null}
-      actionError={action.error} nextCursor={list.data?.nextCursor ?? null} onSearch={onSearch} onReload={action.reload}
+      actionError={action.error} busy={action.busy} nextCursor={list.data?.nextCursor ?? null} onSearch={onSearch} onReload={action.reload}
       onStart={(card) => void action.run(() => card.starter.start(api), ({ to }) => onNavigate(to))}
       onCreate={(name, edition) => void action.run(() => api.createProject({ name, edition }),
         (project) => onNavigate(`/${project.edition}/projects/${project.id}`))}

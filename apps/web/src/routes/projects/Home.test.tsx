@@ -71,3 +71,14 @@ it("shows the offline notice and no rows when the server is gone", async () => {
   await expect.element(page.getByRole("button", { name: "Start Probe starter" })).toHaveAttribute("aria-disabled", "true");
   await expect.element(page.getByText(/Last confirmed/)).toBeVisible();
 });
+
+it("starts one project however often the starter is pressed", async () => {
+  let started = 0;
+  const slow = { ...starter, start: () => { started += 1; return new Promise<never>(() => {}); } };
+  await renderApp(<HomeRoute search={search} modules={new Map([["materials" as const, moduleWith({ starters: [slow] })]])}
+    onSearch={none} onNavigate={none} />);
+  const button = page.getByRole("button", { name: "Start Probe starter" });
+  await button.click();
+  await button.click({ force: true });
+  expect(started).toBe(1);
+});

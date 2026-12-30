@@ -102,6 +102,14 @@ it.each<[string, () => ReturnType<typeof planStudy>, string]>([
   expect(plan()).toMatchObject({ ok: false, error: { code: "validation", issues: [{ path, code: "invalid_study" }] } });
 });
 
+it("refuses a recipe that cannot be written as JSON instead of comparing it", () => {
+  const spoiled = structuredClone(base(h2(), scf(), QUANTUM));
+  const basis = (spoiled.config as unknown as { basis: { shells: { exponents: number[] }[] } }).basis;
+  basis.shells[0].exponents[0] = Number.NaN;
+  const got = planStudy(spoiled, h2(), { ...ids, kind: "bond_scan", distancesBohr: [1.4] });
+  expect(got).toMatchObject({ ok: false, error: { code: "validation" } });
+});
+
 it("does not turn a programming error into a refusal", () => {
   const request = { ...ids, kind: "sweep", temperatures: null } as unknown as StudyRequest;
   expect(() => planStudy(base(solid, md()), solid, request)).toThrow(TypeError);

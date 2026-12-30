@@ -66,4 +66,32 @@ describe("http", () => {
     expect(log.entries()).toHaveLength(1);
     expect(Object.keys(log.entries()[0] ?? {}).sort()).toEqual(["code", "event", "level", "route", "status", "traceId", "ts"]);
   });
+
+  it("passes on a 503 health body, and nothing else that is a 503", async () => {
+    const reply = (body: string, type = "application/json") =>
+      ({ status: 503, headers: { "content-type": type }, bytes: [...new TextEncoder().encode(body)] });
+    const cases: [ReturnType<typeof reply>, boolean][] = [
+      [reply('{"status":"unavailable","checks":{}}'), true],
+      [reply('{"status":"ok","checks":{}}'), true],
+      [reply('{"status":"ok","checks":1}'), false],
+      [reply('{"status":"down","checks":{}}'), false],
+      [reply("{"), false],
+      [reply('{"status":"ok","checks":{}}', "text/plain"), false],
+      [{ status: 503, headers: {} as { "content-type": string }, bytes: [] }, false],
+    ];
+    const { send } = await setup(Object.fromEntries(cases.map(([r], i) => [`GET /h${i}`, [r]])));
+    for (const [i, [, healthy]] of cases.entries()) {
+      const result = await send({ method: "GET", path: `/h${i}`, route: "/h", health: true });
+      expect(result.ok, `case ${i}`).toBe(healthy);
+    }
+  });
+
+  it("waits between retries on its own clock when it is given none", async () => {
+    const log = createClientLog({ level: "info", now: () => 0 });
+    const send = createHttp({ baseUrl: "http://127.0.0.1:1", fetchImpl: fetch, log, onServerVersion: () => {} });
+    const started = performance.now();
+    expect(await send({ method: "GET", path: "/x", route: "/x" })).toMatchObject({ ok: false, error: { code: "network" } });
+    // Two waits of at least half of 200 and 400 ms.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(290);
+  });
 });

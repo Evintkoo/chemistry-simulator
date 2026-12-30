@@ -90,3 +90,76 @@ it("turns polling, then stale, when nothing answers", { timeout: 30000 }, async 
   watch.close();
   expect(timers.pending.size).toBe(0);
 });
+
+it("counts a line that is not JSON as a stream error", async () => {
+  const server = await commands.startServer({ "GET /api/v1/attempts/a1/events": [{ status: 200, sse: [phase(1)] }] });
+  ids.push(server.id);
+  const { api } = client(server.url);
+  const sources: EventSource[] = [];
+  const views: StreamView[] = [];
+  const watch = watchAttempt({
+    initial: snapshot(0), api, timers: manualTimers(), now: () => 1, onState: (v) => views.push(v),
+    open: (url) => { const source = new EventSource(url); sources.push(source); return source; },
+  });
+  await expect.poll(() => views.at(-1)?.snapshot.seq).toBe(1);
+  for (let i = 0; i < 3; i += 1) sources[0]!.dispatchEvent(new MessageEvent("phase", { data: "{" }));
+  expect(views.at(-1)?.connectivity.status).toBe("polling");
+  watch.close();
+});
+
+it("opens a new source after an error reply closed the last one, and aborts what is in flight on close", async () => {
+  const server = await commands.startServer({
+    "GET /api/v1/attempts/a1/events": [{ status: 500 }],
+    "GET /api/v1/attempts/a1": [{ status: 200, hang: true }],
+  });
+  ids.push(server.id);
+  const { api } = client(server.url);
+  const timers = manualTimers();
+  let opened = 0;
+  const watch = watchAttempt({
+    initial: snapshot(0), api, timers, now: () => 1, onState: () => {},
+    open: (url) => { opened += 1; return new EventSource(url); },
+  });
+  await expect.poll(() => [...timers.pending.values()].some((t) => t.ms === 3000)).toBe(true);
+  timers.fire(3000);
+  expect(opened).toBe(2);
+  // Silence makes it ask for a snapshot, which never answers.
+  timers.fire(15000);
+  await expect.poll(async () => (await commands.serverRequests(server.id)).some((r) => r.path === "/api/v1/attempts/a1")).toBe(true);
+  // The request's own time limit passes: a failed snapshot, after which it listens for silence again.
+  timers.fire(5000);
+  await expect.poll(() => [...timers.pending.values()].some((t) => t.ms === 15000)).toBe(true);
+  timers.fire(15000);
+  await expect.poll(async () => (await commands.serverRequests(server.id)).filter((r) => r.path === "/api/v1/attempts/a1").length).toBe(2);
+  watch.close();
+  expect(timers.pending.size).toBe(0);
+});
+
+it("follows the browser going offline and online, and takes a snapshot that is ahead", async () => {
+  const server = await commands.startServer({
+    "GET /api/v1/attempts/a1/events": [{ status: 200, sse: [phase(1)] }],
+    "GET /api/v1/attempts/a1": [{ status: 200, json: snapshot(5) }],
+  });
+  ids.push(server.id);
+  const { api } = client(server.url);
+  const timers = manualTimers();
+  const sources: EventSource[] = [];
+  const views: StreamView[] = [];
+  const watch = watchAttempt({
+    initial: snapshot(0), api, timers, now: () => 1, onState: (v) => views.push(v),
+    open: (url) => { const source = new EventSource(url); sources.push(source); return source; },
+  });
+  await expect.poll(() => views.at(-1)?.snapshot.seq).toBe(1);
+  window.dispatchEvent(new Event("offline"));
+  expect(views.at(-1)?.connectivity.status).toBe("offline");
+  window.dispatchEvent(new Event("online"));
+  await expect.poll(() => sources.length).toBe(2);
+  // What the source that was closed still delivers is dropped.
+  const seen = views.length;
+  sources[0]!.dispatchEvent(new MessageEvent("phase", { data: JSON.stringify(phase(9)) }));
+  sources[0]!.dispatchEvent(new Event("error"));
+  expect(views.length).toBe(seen);
+  timers.fire(15000);
+  await expect.poll(() => views.at(-1)?.snapshot.seq).toBe(5);
+  watch.close();
+});

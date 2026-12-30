@@ -73,7 +73,8 @@ export function watchAttempt(o: {
       if (source === opened && opened.readyState === 2) {
         reopen = o.timers.set(() => {
           reopen = null;
-          if (source === opened) openSource(state.cursor.seq);
+          // Every change of source clears this timer first, so `opened` is still the source.
+          openSource(state.cursor.seq);
         }, REOPEN_MS);
       }
     });

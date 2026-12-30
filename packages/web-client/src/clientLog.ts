@@ -42,7 +42,7 @@ export function createClientLog(o: { level: ClientLevel; now(): number; print?(e
     bytes += size;
     while (events.length > MAX_EVENTS || bytes > MAX_BYTES) {
       events.shift();
-      bytes -= sizes.shift() ?? 0;
+      bytes -= sizes.shift()!;
     }
     o.print?.(entry);
   }

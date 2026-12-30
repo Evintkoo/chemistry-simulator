@@ -72,7 +72,7 @@ export function createApi(o: HttpOptions): Api {
     options: CallOptions = {},
   ): Reply<T> {
     let next = 0;
-    const path = route.replace(/:[a-z]+/g, () => encodeURIComponent(params[next++] ?? ""));
+    const path = route.replace(/:[a-z]+/g, () => encodeURIComponent(params[next++]!));
     const { idempotencyKey, ifMatch, signal } = options;
     return send<T>({
       method,

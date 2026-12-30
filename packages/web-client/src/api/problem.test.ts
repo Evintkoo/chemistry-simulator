@@ -32,4 +32,14 @@ describe("parseResponse", () => {
   it("describes a network failure", () => {
     expect(networkError()).toMatchObject({ code: "network", status: null, traceId: null, recoverable: true });
   });
+
+  it("takes a problem body without issues, and refuses JSON that is no problem", () => {
+    const { issues: _, ...bare } = p;
+    expect(parseResponse(422, "application/problem+json", JSON.stringify({ ...bare, recoverable: "yes" }))).toMatchObject({
+      ok: false, error: { issues: [], recoverable: false },
+    });
+    for (const body of ["null", "3", '{"code":"x"}', '{"code":"x","traceId":"t"}']) {
+      expect(parseResponse(422, "application/json", body)).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    }
+  });
 });

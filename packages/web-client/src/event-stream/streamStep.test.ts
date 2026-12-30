@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { metrics, phase, resync, snapshot, terminal } from "../testdata/snapshot.ts";
+import { metrics, phase, resync, snapshot, terminal, warning } from "../testdata/snapshot.ts";
 import { initialStream, type StreamEffect, type StreamInput, type StreamState, streamStep, streamView } from "./streamStep.ts";
 
 type Input = StreamInput extends infer I ? (I extends StreamInput ? Omit<I, "at"> & { at?: number } : never) : never;
@@ -138,5 +138,53 @@ describe("streamStep", () => {
     m.send(start);
     expect(m.send(input)).toEqual([close, clear]);
     expect(m.send(silence)).toEqual([]);
+  });
+
+  it("ends when the snapshot adopted after a resync, or a polled one, is terminal", () => {
+    const m = machine();
+    m.send(start);
+    m.send(ev(resync(1)));
+    expect(m.send({ type: "snapshot", snapshot: snapshot(8, { state: "succeeded" }) })).toEqual([close, clear]);
+    expect(m.send(silence)).toEqual([]);
+    const p = polling();
+    expect(p.send({ type: "snapshot", snapshot: snapshot(4, { state: "failed" }) })).toEqual([close, clear]);
+    expect(p.send({ type: "timer", id: "poll" })).toEqual([]);
+  });
+
+  it("keeps polling when the stream fails while it polls, or a resync was pending", () => {
+    const p = polling();
+    expect(p.send(streamError)).toEqual([close, retry]);
+    const m = machine();
+    m.send(start);
+    m.send(ev(resync(1)));
+    for (let i = 0; i < 3; i += 1) m.send(streamError);
+    expect(m.send({ type: "snapshot", snapshot: snapshot(8) })).toEqual([poll(2000)]);
+    expect(m.view().connectivity.status).toBe("polling");
+    expect(m.view().series).toEqual([{ seq: 8, gap: true }]);
+  });
+
+  it("only rearms on an event it has seen", () => {
+    const m = machine();
+    m.send(start);
+    m.send(ev(phase(1)));
+    expect(m.send(ev(phase(1)))).toEqual([sil]);
+  });
+
+  it("ignores online while it is not offline, and polls again without EventSource", () => {
+    const m = machine();
+    m.send(start);
+    expect(m.send({ type: "online" })).toEqual([]);
+    const p = machine();
+    p.send({ type: "start", hasEventSource: false });
+    p.send({ type: "offline" });
+    expect(p.send({ type: "online" })).toEqual([poll(2000)]);
+    expect(p.view().connectivity.status).not.toBe("offline");
+  });
+
+  it("keeps the codes of the warnings", () => {
+    const m = machine();
+    m.send(start);
+    m.send(ev(warning(1)));
+    expect(m.view().warnings).toEqual(["drift"]);
   });
 });

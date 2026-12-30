@@ -15,3 +15,7 @@ it("gives the mean and the 95% interval", () => {
   expect(replicate([5])).toEqual({ n: 1, mean: 5, ci95: null });
   expect(replicate([])).toEqual({ n: 0, mean: null, ci95: null });
 });
+
+it("has no quantile without a whole number of degrees of freedom", () => {
+  for (const df of [0, -1, 1.5]) expect(() => studentT975(df)).toThrow(RangeError);
+});

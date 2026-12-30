@@ -107,7 +107,7 @@ test("every api fixture matches its openapi component", () => {
     if (file === "stream-events") expect(items).toHaveLength(5);
     for (const item of items) expect(validate(item), `${file}: ${JSON.stringify(validate.errors)}`).toBe(true);
   }
-});
+}, 60_000); // compiling the schemas takes seconds when every line is counted
 
 test("a fixture with one extra key is rejected", () => {
   const value = json("fixtures/api/preferences.json") as Record<string, unknown>;

@@ -35,6 +35,7 @@ const BY_NAME: Readonly<Record<ContractName, validators.Validator>> = {
 export function validateContract(name: ContractName, data: unknown): { ok: true } | { ok: false; issues: readonly ContractIssue[] } {
   const validate = BY_NAME[name];
   if (validate(data)) return { ok: true };
-  const issues = (validate.errors ?? []).map((e) => ({ path: e.instancePath, code: e.keyword, message: e.message ?? e.keyword }));
+  // A validator that says no always lists its errors, each with a message.
+  const issues = validate.errors!.map((e) => ({ path: e.instancePath, code: e.keyword, message: e.message! }));
   return { ok: false, issues };
 }

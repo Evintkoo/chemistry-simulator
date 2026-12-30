@@ -48,3 +48,32 @@ it("refuses molecules the engine cannot calculate", () => {
   expect(codes(pair(10, 1))).toEqual([]);
   expect(codes(pair(11, 0))).toEqual([["/atoms/1/z", "unsupported_element"]]);
 });
+
+const of = (s: MaterialsStructure | QuantumStructure) => validateStructure(s).map((i) => [i.path, i.code]);
+const spoiled = (change: (s: MaterialsStructure) => void) => {
+  const s = structuredClone(pair(1));
+  change(s);
+  return of(s);
+};
+
+it.each<[string, (s: MaterialsStructure) => void, string, string]>([
+  ["a zero id", (s) => (s.atoms.ids = [0, 1]), "/atoms/ids", "invalid_id"],
+  ["a fractional id", (s) => (s.atoms.ids = [1.5, 2]), "/atoms/ids", "invalid_id"],
+  ["a missing image", (s) => s.atoms.images.pop(), "/atoms", "length_mismatch"],
+  ["no mass", (s) => (s.mass = 0), "/mass", "invalid_mass"],
+  ["a position that is not a number", (s) => (s.atoms.positions[0][0] = Number.NaN), "/atoms/positions", "non_finite"],
+  ["half an image", (s) => (s.atoms.images[0][2] = 0.5), "/atoms/images", "invalid_image"],
+])("refuses %s", (_, change, path, code) => {
+  expect(spoiled(change)).toEqual([[path, code]]);
+});
+
+it("takes 1 to 64 nuclei with positive atomic numbers at finite places", () => {
+  expect(of({ ...hydrogen(1.4), atoms: [] })).toEqual([["/atoms", "atom_count"]]);
+  const atoms = Array.from({ length: 65 }, (_, i) => ({ id: i + 1, z: 1, xyz_bohr: [0, 0, 2 * i] as [number, number, number] }));
+  expect(of({ ...hydrogen(1.4), atoms })).toEqual([["/atoms", "atom_count"]]);
+  const zero = hydrogen(1.4);
+  zero.atoms[1].z = 0;
+  expect(of(zero)).toContainEqual(["/atoms", "invalid_element"]);
+  const far = hydrogen(Infinity);
+  expect(of(far)).toEqual([["/atoms", "non_finite"]]);
+});

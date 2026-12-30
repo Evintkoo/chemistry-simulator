@@ -93,3 +93,47 @@ it("reads back what it writes", () => {
     expect(structure.atoms.images).toEqual(positions.map(() => [0, 0, 0]));
   }));
 });
+
+it("refuses a file with nothing but blank lines", () => {
+  expectRefused(bytes(""), XYZ, "scientific_validation", "/line/1", "atom_count");
+  expectRefused(bytes("\n \n\n"), XYZ, "scientific_validation", "/line/1", "atom_count");
+});
+
+it("counts the extra lines of a file far longer than any structure", () => {
+  const rows = Array.from({ length: 32772 }, () => "A 1 1 1");
+  expectRefused(file(rows, "", 1), XYZ, "scientific_validation", "/line/4", "extra_lines");
+});
+
+it("warns for a key without a value and needs nine lattice numbers", () => {
+  const got = materials(file(["A 1 1 1"], 'Lattice="9 0 0 0 9 0 0 0 9" flag'), EXT);
+  expect(got.warnings).toEqual([{ path: "/line/2", code: "ignored_key", message: "key flag is ignored" }]);
+  for (const lattice of ['"9 0 0 0 9 0 0 0"', '"9 0 0 0 9 0 0 0 x"', ""]) {
+    expectRefused(file(["A 1 1 1"], `Lattice=${lattice}`), EXT, "scientific_validation", "/line/2", "invalid_cell");
+  }
+});
+
+it("refuses a given cell without three positive edges", () => {
+  for (const cell of [[0, 10, 10], [10, 10], [10, 10, Infinity]]) {
+    const options = { format: "xyz", units: "lj_reduced", cell } as unknown as ImportOptions;
+    expectRefused(file(["A 1 1 1"]), options, "scientific_validation", "/cell", "invalid_cell");
+  }
+});
+
+it("keeps a coordinate just below zero inside the cell", () => {
+  const { structure } = materials(file(["A -1e-18 1 1"]), XYZ);
+  expect(structure.atoms.positions[0]).toEqual([0, 1, 1]);
+  expect(structure.atoms.images[0]).toEqual([0, 0, 0]);
+});
+
+it("refuses a coordinate more than 2^31 cells away", () => {
+  expectRefused(file(["A 30000000000 1 1"]), XYZ, "scientific_validation", "/line/3", "out_of_range");
+});
+
+it("takes molecule coordinates in bohr unchanged", () => {
+  const got = parseStructure(file(["H 0 0 0", "H 0 0 1.4"]), { ...MOL, units: "bohr" } as ImportOptions);
+  expect(got.ok && (got.value.structure as QuantumStructure).atoms[1].xyz_bohr).toEqual([0, 0, 1.4]);
+});
+
+it("does not turn a programming error into a refusal", () => {
+  expect(() => parseStructure(null as unknown as Uint8Array, XYZ)).toThrow(TypeError);
+});

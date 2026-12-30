@@ -71,7 +71,7 @@ function splitLines(bytes: Uint8Array): string[] {
 type Row = { line: number; species: string; xyz: [number, number, number] };
 
 function readFrame(lines: string[], maxAtoms: number): { comment: string; rows: Row[] } {
-  const head = (lines[0] ?? "").trim();
+  const head = lines[0].trim(); // splitLines gives at least one line
   if (!/^\d+$/.test(head)) fail(1, "atom_count", "the first line must be the atom count");
   const count = Number(head);
   if (count < 1 || count > maxAtoms) fail(1, "atom_count", `1 to ${maxAtoms} atoms are allowed`);

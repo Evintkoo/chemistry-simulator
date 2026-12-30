@@ -28,3 +28,9 @@ it("refuses bad replicas, density and size", () => {
   expect(buildLattice({ kind: "sc", cells: [32, 32, 32], density: 1 }).ok).toBe(true);
   expect(buildLattice({ kind: "fcc", cells: [21, 20, 20], density: 1 })).toMatchObject({ ok: false, error: { code: "scientific_validation" } });
 });
+
+it("refuses a density too small for a finite cell", () => {
+  expect(buildLattice({ kind: "fcc", cells: [1, 1, 1], density: Number.MIN_VALUE })).toMatchObject({
+    ok: false, error: { issues: [{ path: "/density", code: "invalid_density" }] },
+  });
+});

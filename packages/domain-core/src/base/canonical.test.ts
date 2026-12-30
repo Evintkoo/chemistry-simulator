@@ -85,3 +85,8 @@ test("canonical matches python rfc8785", async () => {
   expect(run.status, run.stderr).toBe(0);
   expect(values.map(text)).toEqual(JSON.parse(run.stdout));
 });
+
+test("lets an error of the value itself through", () => {
+  const broken = { get a(): number { throw new TypeError("boom"); } };
+  expect(() => canonicalize(broken)).toThrow("boom");
+});

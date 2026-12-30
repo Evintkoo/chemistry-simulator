@@ -35,7 +35,8 @@ COUNTED_UNDER_TESTS = re.compile(
     r"tests/(?:backend/run\.py|integration/.*\.py|integration/helpers/.*|e2e/.*\.py)")
 NEVER_COUNTED = ("tests/quality/canary/", "tests/quality/blood-forms/")
 _TEST = re.compile(r"(?:\.(?:test|spec)\.tsx?|_test\.tsx?|(?:^|/)test_[^/]*\.py|_tests\.blood)$")
-_NOT_SOURCE = re.compile(r"(?:\.stories\.tsx?|\.config\.ts|\.d\.ts)$")
+# `testdata/` holds what tests read or type-check, so it is part of the tests.
+_NOT_SOURCE = re.compile(r"(?:\.stories\.tsx?|\.config\.ts|\.d\.ts)$|(?:^|/)testdata/")
 _MARKER = re.compile(r"(?://|/\*|#)\s*((?:v8|istanbul|c8) ignore|deno-coverage-ignore|"
                      r"pragma:\s*no\s*(?:cover|branch))")
 KINDS = ("generated", "other_platform")

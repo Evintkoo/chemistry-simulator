@@ -222,7 +222,8 @@ def test_source_files():
     assert cov_gate.is_source("tests/backend/run.py")
     for path in ("tests/backend/helper.py", "tools/tests/test_x.py", "packages/a/src/a.test.ts",
                  "packages/a/src/a_tests.blood", "packages/a/vitest.config.ts", "apps/a/x.stories.tsx",
-                 "tests/quality/canary/ts/src/calc.ts", "docs/x.py", "apps/a/src/build_info.blood"):
+                 "tests/quality/canary/ts/src/calc.ts", "docs/x.py", "apps/a/src/build_info.blood",
+                 "packages/a/src/testdata/types.ts"):
         assert not cov_gate.is_source(path), path
 
 

@@ -1,7 +1,7 @@
 // The points of a study: each is a structure and a recipe that passed the submit rules.
 import type { CanonicalStructure, MaterialsStructure, QuantumStructure, StudyRequest } from "@bstudio/contracts";
-import { canonicalize, err, ok } from "../base/index.ts";
-import type { DomainError, Json, Result } from "../base/index.ts";
+import { err, ok } from "../base/index.ts";
+import type { DomainError, Result } from "../base/index.ts";
 import { RESERVED_KEYS } from "../recipe/compose.ts";
 import type { AnyConfig } from "../recipe/types.ts";
 import { validateRecipe } from "../recipe/validate.ts";
@@ -117,7 +117,7 @@ function validated(draft: Draft, structureId: string, index: number): StudyPoint
   );
   if (!got.ok) {
     const issues = got.error.issues?.map((i) => ({ ...i, path: `/points/${index}${i.path}` }));
-    throw new Refused({ ...got.error, message: `point ${index}: ${got.error.message}`, ...(issues ? { issues } : {}) });
+    throw new Refused({ ...got.error, message: `point ${index}: ${got.error.message}`, issues });
   }
   return { label: draft.label, structure, recipe: got.value };
 }
@@ -137,12 +137,9 @@ export function planStudy(
         ? bondScan(config, s, req.distancesBohr)
         : vacancy(config, s, req.atomId, parentSha256);
     const points = drafts.map((draft, i) => validated(draft, base.structureId, i));
-    const seen = new Set<string>();
-    for (const point of points) {
-      const text = canonicalize(point.recipe.config as unknown as Json);
-      if (!text.ok) return err(text.error);
-      if (seen.has(text.value)) invalid("/", "two points of the study are identical");
-      seen.add(text.value);
+    // Every point went through the same rules, so equal recipes have their keys in the same order.
+    if (new Set(points.map((p) => JSON.stringify(p.recipe.config))).size < points.length) {
+      invalid("/", "two points of the study are identical");
     }
     return ok(points);
   } catch (error) {

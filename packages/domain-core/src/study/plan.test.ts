@@ -78,7 +78,7 @@ it("takes 1 to 64 distinct points", () => {
   for (const req of [sweep([1], [0.8], []), sweep([1], [0.8], seeds), sweep([1], [0.8], [3, 3])]) {
     expect(plan(req)).toMatchObject({ ok: false, error: { code: "validation" } });
   }
-});
+}, 60_000); // 65 recipes of 256 atoms are validated several times over
 
 it("refuses a point that breaks a submit rule and a study of the wrong edition", () => {
   // At density 8 the box side is about 3.2, below twice the cutoff plus skin.
@@ -91,4 +91,18 @@ it("refuses a point that breaks a submit rule and a study of the wrong edition",
   expect(planStudy(base(h2(), scf(), QUANTUM), h2(), sweep([1], [1], [1]))).toMatchObject({
     ok: false, error: { code: "validation" },
   });
+});
+
+it.each<[string, () => ReturnType<typeof planStudy>, string]>([
+  ["a density of zero", () => planStudy(base(solid, md()), solid, sweep([1], [0], [1])), "/densities"],
+  ["a bond scan of a solid", () => planStudy(base(solid, md()), solid, { ...ids, kind: "bond_scan", distancesBohr: [1] }), "/kind"],
+  ["a distance of zero", () => planStudy(base(h2(), scf(), QUANTUM), h2(), { ...ids, kind: "bond_scan", distancesBohr: [0] }), "/distancesBohr"],
+  ["an atom that is not there", () => planStudy(base(solid, relax()), solid, { ...ids, kind: "vacancy", atomId: 999 }), "/atomId"],
+])("refuses %s", (_, plan, path) => {
+  expect(plan()).toMatchObject({ ok: false, error: { code: "validation", issues: [{ path, code: "invalid_study" }] } });
+});
+
+it("does not turn a programming error into a refusal", () => {
+  const request = { ...ids, kind: "sweep", temperatures: null } as unknown as StudyRequest;
+  expect(() => planStudy(base(solid, md()), solid, request)).toThrow(TypeError);
 });

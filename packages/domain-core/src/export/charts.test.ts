@@ -60,3 +60,10 @@ it("starts every title of a partial run with PARTIAL", () => {
   for (const spec of partial) expect(spec.title).toMatch(/^PARTIAL .*\(shown 5000 of 20000 points\)$/);
   for (const spec of planCharts(run(change))) expect(spec.title).not.toContain("PARTIAL");
 });
+
+it("leaves an unknown column without units and keeps two charts of one name apart", () => {
+  const specs = planCharts(run({
+    artifacts: [array("thermo.bsar", [4, 3])], summary: { thermo_columns: ["step", "my column", "my/column"] },
+  }));
+  expect(specs.map((s) => [s.file, s.y.units])).toEqual([["thermo_my_column", ""], ["thermo_my_column_2", ""]]);
+});

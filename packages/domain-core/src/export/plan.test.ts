@@ -52,3 +52,9 @@ it("counts CSV text and charts towards the limit", () => {
   expect(withChart(room).ok).toBe(true);
   expect(withChart(room + 1).ok).toBe(false);
 });
+
+it("refuses two artifacts that would become one file", () => {
+  expect(planExport([run({ artifacts: [file("a b"), file("a_b")] })])).toMatchObject({
+    ok: false, error: { code: "validation", message: "two files of the export would have the same name" },
+  });
+});

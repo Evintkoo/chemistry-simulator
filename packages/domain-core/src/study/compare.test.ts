@@ -50,3 +50,15 @@ it("always lists seeds, temperatures and sampler differences", () => {
     { path: "/sampler/dt", values: [0.002, 0.001] },
   ] });
 });
+
+it("shows null for a field one run does not have, and compares numbers JSON cannot hold", () => {
+  const without = run({ ...materials, initial_temperature: undefined });
+  expect(checkComparable([run(materials), without], false)).toEqual({ ok: true, value: [
+    { path: "/initial_temperature", values: [1, null] },
+  ] });
+  const infinite = (t: number) => run({ ...materials, initial_temperature: t });
+  expect(checkComparable([infinite(Infinity), infinite(Infinity)], false)).toEqual({ ok: true, value: [] });
+  expect(checkComparable([infinite(Infinity), infinite(-Infinity)], false)).toMatchObject({
+    ok: true, value: [{ path: "/initial_temperature" }],
+  });
+});

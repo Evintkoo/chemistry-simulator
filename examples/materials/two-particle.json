@@ -1,0 +1,21 @@
+{
+  "title": "Two particles",
+  "structure": "two-particle.extxyz",
+  "recipe": {
+    "action": "relax",
+    "seed": 1,
+    "parameters": {
+      "model": { "kind": "lj_12_6", "sigma": 1, "epsilon": 1, "cutoff": 2.5, "cutoff_mode": "truncate" },
+      "neighbors": { "kind": "direct" },
+      "initial_temperature": 1,
+      "remove_com": false,
+      "sampler": { "kind": "relax", "force_tol": 1e-8, "energy_tol": 1e-12, "max_steps": 5000 },
+      "sampling": { "warmup_steps": 0, "thermo_stride": 1, "trajectory_stride": 1 },
+      "execution": { "backend": "scalar", "threads": 1, "memory_budget_mib": 1024 }
+    }
+  },
+  "analytic": {
+    "separation": { "value": 1.122462048309373, "expression": "2^(1/6)", "units": "sigma" },
+    "energy": { "value": -1, "expression": "-epsilon", "units": "epsilon" }
+  }
+}

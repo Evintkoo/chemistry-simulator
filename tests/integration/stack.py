@@ -82,6 +82,7 @@ class Stack:
         return {
             **os.environ,
             **env,
+            "BSTUDIO_DENO_IMAGE": json.loads((ROOT / "architecture" / "versions.json").read_text("utf-8"))["images"]["deno"],
             "BSTUDIO_ROOT": str(ROOT),
             "BSTUDIO_STATE": str(self.state),
             "BSTUDIO_ARCH": arch_of(platform.machine()),

@@ -1,0 +1,5 @@
+[
+  {"stage": "unit", "name": "pytest-integration", "argv": ["uv", "run", "--frozen", "pytest", "tests/integration/py", "-m", "not heavy"], "heavy": false, "stack": false},
+  {"stage": "coverage", "name": "integration-py", "argv": ["python3", "-c", "import os, subprocess, sys; d = os.path.join(os.environ['BSTUDIO_COVERAGE_DIR'], 'integration-py'); os.makedirs(d, exist_ok=True); os.environ['COVERAGE_FILE'] = os.path.join(d, '.coverage'); sys.exit(subprocess.run(['uv', 'run', '--frozen', 'pytest', 'tests/integration/py', '--cov=tests/integration', '--cov-branch', '--cov-report=json:' + os.path.join(d, 'coverage.json')]).returncode)"], "heavy": true, "stack": true},
+  {"stage": "coverage", "name": "integration-ts", "argv": ["pnpm", "exec", "vitest", "run", "-c", "tests/integration/vitest.config.ts", "--coverage"], "heavy": true, "stack": true}
+]

@@ -21,6 +21,8 @@ services:
     build:
       context: ${BSTUDIO_ROOT}/tests/backend
       dockerfile: engine.Dockerfile
+      args:
+        DENO_IMAGE: ${BSTUDIO_DENO_IMAGE}
     user: "0"
     entrypoint: []
     command: ["sh", "-c", "chown 1000:1000 /data && chmod 2770 /data && chmod 0711 /work"]

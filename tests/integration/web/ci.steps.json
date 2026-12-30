@@ -1,0 +1,4 @@
+[
+  {"stage": "e2e", "name": "integration-web", "heavy": true, "stack": true,
+   "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/integration/web/playwright.config.ts"]}
+]

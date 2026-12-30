@@ -1,0 +1,539 @@
+namespace mat.run
+
+priv fn lattice(replicas: u64, density: f64) -> mat.structure.Structure fails { core.errors.SimError } {
+    mat.structure.build(mat.structure.Lattice.Fcc, [replicas, replicas, replicas], density, 1.0)?
+}
+
+priv fn base_config(action: str, s: mat.structure.Structure, neighbors: mat.config.Neighbors,
+                    move sampler: Option<mat.config.Sampler>, sampling: mat.config.Sampling) -> mat.config.MatConfig
+{
+    mat.config.MatConfig {
+        schema_version: "1.0",
+        edition: "materials",
+        action: action.clone(),
+        units: "lj_reduced",
+        seed: 123456,
+        structure: mat.structure.to_doc(s),
+        model: mat.config.Model { kind: "lj_12_6", sigma: 1.0, epsilon: 1.0, cutoff: 2.0, cutoff_mode: mat.lj.Cutoff.ForceShift },
+        neighbors,
+        initial_temperature: 1.2,
+        remove_com: true,
+        sampler,
+        definition: .None,
+        inputs: .None,
+        sampling,
+        execution: mat.config.Execution { backend: "scalar", threads: 1, memory_budget_mib: 2048 },
+    }
+}
+
+priv fn every(warmup: u64, thermo: u64, trajectory: u64) -> mat.config.Sampling {
+    mat.config.Sampling { warmup_steps: warmup, thermo_stride: thermo, trajectory_stride: trajectory }
+}
+
+priv fn small_md_config(replicas: u64, steps: u64, dt: f64) -> mat.config.MatConfig fails { core.errors.SimError } {
+    base_config("md", lattice(replicas, 0.8)?, mat.config.Neighbors.Verlet { skin: 0.3 },
+                .Some(mat.config.Sampler.Nve { dt, steps }), every(0, 10, 50))
+}
+
+priv fn small_mc_config(replicas: u64, moves: u64) -> mat.config.MatConfig fails { core.errors.SimError } {
+    base_config("mc", lattice(replicas, 0.8)?, mat.config.Neighbors.Direct,
+                .Some(mat.config.Sampler.McNvt { temperature: 1.2, moves, initial_step: 0.1, tune_moves: true }),
+                every(moves / 4, 20, 50))
+}
+
+priv fn relax_config(s: mat.structure.Structure, max_steps: u64) -> mat.config.MatConfig {
+    base_config("relax", s, mat.config.Neighbors.Verlet { skin: 0.3 },
+                .Some(mat.config.Sampler.Relax { force_tol: 1e-8, energy_tol: 1e-12, max_steps }), every(0, 10, 50))
+}
+
+priv fn engine() -> core.protocol.EngineId {
+    core.protocol.EngineId { name: "bmat", version: "0.1.0", git: "test", blood_version: "0.0.27", target: "macos-arm64" }
+}
+
+priv fn request(c: mat.config.MatConfig, root: str, out: str) -> Request {
+    let bytes = std.bytes.of_str(std.json.encode(c))
+    Request {
+        config_sha256: core.protocol.sha256_hex(bytes),
+        config_bytes: bytes,
+        inputs: [],
+        inputs_dir: std.path.join(root, "inputs"),
+        out_dir: std.path.join(root, out),
+        engine: engine(),
+        stop_after: .None,
+        memory_budget_mib: .None,
+        log: mat.outputs.LogContext { version: "0.1.0", trace_id: "test", epoch_ms: 0, start_ns: std.perf.now_ns(), debug: false },
+    }
+}
+
+priv fn input(name: str, digest: str) -> core.protocol.InputRef {
+    core.protocol.InputRef { name: name.clone(), path: "inputs/$name/manifest.json", sha256: digest.clone() }
+}
+
+priv fn go(req: Request) -> Result needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError } {
+    let never = core.cancel.Poll.never()
+    let none: Option<core.protocol.Emitter> = .None
+    run(req, mut never, mut none)?
+}
+
+// The wire code of a refused run, or "accepted".
+priv fn code_of(req: Request) -> str needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        let _ = go(req)?
+        "accepted"
+    } catch {
+        core.protocol.ProtocolError.BadRequest => "protocol",
+        core.protocol.ProtocolError.LineTooLong { .. } => "protocol",
+        core.protocol.ProtocolError.NonFiniteValue => "protocol",
+        core.protocol.ProtocolError.AlreadyTerminated => "protocol",
+        e => mat.outputs.code_name(e.code()),
+    }
+}
+
+priv fn manifest_of(out_dir: str, result: Result) -> core.protocol.Manifest
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    core.manifest.read_verified(out_dir, result.manifest_sha256)?
+}
+
+priv fn read_array(dir: str, name: str) -> (Vec<u64>, Vec<f64>)
+    needs { std.sys.Fs } fails { std.sys.IoError, core.arrayio.BsarError }
+{
+    let d = core.arrayio.decode_f64(std.sys.Fs.read(std.path.join(dir, "$name.bsar"))?)?
+    (d.0.shape.clone(), d.1.clone())
+}
+
+priv fn same_bytes(a: str, b: str, file: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let x = std.sys.Fs.read(std.path.join(a, file))?
+    let y = std.sys.Fs.read(std.path.join(b, file))?
+    core.protocol.sha256_hex(x) == core.protocol.sha256_hex(y)
+}
+
+priv fn exists(dir: str, file: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists(std.path.join(dir, file))?
+}
+
+@derive(std.Json)
+priv struct Probe {
+    @std.Json(omit_empty: true) cell_x: Option<Quantity>,
+    @std.Json(omit_empty: true) dt: Option<Quantity>,
+    @std.Json(omit_empty: true) potential_mean: Option<Quantity>,
+    @std.Json(omit_empty: true) temperature_mean: Option<Quantity>,
+    @std.Json(omit_empty: true) pressure_mean: Option<Quantity>,
+    @std.Json(omit_empty: true) mc_acceptance: Option<Quantity>,
+    @std.Json(omit_empty: true) nve_max_energy_dev_over_max_e0_k0: Option<Quantity>,
+}
+
+priv fn probe(m: core.protocol.Manifest) -> Probe fails { std.json.Bad } {
+    std.json.decode<Probe>(m.summary_json)?
+}
+
+priv fn number(q: Option<Quantity>) -> f64 {
+    if q is .Some(found) { found.value } else { std.f64.NAN }
+}
+
+priv fn occurrences(text: str, needle: str) -> u64 {
+    text.split(needle).len() - 1
+}
+
+priv fn mean_of(table: [f64], width: u64, k: u64) -> f64 {
+    core.stats.mean(column(table, width, k))
+}
+
+// Energy and virial of one wrapped frame, pair by pair.
+priv fn pair_sum(cell: mat.cell.Cell, lj: mat.lj.Lj, pos: [f64]) -> (f64, f64) {
+    let u = 0.0
+    let w = 0.0
+    let n = pos.len() / 3
+    for i in 0..n {
+        for j in i + 1..n {
+            let d = cell.min_image(core.vec3.Vec3 {
+                x: pos[3 * i] - pos[3 * j], y: pos[3 * i + 1] - pos[3 * j + 1], z: pos[3 * i + 2] - pos[3 * j + 2],
+            })
+            let r2 = d.norm2()
+            let e = lj.eval(r2)
+            u = u + e.0
+            w = w + e.1 * r2
+        }
+    }
+    (u, w)
+}
+
+// 60 atoms on a 2 sigma grid in a 10 x 8 x 6 box, mass 2.
+priv fn grid() -> mat.structure.Structure fails { core.errors.SimError } {
+    let ids: Vec<u32> = []
+    let pos: Vec<f64> = []
+    for ix in 0..5u64 {
+        for iy in 0..4u64 {
+            for iz in 0..3u64 {
+                ids.push(ids.len().to_u32() + 1)
+                pos.push(2.0 * ix.to_f64())
+                pos.push(2.0 * iy.to_f64())
+                pos.push(2.0 * iz.to_f64())
+            }
+        }
+    }
+    mat.structure.Structure {
+        cell: mat.cell.Cell.new([10.0, 8.0, 6.0])?,
+        mass: 2.0,
+        ids,
+        pos,
+        images: Vec.filled(180, 0i32),
+        provenance: mat.structure.Provenance { kind: "import", params: "{}", parent_sha256: .None },
+    }
+}
+
+test "md_run_writes_artifacts" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(small_md_config(3, 100, 0.002)?, t.path(), "out")
+        let result = go(req)?
+        assert result.outcome == core.protocol.Outcome.Succeeded
+        let m = manifest_of(req.out_dir, result)?
+        assert m.validity == "accepted"
+        assert m.artifacts.len() == 7
+        let names = ["thermo", "positions", "images", "steps", "velocities_final", "checkpoint", "diagnostics"]
+        for i in 0..7u64 {
+            assert m.artifacts[i].name == names[i]
+            assert core.manifest.read_artifact(req.out_dir, m.artifacts[i])?.len() == m.artifacts[i].bytes
+        }
+        let thermo = read_array(req.out_dir, "thermo")?
+        assert thermo.0.len() == 2 && thermo.0[0] == 10 && thermo.0[1] == 10
+        let positions = read_array(req.out_dir, "positions")?
+        assert positions.0.len() == 3 && positions.0[0] == 2 && positions.0[1] == 108 && positions.0[2] == 3
+    }
+}
+
+test "mc_has_no_time" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(small_mc_config(3, 200)?, t.path(), "out")
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert m.artifacts.len() == 6
+        assert !exists(req.out_dir, "velocities_final.bsar")?
+        assert m.summary_json.contains("\"thermo_columns\":[\"move\",\"potential\",\"temperature\",\"pressure\",\"acceptance\",\"step_size\"]")
+        assert !m.summary_json.contains("\"time\"")
+        assert !m.summary_json.contains("\"dt\"")
+    }
+}
+
+priv fn check_resume(c: mat.config.MatConfig, root: str, files: [str])
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
+{
+    let whole = request(c, root, "whole")
+    let full = go(whole)?
+    let first = request(c, root, "inputs/previous")
+    first.stop_after = .Some(137)
+    let stopped = go(first)?
+    assert stopped.outcome == core.protocol.Outcome.Cancelled
+    let second = request(c, root, "resumed")
+    second.inputs = [input("previous", stopped.manifest_sha256)]
+    let resumed = go(second)?
+    assert resumed.outcome == core.protocol.Outcome.Succeeded
+    for file in files { assert same_bytes(whole.out_dir, second.out_dir, file)? }
+    let a = manifest_of(whole.out_dir, full)?
+    let b = manifest_of(second.out_dir, resumed)?
+    assert a.summary_json == b.summary_json
+}
+
+test "resume_is_bitwise_identical" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        check_resume(small_md_config(4, 200, 0.002)?, std.path.join(t.path(), "md"),
+                     ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "velocities_final.bsar", "checkpoint.bin"])?
+        check_resume(small_mc_config(4, 200)?, std.path.join(t.path(), "mc"),
+                     ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "checkpoint.bin"])?
+    }
+}
+
+test "resume_rejects_changed_config" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 40, 0.002)?
+        let first = request(c, t.path(), "inputs/previous")
+        first.stop_after = .Some(20)
+        let stopped = go(first)?
+        c.seed = 7
+        let second = request(c, t.path(), "out")
+        second.inputs = [input("previous", stopped.manifest_sha256)]
+        assert code_of(second) == "incompatible_checkpoint"
+    }
+}
+
+test "resume_rejects_succeeded_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 40, 0.002)?
+        let done = go(request(c, t.path(), "inputs/previous"))?
+        let second = request(c, t.path(), "out")
+        second.inputs = [input("previous", done.manifest_sha256)]
+        assert code_of(second) == "incompatible_checkpoint"
+    }
+}
+
+test "resume_rejects_relax_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let done = go(request(relax_config(lattice(3, 0.8)?, 5), t.path(), "inputs/previous"))?
+        let second = request(small_md_config(3, 40, 0.002)?, t.path(), "out")
+        second.inputs = [input("previous", done.manifest_sha256)]
+        assert code_of(second) == "incompatible_checkpoint"
+    }
+}
+
+test "cancel_writes_partial" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        std.sys.write_text(std.path.join(t.path(), "cancel"), "")?
+        let req = request(small_md_config(3, 100, 0.002)?, t.path(), "out")
+        let poll = core.cancel.Poll.new(t.path(), 0)
+        let none: Option<core.protocol.Emitter> = .None
+        let result = run(req, mut poll, mut none)?
+        assert result.outcome == core.protocol.Outcome.Cancelled
+        let m = manifest_of(req.out_dir, result)?
+        assert m.validity == "partial"
+        assert exists(req.out_dir, "checkpoint.bin")?
+    }
+}
+
+test "cancel_before_first_sample" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(small_md_config(3, 100, 0.002)?, t.path(), "out")
+        req.stop_after = .Some(5)
+        let result = go(req)?
+        assert result.outcome == core.protocol.Outcome.Cancelled
+        let m = manifest_of(req.out_dir, result)?
+        assert !m.summary_json.contains("_mean")
+        assert !m.summary_json.contains("_blocks")
+        assert read_array(req.out_dir, "thermo")?.0[0] == 0
+    }
+}
+
+test "refuses_existing_out" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 20, 0.002)?
+        assert code_of(request(c, t.path(), "out")) == "accepted"
+        assert code_of(request(c, t.path(), "out")) == "io_error"
+    }
+}
+
+test "out_dir_is_a_file" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        std.sys.write_text(std.path.join(t.path(), "out"), "x")?
+        assert code_of(request(small_md_config(3, 20, 0.002)?, t.path(), "out")) == "io_error"
+    }
+}
+
+test "commit_write_failure" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        std.sys.Fs.make_dir_all(std.path.join(t.path(), "manifest.json"))?
+        let m = core.protocol.Manifest {
+            schema: "manifest/1", engine: engine(), config_sha256: "ab", inputs: [], seed: .Some(1),
+            backend: "scalar", threads: 1, outcome: core.protocol.Outcome.Succeeded, validity: "accepted",
+            artifacts: [], summary_json: "{}", limitations: [],
+        }
+        let code = try {
+            let _ = commit_manifest(t.path(), m)?
+            "accepted"
+        } catch {
+            e => mat.outputs.code_name(e.code()),
+        }
+        assert code == "io_error"
+    }
+}
+
+test "midrun_nonfinite" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(small_md_config(3, 20, 1e12)?, t.path(), "out")
+        let code = code_of(req)
+        assert code == "non_finite" || code == "overlapping_atoms"
+        let entries = std.sys.Fs.list(req.out_dir)?
+        assert entries.len() == 1
+        assert exists(req.out_dir, "diagnostics.jsonl")?
+    }
+}
+
+test "drift_is_not_accepted" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(small_md_config(3, 300, 0.02)?, t.path(), "out")
+        let result = go(req)?
+        assert result.outcome == core.protocol.Outcome.Succeeded
+        let m = manifest_of(req.out_dir, result)?
+        assert m.validity == "partial"
+        assert number(probe(m)?.nve_max_energy_dev_over_max_e0_k0) > 1e-3
+        assert m.limitations.len() == 2
+        assert m.limitations[1] == "nve energy drift above 1e-3"
+        let log = std.sys.Fs.read_text(std.path.join(req.out_dir, "diagnostics.jsonl"))?
+        assert occurrences(log, "mat.nve_drift") == 1
+    }
+}
+
+test "summary_drift_is_the_largest_step_deviation" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 100, 0.002)?
+        c.sampling = every(0, 1, 100)
+        let req = request(c, t.path(), "out")
+        let m = manifest_of(req.out_dir, go(req)?)?
+        // Step 0 is not sampled: E0 and K0 come from the same initialization the run does.
+        let lj = c.lj()?
+        let system = c.system()?
+        let rng = core.random.Stream.open(c.seed, core.random.VELOCITY)
+        let vel = mat.velocity.initialize(system.n(), 1.0, 1.2, true, mut rng)?
+        let k0 = mat.observables.kinetic(vel, 1.0)
+        let e0 = k0 + pair_sum(system.cell, lj, system.pos).0
+        let table = read_array(req.out_dir, "thermo")?
+        assert table.0[0] == 100
+        let worst = 0.0
+        for r in 0..100u64 {
+            let dev = std.f64.abs(table.1[r * 10 + 4] - e0) / std.f64.max(std.f64.abs(e0), k0)
+            if dev > worst { worst = dev }
+        }
+        assert core.testkit.close(number(probe(m)?.nve_max_energy_dev_over_max_e0_k0), worst, 0.0, 1e-9)
+    }
+}
+
+test "truncate_states_pressure_limitation" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let text = "pressure omits the cutoff impulse term (2*pi/3) rho^2 rc^3 u(rc) g(rc)"
+        let md = small_md_config(3, 20, 0.002)?
+        md.model.cutoff_mode = mat.lj.Cutoff.Truncate
+        let mc = small_mc_config(3, 40)?
+        mc.model.cutoff_mode = mat.lj.Cutoff.Truncate
+        let a = request(md, t.path(), "md")
+        let b = request(mc, t.path(), "mc")
+        let shifted = request(small_md_config(3, 20, 0.002)?, t.path(), "shifted")
+        assert manifest_of(a.out_dir, go(a)?)?.limitations.contains(text)
+        assert manifest_of(b.out_dir, go(b)?)?.limitations.contains(text)
+        assert !manifest_of(shifted.out_dir, go(shifted)?)?.limitations.contains(text)
+    }
+}
+
+test "run_summary_has_cell_and_dt" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = base_config("md", grid()?, mat.config.Neighbors.Direct,
+                            .Some(mat.config.Sampler.Nve { dt: 0.002, steps: 10 }), every(0, 10, 10))
+        let req = request(c, t.path(), "out")
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert number(probe(m)?.cell_x) == 10.0
+        assert number(probe(m)?.dt) == 0.002
+        assert m.summary_json.contains("\"cell_y\":{\"value\":8")
+        assert m.summary_json.contains("\"cell_z\":{\"value\":6")
+    }
+}
+
+test "thermo_and_frames_match_state" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = base_config("md", grid()?, mat.config.Neighbors.Verlet { skin: 0.3 },
+                            .Some(mat.config.Sampler.Nve { dt: 0.002, steps: 50 }), every(0, 5, 5))
+        let req = request(c, t.path(), "out")
+        let m = manifest_of(req.out_dir, go(req)?)?
+        let table = read_array(req.out_dir, "thermo")?
+        let frames = read_array(req.out_dir, "positions")?
+        assert table.0[0] == 10 && frames.0[0] == 10
+        let cell = c.cell()?
+        let lj = c.lj()?
+        for r in 0..10u64 {
+            let row = r * 10
+            let potential = table.1[row + 2]
+            let kinetic = table.1[row + 3]
+            assert table.1[row + 4] == potential + kinetic
+            assert core.testkit.close(table.1[row + 5], 2.0 * kinetic / 177.0, 0.0, 1e-12)
+            let own = pair_sum(cell, lj, frames.1[r * 180..(r + 1) * 180])
+            assert core.testkit.close(potential, own.0, 1e-10, 1e-10)
+            assert core.testkit.close(table.1[row + 6], (2.0 * kinetic + own.1) / (3.0 * 480.0), 1e-10, 1e-10)
+        }
+        let vel = read_array(req.out_dir, "velocities_final")?
+        let k = 0.0
+        let px = 0.0
+        for i in 0..60u64 {
+            for a in 0..3u64 { k = k + vel.1[3 * i + a] * vel.1[3 * i + a] }
+            px = px + 2.0 * vel.1[3 * i]
+        }
+        assert core.testkit.close(table.1[93], 0.5 * 2.0 * k, 0.0, 1e-12)
+        assert core.testkit.close(table.1[97], px, 1e-12, 0.0)
+        assert core.testkit.close(number(probe(m)?.potential_mean), mean_of(table.1, 10, 2), 1e-12, 1e-12)
+        assert core.testkit.close(number(probe(m)?.temperature_mean), mean_of(table.1, 10, 5), 1e-12, 1e-12)
+        assert core.testkit.close(number(probe(m)?.pressure_mean), mean_of(table.1, 10, 6), 1e-12, 1e-12)
+    }
+}
+
+test "mc_thermo_matches_state" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = small_mc_config(3, 400)?
+        c.sampling = every(100, 50, 50)
+        let req = request(c, t.path(), "out")
+        let m = manifest_of(req.out_dir, go(req)?)?
+        let table = read_array(req.out_dir, "thermo")?
+        let frames = read_array(req.out_dir, "positions")?
+        assert table.0[0] == 6 && frames.0[0] == 6
+        let cell = c.cell()?
+        let lj = c.lj()?
+        for r in 0..6u64 {
+            let row = r * 6
+            let own = pair_sum(cell, lj, frames.1[r * 324..(r + 1) * 324])
+            assert core.testkit.close(table.1[row + 1], own.0, 1e-8, 1e-10)
+            assert table.1[row + 2] == 1.2
+            assert core.testkit.close(table.1[row + 3], 108.0 * 1.2 / cell.volume() + own.1 / (3.0 * cell.volume()), 1e-8, 1e-10)
+        }
+        let acceptance = number(probe(m)?.mc_acceptance)
+        assert acceptance > 0.0 && acceptance < 1.0
+    }
+}
+
+test "relax_writes_ids" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let s = mat.structure.remove_atom(lattice(3, 0.8)?, 7, "ab")?
+        let req = request(relax_config(s, 20), t.path(), "out")
+        let m = manifest_of(req.out_dir, go(req)?)?
+        let ids = core.arrayio.decode_u32(std.sys.Fs.read(std.path.join(req.out_dir, "ids.bsar"))?)?
+        assert ids.1.len() == 107
+        assert ids.1[5] == 6 && ids.1[6] == 8
+        let positions = read_array(req.out_dir, "positions")?
+        assert positions.0.len() == 2 && positions.0[0] == 107 && positions.0[1] == 3
+        for x in positions.1 { assert x >= 0.0 && x < s.cell.lx }
+        assert m.summary_json.contains("\"trace_columns\":[\"step\",\"energy\",\"max_force\"]")
+    }
+}
+
+test "relax_nonconverged" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let s = lattice(3, 0.8)?
+        s.pos[0] = 0.2
+        let req = request(relax_config(s, 1), t.path(), "out")
+        let result = go(req)?
+        assert result.outcome == core.protocol.Outcome.Nonconverged
+        assert manifest_of(req.out_dir, result)?.validity == "partial"
+    }
+}

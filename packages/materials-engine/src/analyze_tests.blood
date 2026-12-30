@@ -1,0 +1,487 @@
+namespace mat.run
+
+priv fn analyze_config(s: mat.structure.Structure, definition: mat.config.Definition, names: [str], digests: [str])
+    -> mat.config.MatConfig
+{
+    let c = base_config("analyze", s, mat.config.Neighbors.Direct, .None, every(0, 10, 50))
+    let inputs: Vec<mat.config.InputDigest> = []
+    for i in 0..names.len() {
+        inputs.push(mat.config.InputDigest { name: names[i].clone(), sha256: digests[i].clone() })
+    }
+    c.definition = .Some(definition)
+    c.inputs = .Some(move inputs)
+    c.remove_com = false
+    c
+}
+
+priv fn one_input(c: mat.config.MatConfig, root: str, out: str, digest: str) -> Request {
+    let req = request(c, root, out)
+    req.inputs = [input("run", digest)]
+    req
+}
+
+priv fn rdf_of(s: mat.structure.Structure, digest: str) -> mat.config.MatConfig {
+    analyze_config(s, mat.config.Definition.Rdf { bins: 20, r_max: 2.0 }, ["run"], [digest.clone()])
+}
+
+priv fn msd_of(s: mat.structure.Structure, digest: str, max_lag: u64) -> mat.config.MatConfig {
+    analyze_config(s, mat.config.Definition.Msd { max_lag_frames: max_lag }, ["run"], [digest.clone()])
+}
+
+// One atom in a box of edge 8.
+priv fn single() -> mat.structure.Structure fails { core.errors.SimError } {
+    mat.structure.Structure {
+        cell: mat.cell.Cell.new([8.0, 8.0, 8.0])?,
+        mass: 1.0,
+        ids: [1],
+        pos: [0.0, 0.0, 0.0],
+        images: [0, 0, 0],
+        provenance: mat.structure.Provenance { kind: "import", params: "{}", parent_sha256: .None },
+    }
+}
+
+// A finished run written with the engine's own artifact helpers: `unwrapped` is [F,N,3].
+priv fn write_run(dir: str, s: mat.structure.Structure, unwrapped: [f64], stride: u64, dt: f64) -> str
+    needs { std.sys.Fs } fails { core.errors.SimError, std.sys.IoError }
+{
+    std.sys.Fs.make_dir_all(dir)?
+    let n = s.n()
+    let frames = unwrapped.len() / (3 * n)
+    let edge = s.cell.lx
+    let positions: Vec<f64> = []
+    let images: Vec<i32> = []
+    for x in unwrapped {
+        let k = std.f64.floor(x / edge)
+        positions.push(x - k * edge)
+        images.push(k.to_i32())
+    }
+    let steps: Vec<u32> = []
+    for f in 0..frames { steps.push(((f + 1) * stride).to_u32()) }
+    let artifacts: Vec<core.protocol.Artifact> = []
+    artifacts.push(mat.outputs.put_f64(dir, "positions", "positions", "sigma", [frames, n, 3], positions)?)
+    artifacts.push(mat.outputs.put_i32(dir, "images", "images", "1", [frames, n, 3], images)?)
+    artifacts.push(mat.outputs.put_u32(dir, "steps", "steps", "1", [frames], steps)?)
+    let scalars: Vec<core.manifest.Scalar> = []
+    mat.outputs.model_scalars(mut scalars, s.cell, mat.lj.Lj.new(1.0, 1.0, 2.0, mat.lj.Cutoff.ForceShift)?)
+    mat.outputs.scalar(mut scalars, "dt", dt, "tau")
+    let manifest = core.protocol.Manifest {
+        schema: "manifest/1", engine: engine(), config_sha256: "ab", inputs: [], seed: .Some(1),
+        backend: "scalar", threads: 1, outcome: core.protocol.Outcome.Succeeded, validity: "accepted",
+        artifacts, summary_json: core.manifest.summary_json(scalars, [], [])?, limitations: [],
+    }
+    commit_manifest(dir, manifest)?
+}
+
+// A walk along x in steps of +-0.5 per frame.
+priv fn walk(frames: u64) -> Vec<f64> {
+    let rng = core.random.Stream.open(3, core.random.TEST)
+    let out: Vec<f64> = []
+    let at: [f64; 3] = [0.0, 0.0, 0.0]
+    for _ in 0..frames {
+        for k in 0..3 {
+            out.push(at[k])
+            at[k] = at[k] + 0.5 * rng.normal()
+        }
+    }
+    out
+}
+
+priv fn line(frames: u64, per_frame: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for f in 0..frames {
+        out.push(per_frame * f.to_f64())
+        out.push(0.0)
+        out.push(0.0)
+    }
+    out
+}
+
+// Two atoms moving oppositely, so that the centre of mass is at rest.
+priv fn pair_structure() -> mat.structure.Structure fails { core.errors.SimError } {
+    let s = single()?
+    s.ids.push(2)
+    for x in [4.0f64, 4.0, 4.0] { s.pos.push(x) }
+    for _ in 0..3 { s.images.push(0i32) }
+    s
+}
+
+priv fn opposite(one: [f64]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for f in 0..one.len() / 3 {
+        for k in 0..3 { out.push(one[3 * f + k]) }
+        for k in 0..3 { out.push(4.0 - one[3 * f + k]) }
+    }
+    out
+}
+
+test "msd_from_md_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let unwrapped = opposite(walk(200))
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, unwrapped, 40, 0.002)?
+        let req = one_input(msd_of(s, digest, 20), t.path(), "walk", digest)
+        let result = go(req)?
+        let m = manifest_of(req.out_dir, result)?
+        let msd = read_array(req.out_dir, "msd")?
+        assert msd.0.len() == 2 && msd.0[0] == 21 && msd.0[1] == 2
+        assert msd.1[2] == 40.0 * 0.002
+        // The test's own average over origins, centre of mass removed.
+        let centred: Vec<f64> = []
+        for f in 0..200u64 {
+            for i in 0..2u64 {
+                for k in 0..3u64 {
+                    let com = 0.5 * (unwrapped[6 * f + k] + unwrapped[6 * f + 3 + k])
+                    centred.push(unwrapped[6 * f + 3 * i + k] - com)
+                }
+            }
+        }
+        let sum = 0.0
+        for f in 0..199u64 {
+            for k in 0..6u64 {
+                let d = centred[6 * (f + 1) + k] - centred[6 * f + k]
+                sum = sum + d * d
+            }
+        }
+        assert core.testkit.close(msd.1[3], sum / (199.0 * 2.0), 0.0, 1e-10)
+    }
+}
+
+test "diffusion_scalars_or_limitation" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        // Long steps, so that the MSD passes sigma^2 inside the fit window and grows linearly.
+        let rng = core.random.Stream.open(5, core.random.TEST)
+        let diffusive: Vec<f64> = []
+        let at: [f64; 3] = [0.0, 0.0, 0.0]
+        for _ in 0..2000 {
+            for k in 0..3 {
+                diffusive.push(at[k])
+                at[k] = at[k] + rng.normal()
+            }
+        }
+        let a = write_run(std.path.join(t.path(), "a/inputs/run"), s, opposite(diffusive), 40, 0.002)?
+        let walking = one_input(msd_of(s, a, 100), std.path.join(t.path(), "a"), "out", a)
+        let m = manifest_of(walking.out_dir, go(walking)?)?
+        for name in ["diffusion", "diffusion_stderr", "diffusion_ci_low", "diffusion_ci_high"] {
+            assert m.summary_json.contains("\"$name\":{")
+        }
+        let b = write_run(std.path.join(t.path(), "b/inputs/run"), s, opposite(line(200, 0.8)), 40, 0.002)?
+        let ballistic = one_input(msd_of(s, b, 20), std.path.join(t.path(), "b"), "out", b)
+        let n = manifest_of(ballistic.out_dir, go(ballistic)?)?
+        assert !n.summary_json.contains("\"diffusion\"")
+        assert n.limitations.contains("diffusion_unavailable: not_diffusive")
+    }
+}
+
+test "max_lag_ge_frames" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = single()?
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, walk(10), 1, 0.002)?
+        assert code_of(one_input(msd_of(s, digest, 9), t.path(), "ok", digest)) == "accepted"
+        assert code_of(one_input(msd_of(s, digest, 10), t.path(), "bad", digest)) == "invalid_shape"
+    }
+}
+
+test "analyze_zero_frame_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = single()?
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, [], 1, 0.002)?
+        assert code_of(one_input(rdf_of(s, digest), t.path(), "rdf", digest)) == "invalid_shape"
+        assert code_of(one_input(msd_of(s, digest, 1), t.path(), "msd", digest)) == "invalid_shape"
+    }
+}
+
+test "rdf_columns" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let few = write_run(std.path.join(t.path(), "a/inputs/run"), s, opposite(walk(3)), 1, 0.002)?
+        let a = one_input(rdf_of(s, few), std.path.join(t.path(), "a"), "out", few)
+        let _ = go(a)?
+        let narrow = read_array(a.out_dir, "rdf")?
+        assert narrow.0[0] == 20 && narrow.0[1] == 2
+        let many = write_run(std.path.join(t.path(), "b/inputs/run"), s, opposite(walk(200)), 1, 0.002)?
+        let b = one_input(rdf_of(s, many), std.path.join(t.path(), "b"), "out", many)
+        let _ = go(b)?
+        let wide = read_array(b.out_dir, "rdf")?
+        assert wide.0[0] == 20 && wide.0[1] == 3
+    }
+}
+
+test "rdf_from_run_dir" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let c = small_md_config(3, 100, 0.002)?
+        let done = go(request(c, t.path(), "inputs/run"))?
+        let s = c.system()?
+        let req = one_input(rdf_of(s, done.manifest_sha256), t.path(), "rdf", done.manifest_sha256)
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert m.artifacts.len() == 1 && m.artifacts[0].name == "rdf" && m.artifacts[0].units == "mixed"
+        let rdf = read_array(req.out_dir, "rdf")?
+        assert rdf.0[0] == 20
+        assert core.testkit.close(rdf.1[0], 0.05, 1e-15, 0.0)
+    }
+}
+
+test "rdf_from_mc_run_and_msd_from_mc_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let c = small_mc_config(3, 200)?
+        let done = go(request(c, t.path(), "inputs/run"))?
+        let s = c.system()?
+        let digest = done.manifest_sha256
+        assert code_of(one_input(rdf_of(s, digest), t.path(), "rdf", digest)) == "accepted"
+        let msd = one_input(msd_of(s, digest, 1), t.path(), "msd", digest)
+        assert code_of(msd) == "unsupported_model"
+        assert !exists(msd.out_dir, "msd.bsar")?
+    }
+}
+
+test "rejects_mismatched_and_tampered_inputs" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = single()?
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, walk(5), 1, 0.002)?
+        // rejects_wrong_input_name
+        let named = one_input(rdf_of(s, digest), t.path(), "name", digest)
+        named.inputs = [input("pristine", digest)]
+        assert code_of(named) == "invalid_shape"
+        // rejects_cell_mismatch
+        let scaled = single()?
+        scaled.cell = mat.cell.Cell.new([8.08, 8.08, 8.08])?
+        assert code_of(one_input(rdf_of(scaled, digest), t.path(), "cell", digest)) == "invalid_shape"
+        // rejects_different_cutoff and rejects_model_mismatch
+        let cutoff = rdf_of(s, digest)
+        cutoff.model.cutoff = 2.5
+        assert code_of(one_input(cutoff, t.path(), "cutoff", digest)) == "invalid_shape"
+        let strength = rdf_of(s, digest)
+        strength.model.epsilon = 2.0
+        assert code_of(one_input(strength, t.path(), "epsilon", digest)) == "invalid_shape"
+        // vacancy_config_is_pristine holds for rdf too: the atom count must match
+        assert code_of(one_input(rdf_of(pair_structure()?, digest), t.path(), "atoms", digest)) == "invalid_shape"
+        assert code_of(one_input(rdf_of(s, digest), t.path(), "valid", digest)) == "accepted"
+        // rejects_tampered_artifact
+        std.sys.write_text(std.path.join(t.path(), "inputs/run/positions.bsar"), "x")?
+        assert code_of(one_input(rdf_of(s, digest), t.path(), "tampered", digest)) == "input_integrity"
+    }
+}
+
+priv struct Pair {
+    pristine: str,
+    vacancy: str,
+    bulk: mat.structure.Structure,
+}
+
+// Relaxations of FCC 108 and of the same crystal without atom 1.
+priv fn relaxations(root: str) -> Pair
+    needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError, core.protocol.ProtocolError }
+{
+    let bulk = lattice(3, 0.95)?
+    let hole = mat.structure.remove_atom(bulk, 1, "ab")?
+    let a = go(request(relax_config(bulk, 5000), root, "inputs/pristine"))?
+    let b = go(request(relax_config(hole, 5000), root, "inputs/vacancy"))?
+    assert a.outcome == core.protocol.Outcome.Succeeded && b.outcome == core.protocol.Outcome.Succeeded
+    Pair { pristine: a.manifest_sha256.clone(), vacancy: b.manifest_sha256.clone(), bulk: move bulk }
+}
+
+priv fn formation_request(s: mat.structure.Structure, root: str, out: str, pristine: str, vacancy: str) -> Request {
+    let c = analyze_config(s, mat.config.Definition.VacancyFormation, ["pristine", "vacancy"],
+                           [pristine.clone(), vacancy.clone()])
+    let req = request(c, root, out)
+    req.inputs = [input("pristine", pristine), input("vacancy", vacancy)]
+    req
+}
+
+@derive(std.Json)
+priv struct Formation {
+    @std.Json(omit_empty: true) vacancy_formation_energy: Option<Quantity>,
+    @std.Json(omit_empty: true) max_displacement: Option<Quantity>,
+    @std.Json(omit_empty: true) virial_pristine: Option<Quantity>,
+    @std.Json(omit_empty: true) volume: Option<Quantity>,
+    @std.Json(omit_empty: true) energy_potential_final: Option<Quantity>,
+}
+
+priv fn formation_of(m: core.protocol.Manifest) -> Formation fails { std.json.Bad } {
+    std.json.decode<Formation>(m.summary_json)?
+}
+
+test "formation_formula" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let p = relaxations(t.path())?
+        let req = formation_request(p.bulk, t.path(), "out", p.pristine, p.vacancy)
+        let m = manifest_of(req.out_dir, go(req)?)?
+        assert m.artifacts.len() == 0
+        let pristine_dir = std.path.join(t.path(), "inputs/pristine")
+        let vacancy_dir = std.path.join(t.path(), "inputs/vacancy")
+        let bulk = formation_of(core.manifest.read_verified(pristine_dir, p.pristine)?)?
+        let defect = formation_of(core.manifest.read_verified(vacancy_dir, p.vacancy)?)?
+        let got = formation_of(m)?
+        let want = number(defect.energy_potential_final) - (107.0 / 108.0) * number(bulk.energy_potential_final)
+        assert core.testkit.close(number(got.vacancy_formation_energy), want, 0.0, 1e-12)
+        // formation_scalars
+        let a = read_array(pristine_dir, "positions")?
+        let b = read_array(vacancy_dir, "positions")?
+        let cell = p.bulk.cell
+        let largest = 0.0
+        // Atom 1 is gone, so vacancy row i is pristine row i + 1.
+        for i in 0..107u64 {
+            let d = cell.min_image(core.vec3.Vec3 {
+                x: b.1[3 * i] - a.1[3 * i + 3], y: b.1[3 * i + 1] - a.1[3 * i + 4], z: b.1[3 * i + 2] - a.1[3 * i + 5],
+            }).norm()
+            if d > largest { largest = d }
+        }
+        assert core.testkit.close(number(got.max_displacement), largest, 1e-12, 0.0)
+        let lj = mat.lj.Lj.new(1.0, 1.0, 2.0, mat.lj.Cutoff.ForceShift)?
+        assert core.testkit.close(number(got.virial_pristine), pair_sum(cell, lj, a.1).1, 1e-8, 1e-10)
+        assert core.testkit.close(number(got.volume), cell.lx * cell.ly * cell.lz, 0.0, 1e-12)
+        // vacancy_config_is_pristine
+        let small = mat.structure.remove_atom(p.bulk, 1, "ab")?
+        assert code_of(formation_request(small, t.path(), "small", p.pristine, p.vacancy)) == "invalid_shape"
+        // vacancy_preconditions: N_vac != N - 1
+        std.sys.Fs.make_dir_all(std.path.join(t.path(), "same/inputs"))?
+        let same_root = std.path.join(t.path(), "same")
+        let c = relax_config(p.bulk, 5000)
+        let x = go(request(c, same_root, "inputs/pristine"))?
+        let y = go(request(c, same_root, "inputs/vacancy"))?
+        assert code_of(formation_request(p.bulk, same_root, "out", x.manifest_sha256, y.manifest_sha256)) == "invalid_shape"
+    }
+}
+
+test "rejects_partial_input" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let bulk = lattice(3, 0.95)?
+        let hole = mat.structure.remove_atom(bulk, 1, "ab")?
+        let a = go(request(relax_config(bulk, 5000), t.path(), "inputs/pristine"))?
+        let b = go(request(relax_config(hole, 1), t.path(), "inputs/vacancy"))?
+        assert b.outcome == core.protocol.Outcome.Nonconverged
+        assert code_of(formation_request(bulk, t.path(), "out", a.manifest_sha256, b.manifest_sha256)) == "unsupported_model"
+    }
+}
+
+priv fn names_and_units(m: core.protocol.Manifest, dir: str) -> Vec<str>
+    needs { std.sys.Fs } fails { std.sys.IoError, core.arrayio.BsarError }
+{
+    let out: Vec<str> = []
+    for a in m.artifacts {
+        if a.path.ends_with(".bsar") {
+            let header = core.arrayio.read_header(std.sys.Fs.read(std.path.join(dir, a.path))?)?.0
+            assert header.units == a.units
+        }
+        out.push("${a.name}=${a.units}")
+    }
+    out
+}
+
+// Every summary scalar name with its unit, and nothing else.
+priv fn check_summary(m: core.protocol.Manifest, want: [str]) {
+    assert occurrences(m.summary_json, "\"units\":") == want.len()
+    for entry in want {
+        let parts = entry.split("=")
+        let name = parts[0].clone()
+        let unit = parts[1].clone()
+        let found = m.summary_json.split("\"$name\":{\"value\":")
+        assert found.len() == 2
+        let tail = found[1].split("}")[0].clone()
+        assert tail.ends_with(",\"units\":\"$unit\"")
+    }
+}
+
+priv fn check_artifacts(m: core.protocol.Manifest, dir: str, want: [str])
+    needs { std.sys.Fs } fails { std.sys.IoError, core.arrayio.BsarError }
+{
+    let got = names_and_units(m, dir)?
+    assert got.len() == want.len()
+    for entry in want { assert got.contains(entry.clone()) }
+}
+
+test "units_match_table" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let model = ["cell_x=sigma", "cell_y=sigma", "cell_z=sigma", "lj_sigma=sigma", "lj_epsilon=epsilon",
+                     "lj_cutoff=sigma", "lj_cutoff_mode=1", "energy_potential_final=epsilon"]
+        let series = ["potential_mean=epsilon", "potential_stderr=epsilon", "potential_tau_int=1", "potential_blocks=1",
+                      "temperature_mean=epsilon/k_B", "temperature_stderr=epsilon/k_B", "temperature_tau_int=1",
+                      "temperature_blocks=1", "pressure_mean=epsilon/sigma^3", "pressure_stderr=epsilon/sigma^3",
+                      "pressure_tau_int=1", "pressure_blocks=1"]
+
+        let c = small_md_config(3, 2000, 0.002)?
+        let md = request(c, t.path(), "inputs/run")
+        let done = go(md)?
+        let m = manifest_of(md.out_dir, done)?
+        check_artifacts(m, md.out_dir, ["thermo=mixed", "positions=sigma", "images=1", "steps=1",
+                                        "velocities_final=sigma/tau", "checkpoint=", "diagnostics="])?
+        // A series too short for 5 blocks has no stderr, so only the names that exist are listed.
+        let md_scalars: Vec<str> = []
+        for e in series {
+            let name = e.split("=")[0].clone()
+            if m.summary_json.contains("\"$name\":") { md_scalars.push(e.clone()) }
+        }
+        assert md_scalars.len() >= 9
+        for e in model { md_scalars.push(e.clone()) }
+        md_scalars.push("nve_max_energy_dev_over_max_e0_k0=1")
+        md_scalars.push("dt=tau")
+        check_summary(m, md_scalars)
+        assert m.summary_json.contains("\"thermo_columns\":[\"step\",\"time\",\"potential\",\"kinetic\",\"total\",\"temperature\",\"pressure\",\"px\",\"py\",\"pz\"]")
+
+        let mc = request(small_mc_config(3, 200)?, t.path(), "mc")
+        let n = manifest_of(mc.out_dir, go(mc)?)?
+        check_artifacts(n, mc.out_dir, ["thermo=mixed", "positions=sigma", "images=1", "steps=moves",
+                                        "checkpoint=", "diagnostics="])?
+        assert n.summary_json.contains("\"mc_acceptance\":{")
+
+        let relax = request(relax_config(lattice(3, 0.8)?, 5), t.path(), "relax")
+        let r = manifest_of(relax.out_dir, go(relax)?)?
+        check_artifacts(r, relax.out_dir, ["relax_trace=mixed", "positions=sigma", "ids=1", "diagnostics="])?
+        check_summary(r, model)
+
+        let s = c.system()?
+        let digest = done.manifest_sha256
+        let rdf = one_input(rdf_of(s, digest), t.path(), "rdf", digest)
+        let g = manifest_of(rdf.out_dir, go(rdf)?)?
+        check_artifacts(g, rdf.out_dir, ["rdf=mixed"])?
+        check_summary(g, [])
+        let msd = one_input(msd_of(s, digest, 1), t.path(), "msd", digest)
+        let d = manifest_of(msd.out_dir, go(msd)?)?
+        check_artifacts(d, msd.out_dir, ["msd=mixed"])?
+        check_summary(d, [])
+
+        let walked = pair_structure()?
+        let rng = core.random.Stream.open(5, core.random.TEST)
+        let steps: Vec<f64> = []
+        let at: [f64; 3] = [0.0, 0.0, 0.0]
+        for _ in 0..2000 {
+            for k in 0..3 {
+                steps.push(at[k])
+                at[k] = at[k] + rng.normal()
+            }
+        }
+        let w = write_run(std.path.join(t.path(), "w/inputs/run"), walked, opposite(steps), 40, 0.002)?
+        let diffusive = one_input(msd_of(walked, w, 100), std.path.join(t.path(), "w"), "out", w)
+        check_summary(manifest_of(diffusive.out_dir, go(diffusive)?)?,
+                      ["diffusion=sigma^2/tau", "diffusion_stderr=sigma^2/tau", "diffusion_ci_low=sigma^2/tau",
+                       "diffusion_ci_high=sigma^2/tau"])
+
+        let p = relaxations(std.path.join(t.path(), "v"))?
+        let form = formation_request(p.bulk, std.path.join(t.path(), "v"), "out", p.pristine, p.vacancy)
+        check_summary(manifest_of(form.out_dir, go(form)?)?,
+                      ["vacancy_formation_energy=epsilon", "max_displacement=sigma", "virial_pristine=epsilon",
+                       "volume=sigma^3"])
+    }
+}

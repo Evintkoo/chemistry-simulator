@@ -1,3 +1,151 @@
-namespace app.bqchem.cli
+namespace app.bqchem
 
-test "no commands yet exits 2" { assert main() == 2 }
+/// One CLI run in-process: exit code, stdout and stderr.
+pub struct Ran { code: u8, out: str, err: str }
+
+pub fn cli(args: Vec<str>) -> app.bqchem.Ran needs { std.sys.Fs, std.sys.Clock } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        let code = run_cli(args.clone())
+        app.bqchem.Ran { code, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
+    }
+}
+
+/// Writes `text` as `<dir>/<name>.json` and runs `energy` into `<dir>/<name>`.
+pub fn energy(dir: str, name: str, text: str) -> app.bqchem.Ran
+    needs { std.sys.Fs, std.sys.Clock } fails { std.Malformed, std.sys.IoError }
+{
+    let path = std.path.join(dir, "$name.json")
+    std.sys.write_text(path, text)?
+    cli(["energy", "--config", path, "--out", std.path.join(dir, name)])?
+}
+
+pub fn has_code(r: app.bqchem.Ran, code: str) -> bool {
+    r.code == 1 && r.err.contains("\"code\":\"$code\"")
+}
+
+priv fn h2() -> str fails { core.errors.SimError } { app.bqchem.config.sample_h2()? }
+
+test "bad_args_exit_2" {
+    provide { std.sys.Host } {
+        assert cli([])?.code == 2
+        assert cli(["scan"])?.code == 2
+        assert cli(["energy", "--config", "x.json"])?.code == 2
+        assert cli(["validate", "--config", "x.json", "--extra", "1"])?.code == 2
+        assert cli(["basis", "--name", "sto-3g", "--elements", "one"])?.code == 2
+    }
+}
+
+test "validate_accepts" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        let path = dir.join("h2.json")?
+        std.sys.write_text(path, h2()?)?
+        let r = cli(["validate", "--config", path])?
+        dir.close()?
+        assert r.code == 0 && r.out.contains("\"valid\":true")
+    }
+}
+
+test "estimate_h2_values" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        let path = dir.join("h2.json")?
+        std.sys.write_text(path, h2()?)?
+        let r = cli(["estimate", "--config", path])?
+        dir.close()?
+        assert r.code == 0
+        assert r.out.contains(r#""n_ao":2,"n_occ":1,"bytes":{"dense":67109888,"packed":67109808,"direct":67109760},"admitted":true"#)
+    }
+}
+
+test "energy_exit_codes" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        let at = dir.path().clone()
+        let base = h2()?
+
+        let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
+        let short = app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?.replace("\"max_iterations\":100", "\"max_iterations\":1")
+        let f1 = energy(at, "f1", short)?
+        assert f1.code == 0 && f1.out.contains("nonconverged")
+
+        assert has_code(energy(at, "f2", base.replace("\"charge\":0", "\"charge\":1"))?, "invalid_electronic_state")
+        assert has_code(energy(at, "f3", base.replace("[0,0,1.4]", "[0,0,0]"))?, "overlapping_atoms")
+
+        let exponent = app.bqchem.basis_json("sto-3g", [1])?
+        let poisoned = base.replace("3.425250914", "3.425254339250914")
+        assert exponent.contains("3.425250914") && poisoned != base
+        assert has_code(energy(at, "f4", poisoned)?, "unsupported_model")
+
+        assert has_code(energy(at, "f5", base.replace("\"memory_budget_mib\":2048", "\"memory_budget_mib\":16"))?, "budget_exceeded")
+
+        let helium = r#"[{"id":1,"z":2,"xyz_bohr":[0,0,0]},{"id":2,"z":2,"xyz_bohr":[0,0,0.5]}]"#
+        let near = app.bqchem.config.sample(helium, 0, "sto-3g", [2])?
+            .replace("\"overlap_eigenvalue_threshold\":1e-8", "\"overlap_eigenvalue_threshold\":0.5")
+        let f6 = energy(at, "f6", near)?
+        assert has_code(f6, "singular_overlap") && f6.err.contains("\"step\":\"orthogonalize\"")
+
+        assert has_code(energy(at, "f10", base.replace("\"id\":2,\"z\":1", "\"id\":2,\"z\":11"))?, "unsupported_model")
+        for name in ["f2", "f3", "f4", "f5", "f6", "f10"] {
+            assert !std.sys.Fs.exists(std.path.join(at, "$name/manifest.json"))?
+        }
+        dir.close()?
+    }
+}
+
+test "basis_rejects_unknown" {
+    provide { std.sys.Host } {
+        assert has_code(cli(["basis", "--name", "cc-pvdz", "--elements", "1"])?, "unsupported_model")
+        assert has_code(cli(["basis", "--name", "sto-3g", "--elements", "11"])?, "unsupported_model")
+    }
+}
+
+test "unwritable_out_is_io_error" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        let config = dir.join("h2.json")?
+        let occupied = dir.join("out")?
+        std.sys.write_text(config, h2()?)?
+        std.sys.write_text(occupied, "a file")?
+        let r = cli(["energy", "--config", config, "--out", occupied])?
+        dir.close()?
+        assert has_code(r, "io_error")
+    }
+}
+
+test "debug_log_has_phase" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        let config = dir.join("h2.json")?
+        std.sys.write_text(config, h2()?)?
+        let plain = cli(["energy", "--config", config, "--out", dir.join("a")?])?
+        let debug = cli(["energy", "--config", config, "--out", dir.join("b")?, "--log-level", "debug"])?
+        dir.close()?
+        assert plain.code == 0 && !plain.err.contains("qc.phase")
+        assert debug.code == 0 && debug.err.contains("qc.phase") && debug.err.contains("\"step\":\"scf_iterate\"")
+    }
+}
+
+test "log_events_redacted" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        let at = dir.path().clone()
+        let base = h2()?
+        let ok = energy(at, "ok", base)?
+        let screened = energy(at, "screened",
+            base.replace("\"provider\":\"dense\"", "\"provider\":\"direct\"").replace("\"screening_threshold\":0.0", "\"screening_threshold\":1e-10"))?
+        let bad = energy(at, "bad", base.replace("\"charge\":0", "\"charge\":1"))?
+        assert ok.code == 0 && screened.code == 0 && bad.code == 1
+        assert ok.err.contains("qc.run_start") && ok.err.contains("qc.run_end")
+        assert bad.err.contains("qc.error") && bad.err.contains("\"step\":\"validate\"")
+        let diagnostics = std.sys.Fs.read_text(std.path.join(at, "screened/diagnostics.jsonl"))?
+        for event in ["qc.basis_built", "qc.memory_preflight", "qc.integrals_done", "qc.overlap_rank", "qc.scf_iteration", "qc.final_check"] {
+            assert diagnostics.contains(event)
+        }
+        assert diagnostics.contains("\"skipped_quartets\":")
+        for text in [ok.err, bad.err, diagnostics] {
+            assert !text.contains("1.4]") && !text.contains(at) && !text.contains("xyz")
+        }
+        dir.close()?
+    }
+}

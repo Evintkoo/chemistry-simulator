@@ -1,0 +1,108 @@
+namespace app.bqchem.config
+
+priv const H2_ATOMS: str = r#"[{"id":1,"z":1,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,0,1.4]}]"#
+
+/// A valid scf config over the pinned basis, as JSON text. Tests change it with `replace`.
+pub fn sample(atoms: str, charge: i64, basis: str, zs: [u64]) -> str fails { core.errors.SimError } {
+    let block = app.bqchem.basis_json(basis, zs)?
+    let out = r#"{"schema_version":"1.0","edition":"quantum","action":"scf","units":"atomic","seed":1,"structure":{"schema":"structure.quantum/1","atoms":"#
+    out.push(atoms)
+    out.push(",\"charge\":$charge,\"multiplicity\":1},\"basis\":")
+    out.push(block)
+    out.push(r#","method":"rhf","scf":{"guess":"core","energy_tol_hartree":1e-10,"density_rms_tol":1e-8,"residual_tol":1e-8,"max_iterations":100,"damping":0.0,"diis":true},"integrals":{"provider":"dense","screening_threshold":0.0},"algebra":{"backend":"pure","overlap_eigenvalue_threshold":1e-8},"execution":{"backend":"scalar","threads":1,"memory_budget_mib":2048}}"#)
+    out
+}
+
+pub fn sample_h2() -> str fails { core.errors.SimError } { sample(H2_ATOMS, 0, "sto-3g", [1])? }
+
+/// `base` turned into a field config.
+pub fn sample_field(base: str, quantity: str, orbital_index: u64, axes: str, shape: str) -> str {
+    let out = base[0..base.len() - 1].clone().replace("\"action\":\"scf\"", "\"action\":\"field\"")
+    out.push(",\"quantity\":\"$quantity\",\"orbital_index\":$orbital_index,\"grid\":{\"origin\":[-1.0,-1.0,-1.0],\"axes\":")
+    out.push(axes)
+    out.push(",\"shape\":")
+    out.push(shape)
+    out.push("}}")
+    out
+}
+
+pub const SAMPLE_AXES: str = "[[0.5,0,0],[0,0.5,0],[0,0,0.5]]"
+
+/// The C2 code `decode` refuses `text` with, or "" when it is accepted.
+priv fn refusal(text: str) -> str {
+    try {
+        let _ = decode(std.bytes.of_str(text))?
+        ""
+    } catch {
+        e => app.bqchem.log.code_name(e.code()),
+    }
+}
+
+/// `refusal` after one change to the valid H2 config; the change must apply.
+priv fn after(old: str, new: str) -> str fails { core.errors.SimError } {
+    let base = sample_h2()?
+    let changed = base.replace(old, new)
+    assert changed != base
+    refusal(changed)
+}
+
+test "decode_h2_fixture" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("fixtures/analytic/quantum/h2-sto3g.json")?
+        let c = decode(bytes)?
+        assert c.seed == 1
+        assert c.molecule.atoms.len() == 2 && c.molecule.atoms[1].pos.z == 1.4
+        assert c.basis.name == "sto-3g"
+        assert c.budget_mib == 2048
+        assert c.options.max_iterations == 100 && c.options.diis_max_coefficient == 1.0e4
+        assert app.bqchem.action_name(c.action) == "scf"
+    }
+}
+
+test "decode_rejects" {
+    assert refusal(sample_h2()?) == ""
+    assert after("\"seed\":1", "\"seed\":1,\"extra\":1") == "invalid_shape"
+    assert after("\"threads\":1", "\"threads\":1,\"reproducible\":true") == "invalid_shape"
+    assert after("\"units\":\"atomic\"", "\"units\":\"lj_reduced\"") == "invalid_units"
+    assert after("\"method\":\"rhf\"", "\"method\":\"uhf\"") == "unsupported_model"
+    assert after("\"method\":\"rhf\"", "\"method\":\"mp2\"") == "unsupported_model"
+    assert after("\"guess\":\"core\"", "\"guess\":\"sad\"") == "unsupported_model"
+    assert after("\"provider\":\"dense\"", "\"provider\":\"gpu\"") == "unsupported_model"
+    assert after("\"backend\":\"pure\"", "\"backend\":\"ffi\"") == "unsupported_model"
+    assert after("\"backend\":\"scalar\"", "\"backend\":\"simd\"") == "unsupported_model"
+    assert after("\"threads\":1", "\"threads\":2") == "unsupported_model"
+    assert after("\"max_iterations\":100", "\"max_iterations\":0") == "invalid_shape"
+    assert after("\"max_iterations\":100", "\"max_iterations\":1001") == "invalid_shape"
+    assert after("\"max_iterations\":100", "\"max_iterations\":1") == ""
+    assert after("\"max_iterations\":100", "\"max_iterations\":1000") == ""
+    assert after("\"energy_tol_hartree\":1e-10", "\"energy_tol_hartree\":0") == "invalid_shape"
+    assert after("\"density_rms_tol\":1e-8", "\"density_rms_tol\":0") == "invalid_shape"
+    assert after("\"residual_tol\":1e-8", "\"residual_tol\":0") == "invalid_shape"
+    assert after("\"screening_threshold\":0.0", "\"screening_threshold\":-1") == "invalid_shape"
+    assert after("\"overlap_eigenvalue_threshold\":1e-8", "\"overlap_eigenvalue_threshold\":0") == "invalid_shape"
+    let h2 = sample_h2()?
+    let field = sample_field(h2, "density", 0, SAMPLE_AXES, "[1,2,128]")
+    assert refusal(field) == ""
+    assert refusal(field.replace("\"quantity\":\"density\"", "\"quantity\":\"foo\"")) == "unsupported_model"
+    assert refusal(sample_field(h2, "density", 0, SAMPLE_AXES, "[0,2,2]")) == "invalid_shape"
+    assert refusal(sample_field(h2, "density", 0, SAMPLE_AXES, "[2,2,129]")) == "invalid_shape"
+    assert refusal(sample_field(h2, "density", 0, "[[1,0,0],[2,0,0],[0,0,1]]", "[2,2,2]")) == "invalid_shape"
+}
+
+test "decode_rejects_sha_mismatch" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-config")?
+        let path = dir.join("config.json")?
+        std.sys.write_text(path, sample_h2()?)?
+        let refused = try {
+            let wrong = "0000000000000000000000000000000000000000000000000000000000000000"
+            let _ = core.runconfig.read_verified(path, .Some(wrong), 67108864)?
+            false
+        } catch {
+            core.errors.SimError.ConfigDigestMismatch => true,
+            _ => false,
+        }
+        dir.close()?
+        assert refused
+    }
+}

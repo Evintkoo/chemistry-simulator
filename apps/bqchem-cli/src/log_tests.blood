@@ -1,0 +1,19 @@
+namespace app.bqchem.log
+
+test "log_lines_have_their_fields" {
+    assert run_start_line("T", "scf", 2, "abcdef0123456789") ==
+        r#"{"ts":"T","level":"info","event":"qc.run_start","action":"scf","n_atoms":2,"config_sha256":"abcdef012345"}"#
+    assert run_end_line("T", "succeeded", 7, 12) ==
+        r#"{"ts":"T","level":"info","event":"qc.run_end","outcome":"succeeded","iterations":7,"wall_ms":12}"#
+}
+
+test "error_line_carries_a_fingerprint_not_the_message" {
+    let line = error_line("T", "io_error", "/secret/path", "commit")
+    assert line.contains("\"event\":\"qc.error\"") && line.contains("\"step\":\"commit\"")
+    assert line.contains("\"code\":\"io_error\"")
+    assert !line.contains("secret")
+}
+
+test "code_name_is_the_c2_string" {
+    assert code_name(core.protocol.ErrorCode.ConfigDigestMismatch) == "config_digest_mismatch"
+}

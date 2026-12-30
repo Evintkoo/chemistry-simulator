@@ -1,0 +1,373 @@
+namespace app.bqchem.artifacts
+
+priv fn read_manifest(dir: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    std.json.Value.parse(std.sys.Fs.read_text(std.path.join(dir, "manifest.json"))?)?
+}
+
+/// The value of summary scalar `name`, or `.None` when the key is absent.
+priv fn summary(m: std.json.Value, name: str) -> Option<f64> {
+    let .Some(block) = m.get_view("summary") else { return .None }
+    let .Some(entry) = block.get_view(name) else { return .None }
+    let .Some(value) = entry.get_view("value") else { return .None }
+    value.as_f64()
+}
+
+priv fn numbers(v: std.json.Value) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..v.len() {
+        if v.at_view(i) is .Some(x) {
+            if x.as_f64() is .Some(n) { out.push(n) }
+        }
+    }
+    out
+}
+
+priv fn array(dir: str, name: str) -> Vec<f64> needs { std.sys.Fs } fails { std.sys.IoError, core.arrayio.BsarError } {
+    let (_, data) = core.arrayio.decode_f64(std.sys.Fs.read(std.path.join(dir, "$name.bsar"))?)?
+    data
+}
+
+priv fn h2() -> str fails { core.errors.SimError } { app.bqchem.config.sample_h2()? }
+
+priv fn density_field(base: str, shape: str) -> str {
+    app.bqchem.config.sample_field(base, "density", 0, app.bqchem.config.SAMPLE_AXES, shape)
+}
+
+/// Runs `field` with `text` against the scf run in `<dir>/scf`, into `<dir>/<name>`.
+priv fn field(dir: str, name: str, text: str, scf: str) -> app.bqchem.Ran
+    needs { std.sys.Fs, std.sys.Clock } fails { std.Malformed, std.sys.IoError }
+{
+    let path = std.path.join(dir, "$name.json")
+    std.sys.write_text(path, text)?
+    app.bqchem.cli(["field", "--config", path, "--scf", std.path.join(dir, scf), "--out", std.path.join(dir, name)])?
+}
+
+priv fn flip_last(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    let last = bytes.len() - 1
+    bytes[last] = bytes[last] ^ 1
+    std.sys.Fs.write(path, move bytes)?
+}
+
+test "manifest_energy_adds_up" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let m = read_manifest(dir.join("scf")?)?
+        dir.close()?
+        let .Some(total) = summary(m, "e_total") else { assert false; return }
+        let .Some(electronic) = summary(m, "e_electronic") else { assert false; return }
+        let .Some(nuclear) = summary(m, "e_nuclear") else { assert false; return }
+        assert (total - electronic - nuclear).abs() <= 1.0e-10
+        assert (nuclear - 1.0 / 1.4).abs() <= 1.0e-15
+        let .Some(validity) = m.get_view("validity") else { assert false; return }
+        let .Some(text) = validity.as_str() else { assert false; return }
+        assert text == "accepted"
+    }
+}
+
+test "nonconverged_summary_has_no_energy" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
+        let text = app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?.replace("\"max_iterations\":100", "\"max_iterations\":1")
+        assert app.bqchem.energy(dir.path(), "scf", text)?.code == 0
+        let out = dir.join("scf")?
+        let m = read_manifest(out)?
+        assert summary(m, "e_total").is_none() && summary(m, "e_electronic").is_none()
+        assert summary(m, "iterations").is_some()
+        assert !std.sys.Fs.exists(std.path.join(out, "density.bsar"))?
+        assert std.sys.Fs.exists(std.path.join(out, "scf_trace.bsar"))?
+        dir.close()?
+    }
+}
+
+test "summary_has_trace_columns" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let text = std.sys.Fs.read_text(dir.join("scf/manifest.json")?)?
+        dir.close()?
+        assert text.contains(r#""trace_columns":["iter","e_total","delta_e","delta_p","residual","diis_size"]"#)
+    }
+}
+
+test "scf_artifacts_match_pyscf" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        let reference = std.json.Value.parse(std.sys.Fs.read_text("fixtures/reference/quantum/pyscf/h2o-sto3g.json")?)?
+        let .Some(atoms) = reference.get_view("atoms") else { assert false; return }
+        let list = "["
+        for i in 0..atoms.len() {
+            let .Some(a) = atoms.at_view(i) else { assert false; return }
+            let .Some(z) = a.get_view("z") else { assert false; return }
+            let .Some(xyz) = a.get_view("xyz_bohr") else { assert false; return }
+            let .Some(number) = z.as_u64() else { assert false; return }
+            let id = i + 1
+            let at = std.json.encode(numbers(xyz.clone()))
+            if i > 0 { list.push(",") }
+            list.push("{\"id\":$id,\"z\":$number,\"xyz_bohr\":$at}")
+        }
+        list.push("]")
+        assert app.bqchem.energy(dir.path(), "scf", app.bqchem.config.sample(list, 0, "sto-3g", [1, 8])?)?.code == 0
+        let out = dir.join("scf")?
+        let m = read_manifest(out)?
+        assert summary(m, "n_electrons") == .Some(10.0) && summary(m, "n_occupied") == .Some(5.0)
+        assert summary(m, "n_ao") == .Some(7.0) && summary(m, "rank") == .Some(7.0)
+        let overlap = array(out, "overlap")?
+        let density = array(out, "density")?
+        let coefficients = array(out, "coefficients")?
+        let energies = array(out, "orbital_energies")?
+        dir.close()?
+        for (name, got, atol) in [("s", overlap.clone(), 1.0e-9f64), ("dm", density.clone(), 1.0e-6), ("mo_energy", energies, 1.0e-6)] {
+            let .Some(v) = reference.get_view(name) else { assert false; return }
+            let want = numbers(v.clone())
+            assert want.len() == got.len()
+            for i in 0..got.len() { assert (got[i] - want[i]).abs() <= atol }
+        }
+        for i in 0..7u64 {
+            for j in 0..7u64 {
+                let gram = 0.0f64
+                for m in 0..7u64 {
+                    for n in 0..7u64 { gram = gram + coefficients[m * 7 + i] * overlap[m * 7 + n] * coefficients[n * 7 + j] }
+                }
+                assert (gram - (if i == j { 1.0 } else { 0.0 })).abs() <= 1.0e-8
+                let p = 0.0f64
+                for k in 0..5u64 { p = p + 2.0 * coefficients[i * 7 + k] * coefficients[j * 7 + k] }
+                assert (p - density[i * 7 + j]).abs() <= 1.0e-8
+            }
+        }
+    }
+}
+
+test "field_rejects_foreign_scf" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        let base = h2()?
+        let shifted = base.replace("[0,0,0]", "[0,0,1]").replace("[0,0,1.4]", "[0,0,2.4]")
+        assert app.bqchem.energy(dir.path(), "scf", shifted)?.code == 0
+        let r = field(dir.path(), "field", density_field(base, "[2,2,2]"), "scf")?
+        assert app.bqchem.has_code(r, "input_integrity")
+        assert !std.sys.Fs.exists(dir.join("field/field.bsar")?)?
+        dir.close()?
+    }
+}
+
+test "field_rejects_flipped_byte" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        flip_last(dir.join("scf/density.bsar")?)?
+        let r = field(dir.path(), "field", density_field(h2()?, "[2,2,2]"), "scf")?
+        dir.close()?
+        assert app.bqchem.has_code(r, "input_integrity")
+    }
+}
+
+test "field_rejects_partial_scf" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        let short = h2()?.replace("\"max_iterations\":100", "\"max_iterations\":1")
+        assert app.bqchem.energy(dir.path(), "scf", short)?.code == 0
+        let r = field(dir.path(), "field", density_field(h2()?, "[2,2,2]"), "scf")?
+        dir.close()?
+        assert app.bqchem.has_code(r, "input_integrity")
+    }
+}
+
+test "field_rejects_overlap_mismatch" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let path = dir.join("scf/overlap.bsar")?
+        let old = std.sys.Fs.read(path)?
+        let data = array(dir.join("scf")?, "overlap")?
+        data[1] = data[1] + 1.0e-6
+        let bytes = core.arrayio.encode_f64("overlap", "1", [2, 2], data)?
+        let manifest = dir.join("scf/manifest.json")?
+        let text = std.sys.Fs.read_text(manifest)?
+        let changed = text.replace(core.protocol.sha256_hex(old), core.protocol.sha256_hex(bytes))
+        assert changed != text
+        std.sys.Fs.write(path, move bytes)?
+        std.sys.write_text(manifest, changed)?
+        let r = field(dir.path(), "field", density_field(h2()?, "[2,2,2]"), "scf")?
+        dir.close()?
+        assert app.bqchem.has_code(r, "input_integrity")
+    }
+}
+
+test "field_rejects_other_basis" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        let atoms = r#"[{"id":1,"z":1,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,0,1.4]}]"#
+        assert app.bqchem.energy(dir.path(), "scf", app.bqchem.config.sample(atoms, 0, "6-31g", [1])?)?.code == 0
+        let r = field(dir.path(), "field", density_field(h2()?, "[2,2,2]"), "scf")?
+        dir.close()?
+        assert app.bqchem.has_code(r, "input_integrity")
+    }
+}
+
+test "field_read_error_is_io" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let path = dir.join("scf/density.bsar")?
+        std.sys.Fs.remove(path)?
+        std.sys.Fs.make_dir_all(path)?
+        let r = field(dir.path(), "field", density_field(h2()?, "[2,2,2]"), "scf")?
+        dir.close()?
+        assert app.bqchem.has_code(r, "io_error")
+    }
+}
+
+test "field_orbital_cli" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        let reference = std.json.Value.parse(std.sys.Fs.read_text("fixtures/reference/quantum/pyscf/field-h2.json")?)?
+        let .Some(grid) = reference.get_view("grid") else { assert false; return }
+        let .Some(orbitals) = reference.get_view("orbitals") else { assert false; return }
+        let .Some(want_view) = orbitals.at_view(0) else { assert false; return }
+        let want = numbers(want_view.clone())
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let block = grid.encode()
+        let head = app.bqchem.config.sample_field(h2()?, "orbital", 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")
+        let cut = head.find("\"grid\":")?
+        let text = head[0..cut].clone()
+        text.push("\"grid\":$block}")
+        assert field(dir.path(), "field", text, "scf")?.code == 0
+        let got = array(dir.join("field")?, "field")?
+        assert got.len() == want.len()
+        assert qc.grid.aligned_error(got, want) <= 1.0e-6
+        let m = read_manifest(dir.join("field")?)?
+        let low = got[0]
+        let high = got[0]
+        let sum = 0.0f64
+        for v in got {
+            if v < low { low = v }
+            if v > high { high = v }
+            sum = sum + v
+        }
+        assert summary(m, "min") == .Some(low) && summary(m, "max") == .Some(high)
+        let .Some(axes) = grid.get_view("axes") else { assert false; return }
+        let a: Vec<f64> = []
+        for i in 0..3u64 {
+            let .Some(row) = axes.at_view(i) else { assert false; return }
+            for v in numbers(row.clone()) { a.push(v) }
+        }
+        let det = a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6]) + a[2] * (a[3] * a[7] - a[4] * a[6])
+        let .Some(integral) = summary(m, "grid_integral") else { assert false; return }
+        assert core.testkit.close(integral, sum * det.abs(), 1.0e-12, 1.0e-12)
+        let out_of_range = field(dir.path(), "range", text.replace("\"orbital_index\":0", "\"orbital_index\":2"), "scf")?
+        assert app.bqchem.has_code(out_of_range, "invalid_shape")
+        dir.close()?
+    }
+}
+
+/// The `name=units` pairs of every scalar and artifact of a manifest, sorted.
+priv fn units_of(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, core.errors.SimError } {
+    let bytes = std.sys.Fs.read(std.path.join(dir, "manifest.json"))?
+    let m = core.manifest.read_verified(dir, core.protocol.sha256_hex(bytes))?
+    let out: Vec<str> = []
+    for a in m.artifacts { out.push("${a.path}=${a.units}") }
+    let block = std.json.Value.parse(m.summary_json)?
+    let names = ["e_total", "e_electronic", "e_nuclear", "n_electrons", "n_occupied", "n_ao", "rank", "iterations",
+        "trace_error", "idempotency_error", "commutator_residual", "orthogonality_error",
+        "nucleus.0.charge", "nucleus.0.x", "nucleus.0.y", "nucleus.0.z",
+        "nucleus.1.charge", "nucleus.1.x", "nucleus.1.y", "nucleus.1.z", "grid_integral", "min", "max"]
+    let found: u64 = 0
+    for name in names {
+        if block.get_view(name) is .Some(entry) {
+            found = found + 1
+            let .Some(units) = entry.get_view("units") else { continue }
+            let .Some(text) = units.as_str() else { continue }
+            out.push("$name=$text")
+        }
+    }
+    // Nothing beyond the listed names, apart from the trace column list of an scf run.
+    let extra = if block.get_view("trace_columns") is .Some(_) { 1u64 } else { 0u64 }
+    assert block.len() == found + extra
+    out.sort()
+    out
+}
+
+priv fn sorted(move v: Vec<str>) -> Vec<str> {
+    v.sort()
+    v
+}
+
+test "units_table" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        assert field(dir.path(), "density", density_field(h2()?, "[2,2,2]"), "scf")?.code == 0
+        let orbital = app.bqchem.config.sample_field(h2()?, "orbital", 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")
+        assert field(dir.path(), "orbital", orbital, "scf")?.code == 0
+        let scf = units_of(dir.join("scf")?)?
+        let rho = units_of(dir.join("density")?)?
+        let psi = units_of(dir.join("orbital")?)?
+        dir.close()?
+        assert scf == sorted([
+            "e_total=hartree", "e_electronic=hartree", "e_nuclear=hartree", "orbital_energies.bsar=hartree",
+            "n_electrons=1", "n_occupied=1", "n_ao=1", "rank=1", "iterations=1",
+            "trace_error=1", "idempotency_error=1", "commutator_residual=1", "orthogonality_error=1",
+            "nucleus.0.charge=1", "nucleus.1.charge=1",
+            "nucleus.0.x=bohr", "nucleus.0.y=bohr", "nucleus.0.z=bohr",
+            "nucleus.1.x=bohr", "nucleus.1.y=bohr", "nucleus.1.z=bohr",
+            "coefficients.bsar=1", "density.bsar=1", "overlap.bsar=1",
+            "scf_trace.bsar=mixed", "diagnostics.jsonl=",
+        ])
+        assert rho == sorted(["field.bsar=bohr^-3", "min=bohr^-3", "max=bohr^-3", "grid_integral=1", "diagnostics.jsonl="])
+        assert psi == sorted(["field.bsar=bohr^-3/2", "min=bohr^-3/2", "max=bohr^-3/2", "grid_integral=bohr^3/2", "diagnostics.jsonl="])
+    }
+}
+
+@tag("slow")
+test "field_budget" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let text = density_field(h2()?, "[128,128,128]")
+        let small = text.replace("\"memory_budget_mib\":2048", "\"memory_budget_mib\":80")
+        assert app.bqchem.has_code(field(dir.path(), "small", small, "scf")?, "budget_exceeded")
+        assert !std.sys.Fs.exists(dir.join("small/field.bsar")?)?
+        let enough = text.replace("\"memory_budget_mib\":2048", "\"memory_budget_mib\":81")
+        assert field(dir.path(), "enough", enough, "scf")?.code == 0
+        dir.close()?
+    }
+}
+
+test "field_cancel" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        std.sys.write_text(dir.join("cancel")?, "")?
+        let scf = dir.join("scf")?
+        let sha = core.protocol.sha256_hex(std.sys.Fs.read(dir.join("scf/manifest.json")?)?)
+        let c = app.bqchem.config.decode(std.bytes.of_str(density_field(h2()?, "[2,2,2]")))?
+        let run = app.bqchem.artifacts.Run { out_dir: dir.join("field")?, config_sha256: "", inputs: [], engine: engine() }
+        let ctx = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
+        let cancelled = try {
+            let _ = write_field(run, c, scf, sha, mut ctx)?
+            false
+        } catch {
+            qc.job.Cancelled { .. } => true,
+            _ => false,
+        }
+        assert cancelled
+        assert !std.sys.Fs.exists(dir.join("field/field.bsar")?)?
+        dir.close()?
+    }
+}
+
+test "inspect_rejects_tampered" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-art")?
+        assert app.bqchem.energy(dir.path(), "scf", h2()?)?.code == 0
+        let out = dir.join("scf")?
+        assert app.bqchem.cli(["inspect", "--run", out])?.code == 0
+        flip_last(dir.join("scf/overlap.bsar")?)?
+        let r = app.bqchem.cli(["inspect", "--run", out])?
+        dir.close()?
+        assert app.bqchem.has_code(r, "input_integrity")
+    }
+}

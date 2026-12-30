@@ -21,7 +21,7 @@ import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
 import { useStartStructure } from "../../features/live/application/useStartStructure.ts";
 import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
 import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
-import { REDUCED_UNITS } from "../../features/live/model/units.ts";
+import { reducedUnits } from "../../features/live/model/units.ts";
 import { LiveStage } from "../../features/live/ui/LiveStage.tsx";
 import { RunStage, type StageParts } from "../../features/live/ui/RunStage.tsx";
 import { KeyNumbers, VerdictPanel } from "../../features/live/ui/ResultPanels.tsx";
@@ -235,7 +235,7 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
           onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
         <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
         {parts.panel}
-        {edition === "materials" && <p className="live-note">{REDUCED_UNITS}</p>}
+        {edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}
       </>
     ) }} />
   );

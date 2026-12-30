@@ -5,7 +5,9 @@ import { baseUrl } from "../../integration/helpers/stack.ts";
 import { apiRun, chunks, csvRows, downloaded, NVE, openView, RUN_MS, seed, summaryOf, tableRow } from "./runs.ts";
 import { oracle, raw, shown, webglOff } from "./world.ts";
 
-const slider = (page: Page) => page.getByRole("slider", { name: "Frame" });
+// The stage above has a player of its own; the measuring view is under Details.
+const view = (page: Page) => page.getByRole("tabpanel", { name: "Trajectory" });
+const slider = (page: Page) => view(page).getByRole("slider", { name: "Frame" });
 const positionsTable = (page: Page) => page.getByRole("group", { name: "Positions" });
 const step = (page: Page) => page.getByTestId("frame_step");
 
@@ -115,7 +117,7 @@ test("T-M-A17 a corrupted positions file is refused and nothing is drawn", async
   const refused = page.waitForResponse((r) => /\/api\/v1\/artifacts\/[^/]+\/data/.test(r.url()) && r.status() === 500);
   await page.getByRole("tab", { name: "Trajectory" }).click();
   expect(((await (await refused).json()) as { code: string }).code).toBe("integrity");
-  await expect(page.getByRole("alert")).toContainText("integrity");
-  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(view(page).getByRole("alert")).toContainText("integrity");
+  await expect(view(page).locator("canvas")).toHaveCount(0);
   await expect(positionsTable(page)).toHaveCount(0);
 });

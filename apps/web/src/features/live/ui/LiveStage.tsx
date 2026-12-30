@@ -10,7 +10,7 @@ import type { LiveRun } from "../application/useLiveRun.ts";
 import { historyTable, progressTiles, tiles } from "../model/liveData.ts";
 import type { StagePhase } from "../model/runStage.ts";
 import { speedChoices, speedWords } from "../model/transport.ts";
-import { REDUCED_UNITS } from "../model/units.ts";
+import { reducedUnits } from "../model/units.ts";
 import { LiveChart } from "./LiveChart.tsx";
 import { RunStage } from "./RunStage.tsx";
 import { WaitingPanel } from "./WaitingPanel.tsx";
@@ -116,7 +116,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
           </Panel>
           <Panel title="What you are seeing">
             <p>{seeing(snapshot.action, history)}</p>
-            {snapshot.edition === "materials" && <p className="live-note">{REDUCED_UNITS}</p>}
+            {snapshot.edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}
           </Panel>
         </>
       ),

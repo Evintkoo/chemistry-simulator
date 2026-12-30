@@ -42,7 +42,7 @@ Deno.test("recovery ends each live state and writes one terminal event", () =>
       ["finalizing", "interrupted", "invalid", "scheduler_restart"],
       ["cancelling", "cancelled", "partial", null],
     ] as const;
-    const ids = [];
+    const ids: string[] = [];
     for (const [state] of table) ids.push((await seedAttempt(world, state)).id);
     assert.equal(await recover(lock), 4);
     assert.equal(await recover(lock), 0);

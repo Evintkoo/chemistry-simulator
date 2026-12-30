@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { directoryBytes, parseOomKills, parseVmHwm } from "./supervisor.ts";
+import type { Claim, Deps, WorkerResult } from "./supervisor.ts";
+import { directoryBytes, OOM_EVENTS_PATH, parseOomKills, parseVmHwm, supervise } from "./supervisor.ts";
+import { cancelAttempt } from "@bstudio/server-kit";
+import { pidsRunningAs, slotId } from "./limits.ts";
+import { queueRun, states, until } from "../../../tests/backend/helpers/queue.ts";
+import { makeWorld, type ProbeOptions, type World } from "../../../tests/backend/helpers/world.ts";
+import { sha } from "./testdata/output.ts";
 
 Deno.test("parseOomKills reads the oom_kill counter", () => {
   assert.equal(parseOomKills("low 0\nhigh 0\nmax 3\noom 2\noom_kill 7\noom_group_kill 1\n"), 7);
@@ -51,3 +57,131 @@ Deno.test("directoryBytes does not follow links and counts a missing directory a
     await Deno.remove(outside);
   }
 });
+
+// The tests below need Linux, root, prlimit and the probe binary.
+
+type Run = { world: World; deps: (slot?: number, oomEventsPath?: string) => Deps };
+
+async function withWorld(run: (r: Run) => Promise<void>): Promise<void> {
+  const world = await makeWorld(import.meta.url);
+  const workDir = await Deno.makeTempDir({ dir: "/work" });
+  await Deno.chmod(workDir, 0o711);
+  const deps = (slot = 0, oomEventsPath = OOM_EVENTS_PATH): Deps => ({
+    sql: world.sql,
+    config: { ...world.config, workDir },
+    log: world.log,
+    engines: world.engines,
+    checkpoint: () => {},
+    slot,
+    pollMs: 100,
+    oomEventsPath,
+  });
+  try {
+    await run({ world, deps });
+  } finally {
+    await world.close();
+    await Deno.remove(workDir, { recursive: true });
+  }
+}
+
+/** Queues a probe run and claims it as the scheduler would. */
+async function claimed(world: World, o: ProbeOptions = {}): Promise<Claim> {
+  const attemptId = await queueRun(world, o);
+  const [row] = await world.sql<{ job_id: string }[]>`
+    update app.attempts set state = 'starting', started_at = clock_timestamp() where id = ${attemptId} returning job_id`;
+  return { attemptId, jobId: row.job_id, edition: "materials", memoryBudgetMib: o.memoryBudgetMib ?? 64 };
+}
+
+const ended = (r: WorkerResult) => ({ state: r.state, code: r.code });
+const running = (world: World, id: string) => until(`${id} running`, async () => (await states(world)).get(id)?.state === "running");
+
+/** The worker process of slot 0, once it is up. */
+async function workerPid(): Promise<number> {
+  let pids: number[] = [];
+  await until("the worker", async () => (pids = await pidsRunningAs(slotId(0))).length > 0);
+  return pids[0];
+}
+
+Deno.test("linux: each probe ending has its state and code", () =>
+  withWorld(async ({ world, deps }) => {
+    const table: [string, string, string | null][] = [
+      ["succeeded", "succeeded", null],
+      ["nonconverged", "nonconverged", null],
+      ["failed", "failed", "non_finite"],
+      ["trap", "failed", "worker_trap"],
+      ["exit_without_terminal", "failed", "protocol_violation"],
+      ["oversized_line", "failed", "protocol_violation"],
+    ];
+    for (const [finish, state, code] of table) {
+      assert.deepEqual(ended(await supervise(await claimed(world, { finish }), deps())), { state, code }, finish);
+    }
+    assert.deepEqual(await pidsRunningAs(slotId(0)), []);
+  }));
+
+Deno.test("linux: a killed worker is interrupted, or oom_killed when the counter rose", () =>
+  withWorld(async ({ world, deps }) => {
+    const events = await Deno.makeTempFile();
+    await Deno.writeTextFile(events, "oom_kill 0\n");
+    for (const [raise, state, code] of [[false, "interrupted", "worker_killed"], [true, "failed", "oom_killed"]] as const) {
+      const job = await claimed(world, { holdMs: 60_000 });
+      const run = supervise(job, deps(0, events));
+      await running(world, job.attemptId);
+      const pid = await workerPid();
+      if (raise) await Deno.writeTextFile(events, "oom_kill 1\n");
+      Deno.kill(pid, "SIGKILL");
+      assert.deepEqual(ended(await run), { state, code });
+    }
+  }));
+
+Deno.test("linux: F8 a run past its wall limit is interrupted", () =>
+  withWorld(async ({ world, deps }) => {
+    const result = await supervise(await claimed(world, { holdMs: 60_000, wallLimitS: 1 }), deps());
+    assert.deepEqual(ended(result), { state: "interrupted", code: "wall_timeout" });
+    assert.ok(result.wallMs < 5000, `${result.wallMs} ms`);
+  }));
+
+Deno.test("linux: cancel stops a polite worker within 5 s and a hanging one after 3 s", () =>
+  withWorld(async ({ world, deps }) => {
+    for (const [finish, least] of [["succeeded", 0], ["hang", 3000]] as const) {
+      const job = await claimed(world, { holdMs: finish === "hang" ? 0 : 60_000, finish });
+      const run = supervise(job, deps());
+      await running(world, job.attemptId);
+      const started = performance.now();
+      await world.sql.begin((tx) => cancelAttempt(tx, job.attemptId));
+      assert.deepEqual(ended(await run), { state: "cancelled", code: null }, finish);
+      const took = performance.now() - started;
+      assert.ok(took >= least && took < 5000, `${finish}: ${took} ms`);
+    }
+  }));
+
+Deno.test("linux: two files that together pass the output limit are disk_exceeded", () =>
+  withWorld(async ({ world, deps }) => {
+    // Each file is under --fsize; only the count of the whole directory sees it.
+    const job = await claimed(world, { extraArtifactBytes: 700_000, outputBytes: 700_100 });
+    assert.deepEqual(ended(await supervise(job, deps())), { state: "failed", code: "disk_exceeded" });
+  }));
+
+Deno.test("linux: staged inputs equal their sources and a damaged one is input_integrity", () =>
+  withWorld(async ({ world, deps }) => {
+    const data = new TextEncoder().encode("previous output");
+    const manifest = new TextEncoder().encode(JSON.stringify({ artifacts: [{ path: "checkpoint.bin" }] }));
+    const source = await world.seedResult([
+      { name: "checkpoint.bin", bytes: data },
+      { name: "manifest.json", bytes: manifest },
+    ], { state: "cancelled" });
+    const resume = async () => {
+      const job = await claimed(world, { holdMs: 1500 });
+      await world.sql`update app.attempts set resume_of = ${source.attemptId} where id = ${job.attemptId}`;
+      return job;
+    };
+    const job = await resume();
+    const run = supervise(job, deps());
+    await running(world, job.attemptId);
+    const dir = `${deps().config.workDir}/${job.attemptId}/in/inputs/previous`;
+    assert.equal(sha(await Deno.readFile(`${dir}/checkpoint.bin`)), sha(data));
+    assert.equal(sha(await Deno.readFile(`${dir}/manifest.json`)), sha(manifest));
+    assert.equal((await run).state, "succeeded");
+
+    await Deno.writeTextFile(`${world.dataDir}/objects/${sha(data).slice(0, 2)}/${sha(data)}`, "changed");
+    assert.deepEqual(ended(await supervise(await resume(), deps())), { state: "failed", code: "input_integrity" });
+  }));

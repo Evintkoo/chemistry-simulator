@@ -1,0 +1,12 @@
+namespace calc
+
+pub fn sign(x: i64) -> i64 {
+    if x == 0 {
+        return 0
+    }
+    if x > 0 { 1 } else { 0 - 1 }
+}
+
+pub fn unused(x: i64) -> i64 {
+    x + 1
+}

@@ -1,0 +1,6 @@
+namespace calc
+
+test "signs without zero" {
+    assert sign(3) == 1
+    assert sign(0 - 2) == 0 - 1
+}

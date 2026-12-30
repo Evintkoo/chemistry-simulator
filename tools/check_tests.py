@@ -19,7 +19,7 @@ from srcmask import LANGUAGES, mask
 REPO = Path(__file__).resolve().parents[1]
 MIN_KILLED = 3
 _TEST_FILE = re.compile(r"(?:\.(?:test|spec)\.tsx?|_test\.tsx?|(?:^|/)test_[^/]*\.py|_tests\.blood)$")
-_NOT_TESTS = ("tests/quality/canary/", "tests/quality/blood-forms/")
+_NOT_TESTS = ("tests/quality/canary/", "tests/quality/blood-forms/", "docs/")
 _SKIP = {
     "ts": r"(?<![\w.])(?:test|it|describe|suite|bench|Deno\.test)(?:\.\w+)*\.(?:skip|skipIf|runIf|only|todo|fixme|fails)\b"
           r"|(?<![\w.])(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(|\b(?:skip|only|todo|ignore)\s*:(?!\s*false\b)",

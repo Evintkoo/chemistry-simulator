@@ -103,7 +103,7 @@ def add_effects(source: str, tests: list[Converted], effects: Effects) -> str:
     for test in tests:
         needs, fails = effects.get(test.qualified, (set(), set()))
         clauses = _clause("needs", needs) + _clause("fails", fails)
-        pattern = rf"(pub fn {test.fn}\((?:seed: u64)?\))[^\n]*?\{{"
+        pattern = rf"(pub fn {test.fn}\((?:seed: u64)?\))(?: (?:needs|fails) \{{[^}}]*\}})* \{{"
         source = re.sub(pattern, lambda m: m.group(1) + clauses + " {", source, count=1)
     return source
 

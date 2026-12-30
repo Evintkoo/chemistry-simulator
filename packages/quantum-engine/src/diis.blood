@@ -88,7 +88,8 @@ pub fn Diis.push(mut d: qc.diis.Diis, move f: core.matrix.Matrix, move e: core.m
 pub fn Diis.extrapolate(mut d: qc.diis.Diis) -> Option<core.matrix.Matrix> fails { core.errors.SimError } {
     while d.focks.len() >= 2 {
         // Exactly vanishing errors leave nothing to extrapolate and are not a failed solve.
-        if !std.slice.any(d.errors) { e => std.slice.any(e.data) { v => v != 0.0 } } { return .None }
+        let nonzero = std.slice.any(d.errors) { e => std.slice.any(e.data) { v => v != 0.0 } }
+        if !nonzero { return .None }
         if coefficients(overlap_b(d.errors)?) is .Some(c) {
             let usable = true
             for v in c {

@@ -5,7 +5,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { type ComponentRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, type InstancedMesh, Matrix4, Spherical, Vector3, type WebGLRenderer } from "three";
 import { decimate } from "./decimate.ts";
-import { fitDistance } from "./fit.ts";
+import { fitDistance, viewOf } from "./fit.ts";
 import { pickId } from "./picking.ts";
 
 export const BUDGET_3D = 10_000;
@@ -138,8 +138,10 @@ function Rig(p: ViewportProps & { element: HTMLDivElement | null }) {
 
   useLayoutEffect(() => {
     const radius = Math.hypot(...half);
-    const distance = fitDistance([half[0] * MARGIN, half[1] * MARGIN, half[2]], FOV, aspect);
-    camera.position.set(center[0], center[1], center[2] + distance);
+    const view = viewOf(half);
+    const distance = fitDistance([view.half[0] * MARGIN, view.half[1] * MARGIN, view.half[2]], FOV, aspect);
+    if (view.along === "x") camera.position.set(center[0] + distance, center[1], center[2]);
+    else camera.position.set(center[0], center[1], center[2] + distance);
     camera.near = radius / 100;
     camera.far = distance + radius * 100;
     camera.lookAt(...center);

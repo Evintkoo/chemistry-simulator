@@ -1,0 +1,57 @@
+namespace core.cancel
+
+test "sees_file_after_interval" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cancel")?
+        defer t.close() ?? ()
+        let file = std.path.join(t.path(), "cancel")
+        let p = Poll.new(t.path(), 0)
+        assert !p.requested()
+        std.sys.write_text(file, "")?
+        assert p.requested()
+        std.sys.Fs.remove(file)?
+        assert p.requested()
+    }
+}
+
+test "throttled" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cancel")?
+        defer t.close() ?? ()
+        let p = Poll.new(t.path(), 1000000000000)
+        assert !p.requested()
+        std.sys.write_text(std.path.join(t.path(), "cancel"), "")?
+        assert !p.requested()
+    }
+}
+
+test "never_is_false" {
+    provide { std.sys.Host } {
+        let p = Poll.never()
+        assert !p.requested()
+        assert !p.requested()
+    }
+}
+
+test "rechecks_after_50ms" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cancel")?
+        defer t.close() ?? ()
+        let p = Poll.new(t.path(), 50000000)
+        assert !p.requested()
+        std.sys.write_text(std.path.join(t.path(), "cancel"), "")?
+        std.time.sleep(std.time.millis(60))
+        assert p.requested()
+    }
+}
+
+test "io_error_is_false" {
+    provide { std.sys.Host } {
+        let long = std.bytes.Bytes.new()
+        for _i in 0..5000 {
+            long.push_byte('x')
+        }
+        let p = Poll.new(long.to_str()?, 0)
+        assert !p.requested()
+    }
+}

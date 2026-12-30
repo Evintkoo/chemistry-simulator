@@ -1,0 +1,154 @@
+namespace core.manifest
+
+pub struct Scalar {
+    pub name: str,
+    pub value: f64,
+    pub units: str,
+}
+
+priv fn push_columns(mut out: std.bytes.Bytes, key: str, columns: [str]) {
+    if columns.len() == 0 { return }
+    if out.len() > 1 { out.push_byte(',') }
+    out.push_str(std.json.encode(key))
+    out.push_str(":[")
+    for i in 0..columns.len() {
+        if i > 0 { out.push_byte(',') }
+        out.push_str(std.json.encode(columns[i]))
+    }
+    out.push_byte(']')
+}
+
+/// The manifest's `summary` object; an empty column list leaves its key out.
+pub fn summary_json(scalars: [Scalar], thermo_columns: [str], trace_columns: [str]) -> str
+    fails { core.errors.SimError } {
+    let out = std.bytes.Bytes.new()
+    out.push_byte('{')
+    for i in 0..scalars.len() {
+        if !scalars[i].value.is_finite() {
+            fail core.errors.SimError.NonFinite { at: "summary", step: 0 }
+        }
+        if i > 0 { out.push_byte(',') }
+        out.push_str(std.json.encode(scalars[i].name))
+        out.push_str(":{\"value\":")
+        out.push_str(std.json.encode(scalars[i].value))
+        out.push_str(",\"units\":")
+        out.push_str(std.json.encode(scalars[i].units))
+        out.push_byte('}')
+    }
+    push_columns(mut out, "thermo_columns", thermo_columns)
+    push_columns(mut out, "trace_columns", trace_columns)
+    out.push_byte('}')
+    try { out.to_str()? } catch {
+        std.Malformed { .. } => fail core.errors.SimError.InvalidShape { at: "summary" },
+    }
+}
+
+pub fn validity(o: core.protocol.Outcome) -> str {
+    match o {
+        core.protocol.Outcome.Succeeded => "accepted",
+        core.protocol.Outcome.Nonconverged => "partial",
+        core.protocol.Outcome.Cancelled => "partial",
+        core.protocol.Outcome.Failed => "invalid",
+    }
+}
+
+/// `^[A-Za-z0-9_.-]+$`, and neither "." nor "..".
+priv fn plain_name(file: str) -> bool {
+    if file.is_empty() || file == "." || file == ".." { return false }
+    for i in 0..file.len() {
+        let b = file.byte(i)
+        let ok = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+            || b == '_' || b == '.' || b == '-'
+        if !ok { return false }
+    }
+    true
+}
+
+/// The file name without its extension.
+priv fn stem(file: str) -> str {
+    let dot = file.len()
+    for i in 1..file.len() {
+        if file.byte(i) == '.' { dot = i }
+    }
+    file[0..dot].clone()
+}
+
+/// Describes `bytes` as the artifact `file`, then writes it.
+priv fn store(out_dir: str, file: str, kind: str, dtype: str, move shape: Vec<u64>, units: str,
+              bytes: Vec<u8>) -> core.protocol.Artifact
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    let artifact = core.protocol.Artifact {
+        name: stem(file).clone(),
+        kind: kind.clone(),
+        path: file.clone(),
+        sha256: core.protocol.sha256_hex(bytes),
+        bytes: bytes.len(),
+        dtype: dtype.clone(),
+        shape,
+        units: units.clone(),
+    }
+    try {
+        core.arrayio.write_atomic(out_dir, file, bytes)?
+    } catch {
+        e => fail core.errors.from_io(e),
+    }
+    artifact
+}
+
+/// Writes a `.bsar` array, taking dtype, shape and units from its header.
+pub fn put_array(out_dir: str, file: str, kind: str, move bytes: Vec<u8>) -> core.protocol.Artifact
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    if !plain_name(file) { fail core.errors.SimError.InvalidShape { at: "artifact_name" } }
+    let (header, _) = try {
+        core.arrayio.read_header(bytes)?
+    } catch {
+        e => fail core.errors.from_bsar(e),
+    }
+    let shape: Vec<u64> = Vec.new<u64>()
+    for i in 0..header.shape.len() {
+        shape.push(header.shape[i])
+    }
+    store(out_dir, file, kind, header.dtype, move shape, header.units, bytes)?
+}
+
+/// Writes a file that is not an array.
+pub fn put_file(out_dir: str, file: str, kind: str, move bytes: Vec<u8>) -> core.protocol.Artifact
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    if !plain_name(file) { fail core.errors.SimError.InvalidShape { at: "artifact_name" } }
+    store(out_dir, file, kind, "", Vec.new<u64>(), "", bytes)?
+}
+
+priv fn read_file(path: str) -> Vec<u8> needs { std.sys.Fs } fails { core.errors.SimError } {
+    try {
+        std.sys.Fs.read(path)?
+    } catch {
+        e => fail core.errors.from_io(e),
+    }
+}
+
+/// `dir/manifest.json`, checked against its digest before it is decoded.
+pub fn read_verified(dir: str, expected_sha256: str) -> core.protocol.Manifest
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    let bytes = read_file(std.path.join(dir, "manifest.json"))?
+    if core.protocol.sha256_hex(bytes) != expected_sha256 {
+        fail core.errors.SimError.InputIntegrity { at: "manifest" }
+    }
+    try {
+        let text = std.text.from_utf8_slice(bytes)?
+        std.json.decode<core.protocol.Manifest>(text)?
+    } catch {
+        std.Malformed { .. } => fail core.errors.SimError.InputIntegrity { at: "manifest" },
+        std.json.Bad { .. } => fail core.errors.SimError.InputIntegrity { at: "manifest" },
+    }
+}
+
+/// The bytes of one artifact of a manifest, with length and digest checked.
+pub fn read_artifact(dir: str, a: core.protocol.Artifact) -> Vec<u8>
+    needs { std.sys.Fs } fails { core.errors.SimError } {
+    if !plain_name(a.path) { fail core.errors.SimError.InputIntegrity { at: "artifact_path" } }
+    let bytes = read_file(std.path.join(dir, a.path))?
+    if bytes.len() != a.bytes || core.protocol.sha256_hex(bytes) != a.sha256 {
+        fail core.errors.SimError.InputIntegrity { at: "artifact" }
+    }
+    bytes
+}

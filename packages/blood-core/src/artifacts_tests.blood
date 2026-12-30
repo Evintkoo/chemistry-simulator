@@ -1,0 +1,188 @@
+namespace core.manifest
+
+fn array_bytes() -> Vec<u8> fails { core.arrayio.BsarError } {
+    core.arrayio.encode_f64("positions", "sigma", [2, 3], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?
+}
+
+fn put_file_outcome(dir: str, name: str) -> str needs { std.sys.Fs } {
+    try {
+        let _ = put_file(dir, name, "k", std.bytes.of_str("x"))?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "put_array_records_header" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_array(t.path(), "positions.bsar", "positions", array_bytes()?)?
+        assert a.name == "positions" && a.path == "positions.bsar" && a.kind == "positions"
+        assert a.dtype == "f64" && a.units == "sigma"
+        assert a.shape.len() == 2 && a.shape[0] == 2 && a.shape[1] == 3
+        let read = std.sys.Fs.read(std.path.join(t.path(), "positions.bsar"))?
+        assert a.bytes == read.len()
+        assert a.sha256 == core.protocol.sha256_hex(read)
+        assert read_artifact(t.path(), a)?.len() == a.bytes
+    }
+}
+
+test "put_file_has_empty_dtype_shape_units" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_file(t.path(), "checkpoint.bin", "checkpoint", std.bytes.of_str("abc"))?
+        assert a.name == "checkpoint" && a.bytes == 3
+        assert a.dtype == "" && a.units == "" && a.shape.len() == 0
+        assert a.sha256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    }
+}
+
+test "rejects_traversal" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        assert put_file_outcome(t.path(), "x") == "ok"
+        assert put_file_outcome(t.path(), "../x") == "\"invalid_shape\""
+    }
+}
+
+test "dot_names_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        assert put_file_outcome(t.path(), ".") == "\"invalid_shape\""
+        assert put_file_outcome(t.path(), "..") == "\"invalid_shape\""
+    }
+}
+
+fn scalar(value: f64) -> Vec<Scalar> {
+    let out: Vec<Scalar> = Vec.new<Scalar>()
+    out.push(Scalar { name: "energy_total", value, units: "epsilon" })
+    out
+}
+
+test "summary_shape" {
+    let text = summary_json(scalar(-1.5), ["step", "e"], ["iter"])?
+    assert text == r#"{"energy_total":{"value":-1.5,"units":"epsilon"},"thermo_columns":["step","e"],"trace_columns":["iter"]}"#
+}
+
+test "empty_column_lists_omit_keys" {
+    let none: Vec<str> = Vec.new<str>()
+    assert summary_json(scalar(2.5), none, none)? == r#"{"energy_total":{"value":2.5,"units":"epsilon"}}"#
+    let empty: Vec<Scalar> = Vec.new<Scalar>()
+    assert summary_json(empty, none, none)? == "{}"
+}
+
+test "non_finite_summary_refused" {
+    let none: Vec<str> = Vec.new<str>()
+    let got = try {
+        let _ = summary_json(scalar(std.f64.INFINITY), none, none)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+    assert got == "\"non_finite\""
+}
+
+test "validity_rule" {
+    assert validity(core.protocol.Outcome.Succeeded) == "accepted"
+    assert validity(core.protocol.Outcome.Nonconverged) == "partial"
+    assert validity(core.protocol.Outcome.Cancelled) == "partial"
+    assert validity(core.protocol.Outcome.Failed) == "invalid"
+}
+
+fn sample_manifest(move artifacts: Vec<core.protocol.Artifact>) -> core.protocol.Manifest {
+    core.protocol.Manifest {
+        schema: "manifest/1",
+        engine: core.protocol.EngineId { name: "e", version: "v", git: "g", blood_version: "0.0.27", target: "t" },
+        config_sha256: "ab",
+        inputs: Vec.new<core.protocol.InputRef>(),
+        seed: .Some(7),
+        backend: "scalar",
+        threads: 1,
+        outcome: core.protocol.Outcome.Succeeded,
+        validity: "accepted",
+        artifacts,
+        summary_json: r#"{"energy_total":{"value":-1.5,"units":"epsilon"}}"#,
+        limitations: Vec.new<str>(),
+    }
+}
+
+fn read_outcome(dir: str, digest: str) -> str needs { std.sys.Fs } {
+    try {
+        let _ = read_verified(dir, digest)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "manifest_round_trip" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let artifacts: Vec<core.protocol.Artifact> = Vec.new<core.protocol.Artifact>()
+        artifacts.push(put_file(t.path(), "d.jsonl", "diagnostics", std.bytes.of_str("{}"))?)
+        let digest = core.protocol.write_manifest(t.path(), sample_manifest(move artifacts))?
+        let m = read_verified(t.path(), digest)?
+        assert m.schema == "manifest/1" && m.validity == "accepted"
+        assert m.seed is .Some(7)
+        assert m.artifacts.len() == 1 && m.artifacts[0].path == "d.jsonl" && m.artifacts[0].bytes == 2
+        assert m.summary_json == r#"{"energy_total":{"value":-1.5,"units":"epsilon"}}"#
+    }
+}
+
+test "tampered_manifest_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let digest = core.protocol.write_manifest(t.path(), sample_manifest(Vec.new<core.protocol.Artifact>()))?
+        assert read_outcome(t.path(), digest) == "ok"
+        let path = std.path.join(t.path(), "manifest.json")
+        let text = std.sys.Fs.read_text(path)?
+        std.sys.write_text(path, text.replace("accepted", "rejected"))?
+        assert read_outcome(t.path(), digest) == "\"input_integrity\""
+    }
+}
+
+fn artifact_outcome(dir: str, a: core.protocol.Artifact) -> str needs { std.sys.Fs } {
+    try {
+        let _ = read_artifact(dir, a)?
+        "ok"
+    } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "tampered_artifact_rejected" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_file(t.path(), "x.bin", "k", std.bytes.of_str("abc"))?
+        assert artifact_outcome(t.path(), a) == "ok"
+        std.sys.write_text(std.path.join(t.path(), "x.bin"), "abd")?
+        assert artifact_outcome(t.path(), a) == "\"input_integrity\""
+    }
+}
+
+test "short_artifact_is_input_integrity" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_file(t.path(), "x.bin", "k", std.bytes.of_str("abc"))?
+        std.sys.write_text(std.path.join(t.path(), "x.bin"), "ab")?
+        assert artifact_outcome(t.path(), a) == "\"input_integrity\""
+    }
+}
+
+test "missing_artifact_is_io" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("manifest")?
+        defer t.close() ?? ()
+        let a = put_file(t.path(), "x.bin", "k", std.bytes.of_str("abc"))?
+        std.sys.Fs.remove(std.path.join(t.path(), "x.bin"))?
+        assert artifact_outcome(t.path(), a) == "\"io_error\""
+    }
+}

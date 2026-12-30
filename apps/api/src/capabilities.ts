@@ -1,4 +1,5 @@
 // What the machine can do right now. The scheduler publishes engines.json; the API has no worker binaries.
+import { API_PREFIX } from "@bstudio/contracts";
 import type {
   BasisCatalog,
   BasisSet,
@@ -8,6 +9,7 @@ import type {
   ReferenceRow,
 } from "@bstudio/contracts";
 import type { Engine, EnginesFile, Sql } from "@bstudio/server-kit";
+import type { Mount } from "./app.ts";
 
 const ACTIONS: Record<Edition, readonly string[]> = {
   materials: ["md", "mc", "relax", "analyze"],
@@ -154,3 +156,7 @@ export async function capabilities(sql: Sql, dataDir: string): Promise<Capabilit
     references: await references(sql, engines.map((e) => e.digest)),
   };
 }
+
+export const capabilityRoutes: Mount = (app, { sql, config }) => {
+  app.get(`${API_PREFIX}/capabilities`, async (c) => c.json(await capabilities(sql, config.dataDir)));
+};

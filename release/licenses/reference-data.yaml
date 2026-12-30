@@ -6,6 +6,11 @@ data:
     license: "project work; the project has no licence yet"
     redistributed: true
     rights_note: "Takes the licence Evint chooses for the source."
+  - path: fixtures/analytic/materials/bad
+    source_url: "this repository (invalid run configurations written for the tests)"
+    license: "project work; the project has no licence yet"
+    redistributed: true
+    rights_note: "Takes the licence Evint chooses for the source."
   - path: fixtures/analytic/quantum
     source_url: "this repository (run configurations written for the tests)"
     license: "project work; the project has no licence yet"
@@ -13,17 +18,17 @@ data:
     rights_note: "Takes the licence Evint chooses for the source."
   - path: fixtures/reference/materials/nist
     source_url: "https://www.nist.gov/mml/csd/chemical-informatics-group/lennard-jones-fluid-reference-calculations-cuboid-cell"
-    license: "US Government work (NIST)"
+    license: ""
     redistributed: true
-    rights_note: "https://www.nist.gov/open/license: works of NIST employees not covered by the Standard Reference Data Act are generally not subject to US copyright and may be protected abroad. Whether this set is Standard Reference Data has not been checked."
+    rights_note: "OPEN, the gate fails until Evint decides: release/citations.json names this set as NIST SRD 173, and https://www.nist.gov/open/license excludes works covered by the Standard Reference Data Act from its no-copyright statement. Redistribution terms have not been confirmed."
   - path: fixtures/reference/materials/nist/configs
     source_url: "https://www.nist.gov/mml/csd/chemical-informatics-group/lennard-jones-fluid-reference-calculations-cuboid-cell"
-    license: "US Government work (NIST)"
+    license: ""
     redistributed: true
     rights_note: "Converted from NIST's sample configurations; same note as the parent directory."
   - path: fixtures/reference/materials/nist/source
     source_url: "https://www.nist.gov/mml/csd/chemical-informatics-group/lennard-jones-fluid-reference-calculations-cuboid-cell"
-    license: "US Government work (NIST)"
+    license: ""
     redistributed: true
     rights_note: "Unmodified downloads; same note as the parent directory."
   - path: fixtures/reference/materials/lammps

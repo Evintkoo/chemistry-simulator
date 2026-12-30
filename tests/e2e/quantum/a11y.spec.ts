@@ -21,9 +21,10 @@ test.beforeAll(async () => {
   );
   if (!study.ok) throw new Error(study.error.message);
   const second = await scfRun(H2, { basis: "6-31g" });
-  const heading = (name: string) => async (page: Page) =>
-    expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
-  const view = (id: string, name: string) => ({ name: id, path: `/quantum/runs/${run.attemptId}?view=${id}`, ready: heading(name) });
+  // A routed page owns the h1; a run view or the compare content starts at h2 under the template's heading.
+  const heading = (name: string, level: 1 | 2 = 1) => async (page: Page) =>
+    expect(page.getByRole("heading", { level, name, exact: true })).toBeVisible();
+  const view = (id: string, name: string) => ({ name: id, path: `/quantum/runs/${run.attemptId}?view=${id}`, ready: heading(name, 2) });
   pages = [
     { name: "molecule", path: `/quantum/projects/${run.projectId}/structure`, ready: heading("Molecule") },
     { name: "designer", path: `/quantum/projects/${run.projectId}/experiments/new`, ready: heading("Method and basis") },
@@ -39,7 +40,7 @@ test.beforeAll(async () => {
       async ready(page) {
         await page.getByLabel("Allow model differences").check();
         await page.getByRole("button", { name: "Compare" }).click();
-        await heading("Comparison")(page);
+        await heading("Comparison", 2)(page);
       } },
   ];
 });

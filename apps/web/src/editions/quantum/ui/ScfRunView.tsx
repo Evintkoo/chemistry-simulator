@@ -40,7 +40,7 @@ export function ScfRunView({ run, live, data, log }: ScfRunViewProps) {
   const residual = logPoints(trace.map((r) => r.residual));
   return (
     <>
-      <Heading level={1}>SCF</Heading>
+      <Heading level={2}>SCF</Heading>
       {data.state === "error" && <RouteError error={data.error} />}
       {!finished && (
         <SCFMonitor state={run.state} running maxIterations={maxIterations} rows={scfRowsFromSeries(live.series)} />
@@ -70,7 +70,7 @@ export function ScfRunView({ run, live, data, log }: ScfRunViewProps) {
         </>
       )}
       <section aria-label="Model limits">
-        <h2>Model limits</h2>
+        <h3>Model limits</h3>
         <ul>{limits.map((l) => <li key={l}>{l}</li>)}</ul>
       </section>
     </>

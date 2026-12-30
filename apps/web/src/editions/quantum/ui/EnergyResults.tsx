@@ -11,7 +11,7 @@ export function EnergyResults(p: EnergyResultsProps) {
   return (
     <>
       <section aria-label="Energies">
-        <h2>Energies</h2>
+        <h3>Energies</h3>
         <ValidityBadge status={p.validity} />
         {p.energies.length === 0 ? <p>Not available: the run did not converge to a solution.</p> : (
           <table>
@@ -28,7 +28,7 @@ export function EnergyResults(p: EnergyResultsProps) {
       </section>
       {p.checks.length > 0 && (
         <section aria-label="Checks">
-          <h2>Checks</h2>
+          <h3>Checks</h3>
           <ValidityBadge status={p.validity} />
           <table>
             <tbody>

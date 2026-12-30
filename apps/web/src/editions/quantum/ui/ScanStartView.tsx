@@ -28,7 +28,7 @@ export function ScanStartView(p: ScanStartViewProps) {
   };
   return (
     <div className="ui-stack">
-      <Heading level={1}>Bond scan</Heading>
+      <Heading level={2}>Bond scan</Heading>
       {p.error && <RouteError error={p.error} onRetry={p.onReload} />}
       <Text>Runs this recipe once for each H-H distance.</Text>
       <Label htmlFor="quantum-distances">Distances</Label>

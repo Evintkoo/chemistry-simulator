@@ -42,6 +42,6 @@ test("T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cance
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await waitForState(page, "cancelled", 120_000);
   await page.getByRole("tab", { name: "Energy" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Energy" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Energy" })).toBeVisible();
   await expect(page.getByTestId("e_total")).toHaveCount(0);
 });

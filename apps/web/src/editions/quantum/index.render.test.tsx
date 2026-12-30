@@ -15,21 +15,22 @@ const run = { ...attemptSucceeded, edition: "quantum" as const, action: "scf" };
 const { structure: Structure, experiment: Experiment, study: Study, reference: Reference } = quantum.pages;
 const view = (action: string, id: string) => quantum.views({ ...run, action }, live).find((v) => v.id === id)?.content;
 
-const cases: [string, ReactNode][] = [
-  ["Molecule", <Structure projectId="p" />],
-  ["Method and basis", <Experiment projectId="p" />],
-  ["Bond scan study", <Study studyId="s" />],
-  ["Reference results", <Reference />],
-  ["SCF", view("scf", "scf")],
-  ["Energy", view("scf", "energy")],
-  ["Fields", view("field", "fields")],
-  ["Bond scan", view("scf", "scan")],
-  ["Comparison", quantum.compareContent(comparison)],
+// A page the router shows alone owns the h1; a view inside a run or compare template starts at h2.
+const cases: [string, ReactNode, 1 | 2][] = [
+  ["Molecule", <Structure projectId="p" />, 1],
+  ["Method and basis", <Experiment projectId="p" />, 1],
+  ["Bond scan study", <Study studyId="s" />, 1],
+  ["Reference results", <Reference />, 1],
+  ["SCF", view("scf", "scf"), 2],
+  ["Energy", view("scf", "energy"), 2],
+  ["Fields", view("field", "fields"), 2],
+  ["Bond scan", view("scf", "scan"), 2],
+  ["Comparison", quantum.compareContent(comparison), 2],
 ];
 
-it.each(cases)("renders %s", async (heading, element) => {
+it.each(cases)("renders %s", async (heading, element, level) => {
   const root = createRootRoute({ component: () => <>{element}</> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory() });
   await renderApp(<RouterProvider router={router} />);
-  await expect.element(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level, name: heading, exact: true })).toBeVisible();
 });

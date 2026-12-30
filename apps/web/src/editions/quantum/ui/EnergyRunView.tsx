@@ -63,7 +63,7 @@ function Results({ run, data, log }: Pick<EnergyRunViewProps, "run" | "log"> & {
       )}
       {atoms.length > 0 && (
         <section aria-label="Nuclei">
-          <h2>Nuclei</h2>
+          <h3>Nuclei</h3>
           <ValidityBadge status={validity} />
           <table>
             <thead><tr><th scope="col">Nucleus</th><th scope="col">x (bohr)</th><th scope="col">y (bohr)</th><th scope="col">z (bohr)</th></tr></thead>
@@ -80,7 +80,7 @@ function Results({ run, data, log }: Pick<EnergyRunViewProps, "run" | "log"> & {
       )}
       {manifest && manifest.limitations.length > 0 && (
         <section aria-label="Limitations of this run">
-          <h2>Limitations of this run</h2>
+          <h3>Limitations of this run</h3>
           <ul>{manifest.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
         </section>
       )}
@@ -93,7 +93,7 @@ export function EnergyRunView(p: EnergyRunViewProps) {
   const finished = isFinished(run.state);
   return (
     <>
-      <Heading level={1}>Energy</Heading>
+      <Heading level={2}>Energy</Heading>
       <ActionError error={p.action.error} onReload={p.action.reload} />
       {data.state === "error" && <RouteError error={data.error} />}
       {!finished && <p>Energies appear when the run has finished.</p>}
@@ -106,7 +106,7 @@ export function EnergyRunView(p: EnergyRunViewProps) {
         </Button>
       )}
       <section aria-label="How to read this">
-        <h2>How to read this</h2>
+        <h3>How to read this</h3>
         <ul>{[...interpretation, ...limits].map((l) => <li key={l}>{l}</li>)}</ul>
       </section>
     </>

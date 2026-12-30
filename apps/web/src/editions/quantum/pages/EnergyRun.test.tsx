@@ -9,6 +9,6 @@ afterEach(cleanupApp);
 
 it("keeps its heading and shows why the files cannot be read", async () => {
   await renderPage(<EnergyRun run={run} live={live} />);
-  await expect.element(page.getByRole("heading", { level: 1, name: "Energy" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 2, name: "Energy" })).toBeVisible();
   await expect.element(page.getByRole("alert").first()).toBeVisible();
 });

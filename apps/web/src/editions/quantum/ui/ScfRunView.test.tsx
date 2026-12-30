@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 it("keeps its heading while loading", async () => {
   render(<ScfRunView {...scfViewProps} data={{ state: "loading" }} />);
-  await expect.element(page.getByRole("heading", { level: 1, name: "SCF" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 2, name: "SCF" })).toBeVisible();
 });
 
 it("shows the live monitor while running and the trace afterwards", async () => {

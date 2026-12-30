@@ -9,7 +9,7 @@ const props = { error: null, actionError: null, busy: false, gate: { enabled: tr
 
 it("has its heading and gives the reason it is disabled", async () => {
   render(<ScanStartView {...props} gate={{ enabled: false, reason: "Bond scan supports H2 only" }} />);
-  await expect.element(page.getByRole("heading", { level: 1, name: "Bond scan" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 2, name: "Bond scan" })).toBeVisible();
   await expect.element(page.getByText("Bond scan supports H2 only")).toBeVisible();
 });
 

@@ -45,7 +45,7 @@ function FieldForm(p: FieldFormProps) {
   };
   return (
     <section className="ui-panel" aria-label="New field">
-      <Heading level={2}>New field</Heading>
+      <Heading level={3}>New field</Heading>
       <Radio name="quantum-quantity" legend="Quantity" value={quantity} onChange={(v) => setQuantity(v as FieldQuantity)}
         options={[{ value: "density", label: "Electron density" }, { value: "orbital", label: "Orbital" }]} />
       {quantity === "orbital" && <OrbitalSelector orbitals={p.orbitals} value={orbital} onChange={setOrbital} />}
@@ -151,7 +151,7 @@ function Result(p: FieldRunViewProps & { readonly result: FieldResult }) {
 export function FieldRunView(p: FieldRunViewProps) {
   return (
     <div className="ui-stack">
-      <Heading level={1}>Fields</Heading>
+      <Heading level={2}>Fields</Heading>
       {p.error && <RouteError error={p.error} onRetry={p.onReload} />}
       {p.blocked && (
         <section className="ui-panel" aria-label="New field">

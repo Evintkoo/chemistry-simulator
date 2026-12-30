@@ -24,7 +24,7 @@ const loaded = (data: typeof density): FieldRunViewProps => ({
 
 it("has its heading", async () => {
   render(<FieldRunView {...props} />);
-  await expect.element(page.getByRole("heading", { level: 1, name: "Fields" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 2, name: "Fields" })).toBeVisible();
 });
 
 it("disables the field action with its reason", async () => {

@@ -10,7 +10,7 @@ function Comparison({ data }: { readonly data: CompareData }) {
   const format = useNumberFormat();
   return (
     <>
-      {data.modelsDiffer && <Heading level={2}>Different models: not a numerical error</Heading>}
+      {data.modelsDiffer && <Heading level={3}>Different models: not a numerical error</Heading>}
       <div className="ui-table-wrap" tabIndex={0}>
         <table className="ui-table">
           <caption>Total energies and their models</caption>
@@ -68,7 +68,7 @@ function Comparison({ data }: { readonly data: CompareData }) {
 export function CompareView(p: CompareViewProps) {
   return (
     <div className="ui-stack">
-      <Heading level={1}>Comparison</Heading>
+      <Heading level={2}>Comparison</Heading>
       {p.data.state === "loading" && <Spinner label="Loading" />}
       {p.data.state === "error" && <RouteError error={p.data.error} onRetry={p.onReload} />}
       {p.data.state === "ready" && <Comparison data={p.data.value} />}

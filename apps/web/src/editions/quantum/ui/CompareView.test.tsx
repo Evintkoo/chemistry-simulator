@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 it("has its heading while loading", async () => {
   render(<CompareView data={{ state: "loading" }} onReload={() => {}} />);
-  await expect.element(page.getByRole("heading", { level: 1, name: "Comparison" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 2, name: "Comparison" })).toBeVisible();
 });
 
 it("names different models and shows each energy in hartree", async () => {

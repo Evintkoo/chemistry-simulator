@@ -28,6 +28,7 @@ export type ExportEntry = {
 };
 
 export function planExport(runs: ExportRun[]): Result<ExportEntry[], DomainError> {
+  if (runs.length === 0) return err({ code: "validation", message: "name at least one attempt" });
   const entries: ExportEntry[] = [];
   let bytes = 0;
   for (const run of runs) {

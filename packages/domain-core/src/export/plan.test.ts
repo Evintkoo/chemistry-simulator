@@ -1,3 +1,4 @@
+import { validateContract } from "@bstudio/contracts";
 import { expect, it } from "vitest";
 import { planExport } from "./plan.ts";
 import type { ExportRun } from "./plan.ts";
@@ -57,4 +58,10 @@ it("refuses two artifacts that would become one file", () => {
   expect(planExport([run({ artifacts: [file("a b"), file("a_b")] })])).toMatchObject({
     ok: false, error: { code: "validation", message: "two files of the export would have the same name" },
   });
+});
+
+it("refuses an export of nothing, in the plan and in the request schema", () => {
+  expect(planExport([])).toMatchObject({ ok: false, error: { code: "validation" } });
+  expect(validateContract("export-request", { attemptIds: [] }).ok).toBe(false);
+  expect(validateContract("export-request", { attemptIds: ["a1"] }).ok).toBe(true);
 });

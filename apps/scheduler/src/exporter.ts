@@ -9,7 +9,9 @@ import {
   type ChartSpec,
   type ExportEntry,
   type ExportRun,
+  methodLine,
   planExport,
+  replayInputLine,
   resolveLog,
 } from "@bstudio/domain-core/export";
 import {
@@ -189,6 +191,8 @@ function report(run: Run, entries: readonly ExportEntry[]): string {
   const lines = [
     `${prefix}${attempt.project_name}: ${attempt.action}, units ${attempt.units}, validity ${validity}`,
     "",
+    `Method: ${methodLine(JSON.parse(new TextDecoder().decode(attempt.config)))}.`,
+    "",
     `Run ${attempt.id}, state ${attempt.state}.`,
     "",
     "## Summary",
@@ -221,13 +225,16 @@ async function citations(tx: Tx, runs: readonly Run[]): Promise<string> {
 
 async function replay(tx: Tx, runs: readonly Run[]): Promise<string> {
   const parts = ["# Replay", "", "One process per run: the request line on stdin, events on stdout."];
+  const included = new Set(runs.map((r) => r.attempt.id));
   for (const { attempt } of runs) {
+    const sources: string[] = [];
     const wanted = [...attempt.inputs];
     if (attempt.resume_of !== null) wanted.push({ name: "previous", attemptId: attempt.resume_of });
     const inputs: InputRef[] = [];
     for (const input of wanted) {
       const [row] = await tx<{ sha256: string }[]>`
         select sha256 from app.artifacts where attempt_id = ${input.attemptId} and name = 'manifest.json'`;
+      sources.push(replayInputLine(input.name, input.attemptId, row?.sha256 ?? null, included.has(input.attemptId)));
       if (row === undefined) continue; // the input run has been purged since
       inputs.push({ name: input.name, ref: `inputs/${input.name}/manifest.json`, sha256: row.sha256 });
     }
@@ -254,6 +261,9 @@ async function replay(tx: Tx, runs: readonly Run[]): Promise<string> {
       "",
       `    ${JSON.stringify(request)}`,
     );
+    if (sources.length > 0) {
+      parts.push("", "Inputs (copy every file of the source run into the folder named):", "", ...sources);
+    }
   }
   return parts.join("\n") + "\n";
 }

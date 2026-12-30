@@ -66,15 +66,62 @@ pub fn validate(s: Structure, sigma: f64) fails { core.errors.SimError } {
     for x in s.pos {
         if !std.f64.is_finite(x) { fail core.errors.SimError.NonFinite { at: "positions", step: 0 } }
     }
-    // The neighbor list finds the close pairs; it keeps d <= reach, the rule is d < reach.
-    let reach = 0.5 * sigma
-    let close = mat.neighbors.from_ref(s.cell, reach, 0.0, s.pos, 0)?
+    check_overlap(s, 0.5 * sigma)?
+}
+
+// Bins per axis at least `reach` wide. The cap only keeps the combined bin number in a u64.
+priv const MAX_CHECK_BINS: u64 = 1048576
+
+priv fn check_bins(l: f64, reach: f64) -> u64 {
+    let q = std.f64.floor(l / reach)
+    if q >= MAX_CHECK_BINS.to_f64() { MAX_CHECK_BINS } else if q >= 1.0 { q.to_u64() } else { 1 }
+}
+
+priv fn check_bin(x: f64, l: f64, bins: u64) -> u64 {
+    let f = x / l
+    let k = std.f64.floor((f - std.f64.floor(f)) * bins.to_f64())
+    if !(k >= 0.0) { return 0 }
+    let i = k.to_u64()
+    if i >= bins { bins - 1 } else { i }
+}
+
+// The bin itself and its neighbors, each once.
+priv fn around(c: u64, bins: u64) -> Vec<u64> {
+    if bins >= 3 { return [(c + bins - 1) % bins, c, (c + 1) % bins].to_vec() }
+    let out: Vec<u64> = []
+    for k in 0..bins { out.push(k) }
+    out
+}
+
+// Atoms go into the bins one at a time and the first close pair ends the search, so a bin
+// only ever holds atoms at least `reach` apart: memory is linear in N, time too.
+priv fn check_overlap(s: Structure, reach: f64) fails { core.errors.SimError } {
+    let n = s.ids.len()
+    let bx = check_bins(s.cell.lx, reach)
+    let by = check_bins(s.cell.ly, reach)
+    let bz = check_bins(s.cell.lz, reach)
+    // Linked lists of the atoms in each bin; `n` ends a chain.
+    let head: Map<u64, u64> = Map.new()
+    let next: Vec<u64> = Vec.filled(n, n)
     for i in 0..n {
-        for k in close.start[i]..close.start[i + 1] {
-            let j = close.j[k].to_u64()
-            let d = s.cell.min_image(s.position(i).sub(s.position(j)))
-            if d.norm2() < reach * reach { fail core.errors.SimError.OverlappingAtoms { a: i, b: j } }
+        let cx = check_bin(s.pos[3 * i], s.cell.lx, bx)
+        let cy = check_bin(s.pos[3 * i + 1], s.cell.ly, by)
+        let cz = check_bin(s.pos[3 * i + 2], s.cell.lz, bz)
+        for x in around(cx, bx) {
+            for y in around(cy, by) {
+                for z in around(cz, bz) {
+                    let j = head.lookup((x * by + y) * bz + z) ?? n
+                    while j < n {
+                        let d = s.cell.min_image(s.position(i).sub(s.position(j)))
+                        if d.norm2() < reach * reach { fail core.errors.SimError.OverlappingAtoms { a: j, b: i } }
+                        j = next[j]
+                    }
+                }
+            }
         }
+        let own = (cx * by + cy) * bz + cz
+        next[i] = head.lookup(own) ?? n
+        head.insert(own, i)
     }
 }
 

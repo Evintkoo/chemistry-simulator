@@ -108,3 +108,20 @@ def test_version():
     assert sorted(version) == ["git", "target", "version"]
     assert version["target"] == host_target()
     assert version["version"] == "0.1.0"
+
+
+def test_coincident_atoms_are_refused_without_all_pairs_memory(tmp_path):
+    config = md_config(steps=10)
+    n = 12_000
+    config["execution"]["memory_budget_mib"] = 64
+    config["structure"]["atoms"] = {
+        "ids": list(range(1, n + 1)),
+        "species_index": [0] * n,
+        "positions": [[0, 0, 0]] * n,
+        "images": [[0, 0, 0]] * n,
+    }
+    path = tmp_path / "coincident.json"
+    path.write_bytes(mat_common.canonical_bytes(config))
+    code, peak = peak_rss_bytes([str(bmat_path()), "validate", "--config", str(path)])
+    assert code == 1
+    assert peak < 256 * 1024 * 1024

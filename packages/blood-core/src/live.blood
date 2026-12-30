@@ -196,28 +196,39 @@ pub fn encode(f: Frame, seq: u64) -> Vec<u8> {
     out
 }
 
-/// Replaces `<dir>/frame.bin`, at most 30 times a second (15 above 8000 atoms).
+// Frames are due on a schedule, one per interval, and may be taken up to half an interval early:
+// states that arrive about once an interval are then all shown, and the average rate holds.
+pub fn frame_due(now_ns: u64, due_ns: u64, interval_ns: u64) -> bool { now_ns + interval_ns / 2 >= due_ns }
+
+/// The due time after a frame written now. A frame written on schedule keeps the beat; one far
+/// ahead of it (forced) or behind it (a stall) starts a new one, so no burst can follow.
+pub fn next_due(now_ns: u64, due_ns: u64, interval_ns: u64) -> u64 {
+    let half = interval_ns / 2
+    if now_ns + half >= due_ns && now_ns <= due_ns + half { due_ns + interval_ns } else { now_ns + interval_ns }
+}
+
+/// Replaces `<dir>/frame.bin`, on average at most 30 times a second (15 above 8000 atoms).
 pub struct Writer {
     priv dir: Option<str>,
     priv seq: u64,
-    priv written_ns: u64,
+    priv due_ns: u64,
     priv interval_ns: u64,
 }
 
 pub fn Writer.new(live_dir: str, atoms: u64) -> Writer {
     let interval_ns = if atoms > 8000 { 66_666_666 } else { 33_333_333 }
-    Writer { dir: .Some(live_dir.clone()), seq: 0, written_ns: 0, interval_ns }
+    Writer { dir: .Some(live_dir.clone()), seq: 0, due_ns: 0, interval_ns }
 }
 
 pub fn Writer.off() -> Writer {
-    Writer { dir: .None, seq: 0, written_ns: 0, interval_ns: 0 }
+    Writer { dir: .None, seq: 0, due_ns: 0, interval_ns: 0 }
 }
 
 pub fn Writer.active(w: Writer) -> bool { w.dir is .Some(_) }
 
 /// Whether the frame rate allows a frame now.
 pub fn Writer.due(w: Writer) -> bool {
-    w.dir is .Some(_) && (w.written_ns == 0 || std.perf.now_ns() - w.written_ns >= w.interval_ns)
+    w.dir is .Some(_) && frame_due(std.perf.now_ns(), w.due_ns, w.interval_ns)
 }
 
 // No sync: a frame is worth nothing after a crash, and syncing would cost more than the step.
@@ -235,7 +246,7 @@ priv fn replace(dir: str, bytes: [u8]) -> () needs { std.sys.Fs } fails { std.sy
 /// Errors and frames above 2 MiB are dropped.
 pub fn Writer.write(mut w: Writer, f: Frame) needs { std.sys.Fs } {
     if w.dir is .Some(dir) {
-        w.written_ns = std.perf.now_ns()
+        w.due_ns = next_due(std.perf.now_ns(), w.due_ns, w.interval_ns)
         let bytes = encode(f, w.seq + 1)
         if bytes.len() > MAX_FRAME_BYTES { return }
         try {

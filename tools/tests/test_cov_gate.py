@@ -330,3 +330,22 @@ def test_binary_tests_of_the_command_lines_go_to_bcov(tmp_path):
     [command] = [run.commands[0] for run in runs if run.name == "bcov"]
     assert command[-1].endswith("tools/tests/test_cli.py tools/tests/test_probe.py")
 
+
+
+def test_two_test_files_of_one_name_are_both_run(tmp_path, capfd):
+    body = "def f():\n    return 1\n"
+    files = {
+        "src/a.py": body, "src/b.py": body,
+        "one/test_steps.py": "from a import f\n\n\ndef test_a():\n    assert f() == 1\n",
+        "two/test_steps.py": "from b import f\n\n\ndef test_b():\n    assert f() == 1\n",
+        "conftest.py": "import sys\nfrom pathlib import Path\n\nsys.path.insert(0, str(Path(__file__).parent / 'src'))\n",
+        "pyproject.toml": "[tool.coverage.run]\nbranch = true\nsource = ['src']\n",
+    }
+    root = project(tmp_path / "p", files)
+    run = cov_gate.pytest_run(root / "raw", ["one/test_steps.py", "two/test_steps.py"])
+    assert len(run.commands) == 2
+    (root / "raw" / "python").mkdir(parents=True)
+    assert cov_gate.execute(run, root, root / "raw", False) is None
+    [report] = cov_gate.read_reports(root / "raw", "python", root)
+    assert all(report["src/a.py"].lines.values()) and all(report["src/b.py"].lines.values())
+    assert cov_gate.unique_modules(["a/test_x.py", "a/test_y.py"]) == [["a/test_x.py", "a/test_y.py"]]

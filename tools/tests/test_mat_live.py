@@ -153,10 +153,11 @@ def test_watching_never_changes_the_result(tmp_path, action):
     assert not list(plain.live_dir.iterdir())
 
     full = Worker(tmp_path / "full", config, live=True, control=(False, 0))
-    paced = Worker(tmp_path / "paced", config, live=True, control=(False, rate))
     paused = Worker(tmp_path / "paused", config, live=True, control=(True, 0))
     assert full.finish() == outcome
+    # Timed from its own start: beside a slower `full` run it could otherwise have ended already.
     started = time.monotonic()
+    paced = Worker(tmp_path / "paced", config, live=True, control=(False, rate))
     assert paced.finish() == outcome
     assert time.monotonic() - started >= 0.8 * (steps - 1) / rate - 0.3
     paused.wait_for_frame()

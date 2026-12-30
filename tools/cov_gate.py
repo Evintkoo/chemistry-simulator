@@ -321,11 +321,28 @@ def deno_run(out: Path, tests: list[str]) -> Run:
                env={"DENO_COVERAGE_DIR": str(raw)})
 
 
+def unique_modules(tests: list[str]) -> list[list[str]]:
+    """Splits `tests` so that no group holds two files of one name: pytest imports a test file
+    by its name alone and refuses the second."""
+    groups: list[dict[str, str]] = []
+    for test in tests:
+        name = test.rsplit("/", 1)[-1]
+        free = next((group for group in groups if name not in group), None)
+        if free is None:
+            free = {}
+            groups.append(free)
+        free[name] = test
+    return [list(group.values()) for group in groups]
+
+
 def pytest_run(out: Path, tests: list[str]) -> Run:
     argv = [*python_command(), "-m", "pytest", "-p", "no:cacheprovider", "--cov", "--cov-branch",
             "--cov-fail-under=0", f"--cov-report=json:{out / 'python' / 'coverage.json'}",
-            "-m", "not timing and not science", *tests]
-    return Run("python", [argv], env={"COVERAGE_FILE": str(out / "python" / ".coverage")})
+            "-m", "not timing and not science"]
+    # One pytest process per group; each later one adds to the data of the ones before.
+    commands = [[*argv, *(["--cov-append"] if i else []), *group]
+                for i, group in enumerate(unique_modules(tests))]
+    return Run("python", commands, env={"COVERAGE_FILE": str(out / "python" / ".coverage")})
 
 
 def bcov_run(root: Path, out: Path, packages: list[str], binary_tests: list[str]) -> Run:

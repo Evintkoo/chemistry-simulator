@@ -1,6 +1,7 @@
 """check_ownership.py against the real program table, in real git repositories."""
 from __future__ import annotations
 
+import sys
 import shutil
 import subprocess
 from pathlib import Path
@@ -206,3 +207,16 @@ def test_not_a_plan_branch_exits_0(repo, capsys):
     write(repo, "stray.txt")
     assert main([], root=repo) == 0
     assert "not a plan branch" in capsys.readouterr().out
+
+
+def test_a_program_table_with_missing_plans_is_an_error(tmp_path):
+    write(tmp_path, str(check_ownership.PROGRAM),
+          "**File ownership.**\n\n| 01 | `a/` |\n\n**Sharing\n")
+    with pytest.raises(ValueError, match="has rows"):
+        check_ownership.table(tmp_path)
+
+
+def test_the_script_without_arguments_is_a_usage_error():
+    script = REPO / "tools" / "check_ownership.py"
+    done = subprocess.run([sys.executable, str(script), "--nothing"], capture_output=True, check=False)
+    assert done.returncode == 2

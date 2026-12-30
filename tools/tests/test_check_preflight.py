@@ -283,3 +283,10 @@ def test_codata_listing_matches_its_pin():
     v = json.loads((REPO / "architecture" / "versions.json").read_text(encoding="utf-8"))
     listing = REPO / "packages/contracts/fixtures/reference/codata-2018.txt"
     assert hashlib.sha256(listing.read_bytes()).hexdigest() == v["tools"]["codata-2018"]["sha256"]
+
+
+def test_swap_that_cannot_be_read_is_an_error(tmp_path, monkeypatch):
+    env = fake_path(tmp_path, "sysctl", "echo refused >&2; exit 1")
+    monkeypatch.setenv("PATH", env["PATH"])
+    with pytest.raises(OSError, match="refused"):
+        cp.read_swap_text(tmp_path / "no-meminfo")

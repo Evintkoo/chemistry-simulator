@@ -1,6 +1,8 @@
 """One changed digit in any of the three places makes the check fail."""
 from __future__ import annotations
 
+import sys
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -46,3 +48,18 @@ def test_missing_constant_is_an_error(tmp_path: Path) -> None:
     path.write_text(path.read_text(encoding="utf-8").replace("HARTREE_J", "OTHER"), encoding="utf-8")
     with pytest.raises(ValueError, match="HARTREE_J"):
         check_constants.main(["--root", str(tmp_path)])
+
+
+def test_a_row_that_is_listed_twice_is_an_error(tmp_path: Path) -> None:
+    copy_tree(tmp_path)
+    path = tmp_path / check_constants.CODATA_PATH
+    text = path.read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith("Bohr radius "))
+    path.write_text(f"{text}\n{row}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="found 2"):
+        check_constants.main(["--root", str(tmp_path)])
+
+
+def test_the_script_passes_on_this_checkout() -> None:
+    script = REPO / "tools" / "check_constants.py"
+    assert subprocess.run([sys.executable, str(script)], check=False).returncode == 0

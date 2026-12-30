@@ -1,6 +1,8 @@
 """check_mirror.py on small real trees."""
 from __future__ import annotations
 
+import sys
+import subprocess
 from pathlib import Path
 
 import check_mirror
@@ -93,3 +95,16 @@ def test_a_file_of_types_needs_no_test(tmp_path):
         "export interface U {\n  c: T;\n}\n")
     (tmp_path / "packages/ui/src/code.ts").write_text("export type T = string;\nexport const one = 1;\n")
     assert [source for source, _ in check_mirror.missing_tests(tmp_path)] == ["packages/ui/src/code.ts"]
+
+
+def test_files_of_other_kinds_and_places_need_no_test(tmp_path):
+    tree(tmp_path, "tools/x.ts", "packages/ui/src/data.json", "apps/api/notes.md")
+    assert check_mirror.missing_tests(tmp_path) == []
+
+
+def test_the_script_takes_at_most_one_root(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "check_mirror.py"
+    run = lambda *args: subprocess.run([sys.executable, str(script), *args],
+                                       capture_output=True, text=True, check=False)
+    assert run(str(tmp_path), "b").returncode == 2
+    assert run(str(tree(tmp_path, "packages/ui/src/a.tsx"))).returncode == 1

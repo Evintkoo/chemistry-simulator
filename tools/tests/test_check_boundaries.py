@@ -1,6 +1,7 @@
 """check_boundaries.py: the real dependency-cruiser and root config on a small temporary tree."""
 from __future__ import annotations
 
+import sys
 import json
 import os
 import shutil
@@ -93,3 +94,10 @@ def test_allowed_type_import_passes(tree, capfd):
     link(tree, "packages/ui/src/a.ts", "packages/contracts/src/b.ts",
          'import type {{ T }} from "{}";\nexport type U = T;\n')
     assert check_boundaries.main([str(tree)]) == 0, capfd.readouterr().out
+
+
+def test_as_a_script_it_refuses_a_second_argument():
+    done = subprocess.run([sys.executable, str(REPO / "tools" / "check_boundaries.py"), "a", "b"],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 2
+    assert "usage" in done.stderr

@@ -1,6 +1,8 @@
 """trace.py on small real trees."""
 from __future__ import annotations
 
+import sys
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -129,3 +131,20 @@ def test_name_in_non_test_file_fails(tmp_path):
     requirements(tmp_path, "01.yaml", proven("FR-1", "foo"))
     source(tmp_path, "tools/x.py", "def foo(): pass\n")
     assert run(tmp_path) == 1
+
+
+def test_documents_and_entries_without_their_form_are_reported(tmp_path, capsys):
+    source(tmp_path, "specs/requirements/01.yaml", "other: 1\n")
+    requirements(tmp_path, "02.yaml", "status: proven", "id: FR-1.1, status: done, tests: [a]")
+    assert run(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "no `requirements` list" in err
+    assert "entry without an id" in err
+    assert "unknown status 'done'" in err
+
+
+def test_the_script_passes_on_an_empty_tree(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "trace.py"
+    (tmp_path / "specs" / "requirements").mkdir(parents=True)
+    done = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], check=False)
+    assert done.returncode == 0

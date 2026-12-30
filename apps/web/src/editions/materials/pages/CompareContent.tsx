@@ -6,13 +6,13 @@ import { Spinner } from "@bstudio/ui";
 import { sendOnce, type Api } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
-import { RouteError } from "../../../app/errors.tsx";
 import { perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
 import { compareModel } from "../model/compare.ts";
 import { MaterialsCompareView } from "../ui/MaterialsCompareView.tsx";
+import { ViewError } from "../ui/ViewError.tsx";
 import { computeFlow } from "./analysisFlow.ts";
 import { compareFlow } from "./compareFlow.ts";
 import { saveFigure } from "./figures.ts";
@@ -43,7 +43,7 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
     [comparison.id, rdf],
   );
   const read = useFlow(flow);
-  if (read.state === "error") return <RouteError error={read.error} />;
+  if (read.state === "error") return <ViewError error={read.error} />;
   if (read.state === "loading") return <Spinner label="Loading" />;
 
   const { runs } = read.value;

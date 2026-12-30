@@ -7,7 +7,7 @@ import { Spinner } from "@bstudio/ui";
 import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { gateAction } from "../../../app/editionKit.ts";
-import { RouteEmpty, RouteError } from "../../../app/errors.tsx";
+import { RouteEmpty } from "../../../app/errors.tsx";
 import { perform, runFlow, type Flow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
@@ -18,6 +18,7 @@ import { analysisState, diffusionText } from "../model/analysis.ts";
 import { thermoTable } from "../model/thermo.ts";
 import { AnalysisPanel, type AnalysisPanelProps } from "../ui/AnalysisPanel.tsx";
 import { ThermoResultsPanel } from "../ui/ThermoResultsPanel.tsx";
+import { ViewError } from "../ui/ViewError.tsx";
 import { analysisFlow, computeFlow, type Analysis, type AnalysisKind } from "./analysisFlow.ts";
 import { saveFigure } from "./figures.ts";
 import { useUrlSearch } from "./urlSearch.ts";
@@ -71,7 +72,7 @@ function Results({ run, list }: { readonly run: AttemptSnapshot; readonly list: 
   }), [thermo?.id]);
   const rows = useFlow(flow);
   const manifest = list.manifest;
-  if (rows.state === "error") return <RouteError error={rows.error} />;
+  if (rows.state === "error") return <ViewError error={rows.error} />;
   if (rows.state === "loading") return <Spinner label="Loading" />;
   if (!manifest || !rows.value) return <RouteEmpty title="Not available" body="This run has no stored thermodynamic rows." />;
 
@@ -103,7 +104,7 @@ function Results({ run, list }: { readonly run: AttemptSnapshot; readonly list: 
 export function ResultsView({ run }: { readonly run: AttemptSnapshot }) {
   const api = useApi();
   const list = useQuery(artifactsQuery(api, run.id, run.state));
-  if (list.error) return <RouteError error={list.error as unknown as ApiError} onRetry={() => void list.refetch()} />;
+  if (list.error) return <ViewError error={list.error as unknown as ApiError} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Spinner label="Loading" />;
   return <Results run={run} list={list.data} />;
 }
@@ -112,7 +113,7 @@ export function ResultsView({ run }: { readonly run: AttemptSnapshot }) {
 export function AnalysisRunView({ run }: { readonly run: AttemptSnapshot }) {
   const api = useApi();
   const list = useQuery(artifactsQuery(api, run.id, run.state));
-  if (list.error) return <RouteError error={list.error as unknown as ApiError} onRetry={() => void list.refetch()} />;
+  if (list.error) return <ViewError error={list.error as unknown as ApiError} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Spinner label="Loading" />;
   const kind = (["rdf", "msd"] as const).find((name) => list.data.artifacts.some((a) => a.name === `${name}.bsar`));
   return kind ? <Section kind={kind} attemptId={run.id} />

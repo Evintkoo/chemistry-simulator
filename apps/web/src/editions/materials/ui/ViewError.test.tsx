@@ -1,0 +1,14 @@
+import { afterEach, expect, it } from "vitest";
+import { page } from "vitest/browser";
+import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import { ViewError } from "./ViewError.tsx";
+
+afterEach(cleanup);
+
+it("shows a missing record as a notice with no heading", async () => {
+  const error = { code: "not_found" as const, status: 404, traceId: "t1", message: "gone", recoverable: false, issues: [] };
+  const view = renderThemed(<ViewError error={error} />);
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  expect(view.container.textContent).toContain("not_found");
+  expect(view.container.querySelector("h1")).toBeNull();
+});

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ArtifactInfo, ArtifactListResponse, AttemptSnapshot, RunConfig, SeriesTable, ViewScene } from "@bstudio/contracts";
 import { ErrorNotice, Spinner } from "@bstudio/ui";
 import type { Api, ApiError } from "@bstudio/web-client";
-import { RouteEmpty, RouteError } from "../../../app/errors.tsx";
+import { RouteEmpty } from "../../../app/errors.tsx";
 import { perform, runFlow, type Flow } from "../../../app/flow.ts";
 import { useApi, useArtifactClient } from "../../../app/providers.tsx";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
@@ -14,6 +14,7 @@ import { distance, frameCsv, frameLabel, nextFrame, unwrap } from "../model/traj
 import { Scalar } from "../ui/Scalar.tsx";
 import { TrajectoryScrubber } from "../ui/TrajectoryScrubber.tsx";
 import { TrajectoryViewport, type MeasureMode } from "../ui/TrajectoryViewport.tsx";
+import { ViewError } from "../ui/ViewError.tsx";
 import { saveFigure } from "./figures.ts";
 import { useUrlSearch } from "./urlSearch.ts";
 
@@ -173,7 +174,7 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
 export function TrajectoryView({ run }: { readonly run: AttemptSnapshot }) {
   const api = useApi();
   const list = useQuery(artifactsQuery(api, run.id, run.state));
-  if (list.error) return <RouteError error={list.error as unknown as ApiError} onRetry={() => void list.refetch()} />;
+  if (list.error) return <ViewError error={list.error as unknown as ApiError} onRetry={() => void list.refetch()} />;
   if (!list.data) return <Spinner label="Loading" />;
   const artifacts = frameArtifacts(list.data);
   if (!artifacts) return <RouteEmpty title="Not available" body="This run has no stored frames." />;

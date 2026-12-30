@@ -11,8 +11,7 @@ afterEach(async () => {
   await cleanupApp();
 });
 
-const stored = { ...artifactListMd, artifacts: artifactListMd.artifacts.map((a) => ({ ...a, name: `${a.name.split(".")[0]}.bsar` })) };
-const artifacts = frameArtifacts(stored)!;
+const artifacts = frameArtifacts(artifactListMd)!;
 
 it("reads one row of positions, images and steps", () => {
   const flow = frameFlow(artifacts, 7);

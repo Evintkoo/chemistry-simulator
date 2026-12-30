@@ -1,0 +1,168 @@
+namespace qc.basis
+
+pub struct Shell { z: u64, l: u64, exponents: Vec<f64>, coefficients: Vec<f64> }
+pub struct Snapshot { name: str, version: str, source: str, sha256: str, shells: Vec<Shell> }
+pub struct Ao { atom: u64, center: core.vec3.Vec3, powers: [u64; 3], exps: Vec<f64>, coefs: Vec<f64> }
+
+priv const MAX_L: u64 = 1
+
+priv fn unsupported(at: str) -> core.errors.SimError { core.errors.SimError.UnsupportedModel { at: at.clone() } }
+
+priv fn member(v: std.json.Value, key: str) -> std.json.Value fails { core.errors.SimError } {
+    let .Some(x) = v.get_view(key) else { fail unsupported("basis_data") }
+    x.to_owned()
+}
+
+priv fn item(v: std.json.Value, i: u64) -> std.json.Value fails { core.errors.SimError } {
+    let .Some(x) = v.at_view(i) else { fail unsupported("basis_data") }
+    x.to_owned()
+}
+
+/// The strings of a BSE array, as numbers.
+priv fn numbers(v: std.json.Value) -> Vec<f64> fails { core.errors.SimError } {
+    let out: Vec<f64> = []
+    for i in 0..v.len() {
+        let .Some(text) = item(v, i)?.as_str() else { fail unsupported("basis_data") }
+        out.push(try { std.num.parse_f64(text)? } catch { _ => { fail unsupported("basis_data") } })
+    }
+    out
+}
+
+/// Shells of one element, SP shells split, stably sorted by l.
+priv fn element_shells(z: u64, element: std.json.Value) -> Vec<qc.basis.Shell> fails { core.errors.SimError } {
+    let list = member(element, "electron_shells")?
+    let found: Vec<qc.basis.Shell> = []
+    for i in 0..list.len() {
+        let shell = item(list, i)?
+        let momenta = member(shell, "angular_momentum")?
+        let exponents = numbers(member(shell, "exponents")?)?
+        let rows = member(shell, "coefficients")?
+        if rows.len() != momenta.len() { fail unsupported("basis_data") }
+        for k in 0..momenta.len() {
+            let .Some(l) = item(momenta, k)?.as_u64() else { fail unsupported("basis_data") }
+            found.push(qc.basis.Shell { z, l, exponents: exponents.clone(), coefficients: numbers(item(rows, k)?)? })
+        }
+    }
+    let sorted: Vec<qc.basis.Shell> = []
+    for l in 0..(MAX_L + 1) {
+        for s in found {
+            if s.l == l { sorted.push(s.clone()) }
+        }
+    }
+    if sorted.len() != found.len() { fail unsupported("basis_data") }
+    sorted
+}
+
+priv fn parse(name: str, version: str, source: str, sha256: str, text: str) -> qc.basis.Snapshot fails { core.errors.SimError } {
+    let doc = try { std.json.Value.parse(text)? } catch { _ => { fail unsupported("basis_data") } }
+    let elements = member(doc, "elements")?
+    let shells: Vec<qc.basis.Shell> = []
+    for z in 1..11u64 {
+        for s in element_shells(z, member(elements, "$z")?)? { shells.push(s.clone()) }
+    }
+    qc.basis.Snapshot { name: name.clone(), version: version.clone(), source: source.clone(), sha256: sha256.clone(), shells }
+}
+
+/// The pinned whole basis, H to Ne.
+pub fn pinned(name: str) -> qc.basis.Snapshot fails { core.errors.SimError } {
+    if name == qc.basis_data.STO_3G_NAME {
+        return parse(name, qc.basis_data.STO_3G_VERSION, qc.basis_data.STO_3G_ORIGIN, qc.basis_data.STO_3G_SHA256,
+            qc.basis_data.STO_3G_JSON)?
+    }
+    if name == qc.basis_data.SIX_31G_NAME {
+        return parse(name, qc.basis_data.SIX_31G_VERSION, qc.basis_data.SIX_31G_ORIGIN, qc.basis_data.SIX_31G_SHA256,
+            qc.basis_data.SIX_31G_JSON)?
+    }
+    fail unsupported("basis_name")
+}
+
+priv fn same_bits(a: [f64], b: [f64]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if std.f64.to_bits(a[i]) != std.f64.to_bits(b[i]) { return false }
+    }
+    true
+}
+
+/// The shells of element `z`, in list order.
+priv fn of_element(shells: [qc.basis.Shell], z: u64) -> Vec<qc.basis.Shell> {
+    let out: Vec<qc.basis.Shell> = []
+    for s in shells {
+        if s.z == z { out.push(s.clone()) }
+    }
+    out
+}
+
+/// Every element supplied must carry exactly its pinned shells, and every element in `zs` must be supplied.
+pub fn verify(s: qc.basis.Snapshot, zs: [u64]) fails { core.errors.SimError } {
+    let want = pinned(s.name)?
+    if s.version != want.version || s.source != want.source || s.sha256 != want.sha256 { fail unsupported("basis_identity") }
+    for z in zs {
+        if of_element(s.shells, z).is_empty() { fail unsupported("basis_element") }
+    }
+    for shell in s.shells {
+        let got = of_element(s.shells, shell.z)
+        let expected = of_element(want.shells, shell.z)
+        if got.len() != expected.len() { fail unsupported("basis_shells") }
+        for i in 0..got.len() {
+            if got[i].l != expected[i].l || !same_bits(got[i].exponents, expected[i].exponents)
+                || !same_bits(got[i].coefficients, expected[i].coefficients)
+            {
+                fail unsupported("basis_shells")
+            }
+        }
+    }
+}
+
+/// N = (2a/pi)^(3/4) (4a)^(L/2), for s and p.
+pub fn primitive_norm(alpha: f64, powers: [u64; 3]) -> f64 {
+    let l = powers[0] + powers[1] + powers[2]
+    std.f64.pow(2.0 * alpha / std.f64.PI, 0.75) * std.f64.pow(4.0 * alpha, 0.5 * l.to_f64())
+}
+
+/// Raw coefficients times primitive norm, rescaled so the contraction has self-overlap 1.
+priv fn weights(shell: qc.basis.Shell, powers: [u64; 3]) -> Vec<f64> {
+    let l = powers[0] + powers[1] + powers[2]
+    let d: Vec<f64> = []
+    for i in 0..shell.exponents.len() { d.push(shell.coefficients[i] * primitive_norm(shell.exponents[i], powers)) }
+    let overlap = 0.0f64
+    for i in 0..d.len() {
+        for j in 0..d.len() {
+            let p = shell.exponents[i] + shell.exponents[j]
+            let q = std.f64.PI / p
+            let f = if l == 0 { 1.0 } else { 1.0 / (2.0 * p) }
+            overlap = overlap + d[i] * d[j] * q * q.sqrt() * f
+        }
+    }
+    let scale = 1.0 / overlap.sqrt()
+    for i in 0..d.len() { d[i] = d[i] * scale }
+    d
+}
+
+/// Atomic orbitals: atoms in order, per atom shells stably sorted by l, p as x, y, z.
+pub fn build(m: qc.domain.Molecule, s: qc.basis.Snapshot) -> Vec<qc.basis.Ao> fails { core.errors.SimError } {
+    let aos: Vec<qc.basis.Ao> = []
+    for a in 0..m.atoms.len() {
+        let shells = of_element(s.shells, m.atoms[a].z)
+        if shells.is_empty() { fail unsupported("basis_element") }
+        for shell in shells {
+            if shell.l > MAX_L { fail unsupported("angular_momentum") }
+        }
+        for l in 0..(MAX_L + 1) {
+            for shell in shells {
+                if shell.l != l { continue }
+                let components: Vec<[u64; 3]> = if l == 0 { [[0u64, 0u64, 0u64]] } else { [[1u64, 0u64, 0u64], [0u64, 1u64, 0u64], [0u64, 0u64, 1u64]] }
+                for powers in components {
+                    aos.push(qc.basis.Ao {
+                        atom: a,
+                        center: m.atoms[a].pos,
+                        powers,
+                        exps: shell.exponents.clone(),
+                        coefs: weights(shell, powers),
+                    })
+                }
+            }
+        }
+    }
+    aos
+}

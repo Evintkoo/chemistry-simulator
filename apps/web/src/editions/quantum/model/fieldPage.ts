@@ -210,5 +210,5 @@ export function sourcePanel(
 
 export function fieldFigure(figure: "slice.csv" | "slice.png" | "surface.png", view: FieldViewState): { figure: string; ext: "csv" | "png" } {
   const [name, ext] = figure.split(".") as ["slice" | "surface", "csv" | "png"];
-  return { figure: name === "slice" ? `slice-${AXIS_NAMES[view.axis]}${view.slice}` : "surface", ext };
+  return { figure: name === "slice" ? `slice-${AXIS_NAMES[view.axis]}${view.slice + 1}` : "surface", ext };
 }

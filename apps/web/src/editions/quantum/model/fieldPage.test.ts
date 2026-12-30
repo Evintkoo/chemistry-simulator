@@ -128,6 +128,6 @@ it("has no surface to compute before a field is loaded", () => {
 });
 
 it("names a figure after its plane", () => {
-  expect(fieldFigure("slice.csv", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "slice-x4", ext: "csv" });
+  expect(fieldFigure("slice.csv", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "slice-x5", ext: "csv" });
   expect(fieldFigure("surface.png", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "surface", ext: "png" });
 });

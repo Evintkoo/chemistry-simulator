@@ -145,7 +145,7 @@ test("T-Q-A18 field surfaces", async ({ page }) => {
       await expect(page.getByTestId("readout").locator("[data-value]")).toHaveAttribute("data-value", String(rho[plane(down!, right!)]));
     }
     const csv = await downloaded(page, "Download slice CSV");
-    expect(csv.name).toBe(`${density}-slice-${"xyz"[axis]}15.csv`);
+    expect(csv.name).toBe(`${density}-slice-${"xyz"[axis]}16.csv`);
     const values = csv.bytes.toString("utf8").trimEnd().split("\r\n").slice(1).map((line) => Number(line.split(",")[3]));
     expect(values).toEqual(Array.from({ length: 961 }, (_, n) => rho[plane(Math.floor(n / 31), n % 31)]));
   }

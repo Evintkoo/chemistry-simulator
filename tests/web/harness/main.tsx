@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ExportDialog, Tooltip } from "@bstudio/ui";
-import { createArtifactClient, createMeshClient, ScientificChart, Viewport } from "@bstudio/ui-science";
+import { createArtifactClient, createMeshClient, ScientificChart, SimulationStage } from "@bstudio/ui-science";
 import "../../../packages/design-tokens/theme.css";
 import { AboutView } from "../../../apps/web/src/routes/public/About.tsx";
 import { Docs } from "../../../apps/web/src/routes/public/Docs.tsx";
@@ -86,8 +86,9 @@ const views: Record<string, () => ReactNode> = {
   docs: () => <Docs />,
   about: () => <AboutView version="dev" commit="dev" health={fx.health} error={null} lastConfirmedAt={0} />,
   "not-found": () => <NotFound />,
-  viewport: () => <main><h1>Viewport</h1><Viewport label="Atoms" selectedIds={[]} onSelect={intent("select")}
-    scene={{ unit: "sigma", cell: null, atoms: [{ id: 1, position: [0, 0, 0], species: "A", colorIndex: 0, radius: 0.5 }] }} /></main>,
+  // The 3D stage: its styles, shaders and picture must pass the policy.
+  viewport: () => <main><h1>Viewport</h1><SimulationStage label="Atoms" selectedIds={[]} onSelect={intent("select")}
+    data={{ kind: "structure", unit: "sigma", cell: null, atoms: [{ id: 1, position: [0, 0, 0], species: "A", colorIndex: 0, radius: 0.5 }] }} /></main>,
   chart: () => <main><h1>Chart</h1><ScientificChart title="Energy" table={table} validity="accepted" limitations={[]}
     onDownloadCsv={intent("csv")} /></main>,
   tooltip: () => <main><h1>Tooltip</h1><Tooltip content="Total energy"><button type="button">Energy</button></Tooltip></main>,

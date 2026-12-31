@@ -32,11 +32,21 @@ async function activate(page: Page, role: "button" | "link", name: string | RegE
   await page.keyboard.press("Enter");
 }
 
+/** The stored material is folded under Analysis, opened from the keyboard. */
+async function openAnalysis(page: Page): Promise<void> {
+  const summary = page.locator('section[aria-label="Analysis"] > details > summary');
+  await expect(summary).toBeVisible();
+  for (let i = 0; i < 300 && !(await summary.evaluate((node) => node === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(summary).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
 /** The tabs are one tab stop; the arrow keys move inside it. */
 async function openTab(page: Page, name: string): Promise<void> {
-  const tab = page.getByRole("tab", { name, exact: true });
-  await page.getByRole("tab", { selected: true }).focus();
-  const selected = page.getByRole("tab", { selected: true });
+  const views = page.getByRole("tablist", { name: "Measurements" });
+  const tab = views.getByRole("tab", { name, exact: true });
+  const selected = views.getByRole("tab", { selected: true });
+  await selected.focus();
   for (let i = 0; i < 8 && (await tab.getAttribute("aria-selected")) !== "true"; i++) {
     // The view is kept in the URL, so the selection follows the key a moment later.
     const before = await selected.textContent();
@@ -64,6 +74,7 @@ test("T-M-S14 the tutorial by keyboard alone", async ({ page }) => {
   await page.waitForURL(/\/materials\/runs\//);
   await waitForState(page, "succeeded", 600_000);
 
+  await openAnalysis(page);
   await openTab(page, "Trajectory");
   const step = page.getByTestId("frame_step");
   const first = await step.getAttribute("data-value");
@@ -75,7 +86,6 @@ test("T-M-S14 the tutorial by keyboard alone", async ({ page }) => {
   await activate(page, "button", "Compute RDF");
   await expect(page.getByRole("group", { name: "Radial distribution function" })).toBeVisible({ timeout: 300_000 });
 
-  await openTab(page, "Summary");
   await activate(page, "button", "Export");
   await activate(page, "button", "Start export");
   const link = page.getByRole("dialog").getByRole("link", { name: "Download ZIP" });

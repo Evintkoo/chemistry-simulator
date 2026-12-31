@@ -65,7 +65,7 @@ async function journey(page: Page): Promise<void> {
   await activate(page, /^Atoms of |Crystal melting|Hot gas/, "link");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.goto(runUrl);
-  await page.locator('section[aria-label="Analysis"] summary').focus();
+  await page.locator('section[aria-label="Analysis"] > details > summary').focus();
   await page.keyboard.press("Enter");
   // Tabs are one tab stop; the arrow keys move inside it.
   await page.getByRole("tab", { name: "Measurements" }).focus();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { api, unwrap } from "../../integration/helpers/api.ts";
-import { openRun } from "../../integration/helpers/page.ts";
+import { openRun, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { limits } from "../../../apps/web/src/editions/materials/content.ts";
 import { apiRun, chunks, csvRows, downloaded, MC, NVE, openView, RUN_MS, seed, summaryOf } from "./runs.ts";
 import { noText, oracle, raw, shown } from "./world.ts";
@@ -112,8 +112,8 @@ test("T-M-D03 a drifting run warns and is Partial", async ({ page }) => {
   });
   expect((await unwrap(api().getAttempt(aid))).validity).toBe("partial");
   await openRun(page, "materials", aid);
-  await page.getByRole("tab", { name: "Diagnostics" }).click();
+  await openAnalysis(page, "Record");
   await expect(page.getByRole("main")).toContainText("nve_drift");
-  await page.getByRole("tab", { name: "Results" }).click();
+  await openAnalysis(page, "Results");
   await expect(page.getByRole("region", { name: "Thermodynamics" }).getByText(/^◐?Partial$/).first()).toBeVisible();
 });

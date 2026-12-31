@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { RecipeInput } from "@bstudio/contracts";
 import { newProject, settle, submit } from "../../integration/helpers/api.ts";
-import { openRun } from "../../integration/helpers/page.ts";
+import { openRun, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { raw, seedStructure } from "./world.ts";
 
 export const RUN_MS = 600_000;
@@ -43,7 +43,7 @@ export async function apiRun(s: Seeded, action: RecipeInput["action"], parameter
 
 export async function openView(page: Page, attemptId: string, tab: string): Promise<void> {
   await openRun(page, "materials", attemptId);
-  await page.getByRole("tab", { name: tab, exact: true }).click();
+  await openAnalysis(page, tab);
 }
 
 /** The bytes and suggested name of the file a click downloads. */

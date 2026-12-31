@@ -4,6 +4,7 @@ import type { ReferenceRow } from "@bstudio/contracts";
 
 type VerifyLine = {
   gate: string;
+  case: string;
   status: ReferenceRow["status"] | "not_applicable";
   measured: number | null;
   tolerance: number | null;

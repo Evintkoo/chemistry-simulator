@@ -46,4 +46,9 @@ it("fills the setup from the run, marks changes and stops the run for the new on
   await expect.poll(() => went, { timeout: 8000 }).toEqual([jobResponse.attempt.id]);
   const posts = (await sent(app, "POST", `/api/v1/projects/${project}/structures`));
   expect(((posts[0] as unknown as { body: unknown }).body as { structure: { atoms: { ids: number[] } } }).structure.atoms.ids).toHaveLength(500);
+  const [recipe] = (await sent(app, "POST", `/api/v1/projects/${project}/recipes`)) as unknown as { body: { parameters: { initial_temperature: number } } }[];
+  expect(recipe!.body.parameters.initial_temperature).toBe(2);
+  // The old run is stopped, and only after the new one was accepted.
+  const order = (await app.requests()).filter((r) => r.method === "POST").map((r) => r.path);
+  expect(order.indexOf(`/api/v1/attempts/${run.id}/cancel`)).toBeGreaterThan(order.indexOf(`/api/v1/projects/${project}/jobs`));
 });

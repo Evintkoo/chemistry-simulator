@@ -45,15 +45,12 @@ export function rerunFlow(o: Rerun): Flow<{ id: string }> {
       if (!recipe.ok) return { error: recipe.error };
       recipeId = (recipe.value as { id: string }).id;
     }
-    if (o.stop) {
-      const stopped = next();
-      if (!stopped) return { effect: { call: "cancelAttempt", args: [o.runId] } };
-      // A conflict says the run ended by itself, which is what was wanted.
-      if (!stopped.ok && stopped.error.code !== "conflict") return { error: stopped.error };
-    }
     const job = next();
     if (!job) return { effect: { call: "submitJob", args: [o.projectId, { recipeId, live: true }, { idempotencyKey: o.intentKey }] } };
     if (!job.ok) return { error: job.error };
+    // Only now that the new run is accepted: a refusal above leaves the old one going. Whatever stopping answers, the new
+    // run exists; if the old one goes on, the new one's page says so and offers to stop it.
+    if (o.stop && !next()) return { effect: { call: "cancelAttempt", args: [o.runId] } };
     return { done: { id: (job.value as { attempt: { id: string } }).attempt.id } };
   };
 }

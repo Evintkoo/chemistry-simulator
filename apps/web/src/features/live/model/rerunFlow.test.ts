@@ -42,16 +42,18 @@ it("stores new atoms first", () => {
   expect(got.calls[1]!.args).toEqual(["p", { ...input, structureId: "s-new" }]);
 });
 
-it("stops the run only after the new setup is accepted", () => {
-  expect(names(run({ ...base, stop: true }))).toEqual(["getProject", "createRecipe", "cancelAttempt", "submitJob"]);
-  const refused = run({ ...base, stop: true }, { createRecipe: err({ code: "scientific_validation" }) });
-  expect(names(refused)).toEqual(["getProject", "createRecipe"]);
-  expect(refused.end).toEqual({ error: { code: "scientific_validation" } });
+it("stops the run only after the server has accepted the new one", () => {
+  expect(names(run({ ...base, stop: true }))).toEqual(["getProject", "createRecipe", "submitJob", "cancelAttempt"]);
+  for (const refused of ["createRecipe", "submitJob"]) {
+    const got = run({ ...base, stop: true }, { [refused]: err({ code: "unavailable" }) });
+    expect(names(got)).not.toContain("cancelAttempt");
+    expect(got.end).toEqual({ error: { code: "unavailable" } });
+  }
 });
 
-it("goes on when the run had already ended, and stops on any other refusal", () => {
-  expect(run({ ...base, stop: true }, { cancelAttempt: err({ code: "conflict" }) }).end).toEqual({ done: { id: "a-new" } });
-  expect(run({ ...base, stop: true }, { cancelAttempt: err({ code: "unavailable" }) }).end).toEqual({ error: { code: "unavailable" } });
+// The new run is queued by then: its page says what it waits for and offers to stop that run.
+it.each(["conflict", "unavailable"])("goes to the new run when the old one answers %s to being stopped", (code) => {
+  expect(run({ ...base, stop: true }, { cancelAttempt: err({ code }) }).end).toEqual({ done: { id: "a-new" } });
 });
 
 it("stores the run's atoms when the project no longer lists its recipe", () => {

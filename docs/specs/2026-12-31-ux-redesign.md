@@ -123,7 +123,7 @@ The engine cannot change a running calculation. As soon as Setup differs from th
 | Changed, running | Stop and run with changes | Run after this one |
 | Queued | Update queued run (stops it, queues the new one) | Keep |
 
-"Stop and run with changes" says below: "The stopped run is kept as partial." It cancels, then submits. A run that is stopped or queued never gets a verdict it has not earned. Calls, all existing: `createStructure` (atoms changed), `createRecipe`, `submitJob {live:true}`, `cancelAttempt`, `putDraft`.
+"Stop and run with changes" says below: "The stopped run is kept as partial." It submits the new run first and stops the old one only once the server has accepted it, so a refused setup leaves the old run going. A run that is stopped or queued never gets a verdict it has not earned. Calls, all existing: `createStructure` (atoms changed), `createRecipe`, `submitJob {live:true}`, `cancelAttempt`, `putDraft`.
 Setup is filled from the run's own config, `GET /attempts/:aid/artifacts` `.config` (it serves the attempt's config). No API change. If an unsaved draft differs, offer "Use my unfinished changes". Autosave chip appears only on failure or conflict.
 
 ### 3.4 Live

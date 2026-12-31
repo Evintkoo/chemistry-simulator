@@ -26,7 +26,7 @@ type Props = {
 export function CompareRoute({ edition, runs, module, onRuns }: Props) {
   const api = useApi();
   const comparison = useComparison(api);
-  const exporter = useExport(api);
+  const exporter = useExport(api, [...runs].sort().join(","));
   const jobs = useRunPages(api, { edition });
   const [allow, setAllow] = useState(false);
   // A link can name runs that are older than the first page: read on until they are listed.

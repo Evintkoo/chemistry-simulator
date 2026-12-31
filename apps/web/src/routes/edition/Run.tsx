@@ -201,7 +201,7 @@ type Props = {
 export function RunRoute({ edition, attemptId: asked, view, module, askStudy, onView, onNavigate, onCompare }: Props) {
   const api = useApi();
   const action = useAction();
-  const exporter = useExport(api);
+  const exporter = useExport(api, asked);
   const [intents] = useState(() => new Map<string, string>());
   const attempt = useQuery({
     ...attemptQuery(api, asked),

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { exportResponse } from "../../../../../../tests/web/fixtures.ts";
@@ -26,4 +27,23 @@ it("repeats a 503 with one key, then polls from queued to succeeded", async () =
   await expect.element(page.getByText("succeeded linked")).toBeVisible();
   const [first, second] = await sent(app, "POST", "/api/v1/exports") as { headers?: Record<string, string> }[];
   expect(second?.headers?.["idempotency-key"]).toBe(first?.headers?.["idempotency-key"]);
+});
+
+let choose: (of: string) => void;
+function Chosen() {
+  const [of, setOf] = useState("a,b");
+  choose = setOf;
+  held = useExport(useApi(), of);
+  return <p>{held.status} {held.href ? "linked" : "unlinked"}</p>;
+}
+
+it("offers an export only beside what it was made from", async () => {
+  await renderApp(<Chosen />, {
+    "POST /api/v1/exports": [{ status: 202, json: { ...exportResponse, state: "succeeded" } }],
+    [`GET /api/v1/exports/${exportResponse.id}`]: [{ status: 200, json: { ...exportResponse, state: "succeeded" } }],
+  });
+  await held.start(["a", "b"]);
+  await expect.element(page.getByText("succeeded linked")).toBeVisible();
+  choose("a,c");
+  await expect.element(page.getByText("idle unlinked")).toBeVisible();
 });

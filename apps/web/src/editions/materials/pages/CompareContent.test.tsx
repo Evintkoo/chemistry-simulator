@@ -8,7 +8,7 @@ import { inRouter } from "./testdata/router.tsx";
 afterEach(cleanupApp);
 
 it("shows the error and no number when the runs cannot be read", async () => {
-  const app = await renderApp(inRouter(<CompareContent comparison={comparison} />).element);
+  const app = await renderApp(inRouter(<CompareContent comparison={comparison} names={["A", "B"]} />).element);
   await expect.element(page.getByRole("alert")).toBeVisible();
   expect(app.container.querySelector("[data-value]")).toBeNull();
 });

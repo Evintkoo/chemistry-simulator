@@ -31,7 +31,8 @@ export type EditionModule = {
     study: ComponentType<{ studyId: string }>; reference: ComponentType;
   };
   views(run: AttemptSnapshot, live: LiveRun): RunTemplateProps["views"];
-  compareContent(c: ComparisonResponse): ReactNode;
+  /** The edition's part of a comparison; `names` label the runs in the order of the comparison. */
+  compareContent(c: ComparisonResponse, names: readonly string[]): ReactNode;
   /** The replay of an ended run, or null for a run with no picture. */
   replay?(run: AttemptSnapshot, props: ReplayProps): ReactNode;
   /** What a run calculated, in one line under its title, read from its config. */

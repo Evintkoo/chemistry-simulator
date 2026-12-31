@@ -16,6 +16,6 @@ it("keeps the run:analysis pairs of rdf and drops the rest, bare ids included", 
 });
 
 it("renders the content it registers", async () => {
-  await renderApp(inRouter(feature.compareContent(comparison)).element);
+  await renderApp(inRouter(feature.compareContent(comparison, ["A", "B"])).element);
   await expect.element(page.getByRole("alert")).toBeVisible();
 });

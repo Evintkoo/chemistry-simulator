@@ -25,7 +25,7 @@ const cases: [string, ReactNode, 1 | 2][] = [
   ["Energy", view("scf", "energy"), 2],
   ["Fields", view("field", "fields"), 2],
   ["Bond scan", view("scf", "scan"), 2],
-  ["Comparison", quantum.compareContent(comparison), 2],
+  ["Comparison", quantum.compareContent(comparison, ["A", "B"]), 2],
 ];
 
 it.each(cases)("renders %s", async (heading, element, level) => {

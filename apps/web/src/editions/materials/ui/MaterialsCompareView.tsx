@@ -4,9 +4,7 @@ import type { ValidityState } from "@bstudio/contracts";
 import { Button, Heading, ValidityBadge } from "@bstudio/ui";
 import { ScientificChart } from "@bstudio/ui-science";
 import type { CompareViewProps } from "../model/compare.ts";
-import { summaryLabel } from "../../../features/results/model/summary.ts";
 import { ModelLimits } from "./ModelLimits.tsx";
-import { Scalar } from "./Scalar.tsx";
 
 export type MaterialsCompareViewProps = CompareViewProps & {
   readonly validity: ValidityState;
@@ -20,48 +18,7 @@ export type MaterialsCompareViewProps = CompareViewProps & {
 export function MaterialsCompareView(p: MaterialsCompareViewProps) {
   return (
     <section aria-label="Materials comparison" className="ui-stack">
-      <Heading level={2}>Summaries</Heading>
       <ValidityBadge status={p.validity} />
-      <table className="ui-table">
-        <thead>
-          <tr>
-            <th scope="col">Quantity</th>
-            {p.runs.map((run) => <th key={run} scope="col">{`Run ${run}`}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {p.summary.map((row) => (
-            <tr key={row.name}>
-              <th scope="row">{summaryLabel(row.name)}</th>
-              {row.values.map((value, i) => (
-                <td key={p.runs[i]}>
-                  {value === null ? "Not available"
-                    : <Scalar name={`${row.name}:${p.runs[i]}`} label={summaryLabel(row.name)} value={value} unit={row.unit} status={p.validity} />}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <Heading level={2}>Settings that differ</Heading>
-      {p.differences.length === 0 ? <p>None.</p> : (
-        <table className="ui-table" aria-label="Differences">
-          <thead>
-            <tr>
-              <th scope="col">Setting</th>
-              {p.runs.map((run) => <th key={run} scope="col">{`Run ${run}`}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {p.differences.map((d) => (
-              <tr key={d.path}>
-                <th scope="row">{d.path}</th>
-                {d.values.map((value, i) => <td key={p.runs[i]}>{value}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
       <Heading level={2}>Radial distribution functions</Heading>
       {p.rdf.kind === "ready" ? p.rdf.tables.map((figure) => (
         <Fragment key={figure.attemptId}>
@@ -78,11 +35,10 @@ export function MaterialsCompareView(p: MaterialsCompareViewProps) {
           </Button>
         </>
       )}
-      <Heading level={2}>Thermodynamics</Heading>
-      {p.thermo.map(({ attemptId, table }) => (
-        <ScientificChart key={attemptId} title={`Run ${attemptId}`} validity={p.validity} limitations={[]}
-          table={{ x: table.x, y: table.y.filter((c) => c.id === "potential" || c.id === "temperature" || c.id === "pressure") }}
-          onDownloadCsv={(csv) => p.onExportCsv(attemptId, "thermo", csv)} onDownloadPng={(png) => p.onExportPng(attemptId, "thermo", png)} />
+      <Heading level={2}>Charts</Heading>
+      {p.thermo.map(({ id, title, table }) => (
+        <ScientificChart key={id} title={title} validity={p.validity} limitations={[]} table={table}
+          onDownloadCsv={(csv) => p.onExportCsv(p.runs[0]!, "thermo", csv)} onDownloadPng={(png) => p.onExportPng(p.runs[0]!, "thermo", png)} />
       ))}
       <ModelLimits limitations={p.limitations} />
     </section>

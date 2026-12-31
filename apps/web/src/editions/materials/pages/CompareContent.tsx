@@ -31,7 +31,7 @@ async function ended(api: Api, attemptId: string) {
   }
 }
 
-export function CompareContent({ comparison }: { readonly comparison: ComparisonResponse }) {
+export function CompareContent({ comparison, names }: { readonly comparison: ComparisonResponse; readonly names: readonly string[] }) {
   const api = useApi();
   const action = useAction();
   const capabilities = useCapabilities();
@@ -51,7 +51,7 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
   const { runs } = read.value;
   const thermo = new Map(runs.flatMap((r): [string, SeriesTable][] => (r.thermo ? [[r.attempt.id, r.thermo]] : [])));
   const gate = capabilities.data ? gateAction(capabilities.data, "materials", "analyze", connectivity) : { enabled: false as const, reason: "Loading" };
-  const { validity } = worstValidity(runs.map((r) => ({ name: `Run ${r.attempt.id}`, validity: validityOf(r.attempt) })));
+  const { validity } = worstValidity(runs.map((r, i) => ({ name: `Run ${names[i] ?? ""}`, validity: validityOf(r.attempt) })));
 
   const compute = () => void action.run(
     async () => {
@@ -78,7 +78,7 @@ export function CompareContent({ comparison }: { readonly comparison: Comparison
     <>
       <ActionError error={action.error} onReload={action.reload} />
       {waiting && <p role="status">An RDF analysis has no result. Reload the page to read it again.</p>}
-      <MaterialsCompareView {...compareModel(comparison, thermo, read.value.rdf)}
+      <MaterialsCompareView {...compareModel(comparison, thermo, read.value.rdf, names)}
         validity={validity}
         limitations={runs.flatMap((r) => r.list.manifest?.limitations ?? [])}
         compute={{ disabledReason: gate.enabled ? null : gate.reason, busy: action.busy, onCompute: compute }}

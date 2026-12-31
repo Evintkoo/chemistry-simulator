@@ -1,0 +1,9 @@
+.compare-chips { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); list-style: none; margin: 0; padding: 0; align-items: center; }
+.compare-chips li > span { padding: 4px 0 4px 10px; }
+.compare-chips li:has(> span) { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border, currentColor); border-radius: 999px; }
+.compare-chips li > button { min-width: var(--target, 32px); min-height: var(--target, 32px); border: 0; background: none; color: inherit; cursor: pointer; border-radius: 999px; }
+.compare-search { display: grid; gap: 4px; }
+.compare-group { border: 0; padding: 0; margin: var(--space-3, 12px) 0 0; display: grid; gap: 4px; }
+.compare-group legend { font-weight: 600; }
+.compare-group label { display: flex; gap: 8px; align-items: center; min-height: var(--target, 32px); }
+.compare-table th:first-child { position: sticky; left: 0; background: var(--surface, Canvas); text-align: left; }

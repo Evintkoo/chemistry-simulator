@@ -5,8 +5,8 @@ import { useFlow } from "../../../app/useFlow.ts";
 import { compareFlow } from "../model/comparePage.ts";
 import { CompareView } from "../ui/CompareView.tsx";
 
-export default function CompareContent({ comparison }: { comparison: ComparisonResponse }) {
+export default function CompareContent({ comparison, names }: { comparison: ComparisonResponse; names: readonly string[] }) {
   const action = useAction();
   const data = useFlow(useMemo(() => compareFlow(comparison), [comparison]));
-  return <CompareView data={data} onReload={action.reload} />;
+  return <CompareView names={names} data={data} onReload={action.reload} />;
 }

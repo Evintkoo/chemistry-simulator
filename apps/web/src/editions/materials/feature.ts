@@ -91,7 +91,7 @@ export function composeFeatures(found: Record<string, { default: Feature }>): { 
       const found = features.map((f) => f.replay?.(run, props)).find((node) => node !== undefined && node !== null);
       return found === undefined ? null : pending(found);
     },
-    compareContent: (comparison) => (compare ? pending(compare(comparison)) : empty("comparison view")),
+    compareContent: (comparison, names) => (compare ? pending(compare(comparison, names)) : empty("comparison view")),
     parseRunExtras: (q) => merge(features.map((f) => f.parseRunExtras?.(q) ?? {})),
     parseCompareExtras: (q) => merge(features.map((f) => f.parseCompareExtras?.(q) ?? {})),
   };

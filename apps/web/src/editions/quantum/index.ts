@@ -71,7 +71,7 @@ const quantum: EditionModule = {
   runLine: (config) => runLine(config as unknown as Parameters<typeof runLine>[0]),
   setup: (run, props) => (run.action === "scf" ? show(RunSetup, { key: run.id, run, ...props }) : null),
   replay: (run, props) => (run.action === "scf" || run.action === "field" ? show(Replay, { key: run.id, run, ...props }) : null),
-  compareContent: (comparison) => show(CompareContent, { comparison }),
+  compareContent: (comparison, names) => show(CompareContent, { comparison, names }),
   parseRunExtras,
   parseCompareExtras: () => ({}),
 };

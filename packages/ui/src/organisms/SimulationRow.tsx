@@ -111,7 +111,7 @@ export function SimulationRow(p: SimulationRowProps) {
           </span>
         )}
         {p.expand && (
-          <button type="button" className="ui-btn" data-variant="ghost" aria-expanded={p.expand.open} aria-label={`Runs of ${p.name}`} onClick={() => p.expand!.onToggle(!p.expand!.open)}>
+          <button type="button" className="ui-btn ui-sim-expand" data-variant="ghost" aria-expanded={p.expand.open} aria-label={`Runs of ${p.name}`} onClick={() => p.expand!.onToggle(!p.expand!.open)}>
             <span aria-hidden="true">{p.expand.open ? "▾" : "▸"}</span>
           </button>
         )}

@@ -40,13 +40,16 @@ const chip = (a: AttemptSnapshot) => <StatusChip state={a.state} validity={a.val
 
 export function SimulationItem(p: SimulationItemProps) {
   const api = useApi();
-  const { project, latest } = p;
+  const { project } = p;
   const [open, setOpen] = useState(false);
   const { ref, seen } = useSeen<HTMLDivElement>();
   const deleted = project.deletedAt !== null;
   const detail = useQuery({ ...projectQuery(api, project.id), enabled: seen && !deleted });
+  // The list of runs on the page holds the newest ones only; an older simulation asks for its own.
+  const own = seen && p.latest === undefined && !deleted;
+  const runs = useQuery({ ...jobsQuery(api, { projectId: project.id }), enabled: open || own, ...(open ? {} : { refetchInterval: false as const }) });
+  const latest = p.latest ?? runs.data?.items[0]?.attempt;
   const files = useQuery({ ...runFilesQuery(api, latest ?? { id: "", edition: project.edition }), enabled: seen && latest !== undefined });
-  const runs = useQuery({ ...jobsQuery(api, { projectId: project.id }), enabled: open });
   const items = runs.data?.items;
   const rows: SimulationRun[] | null = items
     ? items.map(({ attempt: a }, i) => {

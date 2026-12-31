@@ -46,6 +46,14 @@ const GROUPS = [
 export function ExampleGallery(p: GalleryProps) {
   const [pressed, setPressed] = useState<string | null>(null);
   const [all, setAll] = useState<ReadonlySet<string>>(new Set());
+  // Drawing a preview takes the main thread for a while, so they are drawn one after another: the page stays in touch
+  // with the server and answers presses in between.
+  const [drawn, setDrawn] = useState(1);
+  useEffect(() => {
+    if (drawn >= p.examples.length) return;
+    const timer = window.setTimeout(() => setDrawn(drawn + 1), 100);
+    return () => window.clearTimeout(timer);
+  }, [drawn, p.examples.length]);
   const run = (e: Example) => {
     setPressed(e.id);
     p.onRun(e);
@@ -62,7 +70,7 @@ export function ExampleGallery(p: GalleryProps) {
               {examples.map((e) => (
                 <li key={e.id} className="home-card" data-edition={e.edition}>
                   <div className="home-preview ui-dark">
-                    <Preview example={e} />
+                    {p.examples.indexOf(e) < drawn && <Preview example={e} />}
                   </div>
                   <div className="home-card-body">
                     <h3>{e.title}</h3>

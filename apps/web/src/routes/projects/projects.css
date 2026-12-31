@@ -56,3 +56,4 @@
   .home-gallery:not([data-all]) > :nth-child(n + 3) { display: none; }
   .home-more { display: inline-flex; }
 }
+.ui-main > :has(> .sim-head), .ui-main > :has(> .home-lead) { box-sizing: border-box; width: 100%; max-width: 1120px; margin-inline: auto; }

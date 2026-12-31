@@ -141,7 +141,7 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
         <Menu label="New simulation" trigger="New simulation ▾"
           items={KINDS.filter((k) => modules.has(k.edition)).map((k) => ({ id: k.edition, label: k.label, onSelect: () => create(k), disabled: action.busy }))} />
       </div>
-      <NetworkStatus status={network.status} lastConfirmedAt={network.lastConfirmedAt} />
+      {network.status === "live" ? null : <NetworkStatus status={network.status} lastConfirmedAt={network.lastConfirmedAt} />}
       <FilterBar
         search={{ label: "Search", value: search.q ?? "", onChange: (q) => set({ q }) }}
         segments={[

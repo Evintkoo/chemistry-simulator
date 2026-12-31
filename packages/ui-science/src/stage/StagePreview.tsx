@@ -35,7 +35,8 @@ export function paintPreview(target: HTMLCanvasElement, model: Model, width: num
   // A new key each time: every card is framed for itself.
   view.setModel({ ...model, key: `${model.key}:${Math.random()}` }, model.scalar === null ? "species" : "scalar");
   // A card has no panels over it and does not turn: go closer than the stage does.
-  view.dolly(model.box === null ? 0.84 : 0.96);
+  // A field of two phases reaches further than a density.
+  view.dolly(model.box !== null ? 0.92 : model.field?.signed === true ? 1.08 : 0.84);
   view.settle(32);
   target.width = view.canvas.width;
   target.height = view.canvas.height;

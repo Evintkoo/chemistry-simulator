@@ -93,7 +93,7 @@ export class FlatView implements StageView {
     if (model === null) return;
     this.colors = model.colors.slice();
     if (mode === "scalar" && model.scalar !== null) {
-      this.range = easeRange(this.range, scalarRange(model.scalar));
+      this.range = model.scalarRange ?? easeRange(this.range, scalarRange(model.scalar));
       const [low, high] = this.range;
       for (let i = 0; i < model.count; i += 1) writeColor((model.scalar[i]! - low) / (high - low), this.colors, 3 * i);
     }

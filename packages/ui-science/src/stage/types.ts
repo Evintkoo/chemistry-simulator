@@ -48,6 +48,8 @@ export type StageData =
       readonly cell: Vec3 | null;
       readonly scalar?: Numbers;
       readonly scalarName?: "speed" | "energy" | "force";
+      /** The values at the two ends of the color ramp, e.g. one range for a whole replay. Without it the range follows the state. */
+      readonly scalarRange?: readonly [number, number];
       readonly species?: readonly string[];
     }
   /** A structure as edited or imported. */

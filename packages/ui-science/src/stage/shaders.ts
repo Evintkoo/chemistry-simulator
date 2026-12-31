@@ -371,7 +371,9 @@ vec4 floorColor() {
   vec3 ray = normalize(mat3(uCameraWorld) * viewPosition(vUv, 0.5));
   if (ray.y >= -0.01) return vec4(0.0);
   vec3 p = eye + ray * ((uFloorY - eye.y) / ray.y);
-  float edge = 1.0 - smoothstep(0.25, 1.0, length(p.xz - uFloorCenter.xz) / uFloorExtent);
+  // A round pool of floor that dies away, with no edge to be seen.
+  float away = length(p.xz - uFloorCenter.xz) / uFloorExtent;
+  float edge = exp(-4.0 * away * away) * (1.0 - smoothstep(0.5, 1.0, away));
   if (edge <= 0.0) return vec4(0.0);
   float contact = 0.0;
   vec3 mirror = vec3(ray.x, -ray.y, ray.z);

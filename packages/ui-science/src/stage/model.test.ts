@@ -63,3 +63,9 @@ describe("toModel", () => {
     expect(bare.pad[0]).toBeGreaterThan(2);
   });
 });
+
+it("keeps a color range that is given for a trajectory", () => {
+  const trajectory = { kind: "trajectory" as const, positions: Float32Array.of(0, 0, 0), cell: null, scalar: Float32Array.of(1), scalarName: "speed" as const };
+  expect(toModel({ ...trajectory, scalarRange: [0, 5] }).scalarRange).toEqual([0, 5]);
+  expect(toModel(trajectory).scalarRange).toBeUndefined();
+});

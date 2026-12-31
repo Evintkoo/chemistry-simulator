@@ -82,3 +82,15 @@ it("traces the light without GL errors when high quality is chosen", async () =>
   const gl = engine.canvas.getContext("webgl2")!;
   expect(gl.getError()).toBe(gl.NO_ERROR);
 }, 90_000);
+
+it("uses a given color range as it is, not the eased one", () => {
+  const engine = start();
+  const data = liquidData(0);
+  if (data.kind !== "frame") throw new Error("expected a frame");
+  const positions = data.frame.arrays["positions"]!;
+  const trajectory = { kind: "trajectory" as const, positions, cell: null, scalar: data.frame.arrays["scalar"]!, scalarName: "speed" as const };
+  engine.setModel(toModel({ ...trajectory, scalarRange: [0, 9] }), "scalar");
+  expect(engine.range).toEqual([0, 9]);
+  engine.setModel(toModel({ ...trajectory, scalarRange: [1, 2] }), "scalar");
+  expect(engine.range).toEqual([1, 2]);
+});

@@ -22,6 +22,8 @@ export type Model = {
   readonly material: Float32Array;
   readonly scalar: ArrayLike<number> | null;
   readonly scalarName: "speed" | "energy" | "force" | null;
+  /** A range to use as it is for the scalar colors. */
+  readonly scalarRange?: readonly [number, number];
   /** Side lengths of a periodic orthorhombic cell, for wrapping and distances. */
   readonly box: Vec3 | null;
   /** Edge vectors of the frame to draw, from the origin. */
@@ -194,6 +196,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
     colors,
     material: materials(numbers ?? new Array<number>(count).fill(0)),
     scalar: (data.kind === "trajectory" ? data.scalar : live?.arrays["scalar"]) ?? null,
+    ...(data.kind === "trajectory" && data.scalarRange !== undefined ? { scalarRange: data.scalarRange } : {}),
     scalarName: (data.kind === "trajectory" ? data.scalarName : live?.header.scalar_name) ?? null,
     box,
     edges: box === null ? null : edgesOf(box),

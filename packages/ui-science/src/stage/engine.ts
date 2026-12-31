@@ -110,6 +110,8 @@ export class StageEngine {
   /** Radii as drawn. */
   private radii = new Float32Array(0);
   private samples = 0;
+  /** New atoms or colors: what was gathered is only partly right. */
+  private changed = false;
   /** The atoms or their colors changed since the tracer saw them. */
   private stale = true;
   private seenView = "";
@@ -258,7 +260,7 @@ export class StageEngine {
     }
     this.stale = true;
     this.arrivedAt = now;
-    this.samples = 0;
+    this.changed = true;
     this.fast = fastAtoms(model.count, model.scalarName === "speed" ? model.scalar : null);
     this.buildBonds(model);
     this.paint(mode);
@@ -313,7 +315,7 @@ export class StageEngine {
     if (model === null || attribute === undefined) return;
     const colors = attribute.array as Float32Array;
     if (mode === "scalar" && model.scalar !== null) {
-      this.range = easeRange(this.range, scalarRange(model.scalar));
+      this.range = model.scalarRange ?? easeRange(this.range, scalarRange(model.scalar));
       const [low, high] = this.range;
       const table = rampAlbedos();
       for (let i = 0; i < model.count; i += 1) {
@@ -473,7 +475,8 @@ export class StageEngine {
     const view = `${this.three.matrixWorld.elements.join()}|${this.size.width}x${this.size.height}`;
     const turned = view !== this.seenView;
     this.seenView = view;
-    const moving = !frozen && (turned || this.duration !== 0);
+    const moving = !frozen && (turned || this.changed || this.duration !== 0);
+    this.changed = false;
     // Moving pictures keep a little of the past; still ones average everything since they stopped.
     this.samples = moving ? 1 : Math.min(this.samples + 1, SAMPLES);
     const d = this.camera.distance;

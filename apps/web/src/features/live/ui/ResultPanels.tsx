@@ -34,7 +34,8 @@ export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, on
 }
 
 export function KeyNumbers({ rows }: { readonly rows: readonly MetricValueProps[] }) {
-  const all = withErrors(arrangeSummary(rows).main);
+  const arranged = arrangeSummary(rows);
+  const all = withErrors(arranged.main, [...arranged.main, ...arranged.details]);
   const main = all.slice(0, MOST);
   const rest = all.slice(MOST);
   if (main.length === 0) return null;

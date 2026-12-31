@@ -57,11 +57,22 @@ export function arrangeSummary(rows: readonly MetricValueProps[]): { main: Summa
   };
 }
 
-/** Folds each standard error under the mean it belongs to. */
-export function withErrors(rows: readonly SummaryRow[]): (SummaryRow & { hint?: string })[] {
+export const SETTLING = "Still settling: run longer for a reliable average";
+/** Below this many blocks the samples are too few and too alike for the error of their mean to be trusted. */
+const BLOCKS = 8;
+
+/** Whether the mean named `key` rests on too few blocks. `blocks` looks a value up by its summary key. */
+export function settling(key: string, blocks: (key: string) => unknown): boolean {
+  const count = key.endsWith("_mean") ? blocks(`${key.slice(0, -5)}_blocks`) : undefined;
+  return typeof count === "number" && count < BLOCKS;
+}
+
+/** Folds each standard error under the mean it belongs to, and says where a mean is not to be relied on yet. */
+export function withErrors(rows: readonly SummaryRow[], all: readonly SummaryRow[] = rows): (SummaryRow & { hint?: string })[] {
   const errors = new Map(rows.flatMap((r) => (r.name.endsWith("_stderr") ? [[r.name.slice(0, -"_stderr".length), r.value] as const] : [])));
   return rows.flatMap((r) => {
     if (r.name.endsWith("_stderr") && rows.some((other) => other.name === `${r.name.slice(0, -7)}_mean`)) return [];
+    if (settling(r.name, (key) => all.find((other) => other.name === key)?.value)) return [{ ...r, hint: SETTLING }];
     const error = r.name.endsWith("_mean") ? errors.get(r.name.slice(0, -"_mean".length)) : undefined;
     return [error === undefined || error === null ? r : { ...r, hint: `standard error ${Number(error.toPrecision(2))}` }];
   });

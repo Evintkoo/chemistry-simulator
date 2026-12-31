@@ -7,6 +7,7 @@ import { err, ok, type Result } from "@bstudio/domain-core";
 import { estimateResources, type ValidatedRecipe } from "@bstudio/domain-core/recipe";
 import { planStudy, replicate } from "@bstudio/domain-core/study";
 import type { Flow } from "../../../app/flow.ts";
+import { settling } from "../../../features/results/model/summary.ts";
 import { toNumber } from "./latticeForm.ts";
 
 export type SweepRaw = { temperatures: string; densities: string; seeds: string };
@@ -83,7 +84,11 @@ export function summariesFlow(attemptIds: readonly string[]): Flow<ReadonlyMap<s
   };
 }
 
-export type SweepCell = { temperature: number; density: number; used: number; excluded: { state: AttemptState; index: number }[]; stat: ReturnType<typeof replicate> };
+export type SweepCell = {
+  temperature: number; density: number; used: number; excluded: { state: AttemptState; index: number }[]; stat: ReturnType<typeof replicate>;
+  /** A run of this cell has too few blocks for its mean to be relied on. */
+  settling?: boolean;
+};
 
 export function sweepCells(study: StudyResponse, summaries: ReadonlyMap<string, ResultManifest["summary"]>, key: string): SweepCell[] {
   const cells = new Map<string, { temperature: number; density: number; values: number[]; excluded: SweepCell["excluded"] }>();
@@ -97,5 +102,9 @@ export function sweepCells(study: StudyResponse, summaries: ReadonlyMap<string, 
     if (entry?.value === undefined) cell.excluded.push({ state: point.attempt.state, index: point.index });
     else cell.values.push(entry.value);
   }
-  return [...cells.values()].map(({ values, ...cell }) => ({ ...cell, used: values.length, stat: replicate(values) }));
+  const unsettled = (cell: { temperature: number; density: number }) => study.points.some((p) =>
+    p.label.temperature === cell.temperature && p.label.density === cell.density && counted(p)
+    && settling(key, (name) => (summaries.get(p.attempt.id) as Record<string, { value?: number }> | undefined)?.[name]?.value));
+  return [...cells.values()].map(({ values, ...cell }) =>
+    ({ ...cell, used: values.length, stat: replicate(values), ...(unsettled(cell) ? { settling: true } : {}) }));
 }

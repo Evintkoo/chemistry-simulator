@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import type { ComparisonResponse } from "@bstudio/contracts";
 import { Button, formatNumber, Sheet, Spinner, useNumberFormat } from "@bstudio/ui";
+import { SETTLING } from "../../results/model/summary.ts";
 import { keyRows, letterOf, settingWords, shownValue } from "../model/names.ts";
 import "./compare.css";
 
@@ -101,7 +102,7 @@ function Tables({ result, names, differences, compared }: {
             {rows.filter((r) => all || r.key).map((r) => (
               <tr key={r.name}>
                 <th scope="row">{r.label}{r.unit ? ` (${r.unit})` : ""}</th>
-                {r.values.map((v, i) => <td key={names[i]} data-value={v === null ? undefined : String(v)}>{number(v)}{v !== null && r.errors[i] != null && ` ± ${Number(r.errors[i]!.toPrecision(2))}`}</td>)}
+                {r.values.map((v, i) => <td key={names[i]} data-value={v === null ? undefined : String(v)}>{number(v)}{v !== null && r.errors[i] != null && ` ± ${Number(r.errors[i]!.toPrecision(2))}`}{r.settling[i] && <span className="compare-setup-note">{SETTLING}</span>}</td>)}
                 {result.series.length === 2 && <td>{number(r.difference)}</td>}
               </tr>
             ))}

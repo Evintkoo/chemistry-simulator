@@ -88,3 +88,9 @@ it("creates the recipe, then the study, and ends at the study", () => {
   });
   expect(flow([ok(recipeRevision), ok(fixture)])).toEqual({ done: { to: `/materials/studies/${fixture.id}` } });
 });
+
+it("marks a cell whose run has too few blocks", () => {
+  const study = { points: [{ index: 0, label: { temperature: 1, density: 0.8, seed: 1 }, attempt: { id: "a", state: "succeeded", validity: "accepted" } }] };
+  const summaries = new Map([["a", { potential_mean: { value: -5, units: "epsilon" }, potential_blocks: { value: 1, units: "1" } }]]);
+  expect(sweepCells(study as never, summaries as never, "potential_mean")[0]).toMatchObject({ settling: true });
+});

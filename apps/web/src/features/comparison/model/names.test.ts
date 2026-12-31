@@ -72,3 +72,9 @@ it("leads with potential energy, temperature, pressure and drift, each with its 
   expect(rows[0]).toMatchObject({ errors: [0.01, 0.01] });
   expect(rows.map((r) => r.unit)).not.toContain("1");
 });
+
+it("marks the mean of a run with fewer than 8 blocks", () => {
+  const summary = (blocks: number) => ({ potential_mean: value(-5, "epsilon"), potential_blocks: value(blocks) });
+  const [row] = keyRows({ series: [run("a", summary(1)), run("b", summary(20))] } as never);
+  expect(row!.settling).toEqual([true, false]);
+});

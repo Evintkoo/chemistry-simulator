@@ -27,3 +27,11 @@ it("folds a standard error under its mean", () => {
   expect(withErrors([row("temperature_mean", 1.2), row("temperature_stderr", 0.00145739), row("diffusion_stderr", 1)]))
     .toEqual([{ ...row("temperature_mean", 1.2), hint: "standard error 0.0015" }, row("diffusion_stderr", 1)]);
 });
+
+it("says a mean is still settling while its run has fewer than 8 blocks", () => {
+  const rows = [["potential_mean", -5], ["potential_blocks", 1], ["pressure_mean", 1], ["pressure_blocks", 8]]
+    .map(([label, value]) => ({ label: label as string, value: value as number, unit: "", status: "accepted" as const }));
+  const all = arrangeSummary(rows);
+  const shown = withErrors(all.main, [...all.main, ...all.details]);
+  expect(shown.map((r) => r.hint)).toEqual(["Still settling: run longer for a reliable average", undefined]);
+});

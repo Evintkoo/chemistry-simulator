@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link, Select, ValidityBadge } from "@bstudio/ui";
 import { ScientificChart } from "@bstudio/ui-science";
 import { download } from "../../../app/editionKit.ts";
-import { summaryLabel } from "../../../features/results/model/summary.ts";
+import { SETTLING, summaryLabel } from "../../../features/results/model/summary.ts";
 import { limits } from "../content.ts";
 import type { SweepCell } from "../model/sweep.ts";
 import { sweepCharts } from "../model/sweepChart.ts";
@@ -86,6 +86,7 @@ export function SweepMatrix(p: SweepMatrixProps) {
                       </p>
                     ) : null}
                     {settled && at(settled, t, d)?.stat.mean != null && <p>measured T {at(settled, t, d)!.stat.mean!.toPrecision(3)}</p>}
+                    {cell.settling && <p>{SETTLING}</p>}
                     {cell.excluded.length > 0 ? <p>{exclusions(cell)}</p> : null}
                     <ul className="ui-plain">
                       {p.links.filter((l) => l.temperature === t && l.density === d).map((l) => (

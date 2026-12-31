@@ -1,7 +1,7 @@
 // What compared runs are called and what is said about how they differ. No ids on screen.
 import type { ComparisonResponse } from "@bstudio/contracts";
 import { unitText } from "../../../app/units.ts";
-import { summaryLabel } from "../../results/model/summary.ts";
+import { settling, summaryLabel } from "../../results/model/summary.ts";
 
 export const letterOf = (index: number): string => String.fromCharCode(65 + index);
 
@@ -121,6 +121,8 @@ export type ResultRow = {
   readonly name: string; readonly label: string; readonly unit: string; readonly values: readonly (number | null)[];
   /** The standard error of each run's mean, where one was stored. */
   readonly errors: readonly (number | null)[];
+  /** Whether that run's mean rests on too few blocks to be relied on. */
+  readonly settling: readonly boolean[];
   /** Shown before "All numbers". */
   readonly key: boolean;
   /** Second minus first, for exactly two runs. */
@@ -143,6 +145,7 @@ export function keyRows(c: ComparisonResponse): ResultRow[] {
     return {
       name, label: summaryLabel(name), values, key: lead.includes(name),
       errors: c.series.map((s) => (name.endsWith("_mean") ? s.summary[`${name.slice(0, -5)}_stderr`]?.value ?? null : null)),
+      settling: c.series.map((s) => settling(name, (key) => s.summary[key]?.value)),
       unit: unitText(c.series.map((s) => s.summary[name]?.units).find((u) => u !== undefined) ?? ""),
       difference: values.length === 2 && first != null && second != null ? second - first : null,
     };

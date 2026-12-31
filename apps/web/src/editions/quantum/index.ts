@@ -2,6 +2,7 @@
 import { createElement, lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import type { EditionModule, Starter } from "../../app/editionRegistry.ts";
 import { starterSummary, starterTitle, summary, title } from "./content.ts";
+import { runLine } from "./model/naming.ts";
 
 const Molecule = lazy(() => import("./pages/Molecule.tsx"));
 const RunSetup = lazy(() => import("./pages/RunSetup.tsx").then((m) => ({ default: m.RunSetup })));
@@ -67,6 +68,7 @@ const quantum: EditionModule = {
       { id: "scan", label: "Bond scan", content: show(ScanStart, { run, live }) },
     ];
   },
+  runLine: (config) => runLine(config as unknown as Parameters<typeof runLine>[0]),
   setup: (run, props) => (run.action === "scf" ? show(RunSetup, { key: run.id, run, ...props }) : null),
   replay: (run, props) => (run.action === "scf" || run.action === "field" ? show(Replay, { key: run.id, run, ...props }) : null),
   compareContent: (comparison) => show(CompareContent, { comparison }),

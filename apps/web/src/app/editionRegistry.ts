@@ -1,6 +1,6 @@
 // The edition plug-in types. An edition joins the app by adding editions/<edition>/index.ts (FR-14).
 import type { ComponentType, ReactNode } from "react";
-import type { AttemptSnapshot, ComparisonResponse, Edition, RunTemplateProps } from "@bstudio/contracts";
+import type { ArtifactListResponse, AttemptSnapshot, ComparisonResponse, Edition, RunTemplateProps } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
 import type { StageData } from "@bstudio/ui-science";
 import type { Api, ApiError, Connectivity, LiveFrame, MetricsSample } from "@bstudio/web-client";
@@ -34,6 +34,8 @@ export type EditionModule = {
   compareContent(c: ComparisonResponse): ReactNode;
   /** The replay of an ended run, or null for a run with no picture. */
   replay?(run: AttemptSnapshot, props: ReplayProps): ReactNode;
+  /** What a run calculated, in one line under its title, read from its config. */
+  runLine?(config: ArtifactListResponse["config"]): string | null;
   /** The settings of a run, editable beside its stage, or null where they are not. */
   setup?(run: AttemptSnapshot, props: SetupProps): ReactNode;
   parseRunExtras(q: Record<string, unknown>): Record<string, string | number | boolean>;

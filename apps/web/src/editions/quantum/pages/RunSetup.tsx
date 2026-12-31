@@ -17,6 +17,7 @@ import { recipeIssues, toRecipeInput } from "../model/basisForm.ts";
 import type { LengthUnit } from "../model/elements.ts";
 import { formIssues } from "../model/moleculeForm.ts";
 import { molChanges, molSetupFromConfig, structureChanged, type MolSetup } from "../model/molSetup.ts";
+import { renameForMolecule } from "../model/renameFlow.ts";
 import { MoleculeSetup } from "../ui/MoleculeSetup.tsx";
 import { MoleculeSheet } from "../ui/MoleculeSheet.tsx";
 
@@ -70,7 +71,11 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
         projectId: run.projectId, recipeId: run.recipeId, runId: run.id, structure: newStructure,
         oldStructure: base.structure, input, stop: chosen === "stop" || chosen === "update", intentKey,
       }))),
-      (job) => { setEdited(null); onRun(job.id); },
+      (job) => {
+        setEdited(null);
+        if (newStructure) void renameForMolecule(api, run.projectId, newStructure as QuantumStructure).finally(() => onRun(job.id));
+        else onRun(job.id);
+      },
     );
   };
 

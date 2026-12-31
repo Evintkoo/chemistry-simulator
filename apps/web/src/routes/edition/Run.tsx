@@ -39,6 +39,8 @@ export type RunViewProps = {
   readonly actionError: ApiError | null;
   /** The picture of the run, with its transport and panels. */
   readonly stage?: React.ReactNode;
+  /** What this run calculated, under the title. */
+  readonly line?: string | null | undefined;
   /** The runs of this simulation, oldest first, and which one is on screen. */
   readonly runs?: React.ComponentProps<typeof Menu>["items"];
   readonly current?: number;
@@ -152,6 +154,7 @@ export function RunView(p: RunViewProps) {
           {p.stream.connectivity.status !== "live" && <NetworkStatus {...p.stream.connectivity} />}
         </div>
       </div>
+      {p.line && <p className="run-line">{p.line}</p>}
       <ActionError error={p.actionError} onReload={p.onReload} />
       {p.stage}
       <section className="run-details" aria-label="Details">
@@ -272,6 +275,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, onView, onNa
     <RunView runs={ids.map((a, i) => ({
       id: a.id, label: `Run ${i + 1} · ${statusWord(a.state, a.validity)}`, onSelect: () => onNavigate(`/${edition}/runs/${a.id}`, { replace: true }),
     }))} current={ids.findIndex((a) => a.id === attemptId)} stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
+      line={artifacts.data?.config ? module?.runLine?.(artifacts.data.config) : null}
       stage={<>{stage}{host.stage(preview?.run === attemptId ? { data: preview.data, badge: <span className="live-badge" role="status">Preview, not calculated</span>, note: running ? "These control the run that goes on." : undefined } : null)}</>}
       artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}
       extraViews={module?.views(snapshot, { series, warnings, connectivity }) ?? []}

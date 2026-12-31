@@ -32,7 +32,9 @@ it("picks ammonia and runs it as a new molecule of the same settings", async () 
   const app = await renderApp(<RunSetup run={run} onPreview={(d) => shown.push(d?.kind ?? null)} onRun={(id) => went.push(id)} />, {
     "GET /api/v1/capabilities": [{ status: 200, json: withNitrogen }],
     [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config } }],
-    [`GET /api/v1/projects/${project}`]: [{ status: 200, json: projectDetail }],
+    [`GET /api/v1/projects/${project}`]: [{ status: 200, json: { ...projectDetail, name: "Water" } }],
+    ["GET /api/v1/projects"]: [{ status: 200, json: { items: [], nextCursor: null } }],
+    [`PATCH /api/v1/projects/${project}`]: [{ status: 200, json: { ...projectDetail, name: "Ammonia" } }],
     [`POST /api/v1/projects/${project}/structures`]: [{ status: 201, json: structureRevision }],
     [`POST /api/v1/projects/${project}/recipes`]: [{ status: 201, json: recipeRevision }],
     [`POST /api/v1/projects/${project}/jobs`]: [{ status: 202, json: jobResponse }],
@@ -45,4 +47,6 @@ it("picks ammonia and runs it as a new molecule of the same settings", async () 
   await expect.poll(() => went, { timeout: 8000 }).toEqual([jobResponse.attempt.id]);
   const posted = (await sent(app, "POST", `/api/v1/projects/${project}/structures`))[0] as unknown as { body: { structure: { atoms: { z: number }[] } } };
   expect(posted.body.structure.atoms.map((a) => a.z)).toEqual([7, 1, 1, 1]);
+  const renamed = (await sent(app, "PATCH", `/api/v1/projects/${project}`))[0] as unknown as { body: { name: string } };
+  expect(renamed.body.name).toBe("Ammonia");
 });

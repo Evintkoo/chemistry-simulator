@@ -25,7 +25,8 @@ test("W06-09 preferences, storage and diagnostics", async ({ page }) => {
   expect(Math.abs(bytes(used) / storage.usedBytes - 1)).toBeLessThan(0.1);
   expect(Math.abs(bytes(free) / storage.freeBytes - 1)).toBeLessThan(0.1);
 
-  await page.getByRole("checkbox", { name: /Lennard-Jones/ }).first().check();
+  await page.getByText("Choose runs to include…").click();
+  await page.getByRole("checkbox", { name: /: / }).first().check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download diagnostics" }).click()]);
   const text = readFileSync(await download.path(), "utf-8");
   const bundle = JSON.parse(text) as { attempts: object[] };

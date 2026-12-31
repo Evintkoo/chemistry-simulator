@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { api, newProject, submit, unwrap } from "../helpers/api.ts";
 import { fcc, h2, mdParameters, scfParameters } from "../helpers/examples.ts";
-import { openDetails, openRun, waitForState, watchPage } from "../helpers/page.ts";
+import { openRun, openView, waitForState, watchPage } from "../helpers/page.ts";
 import { seedExamples } from "../helpers/examples.ts";
 
 test("W06-05 resume a cancelled md run", async ({ page }) => {
@@ -17,8 +17,7 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
   const running = (await long(1)).attempt.id;
   await openRun(page, "materials", running);
   await waitForState(page, "running", 60_000);
-  await openDetails(page);
-  await page.getByText("Events", { exact: true }).click();
+  await openView(page, "Record");
   await expect(page.getByRole("list", { name: "Events" }).getByRole("listitem").first()).toBeVisible();
 
   // The single slot is taken, so these two stay queued.
@@ -29,9 +28,9 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
 
   // Cancelled while still queued: once the slot is free it would run, and then it could be resumed.
   await unwrap(api().cancelAttempt(queued));
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await waitForState(page, "cancelled", 30_000);
-  await page.getByRole("button", { name: "Resume" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).not.toHaveURL(new RegExp(running));
   await expect(page).toHaveURL(/\/materials\/runs\/[0-9a-f-]{36}/);
   watch.assertClean();
@@ -41,7 +40,7 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
   await openRun(page, "materials", queued);
   await waitForState(page, "cancelled", 30_000);
   const before = await jobs(materials.id);
-  await page.getByRole("button", { name: "Resume" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert")).toContainText("unsupported");
   expect(await jobs(materials.id)).toBe(before);
 
@@ -49,5 +48,5 @@ test("W06-05 resume a cancelled md run", async ({ page }) => {
   await openRun(page, "quantum", scf);
   // The run may have beaten the cancel: a succeeded one is run again, any other ended one retried.
   await expect(page.getByRole("button", { name: /^(Retry|Run again)$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Resume" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
 });

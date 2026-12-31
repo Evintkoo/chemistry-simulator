@@ -9,15 +9,19 @@ const CSP_LISTENER = `addEventListener("securitypolicyviolation", (e) => console
 const OVERFLOWS = "document.documentElement.scrollWidth > document.documentElement.clientWidth";
 const RUN_TIMEOUT_MS = 30_000;
 
-// The badge words of the run page, written out so that the check does not read them from the product.
-const STATE_WORDS: Record<AttemptState, string> = {
-  queued: "Queued", starting: "Starting", running: "Running", cancelling: "Cancelling", finalizing: "Finalizing",
-  succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", nonconverged: "Not converged",
+// The words of the run page's chip, written out so that the check does not read them from the product. A stored
+// result is described by its verdict instead of its state.
+const VERDICTS = ["Accepted", "Partial", "Invalid", "Not converged", "Unavailable"];
+const STATE_WORDS: Record<AttemptState, readonly string[]> = {
+  queued: ["Queued"], starting: ["Starting"], running: ["Running"], cancelling: ["Stopping"], finalizing: ["Storing"],
+  succeeded: ["Finished", ...VERDICTS], failed: ["Failed", ...VERDICTS], cancelled: ["Stopped", ...VERDICTS],
+  interrupted: ["Stopped early", ...VERDICTS], nonconverged: ["Not converged", ...VERDICTS],
 };
 
-/** The run's state: a badge in words, or the live stage's badge, which keeps its own words and carries the state. */
+/** The run's state on its page: the chip of the title, which carries the state, or the live stage's badge. */
 export const stateBadge = (page: Page, state: AttemptState) =>
-  page.locator(".ui-badge", { hasText: new RegExp(`^${STATE_WORDS[state]}$`) }).or(page.locator(`.live-badge[data-state="${state}"]`)).first();
+  page.locator(`[data-state="${state}"]`, { hasText: new RegExp(STATE_WORDS[state].join("|")) })
+    .or(page.locator(`.live-badge[data-state="${state}"]`)).first();
 
 /** Call before the first navigation: the origin of the first request is the only one allowed. */
 export function watchPage(page: Page): { assertClean(): void } {
@@ -57,13 +61,22 @@ export async function expectAccessible(page: Page): Promise<void> {
 
 export async function openRun(page: Page, edition: Edition, attemptId: string): Promise<void> {
   await page.goto(`${baseUrl}/${edition}/runs/${attemptId}`);
-  await page.locator(".ui-badge:visible, .live-badge").first().waitFor({ timeout: RUN_TIMEOUT_MS });
+  await page.locator("[data-state]:visible, .live-badge").first().waitFor({ timeout: RUN_TIMEOUT_MS });
 }
 
-/** While a run is on, the views are folded under Details. */
+/** The run's stored material is folded under Analysis. */
 export async function openDetails(page: Page): Promise<void> {
-  const details = page.locator('section[aria-label="Details"] > details');
+  const details = page.locator('section[aria-label="Analysis"] > details');
   if ((await details.getAttribute("open")) === null) await details.locator(":scope > summary").click();
+}
+
+/** Opens one view of the Analysis: Data or Record, or a view among the Measurements. */
+export async function openView(page: Page, name: string | RegExp): Promise<void> {
+  await openDetails(page);
+  const analysis = page.locator('section[aria-label="Analysis"]');
+  const outer = typeof name === "string" && (name === "Data" || name === "Record");
+  if (!outer) await analysis.getByRole("tab", { name: "Measurements", exact: true }).click();
+  await analysis.getByRole("tab", { name, exact: typeof name === "string" }).click();
 }
 
 export async function waitForState(page: Page, state: AttemptState, timeoutMs: number): Promise<void> {

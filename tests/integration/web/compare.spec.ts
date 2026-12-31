@@ -29,13 +29,13 @@ test("W06-08 export and compare", async ({ page }) => {
   watch.assertClean();
 
   await page.goto(`/materials/compare?runs=${encodeURIComponent(JSON.stringify([materials.md, other.attempt.id]))}`);
-  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(2);
-  await page.getByRole("button", { name: "Compare" }).click();
-  await expect(page.getByRole("alert")).toContainText("cannot be compared");
-  await expect(page.getByRole("region", { name: /^Run / })).toHaveCount(0);
-  await page.getByLabel("Allow model differences").check();
-  await page.getByRole("button", { name: "Compare" }).click();
-  await expect(page.getByRole("region", { name: /^Run / })).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "Differences" })).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "sigma" }).first()).toBeVisible();
+  // Two chosen runs are compared at once; runs of another model are refused until that is allowed.
+  await expect(page.getByRole("list", { name: "Runs" }).getByRole("listitem")).toHaveCount(3); // two runs and "+ Add run"
+  await expect(page.getByRole("alert")).toContainText("use different models");
+  await expect(page.getByRole("table", { name: "Results" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Compare anyway" }).click();
+  const results = page.getByRole("table", { name: "Results" });
+  await expect(results.getByRole("columnheader", { name: /^A/ })).toBeVisible();
+  await expect(results.getByRole("columnheader", { name: /^B/ })).toBeVisible();
+  await expect(page.getByRole("table", { name: "What differs" }).getByRole("rowheader", { name: "Sigma" })).toBeVisible();
 });

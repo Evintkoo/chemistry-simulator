@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import type { ResultManifest } from "@bstudio/contracts";
 import { api, newProject, settle, stored, submit, unwrap } from "../helpers/api.ts";
 import { fcc, materialsParameters, mdParameters } from "../helpers/examples.ts";
-import { openRun, waitForState, watchPage } from "../helpers/page.ts";
+import { openRun, openView, waitForState, watchPage } from "../helpers/page.ts";
 import { stack } from "../helpers/stack.ts";
 
 async function finished(action: "md" | "relax", parameters: Record<string, unknown>, moved: boolean, state: string) {
@@ -30,6 +30,7 @@ test("W06-07 run page shows only stored values", async ({ page }) => {
   await openRun(page, "materials", attemptId);
   await waitForState(page, "succeeded", 30_000);
   expect(values.length).toBeGreaterThan(0);
+  await openView(page, "Summary");
   await expect(page.locator(".ui-metric")).toHaveCount(values.length);
   // Labels are the app's wording; the title keeps the exact stored number and unit, so the two lists must be equal.
   const titles = await page.locator(".ui-metric .num").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("title")));
@@ -37,13 +38,13 @@ test("W06-07 run page shows only stored values", async ({ page }) => {
   const symbols = (units: string) => units.replaceAll("epsilon", "ε").replaceAll("sigma", "σ").replaceAll("tau", "τ").replaceAll("k_B", "kB").replaceAll("^2", "²").replaceAll("^3", "³");
   const expected = values.map(([, { value, units }]) => `${String(value)}${units === "" || units === "1" ? "" : ` ${symbols(units)}`}`);
   expect(titles.sort()).toEqual(expected.sort());
-  await page.getByRole("tab", { name: "Provenance" }).click();
+  await openView(page, "Record");
   for (const artifact of artifacts) await expect(page.getByText(artifact.sha256, { exact: true })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Data" }).click();
+  await openView(page, "Data");
   const metrics = Number((await stack("sql", `select count(*) from app.events where attempt_id = '${attemptId}' and kind = 'metrics'`)).trim());
   expect(metrics).toBeGreaterThan(0);
-  await expect(page.getByRole("group", { name: "Live metrics" }).locator("table")).toHaveAttribute("aria-rowcount", String(metrics + 1));
+  await expect(page.getByRole("group", { name: "Metrics" }).locator("table")).toHaveAttribute("aria-rowcount", String(metrics + 1));
   watch.assertClean();
 });
 
@@ -56,6 +57,7 @@ test("W06-07 a relax run of one step is not converged on every value", async ({ 
   const { attemptId, values } = await finished("relax", parameters, true, "nonconverged");
   await openRun(page, "materials", attemptId);
   expect(values.length).toBeGreaterThan(0);
+  await openView(page, "Summary");
   await expect(page.locator(".ui-metric")).toHaveCount(values.length);
   await expect(page.locator(".ui-metric").filter({ hasText: "Not converged" })).toHaveCount(values.length);
 });

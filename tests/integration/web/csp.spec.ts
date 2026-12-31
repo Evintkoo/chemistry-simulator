@@ -1,7 +1,7 @@
 // W06-11: the policy and cache headers of the real server, and no violation on any route.
 import { expect, test } from "@playwright/test";
 import { seedExamples } from "../helpers/examples.ts";
-import { openRun, watchPage } from "../helpers/page.ts";
+import { openRun, openView, watchPage } from "../helpers/page.ts";
 
 const POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self'; img-src 'self'; font-src 'self'; " +
   "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -19,7 +19,7 @@ test("W06-11 policy and headers from the real server", async ({ page }) => {
   expect(served.headers()["cache-control"]).toContain("immutable");
 
   const watch = watchPage(page);
-  for (const path of ["/", "/jobs", "/settings", "/docs", "/about", `/materials/projects/${materials.projectId}`, "/materials/compare"]) {
+  for (const path of ["/", "/simulations", "/simulations?view=runs", "/settings", "/docs", "/about", `/materials/projects/${materials.projectId}?view=history`, "/compare", "/materials/compare"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
@@ -27,7 +27,7 @@ test("W06-11 policy and headers from the real server", async ({ page }) => {
   // The run pages bring the chart and, with an edition registered, the viewport and field worker.
   for (const [edition, attempt] of [["materials", materials.md], ["quantum", quantum.densityField]] as const) {
     await openRun(page, edition, attempt);
-    for (const tab of await page.getByRole("tab").all()) await tab.click();
+    for (const view of ["Summary", "Data", "Record"]) await openView(page, view);
   }
   watch.assertClean();
 });

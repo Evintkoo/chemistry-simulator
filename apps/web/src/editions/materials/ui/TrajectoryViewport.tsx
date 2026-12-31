@@ -1,8 +1,8 @@
 // DS-DM05: one stored frame in 3D (or projection and table), atom measurement and frame export.
-import { useEffect, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useState, type MutableRefObject } from "react";
 import type { SeriesTable, ValidityState, ViewScene } from "@bstudio/contracts";
 import { Button, Checkbox, NumericInput, Label, SelectionMeasurement, Select, ValidityBadge } from "@bstudio/ui";
-import { ResultsTable, Viewport } from "@bstudio/ui-science";
+import { ResultsTable, SimulationStage, type StageData } from "@bstudio/ui-science";
 import { Scalar } from "./Scalar.tsx";
 
 export type MeasureMode = "euclidean" | "minimum_image";
@@ -45,6 +45,11 @@ export function TrajectoryViewport(p: TrajectoryViewportProps) {
   const pick = (ids: readonly number[]) =>
     p.onSelect(ids.length === 0 ? [] : [...p.selectedIds.filter((id) => id !== ids[0]), ids[0]!].slice(-2));
 
+  const data = useMemo<StageData>(() => ({
+    kind: "structure", atoms: p.scene.atoms, cell: p.scene.cell, unit: p.scene.unit,
+    wrapped: !p.unwrapped, minimumImage: p.mode === "minimum_image",
+  }), [p.scene, p.unwrapped, p.mode]);
+
   return (
     <section aria-label="Frame" className="ui-stack">
       <ValidityBadge status={p.validity} />
@@ -52,8 +57,8 @@ export function TrajectoryViewport(p: TrajectoryViewportProps) {
       <div className="ui-split-box">
         <div className="ui-split">
           <div>
-            <Viewport label="Trajectory frame" scene={p.scene} selectedIds={p.selectedIds} onSelect={pick}
-              {...(p.captureRef ? { captureRef: p.captureRef } : {})} />
+            <SimulationStage label="Trajectory frame" data={data} height="clamp(320px, 65vh, 720px)" selectedIds={p.selectedIds}
+              onSelect={pick} pickOne still {...(p.captureRef ? { captureRef: p.captureRef } : {})} />
           </div>
           <div className="ui-stack">
             <div className="ui-row">

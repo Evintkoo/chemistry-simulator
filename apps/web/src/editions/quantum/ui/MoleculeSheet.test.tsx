@@ -21,3 +21,15 @@ it.each(["{Backspace}", "1.5a"])("does not use a molecule while a coordinate rea
   await page.getByRole("button", { name: "Use this molecule" }).click();
   expect(used).toHaveLength(1);
 });
+
+it("says why a file could not be read, and reads it again when chosen again", async () => {
+  const asked: string[] = [];
+  renderThemed(<MoleculeSheet open start={moleculeOf("h2")} onEdit={() => {}} onUse={() => {}} onClose={() => {}}
+    onImport={async (file) => { asked.push(file.name); return "line 2 has no element"; }} />);
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(["1\n\n?? 0 0 0"], "bad.xyz");
+  await userEvent.upload(input, file);
+  await expect.element(page.getByText("The file could not be read: line 2 has no element")).toBeVisible();
+  await userEvent.upload(input, file);
+  await expect.poll(() => asked.length).toBe(2);
+});

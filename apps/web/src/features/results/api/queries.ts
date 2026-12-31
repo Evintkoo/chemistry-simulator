@@ -15,6 +15,8 @@ export const artifactsQuery = (api: Api, aid: string, state: string) =>
 export const runsQuery = (api: Api, pid: string, shown: string) => queryOptions({
   queryKey: keys.item("all", "runs", `${pid}:${shown}`, 0),
   queryFn: ({ signal }) => unwrap(api.listJobs({ projectId: pid }, { signal })),
+  // The list on screen serves until the next is read: the run menu must not leave under the reader's focus.
+  placeholderData: (was) => was,
 });
 
 /** The stream of one attempt. While another is being read, the last one's view stays, under its own id. */

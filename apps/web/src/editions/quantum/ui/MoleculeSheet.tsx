@@ -13,7 +13,8 @@ export type MoleculeSheetProps = {
   onUse(structure: QuantumStructure): void;
   onClose(): void;
   /** Reads an XYZ file; absent where files cannot be read. */
-  readonly onImport?: ((file: File, units: LengthUnit) => Promise<QuantumStructure | null>) | undefined;
+  /** The molecule of the file, or why it could not be read. */
+  readonly onImport?: ((file: File, units: LengthUnit) => Promise<QuantumStructure | string>) | undefined;
 };
 
 const ELEMENTS = elements.map((e) => ({ value: e.symbol, label: e.symbol }));
@@ -25,6 +26,7 @@ function Editor(p: MoleculeSheetProps) {
   // What is typed and is not yet a number, by "<atom>.<field>".
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const structure = past[at]!;
+  const [failed, setFailed] = useState("");
 
   const show = (next: number, list: readonly QuantumStructure[]) => {
     setPast(list);
@@ -95,10 +97,17 @@ function Editor(p: MoleculeSheetProps) {
           Import XYZ (read in {unit === "bohr" ? "bohr" : "Å"}, charge 0, multiplicity 1)
           <input type="file" accept=".xyz" onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) void p.onImport!(file, unit).then((got) => { if (got) { setTyped({}); change(got); } });
+            // Cleared, so that choosing the same file again (after mending it) reads it again.
+            e.target.value = "";
+            setFailed("");
+            if (file) void p.onImport!(file, unit).then((got) => {
+              if (typeof got === "string") setFailed(got);
+              else { setTyped({}); change(got); }
+            });
           }} />
         </label>
       )}
+      {failed && <p className="ui-error" role="alert">The file could not be read: {failed}</p>}
       {unread.map((u) => <p key={`${u.id}.${u.axis}`} className="ui-error" role="alert">{u.axis} of atom {u.row} is not a number</p>)}
       {issues.map((i) => <p key={`${i.path} ${i.message}`} role="alert">{i.message}</p>)}
       <Button variant="primary" disabled={issues.length > 0 || unread.length > 0} onPress={() => p.onUse(structure)}>Use this molecule</Button>

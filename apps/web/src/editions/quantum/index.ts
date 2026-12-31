@@ -73,7 +73,7 @@ const quantum: EditionModule = {
   studySheet: (run, props) => (run.action === "scf"
     ? createElement(StudyButton, { key: run.id, asked: props.asked, children: show(StudySheet, { run, ...props }) }) : null),
   runLine: (config) => runLine(config as unknown as Parameters<typeof runLine>[0]),
-  setup: (run, props) => (run.action === "scf" ? show(RunSetup, { key: run.id, run, ...props }) : null),
+  setup: (run, props) => (run.action === "scf" ? show(RunSetup, { run, ...props }) : null),
   replay: (run, props) => (run.action === "scf" || run.action === "field" ? show(Replay, { key: run.id, run, ...props }) : null),
   compareContent: (comparison, names) => show(CompareContent, { comparison, names }),
   parseRunExtras,

@@ -1,5 +1,5 @@
 // The setup beside a molecule run's stage, filled from the run's own config. Changing it offers an honest new run.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AttemptSnapshot, QuantumStructure } from "@bstudio/contracts";
 import { sendOnce } from "@bstudio/web-client";
@@ -29,6 +29,14 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   const [intents] = useState(() => new Map<string, string>());
   const [edited, setEdited] = useState<MolSetup | null>(null);
   const [showRun, setShowRun] = useState(false);
+  // Another run in the same panel: what was typed for the last one goes, the panel and the focus in it stay.
+  const panel = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(run.id);
+  if (shown !== run.id) {
+    setShown(run.id);
+    setEdited(null);
+    setShowRun(false);
+  }
   const [editing, setEditing] = useState<{ draft: QuantumStructure } | null>(null);
   const list = useQuery({ ...artifactsQuery(api, run.id, run.state), placeholderData: (was) => was });
   const config = list.data?.config as unknown as Parameters<typeof molSetupFromConfig>[0] | undefined;
@@ -54,7 +62,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
       : recipeIssues(now.structure, parsed.value, { actions: worker!.actions, basisSets: sets }));
   const problems = [...new Set(issues.map((i) => i.message))];
   const gate = capabilities.data ? gateAction(capabilities.data, "quantum", "scf", connectivity) : null;
-  const blocked = gate === null ? "Loading the worker capabilities" : !gate.enabled ? gate.reason
+  const blocked = list.isPlaceholderData ? "Reading the setup…" : gate === null ? "Loading the worker capabilities" : !gate.enabled ? gate.reason
     : problems.length > 0 ? "Fix the setting marked above" : null;
 
   const act = (chosen: SetupAction) => {
@@ -72,6 +80,8 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
         oldStructure: base.structure, input, stop: chosen === "stop" || chosen === "update", intentKey,
       }))),
       (job) => {
+        // The pressed button goes with the changes: the focus stays in the panel.
+        panel.current?.focus();
         setEdited(null);
         if (newStructure) void renameForMolecule(api, run.projectId, base.structure, newStructure as QuantumStructure).finally(() => onRun(job.id));
         else onRun(job.id);
@@ -81,12 +91,12 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
 
   const importFile = async (file: File, units: LengthUnit) => {
     const got = await api.importStructure(run.projectId, { file, options: { format: "molecule_xyz", units, charge: 0, multiplicity: 1 } });
-    return got.ok ? got.value.structure as QuantumStructure : null;
+    return got.ok ? got.value.structure as QuantumStructure : got.error.issues[0]?.message ?? got.error.message;
   };
 
   const { primary, secondary } = setupActions(run.state, changed);
   return (
-    <>
+    <div ref={panel} tabIndex={-1} className="setup-panel">
       <ActionError error={action.error} onReload={action.reload} />
       <MoleculeSetup setup={now} was={was} problems={problems} primary={run.action === "scf" ? primary : null}
         secondary={secondary} busy={action.busy} blocked={blocked}
@@ -97,6 +107,6 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
       <MoleculeSheet open={editing !== null} start={now.structure} onImport={importFile}
         onEdit={(draft) => setEditing({ draft })} onClose={() => setEditing(null)}
         onUse={(structure) => { setEdited({ ...now, structure }); setShowRun(false); setEditing(null); }} />
-    </>
+    </div>
   );
 }

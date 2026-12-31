@@ -5,5 +5,5 @@ const RunSetup = lazy(() => import("../pages/RunSetup.tsx").then((m) => ({ defau
 
 export default {
   setup: (run, props) => (run.action === "md" || run.action === "mc" || run.action === "relax"
-    ? createElement(Suspense, { key: run.id, fallback: null }, createElement(RunSetup, { run, ...props })) : null),
+    ? createElement(Suspense, { fallback: null }, createElement(RunSetup, { run, ...props })) : null),
 } satisfies Feature;

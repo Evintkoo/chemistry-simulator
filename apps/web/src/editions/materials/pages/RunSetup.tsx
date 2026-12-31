@@ -1,5 +1,5 @@
 // The setup beside a run's stage, filled from the run's own config. Changing it offers an honest new run.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AttemptSnapshot, Issue, MaterialsStructure, RunConfig } from "@bstudio/contracts";
 import { estimateResources, validateRecipe } from "@bstudio/domain-core/recipe";
@@ -41,6 +41,14 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   const [intents] = useState(() => new Map<string, string>());
   const [edited, setEdited] = useState<Setup | null>(null);
   const [showRun, setShowRun] = useState(false);
+  // Another run in the same panel: what was typed for the last one goes, the panel and the focus in it stay.
+  const panel = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(run.id);
+  if (shown !== run.id) {
+    setShown(run.id);
+    setEdited(null);
+    setShowRun(false);
+  }
   // The list is read again when the state changes; the last one serves meanwhile, so the panel never blinks.
   const list = useQuery({ ...artifactsQuery(api, run.id, run.state), placeholderData: (was) => was });
   const config = list.data?.config as unknown as (RunConfig & { structure: MaterialsStructure }) | undefined;
@@ -65,7 +73,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   if (built && !built.ok) problems.density = built.error.message;
   const estimate = checked?.ok ? estimateResources(checked.value) : null;
   const gate = capabilities.data ? gateAction(capabilities.data, "materials", parsed.ok ? parsed.value.action : run.action as never, connectivity) : null;
-  const blocked = gate === null ? "Loading the worker capabilities" : !gate.enabled ? gate.reason
+  const blocked = list.isPlaceholderData ? "Reading the setup…" : gate === null ? "Loading the worker capabilities" : !gate.enabled ? gate.reason
     : changed && Object.keys(problems).length > 0 ? "Fix the setting marked above" : null;
 
   const act = (chosen: SetupAction) => {
@@ -82,14 +90,15 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
         projectId: run.projectId, recipeId: run.recipeId, runId: run.id, structure: built?.ok ? built.value : null,
         oldStructure: config.structure, input, stop: chosen === "stop" || chosen === "update", intentKey,
       }))),
-      (job) => { setEdited(null); onRun(job.id); },
+      // The pressed button goes with the changes: the focus stays in the panel.
+      (job) => { panel.current?.focus(); setEdited(null); onRun(job.id); },
     );
   };
 
   const { primary, secondary } = setupActions(run.state, changed);
   const seconds = previewSeconds(now);
   return (
-    <>
+    <div ref={panel} tabIndex={-1} className="setup-panel">
       <ActionError error={action.error} onReload={action.reload} />
       <BoxSetup setup={now} was={was} problems={problems} primary={primary} secondary={secondary} busy={action.busy} blocked={blocked}
         note={now.raw.ensemble === "nve" && Number.isFinite(seconds) ? `About ${previewWords(seconds)} of preview at Normal speed.` : null}
@@ -98,6 +107,6 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
         preview={built?.ok ? { shown: !showRun, onToggle: () => setShowRun((was) => !was) } : null}
         running={run.state === "running" || run.state === "starting" || run.state === "queued"}
         onChange={setEdited} onUndo={() => setEdited(null)} onAct={act} />
-    </>
+    </div>
   );
 }

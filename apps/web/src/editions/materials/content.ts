@@ -10,28 +10,28 @@ export type TutorialStep = { readonly title: string; readonly body: string; read
 export const tutorial: readonly TutorialStep[] = [
   {
     title: "Create the starter project",
-    body: "On the Start page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a project with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.",
+    body: "On the Home page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a simulation with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.",
     to: "/",
   },
   {
     title: "Check the structure",
-    body: "Open the structure page of the project. The cell and the positions of all 256 atoms are listed in units of σ.",
+    body: "Open the atoms of the simulation (My simulations, the simulation’s name, Atoms). The cell and the positions of all 256 atoms are listed in units of σ.",
   },
   {
     title: "Run the simulation",
-    body: "On the designer page keep the values and choose Run live. The atoms move while the engine calculates; you can pause or change the speed.",
+    body: "On the setup page (the simulation’s Set up a run link) keep the values and choose Run live. The atoms move while the engine calculates; you can pause or change the speed.",
   },
   {
     title: "Scrub the trajectory",
-    body: "When the run ends, drag the slider under the picture. Each position is one stored frame. The Trajectory view under Details adds measurements.",
+    body: "When the run ends, drag the slider under the picture. Each position is one stored frame. The Trajectory view under Analysis adds measurements.",
   },
   {
     title: "Compute the radial distribution function",
-    body: "Under Details, open the Results view and choose Compute RDF.",
+    body: "Under Analysis, open the Results view and choose Compute RDF.",
   },
   {
     title: "Export the run",
-    body: "Under Details, choose Export in the Summary view. The ZIP file holds the input, the results and the instructions to replay the run.",
+    body: "On the run page, choose Export beside the name. The ZIP file holds the input, the results and the instructions to replay the run.",
   },
 ];
 

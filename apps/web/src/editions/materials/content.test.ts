@@ -16,3 +16,8 @@ it("has a titled step for each part of the tutorial", () => {
   expect(tutorial.every((s) => s.body.length > 0)).toBe(true);
   expect(keyboardHelp.length).toBeGreaterThan(0);
 });
+
+it("points at the pages as they are now", () => {
+  const text = tutorial.map((s) => s.body).join(" ");
+  expect(text).not.toMatch(/\bDetails\b|Start page|designer page|structure page|\bproject\b/);
+});

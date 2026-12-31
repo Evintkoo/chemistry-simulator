@@ -16,3 +16,8 @@ it("leaves out the engine phrases that a limit sentence already says", () => {
   expect(content.uncovered(engine)).toEqual([]);
   expect(content.uncovered([...engine, "no d shells", "no d shells"])).toEqual(["no d shells"]);
 });
+
+it("points at the pages as they are now", () => {
+  const text = content.tutorial.map((s) => s.body).join(" ");
+  expect(text).not.toMatch(/\bDetails\b|Start page|designer page|structure page|\bproject\b/);
+});

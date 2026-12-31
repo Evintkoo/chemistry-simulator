@@ -18,12 +18,12 @@ On the setup page (the simulation’s Set up a run link) keep the values and cho
 
 When the run ends, drag the slider under the picture. Each position is one stored frame; nothing is interpolated.
 
-The Trajectory view under Details adds measurements. To measure a distance, give two atom ids and choose Euclidean or minimum image. "Unwrap positions" adds the periodic image counts back to the positions.
+The Trajectory view under Analysis adds measurements. To measure a distance, give two atom ids and choose Euclidean or minimum image. "Unwrap positions" adds the periodic image counts back to the positions.
 
 ## Compute the radial distribution function
 
-Under Details, open the Results view and choose Compute RDF.
+Under Analysis, open the Results view and choose Compute RDF.
 
 ## Export the run
 
-Under Details, choose Export in the Summary view. The ZIP file holds the input, the results and the instructions to replay the run.
+On the run page, choose Export beside the name. The ZIP file holds the input, the results and the instructions to replay the run.

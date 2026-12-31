@@ -19,9 +19,9 @@ export const interpretation: readonly string[] = [
 ];
 
 export const tutorial: readonly { title: string; body: string }[] = [
-  { title: "Start", body: "On the Start page, press Set up on “The hydrogen molecule”. It creates a project with two hydrogen nuclei 0.74 angstrom apart and a filled-in recipe." },
+  { title: "Start", body: "On the Home page, press Set up on “The hydrogen molecule”. It creates a simulation with two hydrogen nuclei 0.74 angstrom apart and a filled-in recipe." },
   { title: "Run", body: "Check the method and basis, then choose Run live." },
-  { title: "Read the result", body: "Watch the energy settle, then read the energies and, under Details, the orbital table." },
+  { title: "Read the result", body: "Watch the energy settle, then read the energies and, under Analysis, the orbital table." },
   { title: "Look at the density", body: "Choose Electron density under the picture." },
 ];
 

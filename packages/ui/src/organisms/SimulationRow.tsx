@@ -20,7 +20,8 @@ export type SimulationRun = {
 
 export type SimulationRowProps = {
   readonly name: string;
-  readonly href: string;
+  /** Absent when there is no page to open, as for a deleted simulation. */
+  readonly href?: string;
   readonly picture?: ReactNode;
   readonly setupLine?: string;
   /** The one state or verdict chip of the newest run. */
@@ -119,9 +120,13 @@ export function SimulationRow(p: SimulationRowProps) {
           <Rename name={p.name} rename={p.rename} />
         ) : (
           <span className="ui-sim-text">
-            <a className="ui-sim-name" href={p.href}>
-              {p.name}
-            </a>
+            {p.href === undefined ? (
+              <strong className="ui-sim-name">{p.name}</strong>
+            ) : (
+              <a className="ui-sim-name" href={p.href}>
+                {p.name}
+              </a>
+            )}
             {p.setupLine !== undefined && <span className="ui-sim-line">{p.setupLine}</span>}
           </span>
         )}

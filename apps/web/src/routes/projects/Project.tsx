@@ -1,4 +1,4 @@
-// The page of one simulation: its runs, and behind "History" everything it was made from.
+// The records of one simulation: its runs, and everything it was made from.
 import { useQuery } from "@tanstack/react-query";
 import type { JobListResponse, ProjectDetail } from "@bstudio/contracts";
 import { Button, Link, Menu, ProjectTemplate, Sheet, Spinner } from "@bstudio/ui";
@@ -24,6 +24,8 @@ export type ProjectViewProps = {
   readonly hasEditionPages: boolean;
   readonly actionError: ApiError | null;
   readonly results?: ReadonlyMap<string, readonly KeyResult[]>;
+  /** The page was opened for the records. */
+  readonly showHistory?: boolean;
   onReload(): void;
   onRename(id: string, name: string): void;
   onDuplicate(id: string): void;
@@ -50,7 +52,7 @@ export function ProjectView(p: ProjectViewProps) {
   const { project } = p;
   const base = `/${project.edition}/projects/${project.id}`;
   const atoms = project.edition === "materials" ? "Atoms" : "Molecule";
-  const [history, setHistory] = useState(false);
+  const [history, setHistory] = useState(p.showHistory === true);
   const [name, setName] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const archived = project.archivedAt !== null;
@@ -83,6 +85,9 @@ export function ProjectView(p: ProjectViewProps) {
         <div className="project-parts" aria-label="History" role="group">
           <Rows title={atoms} rows={project.structures.map((s) => ({ id: s.id, text: `${s.atomCount} atoms, ${whenWords(s.createdAt)}` }))} />
           <Rows title="Setups" rows={project.recipes.map((r) => ({ id: r.id, text: `${actionWords(r.action)}, ${whenWords(r.createdAt)}` }))} />
+          <Rows title="Records" rows={(p.jobs?.items ?? []).map(({ attempt: a }) => ({
+            id: a.id, text: `Record of the run of ${whenWords(a.createdAt)}`, href: `/${project.edition}/runs/${a.id}?view=provenance`,
+          }))} />
           <Rows title="Studies" rows={project.studies.map((s) => ({ id: s.id, text: `${s.kind[0]?.toUpperCase()}${s.kind.slice(1).replace("_", " ")} study, ${whenWords(s.createdAt)}`, href: `/${project.edition}/studies/${s.id}` }))} />
         </div>
       )}
@@ -109,9 +114,9 @@ export function ProjectView(p: ProjectViewProps) {
   );
 }
 
-type Props = { readonly projectId: string; readonly hasEditionPages: boolean; onNavigate(to: string): void };
+type Props = { readonly projectId: string; readonly hasEditionPages: boolean; readonly showHistory?: boolean; onNavigate(to: string): void };
 
-export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) {
+export function ProjectRoute({ projectId, hasEditionPages, showHistory, onNavigate }: Props) {
   const api = useApi();
   const action = useAction();
   const capabilities = useCapabilities();
@@ -129,7 +134,7 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
   };
   const { onRename, onDuplicate, onArchive } = projectIntents(api, action, [detail]);
   return (
-    <ProjectView project={detail} jobs={jobs.jobs} results={results} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages}
+    <ProjectView project={detail} jobs={jobs.jobs} results={results} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages} showHistory={showHistory}
       retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}
       onRename={onRename} onDuplicate={onDuplicate} onArchive={onArchive}
       onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/simulations"))}

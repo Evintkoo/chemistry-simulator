@@ -1,5 +1,5 @@
 // The only file that knows the router (W10). Routes are the C6 list; the shell owns every one (W13).
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, type MouseEvent } from "react";
 import {
   createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, useLocation, useNavigate,
   useRouter, type RouterHistory,
@@ -12,6 +12,7 @@ import { ReferenceChecks } from "../routes/public/Help.tsx";
 import { NotFound as NotFoundPage } from "../routes/public/NotFound.tsx";
 import { HomeRoute as Home } from "../routes/projects/Home.tsx";
 import { ProjectRoute as Project } from "../routes/projects/Project.tsx";
+import { OpenSimulation } from "../routes/projects/OpenSimulation.tsx";
 import { CompareChoice } from "../routes/projects/CompareChoice.tsx";
 import { SimulationsRoute as Simulations } from "../routes/projects/Simulations.tsx";
 import { SettingsRoute as Settings } from "../routes/settings/Settings.tsx";
@@ -141,11 +142,17 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
   });
   const project = createRoute({
     getParentRoute: getRoot, path: "/$edition/projects/$pid",
+    validateSearch: (q: Record<string, unknown>): { view?: "history" } => (q.view === "history" ? { view: "history" } : {}),
     component: function ProjectPage() {
       const navigate = useNavigate();
       const { edition, pid } = project.useParams();
+      const { view } = project.useSearch();
+      const history = useRouter().history;
+      const replace = useCallback((to: string) => history.replace(to), [history]);
       if (!isEdition(edition)) return <NotFoundPage />;
-      return <Project key={pid} projectId={pid} hasEditionPages={modules.has(edition)} onNavigate={(to) => void navigate({ to })} />;
+      // Without the edition's pages there is no workbench, and the records are all there is to show.
+      if (view !== "history" && modules.has(edition)) return <OpenSimulation key={pid} edition={edition} projectId={pid} onReplace={replace} />;
+      return <Project key={pid} projectId={pid} hasEditionPages={modules.has(edition)} showHistory={view === "history"} onNavigate={(to) => void navigate({ to })} />;
     },
   });
   const structure = createRoute({

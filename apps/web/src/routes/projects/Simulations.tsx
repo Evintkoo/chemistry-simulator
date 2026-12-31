@@ -114,6 +114,7 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
       ? [{ id: "restore", label: "Restore", onSelect: () => each([s], (r) => api.restoreProject(r.id)) }]
       : [
           { id: "rename", label: "Rename", onSelect: () => setRenaming(s.id) },
+          { id: "history", label: "History", href: `/${s.edition}/projects/${s.id}?view=history` },
           {
             id: "duplicate", label: "Duplicate",
             onSelect: () => each([s], (r) => api.createProject({ name: `${r.name} copy`, edition: r.edition, duplicateOf: r.id })),

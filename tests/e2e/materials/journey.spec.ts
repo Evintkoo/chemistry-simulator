@@ -53,7 +53,8 @@ test("T-M-S14 the tutorial by keyboard alone", async ({ page }) => {
   await page.waitForURL(/\/experiments\/new/);
 
   await activate(page, "link", "My simulations");
-  await activate(page, "link", /^Crystal melting( \d+)?$/);
+  await activate(page, "button", /^Actions for Crystal melting( \d+)?$/);
+  await activate(page, "link", "History");
   await activate(page, "link", "Atoms");
   await expect(page.getByTestId("atom-count")).toHaveAttribute("data-value", "256");
 

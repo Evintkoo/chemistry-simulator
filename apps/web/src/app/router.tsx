@@ -40,7 +40,7 @@ function place(pathname: string): "home" | "simulations" | "compare" | "help" | 
   return pathname === "/settings" ? "preferences" : null;
 }
 
-function Shell({ modules }: { readonly modules: Modules }) {
+function Shell() {
   const router = useRouter();
   const { pathname } = useLocation();
   const queue = useCapabilities().data?.queue;
@@ -96,7 +96,7 @@ function Shell({ modules }: { readonly modules: Modules }) {
 }
 
 export function createAppRouter(modules: Modules = editionModules, history?: RouterHistory) {
-  const root = createRootRoute({ component: () => <Shell modules={modules} />, notFoundComponent: RouteNotFound });
+  const root = createRootRoute({ component: Shell, notFoundComponent: RouteNotFound });
   const getRoot = () => root;
 
   const home = createRoute({

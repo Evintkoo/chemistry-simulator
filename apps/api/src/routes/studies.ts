@@ -18,7 +18,6 @@ import { type Ctx, type Deps, idempotencyKey, isUuid, type Mount, uuidParam } fr
 import { jsonBody } from "../body.ts";
 import { type ArtifactRow, readRange } from "./artifacts.ts";
 import { checkQueue, latestSnapshot, lockQueue, logRefusal, submitJob } from "./jobs.ts";
-import { lockProject } from "./projects.ts";
 import { type BuiltRecipe, buildRecipe, decodeJson, insertRecipe, recipeInputOf } from "./recipes.ts";
 import { atomCount, structureUnits } from "./structures.ts";
 

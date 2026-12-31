@@ -20,7 +20,8 @@ const arch = process.arch === "x64" ? "amd64" : process.arch;
 const bin = join(root, "dist/bin", `${process.platform === "darwin" ? "macos" : "linux"}-${arch}`);
 
 // The table edits configs field by field.
-type Config = any;
+// deno-lint-ignore no-explicit-any
+type Config = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Edit = (config: Config) => void;
 
 const sto3g = (catalog as unknown as BasisCatalog).entries.find((e) => e.name.toLowerCase() === "sto-3g")!;

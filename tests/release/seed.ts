@@ -1,6 +1,6 @@
 // Data behind every route of both editions, for the accessibility and crawl specs.
 import { api, newProject, settle, submit, unwrap } from "../integration/helpers/api.ts";
-import { mdParameters, scfParameters, seedExamples, type Examples } from "../integration/helpers/examples.ts";
+import { mdParameters, seedExamples, type Examples } from "../integration/helpers/examples.ts";
 import { shipped } from "./compose.ts";
 
 export type Seeded = {

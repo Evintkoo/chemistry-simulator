@@ -4,7 +4,6 @@ import { SettingsPanel } from "./SettingsPanel.tsx";
 
 afterEach(cleanup);
 
-const button = (root: ParentNode, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name);
 
 test("renders the four slots under headings", () => {
   const { container } = renderThemed(<SettingsPanel preferences="pp" storage="ss" retention="rr" diagnostics="dd" />);

@@ -1,4 +1,5 @@
 // Checks data against a contract with validators compiled ahead of time (no eval, so the browser CSP holds).
+// deno-lint-ignore no-sloppy-imports -- the generated file has its types beside it
 import * as validators from "../generated/validators.js";
 import constantsFile from "../constants.json" with { type: "json" };
 

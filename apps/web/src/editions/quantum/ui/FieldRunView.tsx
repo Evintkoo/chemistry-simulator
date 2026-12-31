@@ -1,6 +1,6 @@
 // The fields tab: ask for a field of a converged run, then look at it. Changing the view never submits a job.
 import { useState } from "react";
-import type { Issue, ValidityState } from "@bstudio/contracts";
+import type { Issue } from "@bstudio/contracts";
 import {
   Button, DomainInspector, ErrorText, Heading, Input, Label, Link, NumericInput, Radio, Spinner, STATE_WORDS, Text, ValidityBadge,
   formatNumber, useNumberFormat,

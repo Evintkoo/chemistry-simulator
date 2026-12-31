@@ -2,7 +2,7 @@
 // Only `perform` talks to the server.
 import type { ArtifactInfo } from "@bstudio/contracts";
 import { err, ok, type Result } from "@bstudio/domain-core";
-import type { ReadErrorCode, createArtifactClient } from "@bstudio/ui-science";
+import type { createArtifactClient } from "@bstudio/ui-science";
 import type { Api, ApiError } from "@bstudio/web-client";
 
 export type ApiCall = Exclude<keyof Api, "log" | "eventsUrl" | "artifactDataUrl" | "exportDownloadUrl" | "liveUrl" | "getLiveControl">;

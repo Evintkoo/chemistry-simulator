@@ -90,7 +90,7 @@ function readFrame(lines: string[], maxAtoms: number): { comment: string; rows: 
 /** Lattice of an extended XYZ comment, if it has one; other keys become warnings. */
 function readExtended(comment: string, warnings: Issue[]): [number, number, number] | null {
   let lattice: [number, number, number] | null = null;
-  const pattern = /([A-Za-z_][A-Za-z0-9_\-]*)(?:=("[^"]*"|\S*))?/g;
+  const pattern = /([A-Za-z_][A-Za-z0-9_-]*)(?:=("[^"]*"|\S*))?/g;
   for (const match of comment.matchAll(pattern)) {
     const key = match[1];
     const value = (match[2] ?? "").replace(/^"|"$/g, "").trim();

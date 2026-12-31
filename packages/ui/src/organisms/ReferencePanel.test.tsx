@@ -5,7 +5,6 @@ import { ReferencePanel } from "./ReferencePanel.tsx";
 
 afterEach(cleanup);
 
-const button = (root: ParentNode, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name);
 
 test("shows failed, not run and stale checks", () => {
   const { container } = renderThemed(<ReferencePanel entries={references} replay={null} onStartTutorial={() => {}} />);

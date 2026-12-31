@@ -1,6 +1,6 @@
 // The molecule editor as a drawer: each edit shows on the stage at once; nothing is kept until "Use this molecule".
 import { useState } from "react";
-import { Button, FormField, NumericInput, Select, Sheet } from "@bstudio/ui";
+import { Button, FormField, Select, Sheet } from "@bstudio/ui";
 import type { QuantumStructure } from "@bstudio/contracts";
 import { BOHR_IN_ANGSTROM, elements, toDisplay, type LengthUnit } from "../model/elements.ts";
 import { addAtom, editAtom, formIssues, nextAtomId, removeAtoms, type AtomField } from "../model/moleculeForm.ts";

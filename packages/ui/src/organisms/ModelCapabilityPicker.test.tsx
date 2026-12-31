@@ -5,7 +5,6 @@ import { ModelCapabilityPicker } from "./ModelCapabilityPicker.tsx";
 
 afterEach(cleanup);
 
-const button = (root: ParentNode, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name);
 
 test("shows reasons and reports the choice", async () => {
   const seen: string[] = [];

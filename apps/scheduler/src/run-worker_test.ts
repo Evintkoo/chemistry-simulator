@@ -1,3 +1,4 @@
+// deno-lint-ignore-file require-await -- callbacks must return a promise
 import assert from "node:assert/strict";
 import {
   checkLine,

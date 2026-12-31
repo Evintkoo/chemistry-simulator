@@ -6,8 +6,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { api, newProject, settle, submit, unwrap } from "../integration/helpers/api.ts";
-import { h2, materialsParameters, scfParameters, seedExamples, type Examples } from "../integration/helpers/examples.ts";
+import { api, newProject, settle, unwrap } from "../integration/helpers/api.ts";
+import { h2, scfParameters, seedExamples, type Examples } from "../integration/helpers/examples.ts";
 import { BASE, compare, events, PORT, ROOT, snapshot } from "./compose.ts";
 import { recipeOf } from "./seed.ts";
 
@@ -76,7 +76,6 @@ async function cases(examples: Examples): Promise<Record<string, Case>> {
   const molecule = await unwrap(client.createStructure(quantum, { source: "inline", structure: h2(), parentId: null }));
   const recipe = { structureId: molecule.id, action: "scf" as const, seed: 1, inputs: [], parameters: scfParameters() };
   const preferences = await unwrap(client.getPreferences());
-  const project = await unwrap(client.getProject(materials));
   const xyz = '1\nLattice="10 0 0 0 10 0 0 0 10"\nA 0 0 0\n';
   const form = "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.xyz\"\r\n\r\n" + xyz +
     "\r\n--b\r\nContent-Disposition: form-data; name=\"options\"\r\n\r\n" +

@@ -4,7 +4,6 @@ import { DiagnosticsPanel } from "./DiagnosticsPanel.tsx";
 
 afterEach(cleanup);
 
-const button = (root: ParentNode, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name);
 
 test("shows warnings, the error code and limitations", () => {
   const text = renderThemed(

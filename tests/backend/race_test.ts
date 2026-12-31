@@ -15,7 +15,7 @@ async function withScheduler(run: (world: World, env: Record<string, string>) =>
   }
 }
 
-const started = (world: World, lines: string[]) =>
+const started = (lines: string[]) =>
   until("the scheduler", () => Promise.resolve(lines.some((l) => l.includes('"scheduler_started"'))));
 
 const inState = (world: World, id: string, state: string) =>

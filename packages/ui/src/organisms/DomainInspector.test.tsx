@@ -4,7 +4,6 @@ import { DomainInspector } from "./DomainInspector.tsx";
 
 afterEach(cleanup);
 
-const button = (root: ParentNode, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name);
 
 test("renders every row with its unit and every limit", () => {
   const { container } = renderThemed(

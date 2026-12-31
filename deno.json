@@ -12,6 +12,9 @@
     "./apps/scheduler",
     "./apps/web"
   ],
+  "lint": {
+    "include": ["apps/api", "apps/scheduler", "packages/server-kit", "packages/domain-core", "packages/contracts/src", "tests/backend"]
+  },
   "imports": {
     "@bstudio/contracts": "./packages/contracts/src/index.ts",
     "@bstudio/contracts/constants.json": "./packages/contracts/constants.json",

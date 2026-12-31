@@ -5,7 +5,6 @@ import { ComparePanel } from "./ComparePanel.tsx";
 
 afterEach(cleanup);
 
-const button = (root: ParentNode, name: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === name);
 
 test("incompatible runs list reasons and show no result", () => {
   const { container } = renderThemed(

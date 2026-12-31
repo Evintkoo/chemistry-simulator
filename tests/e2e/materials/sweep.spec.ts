@@ -95,6 +95,7 @@ test("T-M-D07 a Monte Carlo sweep sets the sampler temperature", async ({ page }
   const { pid } = await designer(page);
   await page.getByLabel("Template").selectOption("mc");
   await page.getByLabel("Moves", { exact: true }).fill("2000");
+  await page.getByText("Advanced", { exact: true }).click();
   await page.getByLabel("Warmup moves").fill("500");
   await grid(page, "1.1", "0.8", "1,2");
   await sweepButton(page).click();

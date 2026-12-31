@@ -1,0 +1,90 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import "../atoms/atoms.css";
+import "./menu.css";
+
+export type MenuItem = {
+  readonly id: string;
+  readonly label: string;
+  onSelect?(): void;
+  /** A link instead of a button. */
+  readonly href?: string;
+  readonly danger?: boolean;
+  readonly disabled?: boolean;
+};
+
+export type MenuProps = {
+  /** Accessible name of the button, for example "Actions for Water". */
+  readonly label: string;
+  /** What the button shows; "⋯" by default. */
+  readonly trigger?: ReactNode;
+  readonly items: readonly MenuItem[];
+  readonly align?: "start" | "end";
+};
+
+/** A button that shows a short list of actions; Escape or leaving it closes the list. */
+export function Menu(p: MenuProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+
+  return (
+    <div
+      ref={root}
+      className="ui-popmenu"
+      data-align={p.align ?? "end"}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
+      }}
+    >
+      <button ref={button} type="button" className="ui-btn" data-variant="ghost" aria-label={p.label} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+        <span aria-hidden="true">{p.trigger ?? "⋯"}</span>
+      </button>
+      {open && (
+        <ul id={listId} className="ui-popmenu-list">
+          {p.items.map((item) => (
+            <li key={item.id}>
+              {item.href !== undefined ? (
+                <a href={item.href} onClick={() => setOpen(false)}>
+                  {item.label}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  data-danger={item.danger ? "" : undefined}
+                  disabled={item.disabled}
+                  onClick={() => {
+                    close();
+                    item.onSelect?.();
+                  }}
+                >
+                  {item.label}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

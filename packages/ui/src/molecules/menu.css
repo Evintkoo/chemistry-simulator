@@ -1,0 +1,10 @@
+.ui-popmenu { position: relative; display: inline-block; }
+.ui-popmenu-list { position: absolute; z-index: 15; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; min-width: 180px; max-width: 80vw; margin: 0; padding: var(--space-1);
+  list-style: none; border: 1px solid var(--border-strong); border-radius: var(--radius-2); background: var(--raised); box-shadow: var(--shadow-2); }
+.ui-popmenu[data-align="start"] .ui-popmenu-list { right: auto; left: 0; }
+.ui-popmenu-list :is(button, a) { display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: var(--target, 32px); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-1);
+  background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.ui-popmenu-list :is(button, a):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ui-popmenu-list button[data-danger] { color: var(--danger); }
+.ui-popmenu-list button:disabled { color: var(--ink-muted); cursor: not-allowed; }
+@media (pointer: coarse) { .ui-popmenu-list :is(button, a) { min-height: 44px; } }

@@ -7,3 +7,26 @@ test "no command exits 2" {
         }
     }
 }
+
+test "each word of the command line is checked and --live is accepted" {
+    provide { std.sys.Host } {
+        provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.Clock.Test } {
+            // The last three: no request on stdin, so the worker has nothing to answer and ends with 0.
+            for (args, code) in [
+                (["probe", "args"].to_vec(), 0u8),
+                (["probe"].to_vec(), 2u8),
+                (["work", "--in", "a", "--out", "b"].to_vec(), 2u8),
+                (["worker", "--from", "a", "--out", "b"].to_vec(), 2u8),
+                (["worker", "--in", "a", "--to", "b"].to_vec(), 2u8),
+                (["worker", "--in", "a", "--out", "b", "--dead", "c"].to_vec(), 2u8),
+                (["worker", "--in", "a", "--out", "b", "--live"].to_vec(), 2u8),
+                (["worker", "--in", "a", "--out", "b"].to_vec(), 0u8),
+                (["worker", "--in", "a", "--out", "b", "--live", "c"].to_vec(), 0u8),
+            ] {
+                std.sys.Env.Test.clear_args()
+                for a in args { std.sys.Env.Test.push_arg(a) }
+                assert main() == code
+            }
+        }
+    }
+}

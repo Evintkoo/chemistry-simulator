@@ -358,3 +358,28 @@ test "a manifest that cannot be written fails the attempt" {
         }
     }
 }
+
+test "an artifact that cannot be written fails the attempt" {
+    provide { std.sys.Host } {
+        for name in ["positions.bsar", "forces.bsar", "checkpoint.bin", "diagnostics.jsonl", "extra.bin"] {
+            provide { std.sys.Clock.Test, std.sys.Stdio.Capture } {
+                let t = std.r#test.TempDir.with_prefix("worker")?
+                defer t.close() ?? ()
+                let config = GOOD.replace("\"extra_artifact_bytes\":0", "\"extra_artifact_bytes\":1")
+                let (in_dir, out_dir) = case_dir(t.path(), config)?
+                std.sys.Fs.make_dir_all("$out_dir/$name/held")?
+                let ran = drive(in_dir, out_dir, request_for(config))?
+                assert ran.stdout.contains("\"outcome\":\"failed\"") && ran.stdout.contains("\"code\":\"io_error\"")
+            }
+        }
+    }
+}
+
+test "an empty config reference is refused and a hold shorter than one slice still ends" {
+    provide { std.sys.Host } {
+        let digest = core.protocol.sha256_hex(std.bytes.of_str(GOOD))
+        assert reply(GOOD, request("", digest, "[]"), "")?.stdout.contains("\"code\":\"input_integrity\"")
+        let short = GOOD.replace("\"hold_ms\":0", "\"hold_ms\":5")
+        assert run_config(short)?.stdout.contains("\"outcome\":\"succeeded\"")
+    }
+}

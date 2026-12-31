@@ -227,3 +227,58 @@ def test_artifacts_that_do_not_fit_on_the_disk_fail_the_attempt(tmp_path):
     assert lines(done)[-1]["outcome"] == "failed"
     assert lines(done)[-1]["error"]["code"] == "io_error"
     assert not (out_dir / "manifest.json").exists()
+
+
+PROBES = {
+    "args": ([], ""),
+    "math": ([], '{"fn":"sqrt","x_bits":4616189618054758400}\n'),
+    "arrays": ([], ""),
+    "stdin": ([], "abc"),
+    "ndjson": ([], '{"x_bits":4609434218613702656,"x":1.5}\n'),
+    "alloc": (["--mib", "1", "--budget-mib", "2"], ""),
+    "alloc-unchecked": (["--mib", "1"], ""),
+    "cancel": ([], ""),
+    "blas": ([], '{"a":[1,0,0,1,0,0],"b":[1,2,3,4,5,6,7,8]}'),
+}
+
+
+@pytest.mark.heavy
+@pytest.mark.parametrize("name", list(PROBES))
+def test_every_line_a_probe_cannot_print_fails_it(tmp_path, name):
+    flags, stdin = PROBES[name]
+
+    def argv(folder: Path) -> list[str]:
+        if name == "cancel":
+            (folder / "cancel").write_bytes(b"")
+            return [str(binary()), "probe", name, "--dir", str(folder)]
+        return [str(binary()), "probe", name, *flags]
+
+    assert fail_each_line(tmp_path, argv, stdin) >= 1
+
+
+@pytest.mark.heavy
+@pytest.mark.parametrize("name", ["files", "stdin", "math", "ndjson", "blas"])
+def test_a_probe_that_cannot_read_stdin_fails(tmp_path, name):
+    """Stdin is a folder, so the read itself fails."""
+    fd = os.open(tmp_path, os.O_RDONLY)
+    try:
+        done = subprocess.run([str(binary()), "probe", name, "--dir", str(tmp_path)], stdin=fd,
+                              capture_output=True, timeout=60, check=False)
+    finally:
+        os.close(fd)
+    assert done.returncode == 1, done
+    assert done.stderr.startswith(f"probe {name}: ".encode())
+
+
+@pytest.mark.heavy
+@pytest.mark.parametrize("extra", [{"finish": "failed"}, {"finish": "nonconverged"}, {"finish": "cancelled"},
+                                   {"finish": "oversized_line"}, {"hold_ms": 1000}],
+                         ids=lambda extra: "-".join(map(str, *extra.items())))
+def test_every_line_of_every_ending_that_cannot_be_printed_fails_the_worker(tmp_path, extra):
+    def argv(folder: Path) -> list[str]:
+        in_dir, out_dir, _ = cw.prepare(folder, cw.config(ON_AXIS, **extra))
+        return cw.worker_argv(binary(), in_dir, out_dir)
+
+    line = cw.prepare(tmp_path / "request", cw.config(ON_AXIS, **extra))[2]
+    capabilities = b'{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities"}\n'
+    assert fail_each_line(tmp_path, argv, (capabilities + line).decode()) > 1

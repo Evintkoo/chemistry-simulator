@@ -96,3 +96,13 @@ test "every_failure_names_its_kind" {
         assert probe("blas", [], "{\"a\":[1],\"b\":[1]}")?.stderr.contains("probe blas: blas")
     }
 }
+
+@timeout(ms: 60000)
+test "cancel_gives_up_after_30_seconds_without_the_marker" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("probe")?
+        defer t.close() ?? ()
+        let ran = probe("cancel", ["--dir", t.path()], "")?
+        assert ran.code == 1 && ran.stdout.contains("polling") && !ran.stdout.contains("ack")
+    }
+}

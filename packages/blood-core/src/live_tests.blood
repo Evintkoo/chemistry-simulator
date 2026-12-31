@@ -54,8 +54,10 @@ test "writer_replaces_the_frame_and_counts" {
         defer t.close() ?? ()
         let w = Writer.new(t.path(), 100)
         assert w.due()
+        // Judged at the time of the write, not now: a loaded machine can take a whole interval to get here.
+        let before = std.perf.now_ns()
         w.write(sample())
-        assert !w.due()
+        assert !frame_due(before, w.due_ns, w.interval_ns)
         w.write(sample())
         let bytes = std.sys.Fs.read(std.path.join(t.path(), "frame.bin"))?
         let h = std.bytes.load_u32_le(bytes, 8).to_u64()

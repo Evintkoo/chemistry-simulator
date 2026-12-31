@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLattice } from "@bstudio/domain-core/structure";
 import {
-  ATOM_COUNTS, changesOf, setupActions, setupFromConfig, structureFor, withLength, withMethod, previewSeconds,
+  ATOM_COUNTS, changesOf, setupActions, setupFromConfig, structureFor, withLength, withMethod, previewSeconds, previewWords,
 } from "./setup.ts";
 
 const lattice = (cells: number, density: number) => {
@@ -122,4 +122,8 @@ describe("setupActions, the table of section 3.3", () => {
 
 it("estimates the preview time at normal speed", () => {
   expect(previewSeconds(setupFromConfig(md()))).toBe(33);
+});
+
+it.each([[33, "33 s"], [89, "89 s"], [90, "2 min"], [1667, "28 min"], [5399, "90 min"], [5400, "2 h"]])("says %s seconds as %s", (seconds, words) => {
+  expect(previewWords(seconds)).toBe(words);
 });

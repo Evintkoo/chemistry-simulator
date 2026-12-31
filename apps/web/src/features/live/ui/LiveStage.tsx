@@ -65,8 +65,11 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
   const shown = newest ? tiles(newest) : progressTiles(snapshot.action, snapshot.progress);
   const readouts = shown.length > 0 && (
     <div className="live-readouts">
-      {shown.map((t) => <StatTile key={t.id} size="sm" label={t.label} value={t.value}
-        {...(t.id === "step" ? { precision: 9 } : {})} {...(t.unit ? { unit: t.unit } : {})} />)}
+      {shown.map((t) => (
+        <div key={t.id} data-tile={t.id}>
+          <StatTile size="sm" label={t.label} value={t.value} {...(t.id === "step" ? { precision: 9 } : {})} {...(t.unit ? { unit: t.unit } : {})} />
+        </div>
+      ))}
     </div>
   );
   const done = newest?.total ? newest.step / newest.total
@@ -87,7 +90,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
         </span>
       ),
       transport: (
-        <TransportBar paused={control.paused} {...(queued ? {} : { progress: done })}
+        <><TransportBar paused={control.paused} {...(queued ? {} : { progress: done })}
           {...(paced ? {
             onPausedChange: (paused: boolean) => live.send({ type: paused ? "pause" : "resume" }),
             speed: {
@@ -96,8 +99,9 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
               onChange: (value: string) => live.send({ type: "speed", stepsPerSecond: Number(value) }),
             },
           } : {})}>
-          {monitor.canCancel && <Button variant="danger" onPress={onCancel}>Cancel</Button>}
+          {monitor.canCancel && <Button variant="danger" onPress={onCancel}>Stop</Button>}
         </TransportBar>
+        {paced && <p className="live-speed">{speedWords(snapshot.action, control.stepsPerSecond)}</p>}</>
       ),
       panel: queued && queue ? <WaitingPanel {...queue} /> : phase === "working" ? (
         <Panel title="Progress">
@@ -112,7 +116,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
                 <LiveChart key={c.title} title={c.title} unit={c.unit} series={c.series} scale={c.scale}
                   note={i === 0 ? driftWords(history) : null} />
               ))}
-            {paced && <p className="live-note">{speedWords(snapshot.action, control.stepsPerSecond)}. A preview: only stored results get a verdict.</p>}
+            {paced && <p className="live-note">A preview. Only stored results get a verdict.</p>}
             {monitor.denyReason !== null && <p className="live-note">{monitor.denyReason}</p>}
           </Panel>
           <Panel title="What you are seeing">

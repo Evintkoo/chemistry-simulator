@@ -128,3 +128,6 @@ export function setupActions(state: AttemptState, changed: boolean): { primary: 
 
 /** How long the preview takes at Normal speed, which plays 600 steps a second. */
 export const previewSeconds = (s: BoxSetup): number => Math.round(toNumber(lengthOf(s)) / 600);
+
+export const previewWords = (seconds: number): string =>
+  (seconds < 90 ? `${seconds} s` : seconds < 5400 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 3600)} h`);

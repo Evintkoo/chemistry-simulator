@@ -6,7 +6,11 @@ import { RunStage, type StageParts } from "./RunStage.tsx";
 
 type Shown = { readonly label: string; readonly parts: StageParts };
 /** A start not yet calculated, shown in place of the run's picture. */
-export type StagePreviewing = { readonly data: StageData; readonly badge: ReactNode };
+export type StagePreviewing = {
+  readonly data: StageData; readonly badge: ReactNode;
+  /** Said over the transport, which still belongs to the run. */
+  readonly note?: string | undefined;
+};
 
 function createStore() {
   let shown: Shown | null = null;
@@ -34,7 +38,11 @@ function Publish({ store, label, parts }: Shown & { readonly store: Store }) {
 function Outlet({ store, preview }: { readonly store: Store; readonly preview: StagePreviewing | null }) {
   const shown = useSyncExternalStore(store.subscribe, store.get);
   if (!shown) return null;
-  const parts = preview ? { ...shown.parts, data: preview.data, readouts: null, badge: preview.badge } : shown.parts;
+  const parts = preview ? {
+    ...shown.parts, data: preview.data, readouts: null, badge: preview.badge,
+    ...(preview.note && shown.parts.transport
+      ? { transport: <><p className="live-transport-note">{preview.note}</p>{shown.parts.transport}</> } : {}),
+  } : shown.parts;
   return <RunStage label={shown.label} parts={parts} />;
 }
 

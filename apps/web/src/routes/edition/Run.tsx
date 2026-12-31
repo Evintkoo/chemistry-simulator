@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Result } from "@bstudio/domain-core";
 import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, JobResponse, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
-import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, RunStatus, Spinner } from "@bstudio/ui";
+import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, Spinner, StatusChip, statusWord, Menu } from "@bstudio/ui";
 import { Tabs } from "radix-ui";
 import { ResultsTable, ScientificChart, type StageData } from "@bstudio/ui-science";
 import { sendOnce, type ApiError, type StreamView } from "@bstudio/web-client";
@@ -14,7 +14,7 @@ import { rerunLive } from "../../app/attemptActions.ts";
 import { useApi } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useExport } from "../../features/export/api/queries.ts";
-import { artifactsQuery, attemptQuery, useAttemptStream } from "../../features/results/api/queries.ts";
+import { artifactsQuery, attemptQuery, runsQuery, useAttemptStream } from "../../features/results/api/queries.ts";
 import { artifactWindows } from "../../features/results/model/artifactDownload.ts";
 import { arrangeSummary } from "../../features/results/model/summary.ts";
 import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
@@ -38,6 +38,9 @@ export type RunViewProps = {
   readonly actionError: ApiError | null;
   /** The picture of the run, with its transport and panels. */
   readonly stage?: React.ReactNode;
+  /** The runs of this simulation, oldest first, and which one is on screen. */
+  readonly runs?: React.ComponentProps<typeof Menu>["items"];
+  readonly current?: number;
   readonly exportState: Pick<React.ComponentProps<typeof ExportDialog>, "status" | "sha256" | "href"> & { readonly error: ApiError | null };
   onView(id: string): void;
   onCancel(): void;
@@ -140,10 +143,10 @@ export function RunView(p: RunViewProps) {
   return (
     <div className="ui-page">
       <div className="ui-page-head">
-        <Heading level={1}>{`${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`}</Heading>
+        <Heading level={1}>{snapshot.projectName}</Heading>
         <div className="ui-row">
-          {/* While it runs, the stage says so. */}
-          {!running && <RunStatus state={snapshot.state} phase={null} progress={null} />}
+          {p.runs && p.runs.length > 1 && <Menu label={`Run ${(p.current ?? 0) + 1} of ${p.runs.length}`} items={p.runs} />}
+          <span data-state={snapshot.state}><StatusChip state={snapshot.state} validity={snapshot.validity} /></span>
           {/* "Live" says nothing next to a run's own state; a lost or stale connection does. */}
           {p.stream.connectivity.status !== "live" && <NetworkStatus {...p.stream.connectivity} />}
         </div>
@@ -202,6 +205,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, onView, onNa
   });
   const state = stream?.snapshot.state;
   const live = useLiveRun(api, attemptId, stream?.snapshot.action ?? "md", state !== undefined && RUNNING.has(state));
+  const runs = useQuery({ ...runsQuery(api, stream?.snapshot.projectId ?? "", attemptId), enabled: stream !== null });
   const start = useStartStructure(api, stream?.snapshot ?? null, state !== undefined && RUNNING.has(state) && live.frame === null);
   // A later read that fails leaves the last values and the stale badge on screen, under the error.
   if (attempt.error && !attempt.data) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
@@ -231,6 +235,8 @@ export function RunRoute({ edition, attemptId: asked, view, module, onView, onNa
     onRetry: () => follow("retryAttempt"),
     onResume: () => follow("resumeAttempt"),
   };
+  const running = RUNNING.has(snapshot.state);
+  const ids = runs.data?.items.map((j) => j.attempt).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) ?? [];
   const setup = module?.setup?.(snapshot, {
     onPreview: (data) => setPreview(data ? { run: attemptId, data } : null),
     onRun: (id) => onNavigate(`/${edition}/runs/${id}`, { replace: true }),
@@ -261,8 +267,10 @@ export function RunRoute({ edition, attemptId: asked, view, module, onView, onNa
         onCancel: () => freeSlot((id) => api.cancelAttempt(id)),
       }} />;
   return (
-    <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
-      stage={<>{stage}{host.stage(preview?.run === attemptId ? { data: preview.data, badge: <span className="live-badge" role="status">Preview, not calculated</span> } : null)}</>}
+    <RunView runs={ids.map((a, i) => ({
+      id: a.id, label: `Run ${i + 1} · ${statusWord(a.state, a.validity)}`, onSelect: () => onNavigate(`/${edition}/runs/${a.id}`, { replace: true }),
+    }))} current={ids.findIndex((a) => a.id === attemptId)} stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
+      stage={<>{stage}{host.stage(preview?.run === attemptId ? { data: preview.data, badge: <span className="live-badge" role="status">Preview, not calculated</span>, note: running ? "These control the run that goes on." : undefined } : null)}</>}
       artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}
       extraViews={module?.views(snapshot, { series, warnings, connectivity }) ?? []}
       actionError={action.error ?? live.error ?? ((attempt.error ?? artifacts.error) as ApiError | null)} exportState={exporter}

@@ -4,10 +4,10 @@ export type ControlEvent = { type: "pause" } | { type: "resume" } | { type: "spe
 
 /** The server's default speed of each action (spec L3). */
 const DEFAULTS: Record<string, { speed: number; unit: string }> = {
-  md: { speed: 600, unit: "steps/s" },
-  mc: { speed: 30, unit: "sweeps/s" },
-  relax: { speed: 20, unit: "steps/s" },
-  scf: { speed: 1.5, unit: "iterations/s" },
+  md: { speed: 600, unit: "steps per second" },
+  mc: { speed: 30, unit: "sweeps per second" },
+  relax: { speed: 20, unit: "steps per second" },
+  scf: { speed: 1.5, unit: "iterations per second" },
 };
 const of = (action: string) => DEFAULTS[action] ?? DEFAULTS.md!;
 
@@ -16,8 +16,8 @@ export const startControl = (action: string): Control => ({ paused: false, steps
 export function speedChoices(action: string): { value: number; label: string }[] {
   const { speed } = of(action);
   return [
-    { value: speed / 4, label: "¼×" }, { value: speed, label: "1×" }, { value: speed * 4, label: "4×" },
-    { value: 0, label: "Full speed" },
+    { value: speed / 4, label: "Slow" }, { value: speed, label: "Normal" }, { value: speed * 4, label: "Fast" },
+    { value: 0, label: "Max" },
   ];
 }
 

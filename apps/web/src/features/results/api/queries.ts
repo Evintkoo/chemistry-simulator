@@ -11,6 +11,12 @@ export const attemptQuery = (api: Api, aid: string) =>
 export const artifactsQuery = (api: Api, aid: string, state: string) =>
   queryOptions({ queryKey: keys.item("all", "artifacts", aid, state), queryFn: ({ signal }) => unwrap(api.listArtifacts(aid, { signal })) });
 
+/** The runs of one simulation. Keyed by the run on screen too, so that a new one is listed at once. */
+export const runsQuery = (api: Api, pid: string, shown: string) => queryOptions({
+  queryKey: keys.item("all", "runs", `${pid}:${shown}`, 0),
+  queryFn: ({ signal }) => unwrap(api.listJobs({ projectId: pid }, { signal })),
+});
+
 /** The stream of one attempt. While another is being read, the last one's view stays, under its own id. */
 export function useAttemptStream(api: Api, initial: AttemptSnapshot | undefined): StreamView | null {
   const [view, setView] = useState<StreamView | null>(null);

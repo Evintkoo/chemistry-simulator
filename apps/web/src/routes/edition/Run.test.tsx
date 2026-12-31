@@ -52,10 +52,10 @@ it("keeps the run on screen when reading it again fails", async () => {
       [`POST ${base}/cancel`]: [{ status: 202, json: running }],
     },
   );
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.element(page.getByRole("alert")).toBeVisible();
   expect((await sent(app, "GET", base)).length).toBeGreaterThan(1);
-  await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
 });
 
 it("downloads an artifact too large for one request in parts, not through a link the server refuses", async () => {
@@ -143,7 +143,7 @@ it("shows the progress of a run that has no live picture", async () => {
   await expect.element(page.getByRole("group", { name: "Step" })).toHaveTextContent("Step400of 1000");
   await expect.element(page.getByRole("progressbar", { name: "Run progress" })).toHaveAttribute("aria-valuenow", "0.4");
   expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();
-  expect(page.getByRole("radio", { name: "Full speed" }).query()).toBeNull();
+  expect(page.getByRole("radio", { name: "Max" }).query()).toBeNull();
 });
 
 it("shows the live frames with their numbers and sends pause, speed and cancel", async () => {
@@ -164,11 +164,11 @@ it("shows the live frames with their numbers and sends pause, speed and cancel",
   await expect.element(page.getByRole("group", { name: "Iteration" })).toHaveTextContent("Iteration4");
   await expect.element(page.getByRole("img", { name: /^Total energy so far/ })).toBeVisible();
   await page.getByRole("button", { name: "Pause" }).click();
-  await page.getByRole("radio", { name: "Full speed" }).click({ force: true });
+  await page.getByRole("radio", { name: "Max" }).click({ force: true });
   await expect.poll(async () => (await sent(app, "PUT", `${base}/live-control`)).length).toBe(2);
   const controls = (await app.requests()).filter((r) => r.method === "PUT").map((r) => r.body);
   expect(controls).toEqual([{ paused: true, stepsPerSecond: 1.5 }, { paused: true, stepsPerSecond: 0 }]);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.poll(async () => (await sent(app, "POST", `${base}/cancel`)).length).toBe(1);
 });
 
@@ -189,7 +189,7 @@ it("says why a queued run waits and lets the other one finish, with no pause or 
   );
   await expect.element(page.getByText("Waiting for: Hot gas of atoms, paused")).toBeVisible();
   expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();
-  expect(page.getByRole("radio", { name: "Full speed" }).query()).toBeNull();
+  expect(page.getByRole("radio", { name: "Max" }).query()).toBeNull();
   expect(page.getByRole("progressbar").query()).toBeNull();
   await page.getByRole("button", { name: "Let it finish at full speed" }).click();
   await expect.poll(async () => (await sent(app, "PUT", other)).length).toBe(1);
@@ -223,6 +223,6 @@ it("keeps the stage on screen while another run is read", async () => {
   await expect.element(page.getByText("This run has no picture. Its results are below.")).toBeVisible();
   const stage = document.querySelector(".ui-stage-view");
   await page.getByRole("button", { name: "Other run" }).click();
-  await expect.element(page.getByRole("heading", { level: 1, name: /^The next one:/ })).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 1, name: "The next one" })).toBeVisible();
   expect(document.querySelector(".ui-stage-view")).toBe(stage);
 });

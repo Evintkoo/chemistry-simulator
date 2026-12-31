@@ -14,7 +14,7 @@ import { structureData } from "../../../features/projects/model/examples.ts";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
 import { PATHS, toRecipeInput, type LjRaw } from "../model/ljForm.ts";
 import {
-  changesOf, previewSeconds, setupActions, setupFromConfig, structureFor, type BoxSetup as Setup, type SetupAction,
+  changesOf, previewSeconds, previewWords, setupActions, setupFromConfig, structureFor, type BoxSetup as Setup, type SetupAction,
 } from "../model/setup.ts";
 import { rerunFlow } from "../model/setupFlow.ts";
 import { BoxSetup } from "../ui/BoxSetup.tsx";
@@ -39,6 +39,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   const connectivity = useConnectivity();
   const [intents] = useState(() => new Map<string, string>());
   const [edited, setEdited] = useState<Setup | null>(null);
+  const [showRun, setShowRun] = useState(false);
   // The list is read again when the state changes; the last one serves meanwhile, so the panel never blinks.
   const list = useQuery({ ...artifactsQuery(api, run.id, run.state), placeholderData: (was) => was });
   const config = list.data?.config as unknown as (RunConfig & { structure: MaterialsStructure }) | undefined;
@@ -47,8 +48,8 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   const built = useMemo(() => (base && now ? structureFor(base, now) : null), [base, now?.atoms, now?.density, now?.hand]);
 
   useEffect(() => {
-    onPreview(built?.ok ? structureData(built.value) : null);
-  }, [built]);
+    onPreview(built?.ok && !showRun ? structureData(built.value) : null);
+  }, [built, showRun]);
 
   if (!base || !now || !config) return <p role="status">{list.error ? "The setup of this run could not be read." : "Reading the setup…"}</p>;
 
@@ -90,9 +91,11 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
     <>
       <ActionError error={action.error} onReload={action.reload} />
       <BoxSetup setup={now} was={was} problems={problems} primary={primary} secondary={secondary} busy={action.busy} blocked={blocked}
-        note={now.raw.ensemble === "nve" && Number.isFinite(seconds) ? `About ${seconds} s of preview at Normal speed.` : null}
+        note={now.raw.ensemble === "nve" && Number.isFinite(seconds) ? `About ${previewWords(seconds)} of preview at Normal speed.` : null}
         estimate={estimate && <p className="setup-note">{`Needs about ${estimate.memoryMib} MiB of memory and writes ${(estimate.outputBytes / 1e6).toFixed(1)} MB.`}</p>}
         atomsHref={`/materials/projects/${run.projectId}/structure`}
+        preview={built?.ok ? { shown: !showRun, onToggle: () => setShowRun((was) => !was) } : null}
+        running={run.state === "running" || run.state === "starting" || run.state === "queued"}
         onChange={setEdited} onUndo={() => setEdited(null)} onAct={act} />
     </>
   );

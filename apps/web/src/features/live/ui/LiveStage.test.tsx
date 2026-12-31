@@ -28,7 +28,7 @@ it("says that a lost stream is reconnecting instead of claiming a live picture",
 it("offers Play and the chosen speed for a run that is held", async () => {
   stage({ control: { paused: true, stepsPerSecond: 0 } }, "paused");
   await expect.element(page.getByRole("button", { name: "Play" })).toBeVisible();
-  await expect.element(page.getByRole("radio", { name: "Full speed" })).toBeChecked();
+  await expect.element(page.getByRole("radio", { name: "Max" })).toBeChecked();
 });
 
 it("shows the progress of a run without a live picture and no pacing controls", async () => {
@@ -36,7 +36,7 @@ it("shows the progress of a run without a live picture and no pacing controls", 
   await expect.element(page.getByRole("status")).toHaveTextContent("Running");
   await expect.element(page.getByRole("status")).toHaveAttribute("data-state", "running");
   await expect.element(page.getByRole("group", { name: "Step" })).toHaveTextContent("Step400of 1000");
-  await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();
   expect(page.getByRole("radiogroup", { name: "Speed" }).query()).toBeNull();
 });

@@ -24,6 +24,9 @@ export type BoxSetupProps = {
   readonly note: ReactNode;
   readonly estimate: ReactNode;
   readonly atomsHref: string;
+  /** Set when the stage can show a start that is not calculated. */
+  readonly preview: { readonly shown: boolean; onToggle(): void } | null;
+  readonly running: boolean;
   onChange(setup: Setup): void;
   onUndo(): void;
   onAct(action: SetupAction): void;
@@ -82,12 +85,12 @@ export function BoxSetup(p: BoxSetupProps) {
             )}
           </FormField>
           {shown.has("temperature") && (
-            <>
+            <div className="setup-group">
               <SliderField label="Temperature" unit="ε/kB" value={raw.temperature} min={0.1} max={5} step={0.05}
                 help="Higher is hotter: the atoms start out faster." {...marks("temperature")} onChange={(v) => set("temperature", v)} />
               <SegmentedControl label="Temperature preset" value={raw.temperature} options={TEMPERATURES}
                 onChange={(v) => set("temperature", v)} />
-            </>
+            </div>
           )}
           <SliderField label="Density" unit="atoms per σ³" value={setup.density} min={0.05} max={1.1} step={0.01}
             help="Higher packs the atoms into a smaller box." disabled={setup.hand} {...marks("density")}
@@ -103,13 +106,15 @@ export function BoxSetup(p: BoxSetupProps) {
               })}>Replace with a lattice</Button>
             </div>
           )}
-          <SegmentedControl label="Run length preset" value={lengthOf(setup)}
-            options={length.values.map((value, i) => ({ value, label: ["Short", "Medium", "Long"][i]! }))}
-            onChange={(v) => p.onChange(withLength(setup, v))} />
-          <FormField id="setup-length" label={`Run length (${length.unit})${was.length === undefined ? "" : ` · was ${was.length}`}`}
-            {...(problems.length ? { error: problems.length } : {})}>
-            {(field) => <NumericInput {...field} rawValue={lengthOf(setup)} onChange={(v) => p.onChange(withLength(setup, v))} />}
-          </FormField>
+          <div className="setup-group">
+            <FormField id="setup-length" label={`Run length (${length.unit})${was.length === undefined ? "" : ` · was ${was.length}`}`}
+              {...(problems.length ? { error: problems.length } : {})}>
+              {(field) => <NumericInput {...field} rawValue={lengthOf(setup)} onChange={(v) => p.onChange(withLength(setup, v))} />}
+            </FormField>
+            <SegmentedControl label="Run length preset" value={lengthOf(setup)}
+              options={length.values.map((value, i) => ({ value, label: ["Short", "Medium", "Long"][i]! }))}
+              onChange={(v) => p.onChange(withLength(setup, v))} />
+          </div>
           <details>
             <summary>More settings</summary>
             <div>
@@ -132,7 +137,11 @@ export function BoxSetup(p: BoxSetupProps) {
             .map(([key, message]) => <p key={key} role="alert">{message}</p>)}
           {changed && (
             <p className="setup-changed">
-              <span>Changes apply to a new run. The picture still shows the run with the old values.</span>
+              <span>
+                {p.preview?.shown ? `The picture shows the new start.${p.running ? " The run goes on in the background." : ""}`
+                  : "Changes apply to a new run. The picture still shows the run with the old values."}
+              </span>
+              {p.preview && <Button variant="secondary" onPress={p.preview.onToggle}>{p.preview.shown ? "Show the run" : "Show the new start"}</Button>}
               <Button variant="secondary" onPress={p.onUndo}>Undo changes</Button>
             </p>
           )}

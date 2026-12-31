@@ -4,13 +4,13 @@ import { controlStep, speedChoices, speedWords, startControl } from "./transport
 describe("speedChoices", () => {
   it("offers slower, the default, faster and full speed, around the action's own default", () => {
     expect(speedChoices("md")).toEqual([
-      { value: 150, label: "¼×" }, { value: 600, label: "1×" }, { value: 2400, label: "4×" }, { value: 0, label: "Full speed" },
+      { value: 150, label: "Slow" }, { value: 600, label: "Normal" }, { value: 2400, label: "Fast" }, { value: 0, label: "Max" },
     ]);
     expect(speedChoices("scf").map((c) => c.value)).toEqual([0.375, 1.5, 6, 0]);
   });
 
   it("says the speed in the action's own steps", () => {
-    expect([speedWords("mc", 30), speedWords("scf", 1.5), speedWords("md", 0)]).toEqual(["30 sweeps/s", "1.5 iterations/s", "Full speed"]);
+    expect([speedWords("mc", 30), speedWords("scf", 1.5), speedWords("md", 0)]).toEqual(["30 sweeps per second", "1.5 iterations per second", "Full speed"]);
   });
 });
 

@@ -4,7 +4,7 @@ import type { ResultManifest } from "@bstudio/contracts";
 const ACTIONS: Record<string, string> = {
   md: "Molecular dynamics",
   mc: "Monte Carlo",
-  relax: "Energy minimisation",
+  relax: "Energy minimization",
   analyze: "Analysis",
   scf: "Electronic structure",
   field: "Density and orbitals",

@@ -10,7 +10,7 @@ export type TutorialStep = { readonly title: string; readonly body: string; read
 export const tutorial: readonly TutorialStep[] = [
   {
     title: "Create the starter project",
-    body: "On the Home page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a simulation with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.",
+    body: "On the Home page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a simulation with a face-centered cubic lattice of 256 atoms at density 0.8 and opens the designer.",
     to: "/",
   },
   {

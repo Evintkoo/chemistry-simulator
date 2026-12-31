@@ -6,7 +6,7 @@ import "./organisms.css";
 
 // Plain words first; an action without a name here is shown as it is.
 const ACTIONS: Record<string, string> = {
-  md: "Molecular dynamics", mc: "Monte Carlo", relax: "Energy minimisation", analyze: "Analysis",
+  md: "Molecular dynamics", mc: "Monte Carlo", relax: "Energy minimization", analyze: "Analysis",
   scf: "Electronic structure", field: "Density and orbitals",
 };
 

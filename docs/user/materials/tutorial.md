@@ -4,7 +4,7 @@ The tutorial takes under ten minutes and needs no command line. Every step can b
 
 ## Create the starter project
 
-On the Home page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a simulation with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.
+On the Home page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a simulation with a face-centered cubic lattice of 256 atoms at density 0.8 and opens the designer.
 
 ## Check the structure
 

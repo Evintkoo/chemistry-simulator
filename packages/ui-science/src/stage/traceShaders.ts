@@ -36,6 +36,7 @@ uniform vec4 uCapB[48];       // end
 uniform vec3 uCapColor[48];
 uniform mat4 uCameraWorld;
 uniform float uFrame;
+uniform int uShadowRays;
 in vec2 vUv;
 out vec4 color;
 
@@ -149,8 +150,14 @@ void main() {
 
   // The area light: a disc around the key direction, which makes shadows soft with distance.
   vec3 key = toWorld * KEY;
-  vec3 toLight = around(key, sqrt(random.x) * 0.2, random.y * 6.2831853);
-  float lit = dot(n, toLight) > -0.1 && !trace(from, toLight, 1e4, true, hit) ? 1.0 : 0.0;
+  float lit = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (i >= uShadowRays) break;
+    // Spread over the disc: each ray takes its own share of it.
+    float r = fract(random.x + float(i) / float(uShadowRays));
+    vec3 toLight = around(key, sqrt(r) * 0.2, (random.y + float(i) * 0.618034) * 6.2831853);
+    if (dot(n, toLight) > -0.1 && !trace(from, toLight, 1e4, true, hit)) lit += 1.0 / float(uShadowRays);
+  }
 
   // One bounce, cosine weighted.
   vec3 d = around(n, sqrt(random.z), random.w * 6.2831853);
@@ -172,42 +179,62 @@ void main() {
 }
 `;
 
-/** Adds the new frame to what earlier frames saw of the same spot. */
+/** Adds the new frame to what earlier frames saw of the same spot of the same atom. */
 export const GATHER_FRAGMENT = HEAD + VIEW + /* glsl */ `
 uniform sampler2D uInput;
+uniform sampler2D uMotion;      // the atom's step, and which atom
 uniform sampler2D uHistory;
-uniform sampler2D uHistoryInfo;
+uniform sampler2D uHistoryInfo; // view distance, frames gathered, atom
 uniform mat4 uCameraWorld;
 uniform mat4 uBefore;      // world to the previous clip space
 uniform float uWeight;     // least share of the new frame
 uniform float uRadius;
 in vec2 vUv;
 layout(location = 0) out vec4 color;
-layout(location = 1) out vec4 info; // view distance, frames gathered
+layout(location = 1) out vec4 info;
 void main() {
   float depth = texture(uDepth, vUv).x;
   vec4 now = texture(uInput, vUv);
   if (depth >= 1.0) {
     color = now;
-    info = vec4(1e6, 0.0, 0.0, 1.0);
+    info = vec4(1e6, 0.0, -1.0, 1.0);
     return;
   }
+  vec4 moved = texture(uMotion, vUv);
   vec4 world = uCameraWorld * vec4(viewPosition(vUv, depth), 1.0);
-  vec4 clip = uBefore * world;
-  vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+  // Where this spot of the atom was in the picture before.
+  vec4 clip = uBefore * vec4(world.xyz - moved.xyz, 1.0);
   float frames = 0.0;
   vec4 old = now;
-  if (uWeight < 1.0 && clip.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) {
-    vec2 seen = texture(uHistoryInfo, uv).xy;
-    if (abs(seen.x - clip.w) < uRadius * 0.8) {
-      old = texture(uHistory, uv);
-      frames = seen.y;
+  if (uWeight < 1.0 && clip.w > 0.0) {
+    vec2 size = vec2(textureSize(uHistory, 0));
+    vec2 at = (clip.xy / clip.w * 0.5 + 0.5) * size - 0.5;
+    ivec2 base = ivec2(floor(at));
+    vec2 f = at - vec2(base);
+    vec4 sum = vec4(0.0);
+    float weights = 0.0;
+    float count = 0.0;
+    for (int i = 0; i < 4; i++) {
+      ivec2 o = ivec2(i & 1, i >> 1);
+      ivec2 texel = base + o;
+      if (any(lessThan(texel, ivec2(0))) || any(greaterThanEqual(texel, ivec2(size)))) continue;
+      vec4 seen = texelFetch(uHistoryInfo, texel, 0);
+      bool same = seen.z == moved.w && (moved.w > 0.5 || abs(seen.x - clip.w) < uRadius * 0.8);
+      if (!same) continue;
+      float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 1e-4;
+      sum += texelFetch(uHistory, texel, 0) * w;
+      count += seen.y * w;
+      weights += w;
+    }
+    if (weights > 0.0) {
+      old = sum / weights;
+      frames = count / weights;
     }
   }
   float share = max(1.0 / (frames + 1.0), min(uWeight, 1.0));
   color = mix(old, now, share);
   // A moving picture counts only as much as it really kept, so that it settles quickly afterwards.
-  info = vec4(viewDistance(depth), min(1.0 / share, 255.0), 0.0, 1.0);
+  info = vec4(viewDistance(depth), min(1.0 / share, 255.0), moved.w, 1.0);
 }
 `;
 
@@ -216,6 +243,7 @@ export const DENOISE_FRAGMENT = HEAD + VIEW + /* glsl */ `
 uniform sampler2D uInput;
 uniform sampler2D uNormal;
 uniform sampler2D uHistoryInfo;
+uniform sampler2D uMotion;
 uniform vec2 uStep;
 uniform float uRadius;
 in vec2 vUv;
@@ -242,6 +270,7 @@ void main() {
       float w = (x == 0 || y == 0 ? 0.7 : 0.5) * strength;
       w *= max(0.0, 1.0 - abs(viewDistance(d) - z) / uRadius);
       w *= pow(max(dot(n, normalize(texture(uNormal, at).xyz)), 0.0), 12.0);
+      if (texture(uMotion, at).w != texture(uMotion, vUv).w) continue;
       sum += texture(uInput, at) * w;
       weights += w;
     }

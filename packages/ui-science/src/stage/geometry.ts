@@ -26,7 +26,7 @@ export const sphereGeometry = (count: number, a: {
   positions: Float32Array; colors: Float32Array; radius: Float32Array; material: Float32Array;
 }) => instanced(new PlaneGeometry(2, 2), count, {
   iPosition: [a.positions, 3], iColor: [a.colors, 3], iRadius: [a.radius, 1], iMaterial: [a.material, 2],
-  iMark: [new Float32Array(count), 1], iOpen: [openStart(count), 4],
+  iMark: [new Float32Array(count), 1], iOpen: [openStart(count), 4], iMotion: [new Float32Array(3 * count), 3],
 });
 
 /** A lathe blank: `position.y` runs from 0 at the first atom to 1 at the second, x and z go round. */

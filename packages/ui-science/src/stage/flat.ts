@@ -1,5 +1,5 @@
 /** The stage without WebGL: the same camera and picking, drawn on a 2D canvas, far atoms first. */
-import { basis, type Camera, fitCamera, pan, project, ray, rotate, zoom } from "./camera.ts";
+import { basis, type Camera, fitClear, type Insets, pan, project, ray, rotate, zoom } from "./camera.ts";
 import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
 import type { ColorMode, StageEngine } from "./engine.ts";
 import { pickAtom, separation } from "./measure.ts";
@@ -9,7 +9,7 @@ import { extent, type Model, outline } from "./model.ts";
 export type StageView = Pick<
   StageEngine,
   | "canvas" | "camera" | "positions" | "model" | "range" | "frames" | "setSize" | "setVisible" | "setModel" | "fit" | "orbit"
-  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setOptions" | "level" | "settle" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
+  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setOptions" | "level" | "settle" | "setInsets" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
 >;
 
 const css = (c: ArrayLike<number>, at: number, light: number) =>
@@ -21,6 +21,7 @@ export class FlatView implements StageView {
   positions = new Float32Array(0);
   model: Model | null = null;
   range: Range | null = null;
+  private insets: Insets = { bottom: 0, side: 0 };
   frames = 0;
   private colors = new Float32Array(0);
   private selected = new Set<number>();
@@ -62,11 +63,17 @@ export class FlatView implements StageView {
     this.paint(mode);
   }
 
+  setInsets(insets: Insets): void {
+    if (insets.bottom === this.insets.bottom && insets.side === this.insets.side) return;
+    this.insets = insets;
+    this.fit();
+  }
+
   fit(): void {
     if (this.model === null) return;
     const { center } = extent(this.model);
     const { points, pad } = outline(this.model);
-    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 1);
+    this.camera = fitClear(center, points, pad, this.size.width, this.size.height, this.model.box === null ? 1.12 : 1, this.insets);
     this.fitted = this.camera.distance;
     this.invalidate();
   }

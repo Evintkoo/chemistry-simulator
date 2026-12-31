@@ -20,7 +20,9 @@ in float iRadius;
 in vec2 iMaterial;
 in float iMark;
 in vec4 iOpen;
+in vec3 iMotion;     // world step since the picture before
 out vec3 vView;
+flat out vec4 vMotion;
 flat out vec4 vOpen;
 flat out vec3 vCenter;
 flat out vec3 vColor;
@@ -34,6 +36,8 @@ void main() {
   vMaterial = iMaterial;
   vMark = iMark;
   vOpen = vec4(mat3(modelViewMatrix) * iOpen.xyz, iOpen.w);
+  // Which atom a pixel shows, so that its light can follow it.
+  vMotion = vec4(iMotion, float(gl_InstanceID + 1));
   if (projectionMatrix[2][3] < -0.5) {
     // Perspective: a quad facing the eye, wide enough for the sphere's outline.
     float d = length(vCenter);
@@ -77,8 +81,10 @@ flat in vec3 vColor;
 flat in vec2 vMaterial;
 flat in float vMark;
 flat in vec4 vOpen;
+flat in vec4 vMotion;
 layout(location = 0) out vec4 gAlbedo;
 layout(location = 1) out vec4 gNormal;
+layout(location = 2) out vec4 gMotion;
 void main() {
   vec3 p = hit();
   vec3 n = normalize(p - vCenter);
@@ -86,6 +92,7 @@ void main() {
   float open = clamp(vOpen.w * (1.0 + 1.8 * dot(n, vOpen.xyz)), 0.05, 1.0);
   gAlbedo = vec4(vColor, vMaterial.x);
   gNormal = vec4(n * open, vMaterial.y + (vMark > 0.5 ? 2.0 : 0.0));
+  gMotion = vMotion;
   gl_FragDepth = depthOf(p);
 }
 `;
@@ -175,10 +182,12 @@ flat in vec4 vStartBall;
 flat in vec4 vEndBall;
 layout(location = 0) out vec4 gAlbedo;
 layout(location = 1) out vec4 gNormal;
+layout(location = 2) out vec4 gMotion;
 void main() {
   float m = smoothstep(0.47, 0.53, vAlong);
   gAlbedo = vec4(mix(vStartColor, vEndColor, m), mix(vStartBall.y, vEndBall.y, m));
   gNormal = vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), mix(vStartBall.z, vEndBall.z, m));
+  gMotion = vec4(0.0);
 }
 `;
 
@@ -328,6 +337,7 @@ export const LIGHT_FRAGMENT = HEAD + LIGHT_GLSL + VIEW + /* glsl */ `
 uniform sampler2D uAlbedo;
 uniform sampler2D uNormal;
 uniform sampler2D uVisibility;
+uniform sampler2D uMotion;
 uniform sampler2D uShadow;
 uniform mat4 uCameraWorld;
 uniform mat4 uWorldToShadow;
@@ -357,9 +367,12 @@ vec4 visibility(float z, vec3 n) {
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(float(i & 1), float(i >> 1));
     vec2 uv = (base + o + 0.5) / uVisibilitySize;
+    // Light of one atom never goes to another.
+    float other = texture(uMotion, uv).w == texture(uMotion, vUv).w ? 1.0 : 1e-3;
     float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
     w *= max(0.0, 1.0 - abs(viewDistance(texture(uDepth, uv).x) - z) / uRadius) + 1e-3;
     w *= pow(max(dot(n, normalize(texture(uNormal, uv).xyz)), 0.0), 16.0) + 1e-3;
+    w *= other;
     sum += texture(uVisibility, uv) * w;
     weights += w;
   }

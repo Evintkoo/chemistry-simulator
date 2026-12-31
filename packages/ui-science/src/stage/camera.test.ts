@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basis, fitCamera, project, ray, rotate, zoom } from "./camera.ts";
+import { basis, fitCamera, fitClear, project, ray, rotate, zoom } from "./camera.ts";
 
 const corners = Array.from({ length: 8 }, (_, b) => [b & 1, (b >> 1) & 1, (b >> 2) & 1].map((v) => v * 10)).flat();
 const pad = new Array<number>(8).fill(0.4);
@@ -39,4 +39,18 @@ describe("camera", () => {
     zoom(camera, 1000, far / 4);
     expect(camera.distance).toBe(far);
   });
+});
+
+it("keeps the subject above and between the panels", () => {
+  const corners = Array.from({ length: 8 }, (_, b) => [(b & 1) * 10, ((b >> 1) & 1) * 10, ((b >> 2) & 1) * 10]).flat();
+  const camera = fitClear([5, 5, 5], corners, new Array(8).fill(0), 800, 600, 1.08, { bottom: 80, side: 200 });
+  for (let turn = 0; turn < 12; turn += 1) {
+    const turned = { ...camera, yaw: camera.yaw + (turn * Math.PI) / 6 };
+    for (let i = 0; i < 8; i += 1) {
+      const p = project(basis(turned), 800, 600, corners[3 * i]!, corners[3 * i + 1]!, corners[3 * i + 2]!);
+      expect(p.y).toBeLessThan(600 - 80);
+      expect(p.x).toBeGreaterThan(200);
+      expect(p.x).toBeLessThan(600);
+    }
+  }
 });

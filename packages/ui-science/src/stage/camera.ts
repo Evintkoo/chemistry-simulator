@@ -37,6 +37,21 @@ export function fitCamera(center: Vec3, points: ArrayLike<number>, pad: ArrayLik
   return camera;
 }
 
+/** Pixels along the edges of the view that panels lie over: the bottom, and each of the two sides. */
+export type Insets = { readonly bottom: number; readonly side: number };
+
+/** `fitCamera` for a view `width` x `height`, keeping the subject clear of the panels. */
+export function fitClear(
+  center: Vec3, points: ArrayLike<number>, pad: ArrayLike<number>, width: number, height: number, fill: number, insets: Insets,
+): Camera {
+  const open = Math.max(height - insets.bottom, height / 2);
+  const camera = fitCamera(center, points, pad, Math.max(width - 2 * insets.side, width / 2) / open, fill);
+  camera.distance *= height / open;
+  // Aim below the subject, straight down, so that turning does not move it about.
+  camera.target[1] -= ((height - open) / height) * TAN * camera.distance / Math.cos(camera.pitch);
+  return camera;
+}
+
 export function rotate(c: Camera, yaw: number, pitch: number): void {
   c.yaw += yaw;
   c.pitch = Math.min(Math.max(c.pitch + pitch, -MAX_PITCH), MAX_PITCH);

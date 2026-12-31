@@ -36,13 +36,12 @@
 .bsim-options > div { background: #0e1320; }
 .bsim-overlay { position: absolute; inset: 12px 12px auto 12px; pointer-events: none; }
 .bsim-overlay > * { pointer-events: auto; }
-.bsim-legend { left: 12px; bottom: 12px; display: flex; gap: 16px; max-width: calc(100% - 24px); }
-.bsim-legend:empty { display: none; }
+.bsim-legend { left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; width: max-content; max-width: 180px; }
 .bsim-legend figure, .bsim-legend ul { margin: 0; padding: 0; }
 .bsim-legend ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .bsim-legend li { display: flex; align-items: center; gap: 6px; }
 .bsim-legend figcaption { color: var(--stage-muted); margin-bottom: 4px; }
-.bsim-ramp { width: 160px; height: 8px; border-radius: 4px; }
+.bsim-ramp { width: 100%; min-width: 150px; height: 8px; border-radius: 4px; }
 .bsim-range { display: flex; justify-content: space-between; margin-top: 4px; color: var(--stage-muted); font-variant-numeric: tabular-nums; }
 .bsim-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
@@ -70,7 +69,12 @@
 .bsim-options label { justify-content: space-between; padding: 0; }
 .bsim-options label:has(input) { justify-content: flex-start; }
 .bsim-options p { margin: 0; color: var(--stage-muted); font-size: 12px; line-height: 1.4; }
-.bsim-scale { margin: 0; color: var(--stage-muted); font-size: 12px; max-width: 150px; line-height: 1.35; }
+.bsim-views { display: contents; }
+.bsim-legend:focus-visible { outline: 2px solid var(--stage-accent); outline-offset: 1px; }
+/* Over the legend while it is pointed at or has the focus; always there for screen readers. */
+.bsim-tip { position: absolute; left: 0; bottom: calc(100% + 8px); width: 240px; margin: 0; padding: 8px 12px; background: #0e1320; border: 1px solid var(--stage-line); border-radius: 8px; color: var(--stage-muted); font-size: 12px; line-height: 1.4; visibility: hidden; opacity: 0; }
+.bsim-legend:hover .bsim-tip, .bsim-legend:focus-visible .bsim-tip { visibility: visible; opacity: 1; }
+.bsim-menu { display: none; right: 8px; bottom: 8px; min-width: 64px; min-height: 44px; font: inherit; color: var(--stage-text); cursor: pointer; }
 .bsim-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bsim-tools :focus-visible { outline: 2px solid var(--stage-accent); outline-offset: 1px; }
 @media (pointer: coarse) { .bsim-tools button, .bsim-tools select { min-height: 44px; } }
@@ -90,10 +94,17 @@
 
 /* By the width of the stage, not of the window: beside a panel the stage is narrow on a wide screen. */
 @container (max-width: 860px) {
-  .bsim-legend { left: 8px; bottom: 56px; max-width: calc(100% - 16px); }
+  .bsim-legend { left: 8px; bottom: 60px; }
   .bsim-tools { right: 8px; bottom: 8px; }
   .bsim-readout { bottom: 132px; white-space: normal; width: max-content; max-width: calc(100% - 16px); }
 }
-@container (max-width: 480px) {
-  .bsim-tools { left: 8px; justify-content: space-between; }
+@container (max-width: 599px) {
+  .bsim-menu { display: block; }
+  .bsim-views { display: none; }
+  .bsim-views[data-open] { display: contents; }
+  .bsim-legend { left: 8px; bottom: 60px; }
+  .bsim-tools { left: 8px; right: 8px; bottom: auto; top: 8px; flex-wrap: wrap; }
+  .bsim-options > div { top: calc(100% + 8px); bottom: auto; left: 0; right: auto; }
+  .bsim-tools button, .bsim-tools select, .bsim-options summary { min-height: 44px; }
+  .bsim-readout { bottom: 60px; }
 }

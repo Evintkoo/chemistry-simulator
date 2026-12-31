@@ -5,7 +5,7 @@ import {
   type InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RawShaderMaterial, Vector3,
   Vector2, Vector4, WebGLRenderer,
 } from "three";
-import { basis, type Camera, fitCamera, FOV, pan, rotate, zoom } from "./camera.ts";
+import { basis, type Camera, fitClear, FOV, type Insets, pan, rotate, zoom } from "./camera.ts";
 import { Cloud } from "./cloud.ts";
 import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
 import { bondGeometry, sphereGeometry } from "./geometry.ts";
@@ -112,9 +112,12 @@ export class StageEngine {
   private samples = 0;
   /** New atoms or colors: what was gathered is only partly right. */
   private changed = false;
+  /** Where the atoms were in the last picture. */
+  private drawn = new Float32Array(0);
   /** The atoms or their colors changed since the tracer saw them. */
   private stale = true;
   private seenView = "";
+  private insets: Insets = { bottom: 0, side: 0 };
   private duration = 0;
   private interval = 0;
   private arrivedAt = 0;
@@ -221,6 +224,13 @@ export class StageEngine {
     this.radii = model.radius.map((r) => r * scale);
   }
 
+  /** Where panels lie over the view; the next fit keeps the subject clear of them. */
+  setInsets(insets: Insets): void {
+    if (insets.bottom === this.insets.bottom && insets.side === this.insets.side) return;
+    this.insets = insets;
+    this.fit();
+  }
+
   /** Stops the loop while the stage is off screen. */
   setVisible(visible: boolean): void {
     this.visible = visible;
@@ -278,7 +288,7 @@ export class StageEngine {
     if (this.model.box !== null) pad.fill(this.radii.reduce((a, b) => Math.max(a, b), 0) * 0.6);
     this.radius = radius;
     this.center.set(...center);
-    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 1.08);
+    this.camera = fitClear(center, points, pad, this.size.width, this.size.height, this.model.box === null ? 1.12 : 1.08, this.insets);
     this.fitted = this.camera.distance;
     this.applyFloor();
     this.invalidate();
@@ -470,6 +480,7 @@ export class StageEngine {
   draw(frozen = false): void {
     if (this.model === null) return;
     this.aim();
+    this.follow();
     const traced = this.traced && this.spheres !== null;
     if (traced && this.stale) this.feed(this.model);
     const view = `${this.three.matrixWorld.elements.join()}|${this.size.width}x${this.size.height}`;
@@ -488,7 +499,7 @@ export class StageEngine {
       light,
       cloud: this.cloud.shown,
       // Sharp everywhere while something is picked or measured.
-      trace: traced ? { weight: moving ? 0.18 : this.samples === 1 ? 1 : 0, samples: this.samples } : null,
+      trace: traced ? { weight: moving ? 0.12 : this.samples === 1 ? 1 : 0, samples: this.samples } : null,
       focus: this.selected.size === 0 ? { distance: d - this.radius * 0.3, range: this.radius * 0.4 } : null,
     });
     this.frames += 1;
@@ -628,11 +639,32 @@ export class StageEngine {
     if (attribute === undefined || model.box === null) return;
     if (!fresh && model.count > 2000 && now - this.shadedAt < 250) return;
     this.shadedAt = now;
-    openness(model.positions, this.radii, attribute.array as Float32Array);
+    const open = attribute.array as Float32Array;
+    const before = open.slice();
+    openness(model.positions, this.radii, open);
+    // Ease towards the new value: a jump from state to state would flicker.
+    if (!fresh) for (let i = 0; i < open.length; i += 1) open[i] = before[i]! + (open[i]! - before[i]!) * 0.3;
+    attribute.needsUpdate = true;
+  }
+
+  /** Tells the shaders how far each atom came since the last picture, so that its light can follow. */
+  private follow(): void {
+    const attribute = this.spheres?.[0].geometry.getAttribute("iMotion") as InstancedBufferAttribute | undefined;
+    if (attribute === undefined) return;
+    const motion = attribute.array as Float32Array;
+    const known = this.drawn.length === this.positions.length;
+    for (let i = 0; i < motion.length; i += 1) {
+      const step = known ? this.positions[i]! - this.drawn[i]! : 0;
+      // A jump across the cell is not a path to follow.
+      motion[i] = Math.abs(step) > 1 ? 1e4 : step;
+    }
+    this.drawn = this.positions.slice();
     attribute.needsUpdate = true;
   }
 
   private uploadPositions(): void {
+    // The rays must meet the atoms where they are drawn now.
+    this.stale = true;
     const attribute = this.spheres?.[0].geometry.getAttribute("iPosition") as InstancedBufferAttribute | undefined;
     if (attribute !== undefined) {
       (attribute.array as Float32Array).set(this.positions);

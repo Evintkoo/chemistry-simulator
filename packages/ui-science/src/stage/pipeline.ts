@@ -1,6 +1,6 @@
 /** The render targets and the order of the passes. It knows nothing about atoms. */
 import {
-  AddEquation, type Camera, CustomBlending, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter,
+  AddEquation, type Camera, CustomBlending, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter,
   OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RawShaderMaterial, Scene, Vector2, Vector3,
   Vector4, GLSL3, type IUniform, type WebGLRenderer, WebGLRenderTarget,
 } from "three";
@@ -53,7 +53,7 @@ export class Pipeline {
     uCell: u(0.2), uSteps: u(96), uSigned: u(false), uLevel: u(0.05),
   };
   readonly light: Uniforms = {
-    uDepth: u(null), uProjection: u(new Matrix4()), uAlbedo: u(null), uNormal: u(null), uVisibility: u(null), uShadow: u(null),
+    uDepth: u(null), uProjection: u(new Matrix4()), uAlbedo: u(null), uMotion: u(null), uNormal: u(null), uVisibility: u(null), uShadow: u(null),
     uCameraWorld: u(new Matrix4()), uWorldToShadow: u(new Matrix4()), uVisibilitySize: u(new Vector2(1, 1)), uFog: this.fog,
     uRadius: u(1), uFogColor: u(new Vector3(0.006, 0.009, 0.018)), uFloor: u(0), uFloorY: u(0), uFloorCenter: u(new Vector3()),
     uTraced: u(false), uFloorExtent: u(1), uFootprint: u(new Vector2()), uBallCount: u(0), uBalls: u(Array.from({ length: MAX_FLOOR_BALLS }, () => new Vector4())),
@@ -72,7 +72,7 @@ export class Pipeline {
   private tracer: Tracer | null = null;
   private readonly renderer: WebGLRenderer;
   private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly gbuffer = target({ count: 2, depthBuffer: true, depthTexture: new DepthTexture(1, 1), magFilter: NearestFilter, minFilter: NearestFilter });
+  private readonly gbuffer = target({ count: 3, depthBuffer: true, depthTexture: new DepthTexture(1, 1), magFilter: NearestFilter, minFilter: NearestFilter });
   private readonly shadow = new WebGLRenderTarget(1, 1, { depthTexture: new DepthTexture(1, 1) });
   private readonly half = [target({ magFilter: NearestFilter, minFilter: NearestFilter }), target({ magFilter: NearestFilter, minFilter: NearestFilter })] as const;
   private readonly scene = target({ depthBuffer: true, magFilter: LinearFilter });
@@ -96,11 +96,14 @@ export class Pipeline {
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
+    // Atom numbers must come out exact.
+    this.gbuffer.textures[2]!.type = FloatType;
     // The light pass writes the depth of the G-buffer, so later passes are hidden by the atoms.
     this.passes.light.material.depthTest = true;
     this.passes.light.material.depthWrite = true;
     this.passes.light.material.depthFunc = 1; // always
     this.light["uAlbedo"]!.value = this.gbuffer.textures[0];
+    this.light["uMotion"]!.value = this.gbuffer.textures[2];
     for (const uniforms of [this.light, this.visibility]) {
       uniforms["uNormal"]!.value = this.gbuffer.textures[1];
       uniforms["uShadow"]!.value = this.shadow.depthTexture;
@@ -151,7 +154,7 @@ export class Pipeline {
   /** What rays are traced against; the next pictures with `trace` set use it. */
   setSpheres(spheres: Spheres): void {
     if (this.tracer === null) {
-      this.tracer = new Tracer(this.renderer, this.gbuffer.depthTexture!, this.gbuffer.textures[1]!);
+      this.tracer = new Tracer(this.renderer, this.gbuffer.depthTexture!, this.gbuffer.textures[1]!, this.gbuffer.textures[2]!);
       this.tracer.setSize(this.half[0].width, this.half[0].height);
     }
     this.tracer.setScene(spheres);

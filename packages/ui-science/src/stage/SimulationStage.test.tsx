@@ -108,3 +108,32 @@ it("gives every WebGL context back, also after many mounts", async () => {
   await expect.poll(() => container.querySelector("canvas")).not.toBeNull();
   expect(container.textContent).not.toContain("showing a flat view");
 });
+
+it("says how the atoms are drawn in a tooltip that the keyboard reaches", async () => {
+  const { container } = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} />));
+  const legend = container.querySelector<HTMLElement>('[aria-label="Legend"]')!;
+  const tip = document.getElementById(legend.getAttribute("aria-describedby")!)!;
+  expect(tip.textContent).toContain("Atoms drawn space filling (radius 0.55 σ)");
+  expect(getComputedStyle(tip).visibility).toBe("hidden");
+  legend.focus();
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}{Tab}");
+  expect(getComputedStyle(tip).visibility).toBe("visible");
+  expect(legend.getBoundingClientRect().width).toBeLessThanOrEqual(182);
+});
+
+it("puts legend and tools behind one button on a narrow stage", async () => {
+  const { container } = renderThemed(
+    <div style={{ width: 390, height: 480 }}><SimulationStage label="Test system" data={liquidData(0)} height={480} /></div>,
+  );
+  const open = button(container, "View");
+  const toolbar = () => container.querySelector<HTMLElement>('[role="toolbar"]')!;
+  expect(open.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  expect(open.getAttribute("aria-expanded")).toBe("false");
+  expect(toolbar().checkVisibility()).toBe(false);
+  await userEvent.click(open);
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  expect(toolbar().checkVisibility()).toBe(true);
+  await userEvent.keyboard("{Escape}");
+  expect(open.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(open);
+});

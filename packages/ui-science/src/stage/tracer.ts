@@ -1,6 +1,6 @@
 /** Feeds the ray tracer with the atoms and runs its passes on the G-buffer of the pipeline. */
 import {
-  DataTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera,
+  DataTexture, FloatType, GLSL3, HalfFloatType, Matrix4, Mesh, NearestFilter, OrthographicCamera,
   PlaneGeometry, RawShaderMaterial, RGBAFormat, Scene, Vector2, Vector3, Vector4, type Camera, type IUniform,
   type Texture, type WebGLRenderer, WebGLRenderTarget,
 } from "three";
@@ -26,11 +26,14 @@ export type Spheres = {
 
 const u = <T>(value: T) => ({ value });
 
-function data(values: Float32Array): DataTexture {
+/** `values` in a texture: the old one is filled again when it is large enough, as this runs every picture. */
+function data(values: Float32Array, old: DataTexture | undefined): DataTexture {
   const rows = Math.max(1, Math.ceil(values.length / 4 / WIDTH));
-  const full = new Float32Array(4 * WIDTH * rows);
-  full.set(values);
-  const texture = new DataTexture(full, WIDTH, rows, RGBAFormat, FloatType);
+  const fits = old !== undefined && old.image.height >= rows;
+  // Room to grow: the lists of the grid get longer and shorter from state to state.
+  const texture = fits ? old : new DataTexture(new Float32Array(4 * WIDTH * Math.ceil(rows * 1.3)), WIDTH, Math.ceil(rows * 1.3), RGBAFormat, FloatType);
+  if (!fits) old?.dispose();
+  (texture.image.data as Float32Array).set(values);
   texture.needsUpdate = true;
   return texture;
 }
@@ -50,11 +53,11 @@ export class Tracer {
   private readonly gather;
   private readonly denoise;
 
-  constructor(renderer: WebGLRenderer, depth: Texture, normal: Texture) {
+  constructor(renderer: WebGLRenderer, depth: Texture, normal: Texture, motion: Texture) {
     this.renderer = renderer;
     const options = { depthBuffer: false, type: HalfFloatType, magFilter: NearestFilter, minFilter: NearestFilter } as const;
     this.raw = new WebGLRenderTarget(1, 1, options);
-    const history = () => new WebGLRenderTarget(1, 1, { ...options, count: 2, magFilter: LinearFilter, minFilter: LinearFilter });
+    const history = () => new WebGLRenderTarget(1, 1, { ...options, count: 2 });
     this.history = [history(), history()];
     this.smooth = [new WebGLRenderTarget(1, 1, options), new WebGLRenderTarget(1, 1, options)];
     const list = <T>(make: () => T) => Array.from({ length: MAX_CAPSULES }, make);
@@ -62,14 +65,14 @@ export class Tracer {
       uDepth: u(depth), uNormal: u(normal), uProjection: u(new Matrix4()), uSpheres: u(null), uSurfaces: u(null), uCells: u(null),
       uItems: u(null), uGridOrigin: u(new Vector3()), uCell: u(1), uDims: u(new Vector3(1, 1, 1)), uCapsules: u(0),
       uCapA: u(list(() => new Vector4())), uCapB: u(list(() => new Vector4())), uCapColor: u(list(() => new Vector3())),
-      uCameraWorld: u(new Matrix4()), uFrame: u(0),
+      uCameraWorld: u(new Matrix4()), uFrame: u(0), uShadowRays: u(1),
     });
     this.gather = this.pass(GATHER_FRAGMENT, {
-      uDepth: u(depth), uProjection: u(new Matrix4()), uInput: u(this.raw.texture), uHistory: u(null), uHistoryInfo: u(null),
+      uDepth: u(depth), uProjection: u(new Matrix4()), uMotion: u(motion), uInput: u(this.raw.texture), uHistory: u(null), uHistoryInfo: u(null),
       uCameraWorld: u(new Matrix4()), uBefore: u(new Matrix4()), uWeight: u(1), uRadius: u(1),
     });
     this.denoise = this.pass(DENOISE_FRAGMENT, {
-      uDepth: u(depth), uNormal: u(normal), uProjection: u(new Matrix4()), uInput: u(null), uHistoryInfo: u(null),
+      uDepth: u(depth), uNormal: u(normal), uMotion: u(motion), uProjection: u(new Matrix4()), uInput: u(null), uHistoryInfo: u(null),
       uStep: u(new Vector2()), uRadius: u(1),
     });
   }
@@ -108,8 +111,7 @@ export class Tracer {
       surfaces[4 * i + 3] = s.open === null ? 1 : s.open[4 * i + 3]!;
     }
     const grid = buildGrid(s.positions, s.radius);
-    for (const t of this.textures) t.dispose();
-    this.textures = [data(spheres), data(surfaces), data(grid.cells), data(grid.items)];
+    this.textures = [spheres, surfaces, grid.cells, grid.items].map((values, i) => data(values, this.textures[i]));
     const to = this.trace.uniforms;
     ["uSpheres", "uSurfaces", "uCells", "uItems"].forEach((name, i) => (to[name]!.value = this.textures[i]));
     (to["uGridOrigin"]!.value as Vector3).set(...grid.origin);
@@ -140,6 +142,8 @@ export class Tracer {
     for (const pass of [this.trace, this.gather, this.denoise]) (pass.uniforms["uProjection"]!.value as Matrix4).copy(camera.projectionMatrix);
     (t["uCameraWorld"]!.value as Matrix4).copy(camera.matrixWorld);
     t["uFrame"]!.value = this.frame;
+    // While things move there is little history: spend more on the shadows, which the eye follows.
+    t["uShadowRays"]!.value = weight > 0 && weight < 1 ? 3 : 1;
     this.draw(this.trace, this.raw);
 
     const next = 1 - this.latest;

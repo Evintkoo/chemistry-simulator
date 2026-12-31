@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { STOPS } from "./colormap.ts";
 import { material, shownHex } from "./look.ts";
 import { type ColorMode, DEFAULT_OPTIONS, StageEngine, type Surface, type ViewOptions } from "./engine.ts";
@@ -13,6 +13,8 @@ import "./stage.css";
 
 const ABOUT = "Atoms have no surface or color in reality. Size and color show the element or a value; light, shadow and focus only help you see depth.";
 const QUALITY_KEY = "bsim-stage-quality";
+/** Narrower stages put the legend and the view tools behind one button; the same width is in stage.css. */
+const NARROW = 600;
 
 /** The colors of the ramp as a lit ball shows them, so that the legend matches the picture. */
 const rampCss = () => `linear-gradient(to right, ${STOPS.map((stop) => shownHex(stop, material(0))).join(", ")})`;
@@ -69,6 +71,9 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     setOptions(next);
   };
   const readout = useRef<HTMLOutputElement>(null);
+  const [menu, setMenu] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const tipId = useId();
   const low = useRef<HTMLSpanElement>(null);
   const high = useRef<HTMLSpanElement>(null);
 
@@ -126,6 +131,8 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     const size = () => {
       const { width, height } = host.getBoundingClientRect();
       created.setSize(width, height, Math.min(devicePixelRatio, 2));
+      // The tools lie along the bottom; a wide stage also has the legend in the lower left corner.
+      created.setInsets({ bottom: 56, side: width >= NARROW ? 200 : 0 });
     };
     size();
     const resized = new ResizeObserver(size);
@@ -229,6 +236,12 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     pick([next]);
   };
   const keyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && menu) {
+      e.preventDefault();
+      setMenu(false);
+      menuButton.current?.focus();
+      return;
+    }
     if (view === null || e.ctrlKey || e.metaKey || e.altKey || e.target !== root.current) return;
     const keys: Record<string, () => void> = {
       ArrowLeft: () => view.orbit(-0.15, 0),
@@ -249,6 +262,10 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     e.preventDefault();
     action();
   };
+
+  // Which size is drawn is not to be read off the picture.
+  const sizeNote = flat || model === null || model.box === null ? "" : `${options.atoms === "small" ? "Atoms drawn small" : "Atoms drawn space filling"}${
+    model.unit === "σ" ? ` (radius ${options.atoms === "small" ? PARTICLE_RADIUS : PARTICLE_FILLED} σ)` : ""}. `;
 
   const molecular = model !== null && (model.field !== null || model.unit === "bohr" || model.unit === "angstrom") && model.box === null;
   const swatches = model === null ? [] : species(model, flat);
@@ -276,7 +293,12 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
       <output ref={readout} className="bsim-readout bsim-panel" aria-live="polite" />
       {model !== null && (
         <>
-          <div className="bsim-legend bsim-panel">
+          <button ref={menuButton} type="button" className="bsim-menu bsim-panel" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            View
+          </button>
+          <div className="bsim-views" data-open={menu || undefined}>
+          <div className="bsim-legend bsim-panel" tabIndex={0} role="group" aria-label="Legend" aria-describedby={tipId}>
+            <p id={tipId} role="tooltip" className="bsim-tip">{sizeNote}{ABOUT}</p>
             {mode === "scalar" && model.scalarName !== null ? (
               <figure aria-label={`Color shows ${SCALAR_NAMES[model.scalarName].toLowerCase()}`}>
                 <figcaption>{SCALAR_NAMES[model.scalarName]}</figcaption>
@@ -297,12 +319,6 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                   ))}
                 </ul>
               )
-            )}
-            {!flat && model.box !== null && (
-              <p className="bsim-scale">
-                {options.atoms === "small" ? "Atoms drawn small" : "Atoms drawn space filling"}
-                {model.unit === "σ" ? ` (radius ${options.atoms === "small" ? PARTICLE_RADIUS : PARTICLE_FILLED} σ)` : ""}
-              </p>
             )}
             {field !== null && !field.signed && options.cloud === "cloud" && (
               <figure aria-label="Electron density, denser is brighter and more solid">
@@ -384,16 +400,17 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                       <span>Motion trails</span>
                     </label>
                   )}
-                  <p>{ABOUT}</p>
+                  <p>{sizeNote}{ABOUT}</p>
                 </div>
               </details>
             )}
             <button type="button" onClick={() => view?.fit()}>Reset view</button>
             <button type="button" onClick={fullScreen}>Full screen</button>
           </div>
+          </div>
         </>
       )}
-      <span className="bsim-hidden">{ABOUT}</span>
+      <span className="bsim-hidden">{sizeNote}{ABOUT}</span>
       {flat && <p className="bsim-note bsim-panel">3D graphics are not available, showing a flat view.</p>}
     </div>
   );

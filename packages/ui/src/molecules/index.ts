@@ -21,3 +21,4 @@ export * from "./StatTile.tsx";
 export * from "./Panel.tsx";
 export * from "./TransportBar.tsx";
 export * from "./SliderField.tsx";
+export * from "./Stepper.tsx";

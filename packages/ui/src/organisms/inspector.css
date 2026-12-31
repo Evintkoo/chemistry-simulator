@@ -1,0 +1,9 @@
+.ui-inspector { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.ui-inspector-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-4); }
+.ui-inspector > * + * { border-top: 1px solid var(--border); }
+.ui-inspector-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ui-inspector-section h2, .ui-inspector-section summary { margin: 0; font-size: var(--type-3); font-weight: 600; line-height: 1.2; color: var(--ink); }
+details.ui-inspector-section > summary { min-height: 32px; display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+details.ui-inspector-section > summary::before { content: "▸"; color: var(--ink-muted); }
+details.ui-inspector-section[open] > summary::before { content: "▾"; }
+@media (pointer: coarse) { details.ui-inspector-section > summary { min-height: 44px; } }

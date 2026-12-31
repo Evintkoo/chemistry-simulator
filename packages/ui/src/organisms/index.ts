@@ -12,3 +12,4 @@ export * from "./SettingsPanel.tsx";
 export * from "./ReferencePanel.tsx";
 export * from "./ScientificStudyPanel.tsx";
 export * from "./DomainInspector.tsx";
+export * from "./Inspector.tsx";

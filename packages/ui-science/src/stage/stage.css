@@ -32,6 +32,8 @@
   padding: 8px 12px;
   backdrop-filter: blur(8px);
 }
+.bsim-tools { backdrop-filter: none; background: rgb(14 19 32 / 0.86); }
+.bsim-options > div { background: #0e1320; }
 .bsim-overlay { position: absolute; inset: 12px 12px auto 12px; pointer-events: none; }
 .bsim-overlay > * { pointer-events: auto; }
 .bsim-legend { left: 12px; bottom: 12px; display: flex; gap: 16px; max-width: calc(100% - 24px); }
@@ -60,6 +62,15 @@
 .bsim-tools select { background: #131a2b; border-color: var(--stage-line); }
 .bsim-tools button:hover { background: rgb(148 170 224 / 0.16); }
 .bsim-tools button[aria-pressed="true"] { border-color: var(--stage-accent); color: var(--stage-accent); }
+.bsim-options { position: relative; }
+.bsim-options summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; min-height: 20px; }
+.bsim-options summary::-webkit-details-marker { display: none; }
+.bsim-options summary:hover, .bsim-options[open] summary { background: rgb(148 170 224 / 0.16); }
+.bsim-options > div { right: 0; bottom: calc(100% + 8px); width: 250px; display: grid; gap: 8px; }
+.bsim-options label { justify-content: space-between; padding: 0; }
+.bsim-options label:has(input) { justify-content: flex-start; }
+.bsim-options p { margin: 0; color: var(--stage-muted); font-size: 12px; line-height: 1.4; }
+.bsim-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bsim-tools :focus-visible { outline: 2px solid var(--stage-accent); outline-offset: 1px; }
 @media (pointer: coarse) { .bsim-tools button, .bsim-tools select { min-height: 44px; } }
 

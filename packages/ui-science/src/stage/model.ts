@@ -3,7 +3,8 @@ import { speciesColor } from "@bstudio/design-tokens";
 import type { Grid } from "../fields/marchingTetrahedra.ts";
 import { findBonds } from "./bonds.ts";
 import { hexRgb } from "./colormap.ts";
-import { BOHR_PER_ANGSTROM, element, elementBySymbol } from "./elements.ts";
+import { atomicNumber, BOHR_PER_ANGSTROM, element } from "./elements.ts";
+import { material } from "./look.ts";
 import type { StageData, StageStyle, Vec3 } from "./types.ts";
 
 export type Model = {
@@ -15,6 +16,8 @@ export type Model = {
   readonly radius: Float32Array;
   /** [N,3] species colors. */
   readonly colors: Float32Array;
+  /** [N,2] roughness and metalness. */
+  readonly material: Float32Array;
   readonly scalar: ArrayLike<number> | null;
   readonly scalarName: "speed" | "energy" | "force" | null;
   /** Side lengths of a periodic orthorhombic cell, for wrapping and distances. */
@@ -46,6 +49,15 @@ function uniform(count: number, color: string): Float32Array {
   return colors;
 }
 
+function materials(numbers: readonly number[]): Float32Array {
+  const out = new Float32Array(2 * numbers.length);
+  numbers.forEach((z, i) => {
+    const m = material(z);
+    out.set([m.roughness, m.metalness], 2 * i);
+  });
+  return out;
+}
+
 function molecule(
   atoms: readonly { z: number; position: Vec3 }[],
   perAngstrom: number,
@@ -66,6 +78,7 @@ function molecule(
   });
   return {
     count, positions, radius, colors, unit,
+    material: materials(atoms.map((a) => a.z)),
     ids: null,
     labels: atoms.map((a) => element(a.z).symbol),
     scalar: null, scalarName: null, box: null, edges: null,
@@ -111,7 +124,8 @@ export function toModel(data: StageData, style?: StageStyle): Model {
     data.atoms.forEach((a, i) => {
       positions.set(a.position, 3 * i);
       radius[i] = a.radius;
-      colors.set(hexRgb(elementBySymbol(a.species)?.color ?? speciesColor(a.colorIndex)), 3 * i);
+      const z = atomicNumber(a.species);
+      colors.set(hexRgb(z === 0 ? speciesColor(a.colorIndex) : element(z).color), 3 * i);
     });
     const [a, b, c] = data.cell ?? [];
     const box: Vec3 | null = a && b && c && a[1] === 0 && a[2] === 0 && b[0] === 0 && b[2] === 0 && c[0] === 0 && c[1] === 0
@@ -119,6 +133,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
       : null;
     return {
       count, positions, radius, colors,
+      material: materials(data.atoms.map((a) => atomicNumber(a.species))),
       ids: data.atoms.map((x) => x.id),
       labels: data.atoms.map((x) => x.species),
       scalar: null, scalarName: null, box, edges: data.cell,
@@ -131,13 +146,14 @@ export function toModel(data: StageData, style?: StageStyle): Model {
   const count = positions.length / 3;
   const box = data.kind === "trajectory" ? data.cell : (live?.header.cell ?? null);
   const species = data.kind === "trajectory" ? data.species : undefined;
-  const known = species?.map((s) => elementBySymbol(s));
+  const numbers = species?.map(atomicNumber);
   let colors = uniform(count, PARTICLE_COLOR);
   if (species !== undefined) {
     const names = [...new Set(species)];
     colors = new Float32Array(3 * count);
     species.forEach((s, i) => {
-      colors.set(hexRgb(known?.[i]?.color ?? (names.length > 1 ? speciesColor(names.indexOf(s)) : PARTICLE_COLOR)), 3 * i);
+      const z = numbers![i]!;
+      colors.set(hexRgb(z !== 0 ? element(z).color : names.length > 1 ? speciesColor(names.indexOf(s)) : PARTICLE_COLOR), 3 * i);
     });
   }
   return {
@@ -147,6 +163,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
     labels: species ?? null,
     radius: new Float32Array(count).fill(PARTICLE_RADIUS),
     colors,
+    material: materials(numbers ?? new Array<number>(count).fill(0)),
     scalar: (data.kind === "trajectory" ? data.scalar : live?.arrays["scalar"]) ?? null,
     scalarName: (data.kind === "trajectory" ? data.scalarName : live?.header.scalar_name) ?? null,
     box,

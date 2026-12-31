@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { gradientCss } from "./colormap.ts";
-import { type ColorMode, StageEngine, type Surface } from "./engine.ts";
+import { STOPS } from "./colormap.ts";
+import { material, shownHex } from "./look.ts";
+import { type ColorMode, DEFAULT_OPTIONS, StageEngine, type Surface, type ViewOptions } from "./engine.ts";
 import { FlatView, type StageView } from "./flat.ts";
 import { measure } from "./measure.ts";
 import { type Model, toModel } from "./model.ts";
@@ -10,17 +11,30 @@ import { useStable } from "./useStable.ts";
 import { useSurfaces } from "./useSurfaces.ts";
 import "./stage.css";
 
+const ABOUT = "Atoms have no surface or color in reality. Size and color show the element or a value; light, shadow and focus only help you see depth.";
+const QUALITY_KEY = "bsim-stage-quality";
+
+/** The colors of the ramp as a lit ball shows them, so that the legend matches the picture. */
+const rampCss = () => `linear-gradient(to right, ${STOPS.map((stop) => shownHex(stop, material(0))).join(", ")})`;
+
+function storedQuality(): ViewOptions["quality"] {
+  const stored = localStorage.getItem(QUALITY_KEY);
+  return stored === "high" || stored === "balanced" || stored === "fast" ? stored : "auto";
+}
+
 const SCALAR_NAMES = { speed: "Speed", energy: "Energy", force: "Force" } as const;
 const NONE: readonly number[] = [];
 
 const short = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toPrecision(3));
 const rgb = (c: ArrayLike<number>, at: number) => `rgb(${[0, 1, 2].map((d) => Math.round(c[at + d]! * 255)).join(",")})`;
 
-/** One swatch per species label. */
-function species(model: Model): { label: string; color: string }[] {
+/** One swatch per species label, in the color a lit ball really shows. */
+function species(model: Model, flat: boolean): { label: string; color: string }[] {
   const seen = new Map<string, string>();
   model.labels?.forEach((label, i) => {
-    if (!seen.has(label)) seen.set(label, rgb(model.colors, 3 * i));
+    if (seen.has(label)) return;
+    const c = [model.colors[3 * i]!, model.colors[3 * i + 1]!, model.colors[3 * i + 2]!] as const;
+    seen.set(label, flat ? rgb(model.colors, 3 * i) : shownHex(c, { roughness: model.material[2 * i]!, metalness: model.material[2 * i + 1]! }));
   });
   return [...seen].map(([label, color]) => ({ label, color }));
 }
@@ -48,6 +62,12 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
   const [choice, setChoice] = useState<ColorMode | null>(null);
   const [style, setStyle] = useState<StageStyle | undefined>(p.style);
   const [own, setOwn] = useState<readonly number[]>(NONE);
+  const [options, setOptions] = useState<ViewOptions>(() => ({ ...DEFAULT_OPTIONS, quality: storedQuality() }));
+  const change = (patch: Partial<ViewOptions>) => {
+    const next = { ...options, ...patch };
+    localStorage.setItem(QUALITY_KEY, next.quality);
+    setOptions(next);
+  };
   const readout = useRef<HTMLOutputElement>(null);
   const low = useRef<HTMLSpanElement>(null);
   const high = useRef<HTMLSpanElement>(null);
@@ -105,9 +125,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     }
     const size = () => {
       const { width, height } = host.getBoundingClientRect();
-      // Large systems and large screens trade some sharpness for frame rate.
-      const cap = width * height > 900_000 || (latest.current.model?.count ?? 0) > 5000 ? 1.5 : 2;
-      created.setSize(width, height, Math.min(devicePixelRatio, cap));
+      created.setSize(width, height, Math.min(devicePixelRatio, 2));
     };
     size();
     const resized = new ResizeObserver(size);
@@ -130,6 +148,10 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
   }, [flat, refresh]);
 
   useEffect(() => {
+    view?.setOptions(options);
+  }, [view, options]);
+
+  useEffect(() => {
     if (view !== null && model !== null) view.setModel(model, mode);
   }, [view, model, mode]);
 
@@ -140,7 +162,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
   }, [view, picked, model, refresh]);
 
   const apply = useMemo(() => (view === null || flat ? null : (s: readonly Surface[]) => view.setSurfaces(s)), [view, flat]);
-  useSurfaces(model?.field ?? null, apply);
+  useSurfaces(options.cloud === "surfaces" ? (model?.field ?? null) : null, apply);
 
   const captureRef = p.captureRef;
   useEffect(() => {
@@ -229,8 +251,9 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
   };
 
   const molecular = model !== null && (model.field !== null || model.unit === "bohr" || model.unit === "angstrom") && model.box === null;
-  const swatches = model === null ? [] : species(model);
-  const levels = model?.field && !flat ? surfaceLevels(model.field.signed, model.field.iso) : [];
+  const swatches = model === null ? [] : species(model, flat);
+  const field = flat ? null : (model?.field ?? null);
+  const levels = field !== null && (options.cloud === "surfaces" || field.signed) ? surfaceLevels(field.signed, field.iso) : [];
 
   return (
     <div
@@ -257,7 +280,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
             {mode === "scalar" && model.scalarName !== null ? (
               <figure aria-label={`Color shows ${SCALAR_NAMES[model.scalarName].toLowerCase()}`}>
                 <figcaption>{SCALAR_NAMES[model.scalarName]}</figcaption>
-                <div className="bsim-ramp" style={{ background: gradientCss() }} />
+                <div className="bsim-ramp" style={{ background: rampCss() }} />
                 <div className="bsim-range num">
                   <span ref={low} />
                   <span ref={high} />
@@ -274,6 +297,17 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                   ))}
                 </ul>
               )
+            )}
+            {field !== null && !field.signed && options.cloud === "cloud" && (
+              <figure aria-label="Electron density, denser is brighter and more solid">
+                <figcaption>Electron density</figcaption>
+                <div className="bsim-ramp" style={{ background: "linear-gradient(to right, rgb(20 40 90 / 0.5), #3f74d8, #4cc6c4, #e4ded4)" }} />
+                <div className="bsim-range num">
+                  <span>0.02</span>
+                  <span>0.15</span>
+                  <span>1 per bohr³</span>
+                </div>
+              </figure>
             )}
             {levels.length > 0 && (
               <ul aria-label="Surfaces">
@@ -301,11 +335,50 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                 Bonds
               </button>
             )}
+            {!flat && (
+              <details className="bsim-options">
+                <summary>Options</summary>
+                <div className="bsim-panel">
+                  {model.field !== null && (
+                    <label>
+                      <span>Electron cloud as</span>
+                      <select value={options.cloud} onChange={(e) => change({ cloud: e.target.value as ViewOptions["cloud"] })}>
+                        <option value="cloud">Cloud</option>
+                        <option value="surfaces">Surfaces</option>
+                      </select>
+                    </label>
+                  )}
+                  <label>
+                    <span>Quality</span>
+                    <select value={options.quality} onChange={(e) => change({ quality: e.target.value as ViewOptions["quality"] })}>
+                      <option value="auto">Automatic</option>
+                      <option value="high">High</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="fast">Fast</option>
+                    </select>
+                  </label>
+                  {molecular && (
+                    <label>
+                      <input type="checkbox" checked={options.floor} onChange={(e) => change({ floor: e.target.checked })} />
+                      <span>Floor</span>
+                    </label>
+                  )}
+                  {model.box !== null && (
+                    <label>
+                      <input type="checkbox" checked={options.trails} onChange={(e) => change({ trails: e.target.checked })} />
+                      <span>Motion trails</span>
+                    </label>
+                  )}
+                  <p>{ABOUT}</p>
+                </div>
+              </details>
+            )}
             <button type="button" onClick={() => view?.fit()}>Reset view</button>
             <button type="button" onClick={fullScreen}>Full screen</button>
           </div>
         </>
       )}
+      <span className="bsim-hidden">{ABOUT}</span>
       {flat && <p className="bsim-note bsim-panel">3D graphics are not available, showing a flat view.</p>}
     </div>
   );

@@ -1,25 +1,38 @@
-/** The three.js renderer of the stage. It owns the frame loop; React only hands it data. */
+/** The 3D stage: it holds the state, the camera and the frame loop. React only hands it data. */
 import type { Mesh as SurfaceMesh } from "@bstudio/contracts";
 import {
-  AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, CylinderGeometry, DepthTexture, DoubleSide,
-  DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LineBasicMaterial, LineSegments, Mesh,
-  OneMinusSrcAlphaFactor, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SrcAlphaFactor,
-  Vector2, WebGLRenderer, WebGLRenderTarget,
+  AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, GLSL3, type InstancedBufferAttribute,
+  type InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RawShaderMaterial, Vector3,
+  Vector4, WebGLRenderer,
 } from "three";
 import { basis, type Camera, fitCamera, FOV, pan, rotate, zoom } from "./camera.ts";
+import { Cloud } from "./cloud.ts";
 import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
+import { bondGeometry, sphereGeometry } from "./geometry.ts";
+import { albedoFor, LIGHT, material, type Material } from "./look.ts";
 import { pickAtom, separation } from "./measure.ts";
 import { extent, type Model, outline } from "./model.ts";
 import { frameInterval, glideTime, moveAtoms, planMotion } from "./motion.ts";
+import { MAX_FLOOR_BALLS, Pipeline } from "./pipeline.ts";
+import { createGovernor, type Level, startLevel } from "./quality.ts";
+import { Ribbons, type Segment } from "./ribbons.ts";
 import {
-  BOND_FRAGMENT, BOND_VERTEX, CELL_FRAGMENT, CELL_VERTEX, COMPOSITE_FRAGMENT, OCCLUSION_FRAGMENT, SCREEN_VERTEX, SPHERE_FRAGMENT, SPHERE_VERTEX, SURFACE_FRAGMENT,
-  SURFACE_VERTEX,
+  BOND_FRAGMENT, BOND_SHADOW_FRAGMENT, BOND_VERTEX, SPHERE_FRAGMENT, SPHERE_SHADOW_FRAGMENT, SPHERE_VERTEX,
+  SURFACE_FRAGMENT, SURFACE_VERTEX,
 } from "./shaders.ts";
+import { fastAtoms, TRAIL_STATES, trailSegments } from "./trails.ts";
 
 export type Surface = { readonly mesh: SurfaceMesh; readonly color: string; readonly opacity: number };
 export type ColorMode = "species" | "scalar";
+export type ViewOptions = {
+  /** How the field of a molecule is shown. */
+  cloud: "cloud" | "surfaces";
+  floor: boolean;
+  trails: boolean;
+  quality: "auto" | Level;
+};
+export const DEFAULT_OPTIONS: ViewOptions = { cloud: "cloud", floor: true, trails: false, quality: "auto" };
 
-const BACKGROUND = [0.035, 0.047, 0.078] as const;
 const IDLE_AFTER_MS = 6000;
 const ORBIT_RADIANS_PER_MS = 0.00005;
 
@@ -30,6 +43,29 @@ export type EngineOptions = {
   /** Slow turning while nobody touches the view. */
   idleOrbit?: boolean;
 };
+
+const albedos = new Map<string, readonly [number, number, number]>();
+function albedo(r: number, g: number, b: number, m: Material): readonly [number, number, number] {
+  const key = `${r},${g},${b},${m.roughness},${m.metalness}`;
+  let found = albedos.get(key);
+  if (found === undefined) albedos.set(key, (found = albedoFor([r, g, b], m)));
+  return found;
+}
+
+/** The albedos of the colormap in 128 steps, so that thousands of atoms can be recolored each frame. */
+let ramp: Float32Array | null = null;
+function rampAlbedos(): Float32Array {
+  if (ramp !== null) return ramp;
+  const color = new Float32Array(3);
+  ramp = new Float32Array(3 * 128);
+  for (let i = 0; i < 128; i += 1) {
+    writeColor(i / 127, color, 0);
+    ramp.set(albedoFor([color[0]!, color[1]!, color[2]!], material(0)), 3 * i);
+  }
+  return ramp;
+}
+
+type Instanced = Mesh<InstancedBufferGeometry, RawShaderMaterial>;
 
 export class StageEngine {
   readonly canvas: HTMLCanvasElement;
@@ -44,24 +80,20 @@ export class StageEngine {
 
   private readonly options: EngineOptions;
   private readonly renderer: WebGLRenderer;
+  private readonly pipeline: Pipeline;
   private readonly three = new PerspectiveCamera(FOV, 1, 0.1, 1000);
-  private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly opaque = new Scene();
-  private readonly composite = new Scene();
-  private readonly occlusion = new Scene();
-  private readonly occlusionTarget = new WebGLRenderTarget(1, 1, { depthBuffer: false });
-  private readonly over = new Scene();
-  private readonly target: WebGLRenderTarget;
-  private readonly uniforms = { uBackground: { value: new Color().setRGB(...BACKGROUND) }, uFog: { value: new Vector2(0, 1) } };
-  private readonly compositeUniforms;
-  private readonly sphereMaterial: ShaderMaterial;
-  private readonly bondMaterial: ShaderMaterial;
-  private spheres: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
-  private bonds: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
-  private cell: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null;
-  private readonly cellMaterial: ShaderMaterial;
-  private lines: LineSegments | null = null;
-  private surfaces: Mesh<BufferGeometry, ShaderMaterial>[] = [];
+  private readonly governor = createGovernor("high");
+  private readonly materials;
+  private readonly cloud: Cloud;
+  private readonly cell: Ribbons;
+  private readonly trail: Ribbons;
+  private readonly lines: Ribbons;
+  private view: ViewOptions = DEFAULT_OPTIONS;
+  private spheres: [Instanced, Instanced] | null = null;
+  private bonds: [Instanced, Instanced] | null = null;
+  private surfaces: Mesh<BufferGeometry, RawShaderMaterial>[] = [];
+  private history: Float32Array[] = [];
+  private fast: number[] = [];
   private from = new Float32Array(0);
   private delta = new Float32Array(0);
   private movedAt = 0;
@@ -70,6 +102,7 @@ export class StageEngine {
   private arrivedAt = 0;
   private fitted = 10;
   private radius = 1;
+  private center = new Vector3();
   private size = { width: 1, height: 1, ratio: 1 };
   private selected = new Set<number>();
   private picked: readonly number[] = [];
@@ -80,45 +113,31 @@ export class StageEngine {
   private visible = true;
   private readonly calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /** Throws when WebGL2 is not available. */
+  /** Throws when WebGL2 with float render targets is not available. */
   constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
     this.canvas = canvas;
     this.options = options;
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
     this.renderer.autoClear = false;
-    this.target = new WebGLRenderTarget(1, 1, { samples: 4, depthTexture: new DepthTexture(1, 1) });
-    this.sphereMaterial = new ShaderMaterial({
-      uniforms: this.uniforms, vertexShader: SPHERE_VERTEX, fragmentShader: SPHERE_FRAGMENT, alphaToCoverage: true,
-    });
-    this.bondMaterial = new ShaderMaterial({
-      uniforms: { ...this.uniforms, uBondRadius: { value: 0.2 } }, vertexShader: BOND_VERTEX, fragmentShader: BOND_FRAGMENT,
-    });
-    this.cellMaterial = new ShaderMaterial({
-      uniforms: { uFog: this.uniforms.uFog, uRodRadius: { value: 0.01 } },
-      vertexShader: CELL_VERTEX, fragmentShader: CELL_FRAGMENT, transparent: true, depthWrite: false,
-    });
-    this.compositeUniforms = {
-      uOcclusionMap: { value: this.occlusionTarget.texture },
-      uColorMap: { value: this.target.texture },
-      uDepthMap: { value: this.target.depthTexture },
-      uBackground: this.uniforms.uBackground,
-      uSize: { value: new Vector2(1, 1) },
-      uNear: { value: 0.1 },
-      uFar: { value: 1000 },
-      uRadius: { value: 0.4 },
-      uPixels: { value: 1 },
+    if (!this.renderer.extensions.has("EXT_color_buffer_float")) {
+      this.renderer.dispose();
+      throw new Error("float render targets are not supported");
+    }
+    this.pipeline = new Pipeline(this.renderer);
+    const raw = (vertexShader: string, fragmentShader: string, uniforms = {}) =>
+      new RawShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms });
+    const bondRadius = { value: 0.2 };
+    this.materials = {
+      sphere: raw(SPHERE_VERTEX, SPHERE_FRAGMENT),
+      sphereShadow: raw(SPHERE_VERTEX, SPHERE_SHADOW_FRAGMENT),
+      bond: raw(BOND_VERTEX, BOND_FRAGMENT, { uBondRadius: bondRadius }),
+      bondShadow: raw(BOND_VERTEX, BOND_SHADOW_FRAGMENT, { uBondRadius: bondRadius }),
     };
-    const screen = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
-      uniforms: this.compositeUniforms, vertexShader: SCREEN_VERTEX, fragmentShader: COMPOSITE_FRAGMENT, depthFunc: 1,
-    }));
-    screen.frustumCulled = false;
-    this.composite.add(screen);
-    const shade = new Mesh(screen.geometry, new ShaderMaterial({
-      uniforms: this.compositeUniforms, vertexShader: SCREEN_VERTEX, fragmentShader: OCCLUSION_FRAGMENT,
-      depthTest: false, depthWrite: false,
-    }));
-    shade.frustumCulled = false;
-    this.occlusion.add(shade);
+    const shared = { size: this.pipeline.size, fog: this.pipeline.fog };
+    this.cloud = new Cloud(this.pipeline.cloud);
+    this.cell = new Ribbons(this.pipeline.over, shared, { color: [0.24, 0.33, 0.62], depthTest: true, fade: 0.78 });
+    this.trail = new Ribbons(this.pipeline.over, shared, { color: [0.75, 0.85, 1.0], depthTest: true, fade: 0.5 });
+    this.lines = new Ribbons(this.pipeline.over, shared, { color: [1.2, 0.75, 0.08], depthTest: false, fade: 0 });
     canvas.addEventListener("webglcontextlost", this.lost);
   }
 
@@ -127,16 +146,38 @@ export class StageEngine {
     this.options.onLost?.();
   };
 
+  /** The level of detail now in use. */
+  get level(): Level {
+    return this.view.quality === "auto" ? this.governor.level : this.view.quality;
+  }
+
+  setOptions(view: ViewOptions): void {
+    this.view = view;
+    this.resize();
+    this.applyField();
+    this.applyFloor();
+    this.drawTrails();
+    this.invalidate();
+  }
+
   setSize(width: number, height: number, ratio: number): void {
     if (width < 1 || height < 1) return;
     this.size = { width, height, ratio };
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
-    this.target.setSize(Math.round(width * ratio), Math.round(height * ratio));
-    this.occlusionTarget.setSize(Math.ceil((width * ratio) / 2), Math.ceil((height * ratio) / 2));
-    this.compositeUniforms.uSize.value.set(width * ratio, height * ratio);
     this.three.aspect = width / height;
+    this.resize();
     this.invalidate();
+  }
+
+  private resize(): void {
+    const { width, height, ratio } = this.size;
+    this.pipeline.level = this.level;
+    this.pipeline.setSize(width, height, ratio);
+    const scale = this.pipeline.size.value.x / width;
+    this.cell.width = 0.9 * scale;
+    this.trail.width = 2.2 * scale;
+    this.lines.width = 1.8 * scale;
   }
 
   /** Stops the loop while the stage is off screen. */
@@ -158,11 +199,15 @@ export class StageEngine {
       this.duration = 0;
       this.interval = 0;
       this.range = null;
+      this.history = [];
       this.selected = new Set();
       this.picked = [];
+      this.governor.reset(startLevel(model.count, this.size.width * this.size.height));
+      this.resize();
       this.fit();
       this.buildAtoms(model);
     } else if (model.positions !== previous.positions) {
+      this.history = [...this.history.slice(1 - TRAIL_STATES), previous.positions.slice()];
       this.from = this.positions.slice();
       const gap = now - this.arrivedAt;
       this.interval = frameInterval(this.interval, gap);
@@ -172,9 +217,11 @@ export class StageEngine {
       moveAtoms(this.from, this.delta, this.duration === 0 ? 1 : 0, this.positions, model.box);
     }
     this.arrivedAt = now;
+    this.fast = fastAtoms(model.count, model.scalarName === "speed" ? model.scalar : null);
     this.buildBonds(model);
     this.paint(mode);
     this.uploadPositions();
+    this.applyField(now);
     this.invalidate();
   }
 
@@ -184,8 +231,10 @@ export class StageEngine {
     const { center, radius } = extent(this.model);
     const { points, pad } = outline(this.model);
     this.radius = radius;
+    this.center.set(...center);
     this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 1);
     this.fitted = this.camera.distance;
+    this.applyFloor();
     this.invalidate();
   }
 
@@ -213,17 +262,29 @@ export class StageEngine {
   /** Recolors by species or by the model's scalar. */
   paint(mode: ColorMode): void {
     const model = this.model;
-    const attribute = this.spheres?.geometry.getAttribute("iColor") as InstancedBufferAttribute | undefined;
+    const attribute = this.spheres?.[0].geometry.getAttribute("iColor") as InstancedBufferAttribute | undefined;
     if (model === null || attribute === undefined) return;
     const colors = attribute.array as Float32Array;
     if (mode === "scalar" && model.scalar !== null) {
       this.range = easeRange(this.range, scalarRange(model.scalar));
       const [low, high] = this.range;
-      for (let i = 0; i < model.count; i += 1) writeColor((model.scalar[i]! - low) / (high - low), colors, 3 * i);
+      const table = rampAlbedos();
+      for (let i = 0; i < model.count; i += 1) {
+        const t = (model.scalar[i]! - low) / (high - low);
+        const at = 3 * Math.round(127 * Math.min(Math.max(Number.isFinite(t) ? t : 0, 0), 1));
+        colors[3 * i] = table[at]!;
+        colors[3 * i + 1] = table[at + 1]!;
+        colors[3 * i + 2] = table[at + 2]!;
+      }
     } else {
-      colors.set(model.colors);
+      const c = model.colors;
+      for (let i = 0; i < model.count; i += 1) {
+        const m = { roughness: model.material[2 * i]!, metalness: model.material[2 * i + 1]! };
+        colors.set(albedo(c[3 * i]!, c[3 * i + 1]!, c[3 * i + 2]!, m), 3 * i);
+      }
     }
     attribute.needsUpdate = true;
+    this.buildBonds(model);
     this.invalidate();
   }
 
@@ -238,22 +299,22 @@ export class StageEngine {
   setSurfaces(surfaces: readonly Surface[]): void {
     while (this.surfaces.length > surfaces.length) {
       const extra = this.surfaces.pop()!;
-      this.over.remove(extra);
+      this.pipeline.over.remove(extra);
       extra.geometry.dispose();
       extra.material.dispose();
     }
     surfaces.forEach(({ mesh, color, opacity }, i) => {
       let shown = this.surfaces[i];
       if (shown === undefined) {
-        shown = new Mesh(new BufferGeometry(), new ShaderMaterial({
+        shown = new Mesh(new BufferGeometry(), new RawShaderMaterial({
+          glslVersion: GLSL3, vertexShader: SURFACE_VERTEX, fragmentShader: SURFACE_FRAGMENT,
           uniforms: { uColor: { value: new Color() }, uOpacity: { value: 1 } },
-          vertexShader: SURFACE_VERTEX, fragmentShader: SURFACE_FRAGMENT,
           transparent: true, depthWrite: false, side: DoubleSide,
-          blending: CustomBlending, blendEquation: AddEquation, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor,
+          blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
         }));
         shown.frustumCulled = false;
         this.surfaces.push(shown);
-        this.over.add(shown);
+        this.pipeline.over.add(shown);
       }
       // The same object, new shape.
       const geometry = new BufferGeometry();
@@ -262,8 +323,7 @@ export class StageEngine {
       geometry.setIndex(new BufferAttribute(mesh.indices, 1));
       shown.geometry.dispose();
       shown.geometry = geometry;
-      // Stored as shown: the shader writes these numbers straight to the screen.
-      (shown.material.uniforms["uColor"]!.value as Color).setStyle(color, "");
+      (shown.material.uniforms["uColor"]!.value as Color).setStyle(color);
       shown.material.uniforms["uOpacity"]!.value = opacity;
     });
     this.invalidate();
@@ -275,7 +335,7 @@ export class StageEngine {
     if (model === null) return -1;
     this.aim();
     const b = basis(this.camera);
-    const direction = this.three.position.clone().set((px / this.size.width) * 2 - 1, 1 - (py / this.size.height) * 2, 0.5)
+    const direction = new Vector3((px / this.size.width) * 2 - 1, 1 - (py / this.size.height) * 2, 0.5)
       .unproject(this.three).sub(this.three.position).normalize();
     return pickAtom(b.eye, [direction.x, direction.y, direction.z], this.positions, model.radius);
   }
@@ -300,7 +360,9 @@ export class StageEngine {
     if (this.model === null) return;
     // The same clock as `setModel`.
     const now = performance.now();
-    let again = this.advance(now);
+    const moving = this.advance(now);
+    const fading = this.cloud.advance(now);
+    let again = moving || fading;
     const orbiting = this.options.idleOrbit !== false && !this.calm && this.selected.size === 0;
     if (orbiting) {
       const wait = this.touchedAt + IDLE_AFTER_MS - now;
@@ -311,6 +373,11 @@ export class StageEngine {
       } else if (!again) {
         this.idleTimer = setTimeout(() => this.invalidate(), wait);
       }
+    }
+    // Only frames of one animation say something about speed.
+    if (this.view.quality === "auto" && now - this.lastDraw < 250) {
+      const before = this.governor.level;
+      if (this.governor.frame(now - this.lastDraw) !== before) this.resize();
     }
     this.draw();
     this.lastDraw = now;
@@ -333,21 +400,16 @@ export class StageEngine {
     if (this.model === null) return;
     this.aim();
     const d = this.camera.distance;
-    this.uniforms.uFog.value.set(d - this.radius * 0.5, d + this.radius * 1.5);
-    this.compositeUniforms.uNear.value = this.three.near;
-    this.compositeUniforms.uFar.value = this.three.far;
-    this.compositeUniforms.uPixels.value = (this.three.projectionMatrix.elements[5]! * this.size.height * this.size.ratio) / 2;
-
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.setClearColor(0x090c14, 1);
-    this.renderer.clear();
-    this.renderer.render(this.opaque, this.three);
-    this.renderer.setRenderTarget(this.occlusionTarget);
-    this.renderer.render(this.occlusion, this.flat);
-    this.renderer.setRenderTarget(null);
-    this.renderer.clear();
-    this.renderer.render(this.composite, this.flat);
-    this.renderer.render(this.over, this.three);
+    this.pipeline.fog.value.set(d - this.radius * 0.3, d + this.radius * 1.4);
+    const light = new Vector3(...(LIGHT.key as [number, number, number])).applyQuaternion(this.three.quaternion);
+    this.pipeline.render(this.three, {
+      center: this.center,
+      radius: this.radius + (this.model.box === null ? 1.5 : 0),
+      light,
+      cloud: this.cloud.shown,
+      // Sharp everywhere while something is picked or measured.
+      focus: this.selected.size === 0 ? { distance: d, range: this.radius * 0.6 } : null,
+    });
     this.frames += 1;
     this.options.onDraw?.();
   }
@@ -362,119 +424,109 @@ export class StageEngine {
     });
   }
 
-  private instanced(name: string, size: number, array: Float32Array, geometry: InstancedBufferGeometry): void {
-    geometry.setAttribute(name, new InstancedBufferAttribute(array, size).setUsage(DynamicDrawUsage));
+  private pair(geometry: InstancedBufferGeometry, look: RawShaderMaterial, shadow: RawShaderMaterial): [Instanced, Instanced] {
+    const meshes: [Instanced, Instanced] = [new Mesh(geometry, look), new Mesh(geometry, shadow)];
+    for (const mesh of meshes) mesh.frustumCulled = false;
+    this.pipeline.solid.add(meshes[0]);
+    this.pipeline.shadowCasters.add(meshes[1]);
+    return meshes;
+  }
+
+  private drop(pair: [Instanced, Instanced] | null): void {
+    if (pair === null) return;
+    this.pipeline.solid.remove(pair[0]);
+    this.pipeline.shadowCasters.remove(pair[1]);
+    pair[0].geometry.dispose();
   }
 
   private buildAtoms(model: Model): void {
-    if (this.spheres !== null) {
-      this.opaque.remove(this.spheres);
-      this.spheres.geometry.dispose();
-    }
-    const quad = new PlaneGeometry(2, 2);
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute("position", quad.getAttribute("position"));
-    geometry.setIndex(quad.getIndex());
-    this.instanced("iPosition", 3, this.positions.slice(), geometry);
-    this.instanced("iColor", 3, model.colors.slice(), geometry);
-    this.instanced("iRadius", 1, model.radius.slice(), geometry);
-    this.instanced("iMark", 1, new Float32Array(model.count), geometry);
-    geometry.instanceCount = model.count;
-    this.spheres = new Mesh(geometry, this.sphereMaterial);
-    this.spheres.frustumCulled = false;
-    this.opaque.add(this.spheres);
+    this.drop(this.spheres);
+    const geometry = sphereGeometry(model.count, {
+      positions: this.positions.slice(), colors: model.colors.slice(), radius: model.radius.slice(), material: model.material.slice(),
+    });
+    this.spheres = this.pair(geometry, this.materials.sphere, this.materials.sphereShadow);
 
-    this.drop(this.cell);
-    this.cell = model.edges === null ? null : this.cellRods(model.edges);
-    const mean = model.count === 0 ? 0.4 : model.radius.reduce((a, b) => a + b, 0) / model.count;
-    this.compositeUniforms.uRadius.value = mean * 1.1;
+    const segments: Segment[] = [];
+    if (model.edges !== null) {
+      const corner = (bits: number) => [0, 1, 2].map((d) =>
+        (bits & 1) * model.edges![0][d]! + ((bits >> 1) & 1) * model.edges![1][d]! + ((bits >> 2) & 1) * model.edges![2][d]!);
+      for (let bits = 0; bits < 8; bits += 1) {
+        for (const axis of [1, 2, 4]) {
+          if ((bits & axis) === 0) segments.push({ from: corner(bits), to: corner(bits | axis), alpha: [0.65, 0.65] });
+        }
+      }
+    }
+    this.cell.set(segments);
+    let mean = 0;
+    for (const r of model.radius) mean += r / Math.max(model.count, 1);
+    this.pipeline.light["uRadius"]!.value = mean || 0.4;
   }
 
   private buildBonds(model: Model): void {
-    if (this.bonds !== null) {
-      this.opaque.remove(this.bonds);
-      this.bonds.geometry.dispose();
-      this.bonds = null;
-    }
+    this.drop(this.bonds);
+    this.bonds = null;
     const pairs = model.bonds.length / 2;
-    if (pairs === 0) return;
-    const tube = new CylinderGeometry(1, 1, 1, 14, 2, true);
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute("position", tube.getAttribute("position"));
-    geometry.setIndex(tube.getIndex());
-    const ends = [new Float32Array(3 * pairs), new Float32Array(3 * pairs), new Float32Array(3 * pairs), new Float32Array(3 * pairs)] as const;
+    const colors = this.spheres?.[0].geometry.getAttribute("iColor")?.array as Float32Array | undefined;
+    if (pairs === 0 || colors === undefined) return;
+    const make = (size: number) => new Float32Array(size * pairs);
+    const data = { iStart: make(3), iEnd: make(3), iStartColor: make(3), iEndColor: make(3), iStartBall: make(4), iEndBall: make(4) };
     for (let b = 0; b < pairs; b += 1) {
-      for (let end = 0; end < 2; end += 1) {
-        const i = model.bonds[2 * b + end]!;
-        ends[end]!.set(this.positions.subarray(3 * i, 3 * i + 3), 3 * b);
-        ends[end + 2]!.set(model.colors.subarray(3 * i, 3 * i + 3), 3 * b);
+      for (const [end, i] of [["Start", model.bonds[2 * b]!], ["End", model.bonds[2 * b + 1]!]] as const) {
+        data[`i${end}`].set(this.positions.subarray(3 * i, 3 * i + 3), 3 * b);
+        data[`i${end}Color`].set(colors.subarray(3 * i, 3 * i + 3), 3 * b);
+        data[`i${end}Ball`].set([model.radius[i]!, model.material[2 * i]!, model.material[2 * i + 1]!, 0], 4 * b);
       }
     }
-    this.instanced("iStart", 3, ends[0], geometry);
-    this.instanced("iEnd", 3, ends[1], geometry);
-    this.instanced("iStartColor", 3, ends[2], geometry);
-    this.instanced("iEndColor", 3, ends[3], geometry);
-    geometry.instanceCount = pairs;
-    this.bondMaterial.uniforms["uBondRadius"]!.value = model.unit === "bohr" ? 0.17 : 0.09;
-    this.bonds = new Mesh(geometry, this.bondMaterial);
-    this.bonds.frustumCulled = false;
-    this.opaque.add(this.bonds);
+    const sized = Object.fromEntries(Object.entries(data).map(([name, array]) => [name, [array, array.length / pairs]])) as
+      Record<string, [Float32Array, number]>;
+    this.materials.bond.uniforms["uBondRadius"]!.value = model.unit === "bohr" ? 0.11 : 0.058;
+    this.bonds = this.pair(bondGeometry(pairs, sized), this.materials.bond, this.materials.bondShadow);
   }
 
-  private cellRods(edges: NonNullable<Model["edges"]>): Mesh<InstancedBufferGeometry, ShaderMaterial> {
-    const corner = (bits: number) => [0, 1, 2].map((d) =>
-      (bits & 1) * edges[0][d]! + ((bits >> 1) & 1) * edges[1][d]! + ((bits >> 2) & 1) * edges[2][d]!);
-    const start: number[] = [];
-    const end: number[] = [];
-    for (let bits = 0; bits < 8; bits += 1) {
-      for (const axis of [1, 2, 4]) {
-        if ((bits & axis) !== 0) continue;
-        start.push(...corner(bits));
-        end.push(...corner(bits | axis));
-      }
+  private applyField(now = performance.now()): void {
+    const field = this.model?.field ?? null;
+    this.cloud.set(this.view.cloud === "cloud" ? field : null, now, this.calm);
+    if (this.view.cloud === "cloud" || field === null) this.setSurfaces([]);
+  }
+
+  /** A faint floor under a molecule, with its shadow and reflection. */
+  private applyFloor(): void {
+    const model = this.model;
+    const light = this.pipeline.light;
+    const molecule = model !== null && model.box === null && (model.unit === "bohr" || model.unit === "angstrom")
+      && model.count > 0 && model.count <= MAX_FLOOR_BALLS;
+    light["uFloor"]!.value = molecule && this.view.floor ? 1 : 0;
+    if (!molecule) return;
+    let lowest = Infinity;
+    for (let i = 0; i < model.count; i += 1) {
+      lowest = Math.min(lowest, this.positions[3 * i + 1]! - model.radius[i]!);
+      (light["uBalls"]!.value as Vector4[])[i]!.set(this.positions[3 * i]!, this.positions[3 * i + 1]!, this.positions[3 * i + 2]!, model.radius[i]!);
+      const [r, g, b] = [0, 1, 2].map((d) => model.colors[3 * i + d]! ** 2.2);
+      (light["uBallColors"]!.value as Vector3[])[i]!.set(r!, g!, b!);
     }
-    const rod = new CylinderGeometry(1, 1, 1, 6, 1, true);
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute("position", rod.getAttribute("position"));
-    geometry.setIndex(rod.getIndex());
-    this.instanced("iStart", 3, Float32Array.from(start), geometry);
-    this.instanced("iEnd", 3, Float32Array.from(end), geometry);
-    geometry.instanceCount = 12;
-    this.cellMaterial.uniforms["uRodRadius"]!.value = this.radius * 0.0022;
-    const mesh = new Mesh(geometry, this.cellMaterial);
-    mesh.frustumCulled = false;
-    this.over.add(mesh);
-    return mesh;
-  }
-
-  private segments(points: number[], color: string, opacity: number): LineSegments {
-    const geometry = new BufferGeometry().setAttribute("position", new BufferAttribute(Float32Array.from(points), 3));
-    const material = new LineBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
-    const lines = new LineSegments(geometry, material);
-    lines.frustumCulled = false;
-    this.over.add(lines);
-    return lines;
-  }
-
-  private drop(object: LineSegments | Mesh<InstancedBufferGeometry, ShaderMaterial> | null): void {
-    if (object === null) return;
-    this.over.remove(object);
-    object.geometry.dispose();
-    // The rods share one material, which lives as long as the engine.
-    if (object instanceof LineSegments) (object.material as LineBasicMaterial).dispose();
+    light["uBallCount"]!.value = model.count;
+    // Below the electron cloud, which reaches about 2 bohr beyond the atoms.
+    light["uFloorY"]!.value = lowest - (model.unit === "bohr" ? 2.2 : 1.2);
+    (light["uFloorCenter"]!.value as Vector3).copy(this.center);
+    light["uFloorExtent"]!.value = this.radius * 2.4;
   }
 
   private uploadPositions(): void {
-    const attribute = this.spheres?.geometry.getAttribute("iPosition") as InstancedBufferAttribute | undefined;
+    const attribute = this.spheres?.[0].geometry.getAttribute("iPosition") as InstancedBufferAttribute | undefined;
     if (attribute !== undefined) {
       (attribute.array as Float32Array).set(this.positions);
       attribute.needsUpdate = true;
     }
+    this.drawTrails();
     this.drawMeasure();
   }
 
+  private drawTrails(): void {
+    this.trail.set(this.view.trails && this.model !== null ? trailSegments(this.history, this.positions, this.fast) : []);
+  }
+
   private uploadMarks(): void {
-    const attribute = this.spheres?.geometry.getAttribute("iMark") as InstancedBufferAttribute | undefined;
+    const attribute = this.spheres?.[0].geometry.getAttribute("iMark") as InstancedBufferAttribute | undefined;
     if (attribute !== undefined) {
       const marks = attribute.array as Float32Array;
       marks.fill(0);
@@ -485,21 +537,21 @@ export class StageEngine {
   }
 
   private drawMeasure(): void {
-    this.drop(this.lines);
-    this.lines = null;
-    if (this.model === null || this.picked.length < 2) return;
-    const points: number[] = [];
-    // An angle is drawn from its middle atom.
-    const pairs = this.picked.length === 2 ? [[this.picked[0]!, this.picked[1]!]] : [[this.picked[1]!, this.picked[0]!], [this.picked[1]!, this.picked[2]!]];
-    for (const [a, b] of pairs) {
-      // From both ends: across a periodic boundary each atom shows the way to the other's image.
-      for (const [from, to] of [[a!, b!], [b!, a!]] as const) {
-        const start = [0, 1, 2].map((d) => this.positions[3 * from + d]!);
-        const step = separation(this.positions, from, to, this.model.box);
-        points.push(...start, ...start.map((v, d) => v + step[d]!));
+    const segments: Segment[] = [];
+    if (this.model !== null && this.picked.length >= 2) {
+      // An angle is drawn from its middle atom.
+      const [first, second, third] = this.picked;
+      const pairs = third === undefined ? [[first!, second!]] : [[second!, first!], [second!, third]];
+      for (const [a, b] of pairs) {
+        // From both ends: across a periodic boundary each atom shows the way to the other's image.
+        for (const [from, to] of [[a!, b!], [b!, a!]] as const) {
+          const start = [0, 1, 2].map((d) => this.positions[3 * from + d]!);
+          const step = separation(this.positions, from, to, this.model.box);
+          segments.push({ from: start, to: start.map((v, d) => v + step[d]!), alpha: [1, 1] });
+        }
       }
     }
-    this.lines = this.segments(points, "#FFD84D", 0.95);
+    this.lines.set(segments);
   }
 
   dispose(): void {
@@ -508,16 +560,14 @@ export class StageEngine {
     clearTimeout(this.idleTimer);
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.setSurfaces([]);
-    this.drop(this.cell);
-    this.drop(this.lines);
-    this.spheres?.geometry.dispose();
-    this.bonds?.geometry.dispose();
-    this.sphereMaterial.dispose();
-    this.bondMaterial.dispose();
-    this.cellMaterial.dispose();
-    this.occlusionTarget.dispose();
-    this.target.dispose();
-    this.target.depthTexture?.dispose();
+    this.drop(this.spheres);
+    this.drop(this.bonds);
+    this.cell.dispose();
+    this.trail.dispose();
+    this.lines.dispose();
+    this.cloud.dispose();
+    for (const m of Object.values(this.materials)) m.dispose();
+    this.pipeline.dispose();
     this.renderer.dispose();
     // Browsers allow only a few contexts and free a discarded one late: give it back now.
     this.renderer.forceContextLoss();

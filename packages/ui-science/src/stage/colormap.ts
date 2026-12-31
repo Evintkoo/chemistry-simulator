@@ -1,5 +1,5 @@
 /** Scalar colors: dark-stage friendly, monotone in lightness up to the warm end. */
-export const STOPS = ["#3552C8", "#1FA7D8", "#4FD6A0", "#F2D64B", "#FF6B3D"] as const;
+export const STOPS = ["#3552C8", "#1FA7D8", "#4FD6A0", "#F2D64B", "#F26539"] as const;
 
 export type Rgb = [number, number, number];
 export type Range = readonly [number, number];

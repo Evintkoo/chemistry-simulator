@@ -1,123 +1,547 @@
-/** GLSL of the stage. Colors are written as they are meant to look: no tone mapping, no conversion. */
+/**
+ * GLSL of the stage (GLSL 3, for three's RawShaderMaterial). Atoms and bonds write what they are into a
+ * G-buffer, light is worked out once per pixel, and everything see-through is laid over the result.
+ */
+import { LIGHT_GLSL } from "./look.ts";
 
-const LIGHT = /* glsl */ `
-uniform vec3 uBackground;
-uniform vec2 uFog;
-vec3 shade(vec3 base, vec3 n, vec3 p) {
-  vec3 v = normalize(-p);
-  vec3 key = normalize(vec3(-0.45, 0.65, 0.6));
-  float diffuse = max(dot(n, key), 0.0);
-  float fill = max(dot(n, normalize(vec3(0.7, -0.2, 0.5))), 0.0);
-  float sky = 0.5 + 0.5 * n.y;
-  vec3 color = base * (0.22 + 0.2 * sky + 0.68 * diffuse + 0.16 * fill);
-  color += vec3(1.0, 0.97, 0.92) * pow(max(dot(n, normalize(key + v)), 0.0), 56.0) * 0.45;
-  color += vec3(0.45, 0.6, 1.0) * pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.07;
-  float fade = smoothstep(uFog.x, uFog.y, -p.z);
-  return mix(color, uBackground, fade * 0.62);
-}
-float depthOf(vec3 p, mat4 projection) {
-  vec4 clip = projection * vec4(p, 1.0);
-  return clip.z / clip.w * 0.5 + 0.5;
-}
+const HEAD = /* glsl */ `precision highp float;
+precision highp int;
 `;
 
-export const SPHERE_VERTEX = /* glsl */ `
-attribute vec3 iPosition;
-attribute vec3 iColor;
-attribute float iRadius;
-attribute float iMark;
-varying vec3 vView;
-varying vec3 vCenter;
-varying vec3 vColor;
-varying float vRadius;
-varying float vMark;
+/* ---------------------------------------------------------------- geometry into the G-buffer */
+
+export const SPHERE_VERTEX = HEAD + /* glsl */ `
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+in vec3 position;
+in vec3 iPosition;
+in vec3 iColor;
+in float iRadius;
+in vec2 iMaterial;
+in float iMark;
+out vec3 vView;
+flat out vec3 vCenter;
+flat out vec3 vColor;
+flat out float vRadius;
+flat out vec2 vMaterial;
+flat out float vMark;
 void main() {
   vCenter = (modelViewMatrix * vec4(iPosition, 1.0)).xyz;
   vColor = iColor;
   vRadius = iRadius;
+  vMaterial = iMaterial;
   vMark = iMark;
-  // A quad facing the eye, wide enough for the sphere's outline in perspective.
-  float d = length(vCenter);
-  float grow = iRadius * d / sqrt(max(d * d - iRadius * iRadius, 1e-4)) * 1.06;
-  vec3 forward = vCenter / d;
-  vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
-  vec3 up = cross(right, forward);
-  vView = vCenter + (right * position.x + up * position.y) * grow;
+  if (projectionMatrix[2][3] < -0.5) {
+    // Perspective: a quad facing the eye, wide enough for the sphere's outline.
+    float d = length(vCenter);
+    float grow = iRadius * d / sqrt(max(d * d - iRadius * iRadius, 1e-4)) * 1.05;
+    vec3 forward = vCenter / d;
+    vec3 right = normalize(cross(forward, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, forward);
+    vView = vCenter + (right * position.x + up * position.y) * grow;
+  } else {
+    // The light's parallel rays.
+    vView = vCenter + vec3(position.xy * iRadius * 1.05, 0.0);
+  }
   gl_Position = projectionMatrix * vec4(vView, 1.0);
 }
 `;
 
-export const SPHERE_FRAGMENT = /* glsl */ `
+const HIT = /* glsl */ `
 uniform mat4 projectionMatrix;
-varying vec3 vView;
-varying vec3 vCenter;
-varying vec3 vColor;
-varying float vRadius;
-varying float vMark;
-${LIGHT}
-void main() {
-  vec3 ray = normalize(vView);
-  float along = dot(ray, vCenter);
-  float miss = sqrt(max(dot(vCenter, vCenter) - along * along, 0.0));
-  float coverage = clamp((vRadius - miss) / max(fwidth(miss), 1e-6) + 0.5, 0.0, 1.0);
-  if (coverage <= 0.0) discard;
-  float t = along - sqrt(max(vRadius * vRadius - miss * miss, 0.0));
-  vec3 p = ray * t;
-  vec3 n = normalize(p - vCenter);
-  vec3 color = shade(vColor, n, p);
-  if (vMark > 0.5) {
-    float rim = 1.0 - max(dot(n, -ray), 0.0);
-    color = mix(color, vec3(1.0, 0.85, 0.3), smoothstep(0.25, 0.6, rim)) + vec3(0.12, 0.09, 0.0);
-  }
-  gl_FragColor = vec4(color, coverage);
-  gl_FragDepth = depthOf(p, projectionMatrix);
+in vec3 vView;
+flat in vec3 vCenter;
+flat in float vRadius;
+/* Where the ray of this pixel meets the sphere, or discards. */
+vec3 hit() {
+  bool perspective = projectionMatrix[2][3] < -0.5;
+  vec3 origin = perspective ? vec3(0.0) : vec3(vView.xy, 0.0);
+  vec3 ray = perspective ? normalize(vView) : vec3(0.0, 0.0, -1.0);
+  vec3 to = vCenter - origin;
+  float along = dot(ray, to);
+  float h = vRadius * vRadius - (dot(to, to) - along * along);
+  if (h < 0.0) discard;
+  return origin + ray * (along - sqrt(h));
+}
+float depthOf(vec3 p) {
+  vec4 clip = projectionMatrix * vec4(p, 1.0);
+  return clip.z / clip.w * 0.5 + 0.5;
 }
 `;
 
-/** A cylinder built from its two ends; each half takes the color of its atom. */
-export const BOND_VERTEX = /* glsl */ `
-attribute vec3 iStart;
-attribute vec3 iEnd;
-attribute vec3 iStartColor;
-attribute vec3 iEndColor;
+export const SPHERE_FRAGMENT = HEAD + HIT + /* glsl */ `
+flat in vec3 vColor;
+flat in vec2 vMaterial;
+flat in float vMark;
+layout(location = 0) out vec4 gAlbedo;
+layout(location = 1) out vec4 gNormal;
+void main() {
+  vec3 p = hit();
+  gAlbedo = vec4(vColor, vMaterial.x);
+  gNormal = vec4(normalize(p - vCenter), vMaterial.y + (vMark > 0.5 ? 2.0 : 0.0));
+  gl_FragDepth = depthOf(p);
+}
+`;
+
+export const SPHERE_SHADOW_FRAGMENT = HEAD + HIT + /* glsl */ `
+flat in vec3 vColor;
+flat in vec2 vMaterial;
+flat in float vMark;
+out vec4 color;
+void main() {
+  color = vec4(1.0);
+  gl_FragDepth = depthOf(hit());
+}
+`;
+
+/**
+ * A bond is turned on a lathe from two ends. Near each atom it swells into a fillet that meets the ball
+ * along its tangent, so the joint is smooth.
+ */
+export const BOND_VERTEX = HEAD + /* glsl */ `
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
 uniform float uBondRadius;
-varying vec3 vView;
-varying vec3 vNormal;
-varying vec3 vStartColor;
-varying vec3 vEndColor;
-varying float vAlong;
+in vec3 position;
+in vec3 iStart;
+in vec3 iEnd;
+in vec3 iStartColor;
+in vec3 iEndColor;
+in vec4 iStartBall; // radius, roughness, metalness, unused
+in vec4 iEndBall;
+out vec3 vNormal;
+out float vAlong;
+flat out vec3 vStartColor;
+flat out vec3 vEndColor;
+flat out vec4 vStartBall;
+flat out vec4 vEndBall;
+
+/* Radius and slope at distance x from the atom's center along the bond. */
+vec2 profile(float x, float ball) {
+  float rb = uBondRadius;
+  float r0 = min(ball * 0.93, rb * 1.2);
+  if (r0 <= rb) return vec2(rb, 0.0);
+  float x0 = sqrt(ball * ball - r0 * r0);
+  // The width that makes the fillet's slope equal the ball's where they meet.
+  float w = min((r0 - rb) * r0 / max(x0, 1e-4), rb * 0.9);
+  float extra = (r0 - rb) * exp(-max(x - x0, 0.0) / w);
+  return vec2(rb + extra, -extra / w);
+}
+
 void main() {
   vec3 axis = iEnd - iStart;
-  vec3 a = normalize(axis);
+  float length_ = length(axis);
+  vec3 a = axis / length_;
   vec3 side = normalize(cross(a, abs(a.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vec3 other = cross(side, a);
-  vec3 out_ = side * position.x + other * position.z;
-  vAlong = position.y + 0.5;
-  vec4 view = modelViewMatrix * vec4(iStart + axis * vAlong + out_ * uBondRadius, 1.0);
-  vView = view.xyz;
-  vNormal = normalize(mat3(modelViewMatrix) * out_);
+  vec3 around = side * position.x + other * position.z;
+
+  // position.y runs 0..1; its cube packs rings near the two ends, where the radius changes.
+  float t = position.y;
+  float s = t < 0.5 ? 0.5 * pow(2.0 * t, 1.8) : 1.0 - 0.5 * pow(2.0 * (1.0 - t), 1.8);
+  float startAt = sqrt(max(iStartBall.x * iStartBall.x - pow(min(iStartBall.x * 0.93, uBondRadius * 1.2), 2.0), 0.0));
+  float endAt = sqrt(max(iEndBall.x * iEndBall.x - pow(min(iEndBall.x * 0.93, uBondRadius * 1.2), 2.0), 0.0));
+  float x = mix(startAt * 0.96, length_ - endAt * 0.96, s);
+  vec2 first = profile(x, iStartBall.x);
+  vec2 last = profile(length_ - x, iEndBall.x);
+  bool nearStart = first.x > last.x;
+  float radius = nearStart ? first.x : last.x;
+  float slope = nearStart ? first.y : -last.y;
+
+  vAlong = x / length_;
+  vec4 view = modelViewMatrix * vec4(iStart + a * x + around * radius, 1.0);
+  vNormal = mat3(modelViewMatrix) * normalize(around - a * slope);
   vStartColor = iStartColor;
   vEndColor = iEndColor;
+  vStartBall = iStartBall;
+  vEndBall = iEndBall;
   gl_Position = projectionMatrix * view;
 }
 `;
 
-export const BOND_FRAGMENT = /* glsl */ `
-varying vec3 vView;
-varying vec3 vNormal;
-varying vec3 vStartColor;
-varying vec3 vEndColor;
-varying float vAlong;
-${LIGHT}
+export const BOND_FRAGMENT = HEAD + /* glsl */ `
+in vec3 vNormal;
+in float vAlong;
+flat in vec3 vStartColor;
+flat in vec3 vEndColor;
+flat in vec4 vStartBall;
+flat in vec4 vEndBall;
+layout(location = 0) out vec4 gAlbedo;
+layout(location = 1) out vec4 gNormal;
 void main() {
-  gl_FragColor = vec4(shade(vAlong < 0.5 ? vStartColor : vEndColor, normalize(vNormal), vView) * 0.92, 1.0);
+  float m = smoothstep(0.47, 0.53, vAlong);
+  gAlbedo = vec4(mix(vStartColor, vEndColor, m), mix(vStartBall.y, vEndBall.y, m));
+  gNormal = vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), mix(vStartBall.z, vEndBall.z, m));
 }
 `;
 
-/** A glassy surface: clear where seen head on, bright at the rim. */
-export const SURFACE_VERTEX = /* glsl */ `
-varying vec3 vView;
-varying vec3 vNormal;
+export const BOND_SHADOW_FRAGMENT = HEAD + /* glsl */ `
+in vec3 vNormal;
+in float vAlong;
+flat in vec3 vStartColor;
+flat in vec3 vEndColor;
+flat in vec4 vStartBall;
+flat in vec4 vEndBall;
+out vec4 color;
+void main() { color = vec4(1.0); }
+`;
+
+/* ---------------------------------------------------------------- full screen passes */
+
+export const SCREEN_VERTEX = HEAD + /* glsl */ `
+in vec3 position;
+out vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const VIEW = /* glsl */ `
+uniform sampler2D uDepth;
+uniform mat4 uProjection;
+float viewDistance(float d) {
+  float z = d * 2.0 - 1.0;
+  return uProjection[3][2] / (z + uProjection[2][2]);
+}
+vec3 viewPosition(vec2 uv, float depth) {
+  float z = viewDistance(depth);
+  return vec3((uv * 2.0 - 1.0 + uProjection[2].xy) * z / vec2(uProjection[0][0], uProjection[1][1]), -z);
+}
+float noise4(vec2 pixel) {
+  vec2 c = mod(floor(pixel), 4.0);
+  return mod(c.x * 5.0 + c.y * 11.0, 16.0) / 16.0;
+}
+`;
+
+/** Half size: red is how open a point is to the ambient light, green how much of the key light reaches it. */
+export const VISIBILITY_FRAGMENT = HEAD + LIGHT_GLSL + VIEW + /* glsl */ `
+uniform sampler2D uNormal;
+uniform sampler2D uShadow;
+uniform mat4 uViewToShadow;
+uniform vec2 uSize;
+uniform float uRadius;      // a typical atom radius
+uniform float uShadowDepth; // world length of the shadow camera's depth range
+uniform float uShadowWidth; // world width of the shadow map
+uniform int uAoSamples;
+uniform bool uShadows;
+in vec2 vUv;
+out vec4 color;
+
+float occlusion(vec3 p, vec3 n, float reach, float turn) {
+  float screen = clamp(reach * uProjection[1][1] * uSize.y * 0.5 / -p.z, 3.0, 200.0);
+  float sum = 0.0;
+  for (int i = 0; i < uAoSamples; i++) {
+    float r = (float(i) + 0.5) / float(uAoSamples);
+    float angle = turn * 6.2831853 + float(i) * 2.39996323;
+    vec2 at = vUv + vec2(cos(angle), sin(angle)) * sqrt(r) * screen / uSize;
+    float depth = texture(uDepth, at).x;
+    if (depth >= 1.0) continue;
+    vec3 v = viewPosition(at, depth) - p;
+    float d2 = dot(v, v);
+    // How much of the sky above the point this neighbour covers, fading with its distance.
+    float range = clamp(1.0 - d2 / (reach * reach * 2.5), 0.0, 1.0);
+    sum += max(dot(n, v) * inversesqrt(d2 + 1e-5) - 0.08, 0.0) * range * range;
+  }
+  return sum / float(uAoSamples);
+}
+
+float shadowAt(vec3 p, vec3 n, float turn) {
+  // Where the light only grazes, the map cannot tell a surface from its own shadow.
+  float facing = smoothstep(0.02, 0.3, dot(n, KEY));
+  if (facing <= 0.0) return 1.0;
+  vec4 s = uViewToShadow * vec4(p + n * uRadius * 0.2, 1.0);
+  vec3 at = s.xyz / s.w * 0.5 + 0.5;
+  if (at.x <= 0.0 || at.x >= 1.0 || at.y <= 0.0 || at.y >= 1.0) return 1.0;
+  float receiver = at.z - uRadius * 0.25 / uShadowDepth;
+  // Far blockers give soft shadows, near ones sharp: first find how far they are.
+  float search = uRadius * 2.2 / uShadowWidth;
+  float blockers = 0.0;
+  float count = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float angle = turn * 6.2831853 + float(i) * 2.39996323;
+    float d = texture(uShadow, at.xy + vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 8.0) * search).x;
+    if (d < receiver) {
+      blockers += d;
+      count += 1.0;
+    }
+  }
+  if (count == 0.0) return 1.0;
+  float gap = (receiver - blockers / count) * uShadowDepth;
+  float spread = clamp(gap * 0.24, uRadius * 0.2, uRadius * 2.0) / uShadowWidth;
+  float lit = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float angle = -turn * 6.2831853 + float(i) * 2.39996323;
+    float d = texture(uShadow, at.xy + vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 16.0) * spread).x;
+    lit += d < receiver ? 0.0 : 1.0;
+  }
+  return mix(1.0, lit / 16.0, facing);
+}
+
+void main() {
+  float depth = texture(uDepth, vUv).x;
+  if (depth >= 1.0) {
+    color = vec4(1.0);
+    return;
+  }
+  vec3 p = viewPosition(vUv, depth);
+  vec3 n = normalize(texture(uNormal, vUv).xyz);
+  float turn = noise4(gl_FragCoord.xy);
+  // Contact darkening close by, and a wider one that lets a crowd read as a body.
+  float near = occlusion(p, n, uRadius * 1.3, turn);
+  float wide = occlusion(p, n, uRadius * 3.6, turn + 0.37);
+  float ao = clamp(1.0 - 1.9 * near, 0.0, 1.0) * clamp(1.0 - 1.6 * wide, 0.3, 1.0);
+  color = vec4(ao, uShadows ? mix(0.18, 1.0, shadowAt(p, n, turn)) : 1.0, 0.0, 1.0);
+}
+`;
+
+/** Blurs the grain of the visibility away without crossing from one surface to another. */
+export const BLUR_FRAGMENT = HEAD + VIEW + /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uStep;
+uniform float uRadius;
+in vec2 vUv;
+out vec4 color;
+void main() {
+  float z = viewDistance(texture(uDepth, vUv).x);
+  vec2 sum = vec2(0.0);
+  float weights = 0.0;
+  for (int i = -3; i < 4; i++) {
+    vec2 at = vUv + uStep * (float(i) + 0.5);
+    float weight = max(0.0, 1.0 - abs(viewDistance(texture(uDepth, at).x) - z) / (uRadius * 1.2)) + 1e-4;
+    sum += texture(uInput, at).xy * weight;
+    weights += weight;
+  }
+  color = vec4(sum / weights, 0.0, 1.0);
+}
+`;
+
+/** Light on the G-buffer, and the faint floor under a molecule. Output is linear, premultiplied by coverage. */
+export const LIGHT_FRAGMENT = HEAD + LIGHT_GLSL + VIEW + /* glsl */ `
+uniform sampler2D uAlbedo;
+uniform sampler2D uNormal;
+uniform sampler2D uVisibility;
+uniform sampler2D uShadow;
+uniform mat4 uCameraWorld;
+uniform mat4 uWorldToShadow;
+uniform vec2 uVisibilitySize;
+uniform vec2 uFog;
+uniform float uRadius;
+uniform vec3 uFogColor;
+uniform float uFloor;       // strength of the floor, 0 for none
+uniform float uFloorY;
+uniform vec3 uFloorCenter;
+uniform float uFloorExtent;
+uniform int uBallCount;
+uniform vec4 uBalls[48];    // center and radius
+uniform vec3 uBallColors[48];
+in vec2 vUv;
+out vec4 color;
+
+/* The half size visibility, taken from the neighbours that lie on the same surface. */
+vec2 visibility(float z) {
+  vec2 at = vUv * uVisibilitySize - 0.5;
+  vec2 base = floor(at);
+  vec2 f = at - base;
+  vec2 sum = vec2(0.0);
+  float weights = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(float(i & 1), float(i >> 1));
+    vec2 uv = (base + o + 0.5) / uVisibilitySize;
+    float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
+    w *= max(0.0, 1.0 - abs(viewDistance(texture(uDepth, uv).x) - z) / uRadius) + 1e-3;
+    sum += texture(uVisibility, uv).xy * w;
+    weights += w;
+  }
+  return sum / weights;
+}
+
+vec4 floorColor() {
+  vec3 eye = uCameraWorld[3].xyz;
+  vec3 ray = normalize(mat3(uCameraWorld) * viewPosition(vUv, 0.5));
+  if (ray.y >= -0.01) return vec4(0.0);
+  vec3 p = eye + ray * ((uFloorY - eye.y) / ray.y);
+  float edge = 1.0 - smoothstep(0.25, 1.0, length(p.xz - uFloorCenter.xz) / uFloorExtent);
+  if (edge <= 0.0) return vec4(0.0);
+  float contact = 0.0;
+  vec3 mirror = vec3(ray.x, -ray.y, ray.z);
+  float nearest = 1e9;
+  vec3 seen = vec3(0.0);
+  for (int i = 0; i < 48; i++) {
+    if (i >= uBallCount) break;
+    vec3 to = uBalls[i].xyz - p;
+    float r = uBalls[i].w;
+    float d2 = dot(to, to);
+    contact += max(to.y, 0.0) / sqrt(d2) * r * r / d2;
+    float along = dot(mirror, to);
+    float h = r * r - (d2 - along * along);
+    if (h > 0.0 && along > 0.0 && along - sqrt(h) < nearest) {
+      nearest = along - sqrt(h);
+      vec3 n = normalize(p + mirror * nearest - uBalls[i].xyz);
+      seen = uBallColors[i] * (0.25 + 0.75 * max(n.y * 0.5 + 0.5, 0.0));
+    }
+  }
+  vec4 s = uWorldToShadow * vec4(p, 1.0);
+  vec3 at = s.xyz / s.w * 0.5 + 0.5;
+  float lit = 1.0;
+  if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) {
+    lit = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float angle = float(i) * 2.39996323 + noise4(gl_FragCoord.xy) * 6.2831853;
+      vec2 o = vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 16.0) * 0.022;
+      lit += texture(uShadow, at.xy + o).x < at.z - 0.002 ? 0.0 : 1.0 / 16.0;
+    }
+  }
+  vec3 base = vec3(0.034, 0.042, 0.062) * mix(0.25, 1.0, lit) * (1.0 - min(contact * 1.3, 0.85));
+  float reflectance = nearest < 1e8 ? 0.32 * exp(-nearest * 0.3) : 0.0;
+  float alpha = 0.9 * edge * uFloor;
+  return vec4((base + seen * reflectance) * alpha, alpha);
+}
+
+void main() {
+  float depth = texture(uDepth, vUv).x;
+  gl_FragDepth = depth;
+  if (depth >= 1.0) {
+    color = uFloor > 0.0 ? floorColor() : vec4(0.0);
+    return;
+  }
+  vec4 albedo = texture(uAlbedo, vUv);
+  vec4 g = texture(uNormal, vUv);
+  vec3 p = viewPosition(vUv, depth);
+  vec3 n = normalize(g.xyz);
+  vec3 v = normalize(-p);
+  vec2 seen = visibility(-p.z);
+  bool marked = g.w > 1.5;
+  float metalness = marked ? g.w - 2.0 : g.w;
+  vec3 lit = surface(albedo.rgb, albedo.a, metalness, n, v, seen.x, seen.y);
+  float fade = smoothstep(uFog.x, uFog.y, -p.z) * 0.5;
+  lit = mix(lit, uFogColor, fade);
+  if (marked) {
+    float rim = 1.0 - max(dot(n, v), 0.0);
+    lit = mix(lit, vec3(1.6, 1.0, 0.18), smoothstep(0.3, 0.7, rim));
+  }
+  color = vec4(lit, 1.0);
+}
+`;
+
+/* ---------------------------------------------------------------- see-through things */
+
+/** The electron cloud: rays march through the field, emitting, absorbing and shading. Premultiplied. */
+export const CLOUD_FRAGMENT = HEAD + LIGHT_GLSL + VIEW + /* glsl */ `
+precision highp sampler3D;
+uniform sampler3D uFieldA;
+uniform sampler3D uFieldB;
+uniform float uMix;
+uniform mat4 uCameraWorld;
+uniform mat4 uWorldToField; // world to texture coordinates
+uniform vec3 uLightWorld;
+uniform vec3 uTexel;        // one grid step in texture coordinates
+uniform float uCell;        // length of a grid step
+uniform int uSteps;
+uniform bool uSigned;
+uniform float uLevel;       // the isovalue of an orbital
+in vec2 vUv;
+out vec4 color;
+
+float field(vec3 t) {
+  return mix(texture(uFieldA, t).r, texture(uFieldB, t).r, uMix);
+}
+
+/* A soft shell around the value iso, a factor wide. */
+float shell(float d, float iso, float width) {
+  float x = log(max(d, 1e-5) / iso) / width;
+  return exp(-x * x);
+}
+
+/* Extinction per length unit and the color there. */
+vec4 matter(float value) {
+  float d = abs(value);
+  if (uSigned) {
+    float sigma = 0.07 * smoothstep(uLevel * 0.35, uLevel * 2.5, d) + 1.5 * shell(d, uLevel, 0.11);
+    return vec4(value > 0.0 ? vec3(1.0, 0.36, 0.035) : vec3(0.02, 0.3, 1.0), sigma);
+  }
+  float sigma = 0.012 * smoothstep(0.008, 0.03, d) + 0.05 * smoothstep(0.06, 0.25, d) + 0.14 * smoothstep(0.3, 1.2, d)
+    + 0.3 * shell(d, 0.022, 0.095) + 0.42 * shell(d, 0.15, 0.095);
+  vec3 tint = mix(vec3(0.04, 0.17, 0.75), vec3(0.06, 0.55, 0.6), smoothstep(0.04, 0.17, d));
+  return vec4(mix(tint, vec3(0.8, 0.75, 0.7), smoothstep(0.3, 1.5, d)), sigma);
+}
+
+void main() {
+  vec3 eye = uCameraWorld[3].xyz;
+  vec3 toPixel = mat3(uCameraWorld) * viewPosition(vUv, 0.5);
+  vec3 ray = normalize(toPixel);
+  // The box of the field, as the unit cube of texture coordinates.
+  vec3 o = (uWorldToField * vec4(eye, 1.0)).xyz;
+  vec3 r = mat3(uWorldToField) * ray;
+  vec3 a = -o / r;
+  vec3 b = (1.0 - o) / r;
+  float enter = max(max(max(min(a.x, b.x), min(a.y, b.y)), min(a.z, b.z)), 0.0);
+  float leave = min(min(max(a.x, b.x), max(a.y, b.y)), max(a.z, b.z));
+  // Stop at the atoms.
+  float depth = texture(uDepth, vUv).x;
+  if (depth < 1.0) leave = min(leave, length(viewPosition(vUv, depth)));
+  if (leave <= enter) {
+    color = vec4(0.0);
+    return;
+  }
+  float ds = (leave - enter) / float(uSteps);
+  float t = enter + ds * (0.2 + 0.6 * noise4(gl_FragCoord.xy));
+  vec3 sum = vec3(0.0);
+  float through = 1.0;
+  for (int i = 0; i < 192; i++) {
+    if (i >= uSteps || through < 0.02) break;
+    vec3 at = o + r * t;
+    t += ds;
+    vec4 m = matter(field(at));
+    if (m.a < 0.004) continue;
+    vec3 gradient = vec3(
+      field(at + vec3(uTexel.x, 0.0, 0.0)) - field(at - vec3(uTexel.x, 0.0, 0.0)),
+      field(at + vec3(0.0, uTexel.y, 0.0)) - field(at - vec3(0.0, uTexel.y, 0.0)),
+      field(at + vec3(0.0, 0.0, uTexel.z)) - field(at - vec3(0.0, 0.0, uTexel.z)));
+    // From texture to world: the transpose of the linear part.
+    vec3 n = transpose(mat3(uWorldToField)) * gradient * (uSigned && field(at) < 0.0 ? 1.0 : -1.0);
+    n = dot(n, n) > 0.0 ? normalize(n) : -ray;
+    // Light that reaches this point through the cloud.
+    float depthToLight = 0.0;
+    vec3 toLight = mat3(uWorldToField) * uLightWorld;
+    for (int j = 1; j <= 3; j++) depthToLight += matter(field(at + toLight * (uCell * 2.5 * float(j)))).a * uCell * 2.5;
+    float reach = exp(-depthToLight * 0.8);
+    float diffuse = clamp((dot(n, uLightWorld) + 0.6) / 1.6, 0.0, 1.0);
+    float scatter = pow(max(dot(ray, uLightWorld), 0.0), 3.0);
+    float rim = pow(1.0 - abs(dot(n, ray)), 2.0);
+    // A glint where the cloud has a skin, so its shape reads as a form.
+    float glint = pow(max(dot(n, normalize(uLightWorld - ray)), 0.0), 28.0) * reach;
+    vec3 glow = m.rgb * (0.14 + 1.25 * diffuse * reach + 0.35 * scatter + 0.55 * rim) + vec3(0.55, 0.65, 0.75) * glint;
+    float take = 1.0 - exp(-m.a * ds);
+    sum += through * glow * take;
+    through *= 1.0 - take;
+  }
+  color = vec4(sum, 1.0 - through);
+}
+`;
+
+/** Lays a premultiplied picture over what is there. */
+export const COPY_FRAGMENT = HEAD + /* glsl */ `
+uniform sampler2D uInput;
+in vec2 vUv;
+out vec4 color;
+void main() {
+  // Four taps between texels average 4 x 4 of them: the grain of the marching cancels out.
+  vec2 texel = 1.0 / vec2(textureSize(uInput, 0));
+  color = 0.25 * (texture(uInput, vUv + texel * vec2(-1.0, -1.0)) + texture(uInput, vUv + texel * vec2(1.0, -1.0))
+    + texture(uInput, vUv + texel * vec2(-1.0, 1.0)) + texture(uInput, vUv + texel * vec2(1.0, 1.0)));
+}
+`;
+
+/** A glassy surface: clear where seen head on, brighter at the rim. */
+export const SURFACE_VERTEX = HEAD + /* glsl */ `
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat3 normalMatrix;
+in vec3 position;
+in vec3 normal;
+out vec3 vView;
+out vec3 vNormal;
 void main() {
   vec4 view = modelViewMatrix * vec4(position, 1.0);
   vView = view.xyz;
@@ -126,148 +550,192 @@ void main() {
 }
 `;
 
-export const SURFACE_FRAGMENT = /* glsl */ `
+export const SURFACE_FRAGMENT = HEAD + LIGHT_GLSL + /* glsl */ `
 uniform vec3 uColor;
 uniform float uOpacity;
-varying vec3 vView;
-varying vec3 vNormal;
+in vec3 vView;
+in vec3 vNormal;
+out vec4 color;
 void main() {
   vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 v = normalize(-vView);
   float facing = abs(dot(n, v));
-  float rim = pow(1.0 - facing, 2.2);
-  vec3 key = normalize(vec3(-0.45, 0.65, 0.6));
-  vec3 color = uColor * (0.5 + 0.5 * max(dot(n, key), 0.0)) + uColor * rim * 0.9;
-  color += vec3(1.0) * pow(max(dot(n, normalize(key + v)), 0.0), 70.0) * 0.35;
-  gl_FragColor = vec4(color, clamp(uOpacity * (0.35 + 2.4 * rim), 0.0, 0.92) * (gl_FrontFacing ? 1.0 : 0.6));
+  float rim = pow(1.0 - facing, 2.5);
+  float wrapped = clamp((dot(n, KEY) + 0.5) / 1.5, 0.0, 1.0);
+  float alpha = clamp(uOpacity * (0.4 + 2.2 * rim), 0.0, 0.9) * (gl_FrontFacing ? 1.0 : 0.55);
+  vec3 body = uColor * (0.25 + 0.9 * wrapped + 0.8 * rim);
+  // A polished film: the studio's boxes show in it.
+  vec3 mirrored = studio(reflect(-v, n), 0.18, 1.0) * (0.03 + 0.5 * rim) * (gl_FrontFacing ? 1.0 : 0.0);
+  color = vec4(body * alpha + mirrored * 0.35, alpha);
 }
 `;
 
-export const SCREEN_VERTEX = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = position.xy * 0.5 + 0.5;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
-
-/** Ambient occlusion at half size, from the depth of the neighbouring pixels. */
-export const OCCLUSION_FRAGMENT = /* glsl */ `
-uniform sampler2D uDepthMap;
+/** Straight lines of even width on screen with soft edges: the cell, trails and measures. */
+export const RIBBON_VERTEX = HEAD + /* glsl */ `
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
 uniform vec2 uSize;
-uniform float uNear;
-uniform float uFar;
-uniform float uRadius;
-uniform float uPixels;
-varying vec2 vUv;
-
-float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
-
+uniform vec2 uFog;
+uniform float uWidth;
+uniform float uFade; // how much farther parts fade
+in vec3 position;
+in vec3 iStart;
+in vec3 iEnd;
+in vec2 iAlpha;
+out float vAcross;
+out float vAlpha;
 void main() {
-  float depth = texture2D(uDepthMap, vUv).x;
-  if (depth >= 1.0) {
-    gl_FragColor = vec4(1.0);
-    return;
-  }
-  float z = viewZ(depth);
-  float radius = clamp(uRadius * uPixels / z, 3.0, 160.0);
-  // A 4 x 4 pattern of turns: the composite blurs over exactly 4 x 4, so no grain is left.
-  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
-  float phase = mod(cell.x * 5.0 + cell.y * 11.0, 16.0) / 16.0;
-  float occlusion = 0.0;
-  const int SAMPLES = 20;
-  for (int i = 0; i < SAMPLES; i++) {
-    float r = (float(i) + 0.5) / float(SAMPLES);
-    float angle = phase * 6.2831853 + float(i) * 2.39996323;
-    vec2 at = vUv + vec2(cos(angle), sin(angle)) * (0.2 + 2.2 * r) * radius / uSize;
-    float closer = z - viewZ(texture2D(uDepthMap, at).x);
-    occlusion += smoothstep(0.35 * uRadius, 1.4 * uRadius, closer) * (1.0 - smoothstep(4.0 * uRadius, 11.0 * uRadius, closer));
-  }
-  gl_FragColor = vec4(vec3(1.0 - min(1.7 * occlusion / float(SAMPLES), 1.0)), 1.0);
+  vec4 a = modelViewMatrix * vec4(iStart, 1.0);
+  vec4 b = modelViewMatrix * vec4(iEnd, 1.0);
+  vec4 ca = projectionMatrix * a;
+  vec4 cb = projectionMatrix * b;
+  vec2 along = normalize((cb.xy / cb.w - ca.xy / ca.w) * uSize + 1e-6);
+  vec2 normal = vec2(-along.y, along.x);
+  float end = position.y;
+  vec4 clip = end < 0.5 ? ca : cb;
+  float half_ = uWidth * 0.5 + 1.0;
+  clip.xy += (normal * position.x * half_ + along * (end * 2.0 - 1.0) * uWidth * 0.3) * 2.0 / uSize * clip.w;
+  vAcross = position.x * half_;
+  float depth = -(end < 0.5 ? a.z : b.z);
+  vAlpha = (end < 0.5 ? iAlpha.x : iAlpha.y) * mix(1.0, 1.0 - uFade, smoothstep(uFog.x, uFog.y, depth));
+  gl_Position = clip;
 }
 `;
 
-/** Backdrop, and the atoms darkened where they are occluded. */
-export const COMPOSITE_FRAGMENT = /* glsl */ `
-uniform sampler2D uColorMap;
-uniform sampler2D uDepthMap;
-uniform sampler2D uOcclusionMap;
-uniform vec3 uBackground;
-uniform vec2 uSize;
-uniform float uNear;
-uniform float uFar;
-uniform float uRadius;
-varying vec2 vUv;
-
-float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
-
+export const RIBBON_FRAGMENT = HEAD + /* glsl */ `
+uniform vec3 uColor;
+uniform float uWidth;
+in float vAcross;
+in float vAlpha;
+out vec4 color;
 void main() {
-  vec4 color = texture2D(uColorMap, vUv);
-  float depth = texture2D(uDepthMap, vUv).x;
-  // A soft studio backdrop: lighter behind the subject, deep blue towards the corners.
-  vec2 q = (vUv - vec2(0.5, 0.58)) * vec2(uSize.x / uSize.y, 1.0);
-  vec3 backdrop = mix(vec3(0.078, 0.106, 0.173), vec3(0.020, 0.027, 0.047), smoothstep(0.0, 1.05, length(q)));
-  // Dither, so that the slow gradient shows no bands.
-  backdrop += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-  // An edge pixel mixes two surfaces but holds the depth of one. Light it with the darker of its own
-  // occlusion and that of the nearest surface next to it, so that no bright seam appears.
-  vec2 pixel = 1.0 / uSize;
-  float nearest = min(depth, min(
-    min(texture2D(uDepthMap, vUv + vec2(pixel.x, 0.0)).x, texture2D(uDepthMap, vUv - vec2(pixel.x, 0.0)).x),
-    min(texture2D(uDepthMap, vUv + vec2(0.0, pixel.y)).x, texture2D(uDepthMap, vUv - vec2(0.0, pixel.y)).x)));
-  if (nearest >= 1.0) {
-    gl_FragColor = vec4(color.rgb + (backdrop - uBackground), 1.0);
-    gl_FragDepth = 1.0;
-    return;
+  float alpha = vAlpha * clamp(uWidth * 0.5 + 0.5 - abs(vAcross), 0.0, 1.0);
+  color = vec4(uColor * alpha, alpha);
+}
+`;
+
+/* ---------------------------------------------------------------- camera */
+
+/** Keeps only what is brighter than white, for the bloom. */
+export const BRIGHT_FRAGMENT = HEAD + /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uStep;
+in vec2 vUv;
+out vec4 color;
+void main() {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec3 c = texture(uInput, vUv + uStep * (vec2(float(i & 1), float(i >> 1)) - 0.5)).rgb;
+    sum += c * max(dot(c, vec3(0.2126, 0.7152, 0.0722)) - 1.1, 0.0) / (dot(c, vec3(0.333)) + 1e-3);
   }
-  float own = viewZ(min(depth, 0.999999));
-  float front = viewZ(nearest);
-  vec4 sum = vec4(0.0); // occlusion and weight, for own depth and for the nearest one
-  for (int x = 0; x < 4; x++) {
-    for (int y = 0; y < 4; y++) {
-      vec2 at = vUv + (vec2(float(x), float(y)) - 1.5) * 2.0 * pixel;
-      // Neighbours on another atom or the background do not count.
-      float z = viewZ(texture2D(uDepthMap, at).x);
-      float ao = texture2D(uOcclusionMap, at).x;
-      float a = max(0.0, 1.0 - abs(z - own) / uRadius) + 1e-4;
-      float b = max(0.0, 1.0 - abs(z - front) / uRadius) + 1e-4;
-      sum += vec4(ao * a, a, ao * b, b);
+  color = vec4(sum * 0.25, 1.0);
+}
+`;
+
+export const GLOW_FRAGMENT = HEAD + /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uStep;
+in vec2 vUv;
+out vec4 color;
+void main() {
+  vec3 sum = vec3(0.0);
+  float weights = 0.0;
+  for (int x = -3; x < 4; x++) {
+    for (int y = -3; y < 4; y++) {
+      float w = exp(-float(x * x + y * y) / 5.0);
+      sum += texture(uInput, vUv + uStep * vec2(float(x), float(y))).rgb * w;
+      weights += w;
     }
   }
-  float ao = 0.22 + 0.78 * min(sum.x / sum.y, sum.z / sum.w);
-  if (depth >= 1.0) {
-    gl_FragColor = vec4(color.rgb * ao + (backdrop - uBackground), 1.0);
-    gl_FragDepth = 1.0;
+  color = vec4(sum / weights, 1.0);
+}
+`;
+
+/** A gentle depth of field: nearer and farther than the focus soften by a few pixels. */
+export const FOCUS_FRAGMENT = HEAD + VIEW + /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uSize;
+uniform float uFocus;
+uniform float uRange;    // depth on either side of the focus that stays sharp
+uniform float uAperture; // largest blur in pixels
+in vec2 vUv;
+out vec4 color;
+
+float blurAt(float depth) {
+  if (depth >= 1.0) return 0.0;
+  float off = abs(viewDistance(depth) - uFocus) - uRange;
+  return clamp(off / (uRange * 2.5), 0.0, 1.0) * uAperture;
+}
+
+void main() {
+  float depth = texture(uDepth, vUv).x;
+  float radius = blurAt(depth);
+  vec4 centre = texture(uInput, vUv);
+  if (radius < 0.5) {
+    color = centre;
     return;
   }
-  gl_FragColor = vec4(color.rgb * ao, 1.0);
-  gl_FragDepth = depth;
+  vec4 sum = centre;
+  float weights = 1.0;
+  for (int i = 0; i < 24; i++) {
+    float r = sqrt((float(i) + 0.5) / 24.0) * radius;
+    float angle = float(i) * 2.39996323;
+    vec2 at = vUv + vec2(cos(angle), sin(angle)) * r / uSize;
+    float d = texture(uDepth, at).x;
+    // A sharp thing in front must not smear into the blur behind it.
+    float w = d < depth ? clamp(blurAt(d) - r + 1.0, 0.0, 1.0) : 1.0;
+    sum += texture(uInput, at) * w;
+    weights += w;
+  }
+  color = sum / weights;
 }
 `;
 
-/** The edges of the periodic cell: thin rods, strong in front and faint behind. */
-export const CELL_VERTEX = /* glsl */ `
-attribute vec3 iStart;
-attribute vec3 iEnd;
-uniform float uRodRadius;
-varying float vDepth;
+/** Tone mapping, the bloom and the backdrop. Alpha carries the brightness for the edge smoothing. */
+export const FINAL_FRAGMENT = HEAD + LIGHT_GLSL + /* glsl */ `
+uniform sampler2D uInput;
+uniform sampler2D uGlow;
+uniform float uBloom;
+uniform vec2 uCanvas;
+in vec2 vUv;
+out vec4 color;
 void main() {
-  vec3 axis = iEnd - iStart;
-  vec3 a = normalize(axis);
-  vec3 side = normalize(cross(a, abs(a.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-  vec3 other = cross(side, a);
-  vec3 p = iStart + axis * (position.y + 0.5) + (side * position.x + other * position.z) * uRodRadius;
-  vec4 view = modelViewMatrix * vec4(p, 1.0);
-  vDepth = -view.z;
-  gl_Position = projectionMatrix * view;
+  vec4 scene = texture(uInput, vUv);
+  vec3 light = scene.rgb + texture(uGlow, vUv).rgb * uBloom;
+  // A soft studio sweep: lighter behind the subject, deep blue towards the corners.
+  vec2 q = (vUv - vec2(0.5, 0.6)) * vec2(uCanvas.x / uCanvas.y, 1.15);
+  vec3 backdrop = mix(vec3(0.098, 0.126, 0.188), vec3(0.024, 0.031, 0.055), smoothstep(0.0, 1.05, length(q)));
+  vec3 mapped = toSrgb(tonemap(light));
+  vec3 c = mapped + backdrop * (1.0 - clamp(scene.a, 0.0, 1.0));
+  // Dither, so that the slow gradients show no bands.
+  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  color = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
 }
 `;
 
-export const CELL_FRAGMENT = /* glsl */ `
-uniform vec2 uFog;
-varying float vDepth;
+/** FXAA: blends along edges, found by brightness. */
+export const SMOOTH_FRAGMENT = HEAD + /* glsl */ `
+uniform sampler2D uInput;
+uniform vec2 uStep; // one texel of the input
+in vec2 vUv;
+out vec4 color;
 void main() {
-  float back = smoothstep(uFog.x, uFog.y, vDepth);
-  gl_FragColor = vec4(0.62, 0.72, 0.95, mix(0.72, 0.16, back));
+  vec4 m = texture(uInput, vUv);
+  float nw = texture(uInput, vUv + vec2(-1.0, -1.0) * uStep).a;
+  float ne = texture(uInput, vUv + vec2(1.0, -1.0) * uStep).a;
+  float sw = texture(uInput, vUv + vec2(-1.0, 1.0) * uStep).a;
+  float se = texture(uInput, vUv + vec2(1.0, 1.0) * uStep).a;
+  float low = min(m.a, min(min(nw, ne), min(sw, se)));
+  float high = max(m.a, max(max(nw, ne), max(sw, se)));
+  if (high - low < max(0.02, high * 0.1)) {
+    color = vec4(m.rgb, 1.0);
+    return;
+  }
+  vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+  float reduce = max((nw + ne + sw + se) / 32.0, 1.0 / 128.0);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), -8.0, 8.0) * uStep;
+  vec4 a = 0.5 * (texture(uInput, vUv - dir / 6.0) + texture(uInput, vUv + dir / 6.0));
+  vec4 b = a * 0.5 + 0.25 * (texture(uInput, vUv - dir * 0.5) + texture(uInput, vUv + dir * 0.5));
+  color = vec4(b.a < low || b.a > high ? a.rgb : b.rgb, 1.0);
 }
 `;

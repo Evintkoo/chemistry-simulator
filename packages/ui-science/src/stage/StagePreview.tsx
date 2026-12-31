@@ -1,9 +1,7 @@
 import { useEffect, useRef } from "react";
-import { isosurface } from "../fields/marchingTetrahedra.ts";
-import { StageEngine, type Surface } from "./engine.ts";
+import { DEFAULT_OPTIONS, StageEngine } from "./engine.ts";
 import { FlatView, type StageView } from "./flat.ts";
 import { type Model, toModel } from "./model.ts";
-import { gradientNormals, surfaceLevels } from "./surfaces.ts";
 import type { StagePreviewProps } from "./types.ts";
 import { useStable } from "./useStable.ts";
 import "./stage.css";
@@ -28,24 +26,17 @@ function renderer(): StageView {
   return shared;
 }
 
-function surfaces(field: NonNullable<Model["field"]>): Surface[] {
-  const values = Float64Array.from(field.values);
-  return surfaceLevels(field.signed, field.iso).flatMap((level) => {
-    const result = isosurface(level.negate ? values.map((v) => -v) : values, field.grid, level.iso);
-    return result.ok ? [{ mesh: gradientNormals(result.value, values, field.grid, level.negate), color: level.color, opacity: level.opacity }] : [];
-  });
-}
-
 /** Draws `model` once with the shared renderer and copies the picture onto `target`, in one task. */
 export function paintPreview(target: HTMLCanvasElement, model: Model, width: number, height: number, ratio: number): void {
   const view = renderer();
   view.setVisible(false);
   view.setSize(width, height, ratio);
+  // A still costs one frame, so it can have the best.
+  view.setOptions({ ...DEFAULT_OPTIONS, quality: "high" });
   // A new key each time: every card is framed for itself.
   view.setModel({ ...model, key: `${model.key}:${Math.random()}` }, model.scalar === null ? "species" : "scalar");
   // A card has no panels over it and does not turn: go closer than the stage does.
   view.dolly(model.box === null ? 0.84 : 0.96);
-  view.setSurfaces(model.field === null ? [] : surfaces(model.field));
   view.draw();
   target.width = view.canvas.width;
   target.height = view.canvas.height;

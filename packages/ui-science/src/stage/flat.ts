@@ -9,7 +9,7 @@ import { extent, type Model, outline } from "./model.ts";
 export type StageView = Pick<
   StageEngine,
   | "canvas" | "camera" | "positions" | "model" | "range" | "frames" | "setSize" | "setVisible" | "setModel" | "fit" | "orbit"
-  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
+  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setOptions" | "level" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
 >;
 
 const css = (c: ArrayLike<number>, at: number, light: number) =>
@@ -106,8 +106,12 @@ export class FlatView implements StageView {
     this.invalidate();
   }
 
-  /** Surfaces need WebGL; the fallback shows the atoms and bonds. */
+  /** Surfaces, clouds and levels of detail need WebGL; the fallback shows the atoms and bonds. */
   setSurfaces(): void {}
+
+  setOptions(): void {}
+
+  readonly level = "fast";
 
   pick(px: number, py: number): number {
     if (this.model === null) return -1;

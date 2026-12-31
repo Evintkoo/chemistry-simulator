@@ -24,3 +24,9 @@ it("says what each changed setting was", () => {
   expect(structureChanged(base, now)).toBe(true);
   expect(structureChanged(base, { ...base, raw: now.raw })).toBe(false);
 });
+
+it("takes the run's own molecule for unchanged, in whatever order the server stored its fields", () => {
+  const stored = { atoms: moleculeOf("water").atoms.map((a) => ({ xyz_bohr: a.xyz_bohr, z: a.z, id: a.id })), multiplicity: 1, charge: 0, schema: "structure.quantum/1" as const };
+  const raw = molSetupFromConfig(config).raw;
+  expect(structureChanged({ structure: stored, raw }, { structure: moleculeOf("water"), raw })).toBe(false);
+});

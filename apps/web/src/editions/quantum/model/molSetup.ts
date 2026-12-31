@@ -1,5 +1,6 @@
 // The setup of a molecule run: what it was made from and what differs now.
 import type { QuantumStructure } from "@bstudio/contracts";
+import { canonical } from "../../../features/comparison/model/names.ts";
 import { MOLECULES, presetOf } from "./molecules.ts";
 import type { QcRaw } from "./starter.ts";
 
@@ -35,7 +36,7 @@ export function molSetupFromConfig(config: Config): MolSetup {
 }
 
 export const structureChanged = (base: MolSetup, now: MolSetup): boolean =>
-  JSON.stringify(base.structure) !== JSON.stringify(now.structure);
+  canonical(base.structure) !== canonical(now.structure);
 
 const same = (a: string | boolean, b: string | boolean) => a === b || (typeof a === "string" && a !== "" && Number(a) === Number(b));
 

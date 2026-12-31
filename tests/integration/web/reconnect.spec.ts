@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { api, newProject, settle, submit, unwrap } from "../helpers/api.ts";
 import { fcc, mdParameters } from "../helpers/examples.ts";
-import { openRun, waitForState, stateBadge } from "../helpers/page.ts";
+import { openRun, openView, waitForState, stateBadge } from "../helpers/page.ts";
 import { stack } from "../helpers/stack.ts";
 
 /** The page lists metrics events as "Step N"; their `seq` is not rendered. */
@@ -39,19 +39,20 @@ for (const [outage, restore, done] of [["stop", "start", "stopped"], ["pause", "
     const before = await jobs();
     await openRun(page, "materials", attemptId);
     await waitForState(page, "running", 60_000);
-    await expect(page.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
     try {
       await stack(outage, "app");
       await expect(page.getByText("Stale", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(/Last confirmed/).first()).toBeVisible();
       await expect(page.getByText("Server not reachable").first()).toBeVisible();
-      await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
       await page.waitForTimeout(30_000 - 20_000); // an outage of the length the plan states
     } finally {
       await stack(restore, "app");
     }
     // After three stream errors the page polls and tries the stream again every 60 s (plan 05).
-    await expect(page.getByText("Live", { exact: true }).first()).toBeVisible({ timeout: 90_000 });
+    // A live connection shows no badge of its own: the warnings leave.
+    await expect(page.getByText("Stale", { exact: true })).toHaveCount(0, { timeout: 90_000 });
     expect(await jobs()).toBe(before);
     await unwrap(api().cancelAttempt(attemptId));
     await settle(attemptId, 30_000);
@@ -59,6 +60,7 @@ for (const [outage, restore, done] of [["stop", "start", "stopped"], ["pause", "
 
     const expected = await sent(attemptId);
     expect(expected.length).toBeGreaterThan(1);
+    await openView(page, "Record");
     await expect.poll(() => shown(page)).toEqual(expected);
     // The comparison must notice one missing event.
     expect(await shown(page)).not.toEqual(expected.slice(1));
@@ -81,8 +83,10 @@ test("W06-03 a finished run streams once and survives reload, back and reopening
 
   const expected = await sent(attemptId);
   await reopened.reload();
+  await openView(reopened, "Record");
   await expect.poll(() => shown(reopened)).toEqual(expected);
-  await reopened.goto(`/materials/projects/${projectId}`);
+  await reopened.goto(`/materials/projects/${projectId}?view=history`);
   await reopened.goBack();
+  await openView(reopened, "Record");
   await expect.poll(() => shown(reopened)).toEqual(expected);
 });

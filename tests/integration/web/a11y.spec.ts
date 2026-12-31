@@ -17,7 +17,8 @@ let runUrl = "";
 test.beforeAll(async () => {
   const { materials } = await seedExamples();
   runUrl = `/materials/runs/${materials.md}`;
-  routes = ["/", "/jobs", "/settings", "/docs", "/about", `/materials/projects/${materials.projectId}`, runUrl, "/materials/compare"];
+  routes = ["/", "/simulations", "/simulations?view=runs", "/settings", "/docs", "/about", "/compare",
+    `/materials/projects/${materials.projectId}?view=history`, runUrl, "/materials/compare"];
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -57,21 +58,20 @@ async function activate(page: Page, name: string | RegExp, role: "button" | "lin
 
 async function journey(page: Page): Promise<void> {
   await page.goto("/");
-  await page.getByLabel("Name", { exact: true }).focus();
-  await page.keyboard.type("Keyboard only");
-  await activate(page, "Create project");
-  await expect(page.getByRole("heading", { level: 1, name: "Keyboard only" })).toBeVisible();
-  await activate(page, /Jobs/, "link");
-  await activate(page, "Open");
+  await activate(page, /^Set up ?: /);
+  await expect(page).toHaveURL(/\/experiments\/new/);
+  await activate(page, "My simulations", "link");
+  await expect(page.getByRole("heading", { level: 1, name: "My simulations" })).toBeVisible();
+  await activate(page, /^Atoms of |Crystal melting|Hot gas/, "link");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.goto(runUrl);
+  await page.locator('section[aria-label="Analysis"] summary').focus();
+  await page.keyboard.press("Enter");
   // Tabs are one tab stop; the arrow keys move inside it.
-  await page.getByRole("tab", { name: "Summary" }).focus();
+  await page.getByRole("tab", { name: "Measurements" }).focus();
   await page.keyboard.press("ArrowRight");
   const [csv] = await Promise.all([page.waitForEvent("download"), activate(page, "Download CSV")]);
   expect(csv.suggestedFilename()).toContain(".csv");
-  await page.getByRole("tab", { name: "Data" }).focus();
-  await page.keyboard.press("ArrowLeft");
   await activate(page, "Export");
   await activate(page, "Start export");
   await expect(page.getByRole("link", { name: "Download ZIP" })).toBeVisible({ timeout: 120_000 });

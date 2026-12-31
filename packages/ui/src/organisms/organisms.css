@@ -7,6 +7,8 @@
 .ui-dl { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
 .ui-dl dt { color: var(--ink-muted); }
 .ui-dl dd { margin: 0; overflow-wrap: anywhere; }
+/* A list of differences holds hashes and ids that have no place to break. */
+.ui-panel li { overflow-wrap: anywhere; }
 .ui-nav { display: flex; flex-direction: column; gap: var(--space-4); }
 .ui-brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); color: var(--ink); font-size: var(--type-3); font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
 .ui-brand svg { color: var(--accent); }

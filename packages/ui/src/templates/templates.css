@@ -84,5 +84,6 @@ aside.ui-side { width: var(--inspector-width); border-left: 1px solid var(--bord
 @media (max-width: 600px) {
   .ui-docs dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
   .ui-docs dd { margin-bottom: var(--space-2); }
-  .ui-main table:not(.ui-table) { display: block; max-width: 100%; overflow-x: auto; }
+  /* A table inside a focusable scroller already scrolls there; a second scroll region would be out of the keyboard's reach. */
+  .ui-main table:not(.ui-table, [tabindex="0"] > table) { display: block; max-width: 100%; overflow-x: auto; }
 }

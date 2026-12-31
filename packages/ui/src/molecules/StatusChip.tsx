@@ -19,7 +19,7 @@ const STATES: Record<AttemptState, Look> = {
   succeeded: { word: "Finished", tone: "neutral", icon: "✓" },
   failed: { word: "Failed", tone: "danger", icon: "✕" },
   cancelled: { word: "Stopped", tone: "neutral", icon: "■" },
-  interrupted: { word: "Stopped", tone: "warning", icon: "■" },
+  interrupted: { word: "Stopped early", tone: "warning", icon: "■" },
   nonconverged: { word: "Not converged", tone: "warning", icon: "≁" },
 };
 

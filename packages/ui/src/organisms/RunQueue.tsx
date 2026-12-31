@@ -19,7 +19,7 @@ export function RunQueue(p: RunQueueProps) {
         <caption className="sr-only">Runs</caption>
         <thead role="rowgroup">
           <tr role="row">
-            {["Project", "Action", "Status", "Created", "Controls"].map((h) => (
+            {["Simulation", "Run", "State", "Created", "Controls"].map((h) => (
               <th key={h} scope="col" role="columnheader">
                 {h}
               </th>
@@ -46,17 +46,17 @@ export function RunQueue(p: RunQueueProps) {
                   </Button>
                   {r.canCancel && (
                     <Button variant="danger" size="sm" onPress={() => p.onCancel(r.attemptId)}>
-                      Cancel
+                      Stop
                     </Button>
                   )}
                   {r.canRetry && (
                     <Button variant="secondary" size="sm" onPress={() => p.onRetry(r.attemptId)}>
-                      Retry
+                      Run again
                     </Button>
                   )}
                   {r.canResume && (
                     <Button variant="secondary" size="sm" onPress={() => p.onResume(r.attemptId)}>
-                      Resume
+                      Continue
                     </Button>
                   )}
                 </div>

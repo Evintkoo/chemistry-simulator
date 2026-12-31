@@ -7,12 +7,12 @@ export const STATE_WORDS: Record<AttemptState, string> = {
   queued: "Queued",
   starting: "Starting",
   running: "Running",
-  cancelling: "Cancelling",
-  finalizing: "Finalizing",
-  succeeded: "Succeeded",
+  cancelling: "Stopping",
+  finalizing: "Storing",
+  succeeded: "Finished",
   failed: "Failed",
-  cancelled: "Cancelled",
-  interrupted: "Interrupted",
+  cancelled: "Stopped",
+  interrupted: "Stopped early",
   nonconverged: "Not converged",
 };
 

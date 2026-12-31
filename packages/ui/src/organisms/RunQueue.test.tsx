@@ -19,7 +19,7 @@ const handlers = {
 test("each control reports the attempt", async () => {
   calls.length = 0;
   const { container } = renderThemed(<RunQueue rows={[queueRow]} {...handlers} />);
-  for (const name of ["Open", "Cancel", "Retry", "Resume"]) await userEvent.click(button(container, name)!);
+  for (const name of ["Open", "Stop", "Run again", "Continue"]) await userEvent.click(button(container, name)!);
   expect(calls).toEqual(["open a1", "cancel a1", "retry a1", "resume a1"]);
 });
 

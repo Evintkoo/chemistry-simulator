@@ -17,9 +17,9 @@ it("repeats a refused resume with the same key", async () => {
     "GET /api/v1/jobs": [{ status: 200, json: list }],
     [`POST ${path}`]: [{ status: 503, json: problem(503, "unavailable") }, { status: 202, json: jobResponse }],
   });
-  await userEvent.click(page.getByRole("button", { name: "Resume" }));
+  await userEvent.click(page.getByRole("button", { name: "Continue" }));
   await expect.element(page.getByText("unavailable")).toBeVisible();
-  await userEvent.click(page.getByRole("button", { name: "Resume" }));
+  await userEvent.click(page.getByRole("button", { name: "Continue" }));
   await expect.poll(async () => (await sent(app, "POST", path)).length).toBe(2);
   const [first, second] = (await app.requests()).filter((r) => r.path === path);
   expect(second?.headers["idempotency-key"]).toBe(first?.headers["idempotency-key"]);
@@ -30,7 +30,7 @@ it("shows the code of a refusal", async () => {
     "GET /api/v1/jobs": [{ status: 200, json: list }],
     [`POST ${path}`]: [{ status: 422, json: problem(422, "unsupported") }],
   });
-  await userEvent.click(page.getByRole("button", { name: "Resume" }));
+  await userEvent.click(page.getByRole("button", { name: "Continue" }));
   await expect.element(page.getByText("unsupported")).toBeVisible();
 });
 
@@ -50,14 +50,14 @@ it("opens, cancels and retries a run, and keeps the filters while it pages", asy
   );
   await userEvent.click(page.getByRole("button", { name: "Open" }).first());
   expect(went).toEqual([`/materials/runs/${running.id}`]);
-  await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(page.getByRole("button", { name: "Stop" }));
   await expect.poll(async () => (await sent(app, "POST", `/api/v1/attempts/${running.id}/cancel`)).length).toBe(1);
-  await userEvent.click(page.getByRole("button", { name: "Retry" }));
+  await userEvent.click(page.getByRole("button", { name: "Run again" }));
   await expect.poll(async () => (await sent(app, "POST", `/api/v1/attempts/${failed.id}/retry`)).length).toBe(1);
   await userEvent.click(page.getByRole("button", { name: "Previous" }));
   await userEvent.click(page.getByRole("button", { name: "Next" }));
   await userEvent.selectOptions(page.getByLabelText("State"), "");
-  await userEvent.selectOptions(page.getByLabelText("Edition"), "quantum");
+  await userEvent.selectOptions(page.getByLabelText("Kind"), "quantum");
   expect(searches).toEqual([
     { state: "failed" }, { state: "failed", cursor: "c2" }, {}, { state: "failed", edition: "quantum" },
   ]);
@@ -67,7 +67,7 @@ it("says that there are no runs, and that the list could not be read", async () 
   await renderApp(<JobsRoute search={{}} onSearch={() => {}} onNavigate={() => {}} />, {
     "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
   });
-  await expect.element(page.getByText("Submitted runs appear here.")).toBeVisible();
+  await expect.element(page.getByText("Runs you start appear here.")).toBeVisible();
   await cleanupApp();
   await renderApp(<JobsRoute search={{}} onSearch={() => {}} onNavigate={() => {}} />, {
     "GET /api/v1/jobs": [{ status: 422, json: problem(422, "unsupported") }],

@@ -7,8 +7,8 @@
 .ui-field-row .ui-input { width: 8ch; flex: none; border-radius: var(--radius-1); }
 .ui-field-row input[inputmode="decimal"].ui-input { width: 8ch; }
 .ui-slider-field .ui-field-help, .ui-stepper .ui-field-help { margin: 0; color: var(--ink-muted); font-size: var(--type-1); }
-/* The help line shows while the field is in use; it stays in the accessibility tree. */
-.ui-slider-field:not(:focus-within) .ui-field-help, .ui-stepper:not(:focus-within) .ui-field-help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The help line shows while the field is in use. It keeps its room, so nothing below moves under the pointer. */
+.ui-slider-field:not(:focus-within) .ui-field-help, .ui-stepper:not(:focus-within) .ui-field-help { opacity: 0; }
 .ui-field-error { margin: 0; color: var(--danger); font-size: var(--type-1); }
 .ui-stepper-buttons { display: inline-flex; align-items: center; gap: var(--space-1); }
 .ui-stepper-buttons output { min-width: 7ch; text-align: center; font-variant-numeric: tabular-nums; }

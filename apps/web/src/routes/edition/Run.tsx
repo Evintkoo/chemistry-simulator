@@ -228,7 +228,8 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
   // A later read that fails leaves the last values and the stale badge on screen, under the error.
   if (attempt.error && !attempt.data) return <PageError heading="Run" error={attempt.error as unknown as ApiError} onRetry={action.reload} />;
   if (!stream) return <Spinner label="Loading" />;
-  const { snapshot } = stream;
+  // A rename sends no event: the simulation's name is the one last read.
+  const snapshot = attempt.data?.id === stream.snapshot.id ? { ...stream.snapshot, projectName: attempt.data.projectName } : stream.snapshot;
   if (snapshot.edition !== edition) return <RouteNotFound />;
   const freeSlot = (ask: (attemptId: string) => Promise<Result<unknown, ApiError>>) => {
     const other = attempt.data?.waitingFor?.attemptId;
@@ -288,7 +289,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
   return (
     <RunView runs={ids.map((a, i) => ({
       id: a.id, label: `Run ${i + 1} · ${statusWord(a.state, a.validity)}`, onSelect: () => onNavigate(`/${edition}/runs/${a.id}`, { replace: true }),
-    }))} current={ids.findIndex((a) => a.id === attemptId)} stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
+    }))} current={ids.findIndex((a) => a.id === attemptId)} stream={{ ...stream, snapshot }} artifacts={artifacts.data ?? null} view={view} onView={onView}
       more={<SimulationMenu edition={edition} projectId={snapshot.projectId} name={snapshot.projectName} onNavigate={(to) => onNavigate(to)} />}
       study={module?.studySheet?.(snapshot, { asked: askStudy === true, onStarted: (to) => onNavigate(to) })}
       line={artifacts.data?.config ? module?.runLine?.(artifacts.data.config) : null}

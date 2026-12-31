@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { artifactListMd, attemptSucceeded, jobResponse } from "../../../../../tests/web/fixtures.ts";
+import { artifactListMd, attemptSucceeded, jobResponse, projectDetail } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { summaryLabel } from "../../features/results/model/summary.ts";
 import { moduleWith } from "../../app/testModules.ts";
@@ -42,6 +42,26 @@ it("shows the summary values and a module's view, and closes the stream on unmou
   await expect.element(page.getByRole("tab", { name: "Probe view" })).toBeVisible();
   app.unmount();
   await expect.poll(() => app.streams()).toBe(0);
+});
+
+it("shows the new name once the simulation is renamed, which sends no event", async () => {
+  const project = `/api/v1/projects/${attemptSucceeded.projectId}`;
+  const renamed = { ...attemptSucceeded, projectName: "Slow melt" };
+  await renderApp(
+    <RunRoute edition={attemptSucceeded.edition} attemptId={attemptSucceeded.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: attemptSucceeded }, { status: 200, json: renamed }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: artifactListMd }],
+      [`GET ${project}`]: [{ status: 200, json: { ...projectDetail, id: attemptSucceeded.projectId } }],
+      [`PATCH ${project}`]: [{ status: 200, json: { ...projectDetail, name: "Slow melt" } }],
+    },
+  );
+  await page.getByRole("button", { name: `Actions for ${attemptSucceeded.projectName}` }).click();
+  await page.getByText("Rename", { exact: true }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Slow melt");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect.element(page.getByRole("heading", { level: 1, name: "Slow melt" })).toBeVisible();
 });
 
 it("keeps the run on screen when reading it again fails", async () => {

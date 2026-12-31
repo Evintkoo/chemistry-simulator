@@ -34,20 +34,32 @@ export function CompareRoute({ edition, runs, module, onRuns }: Props) {
   useEffect(() => {
     if (unlisted && !jobs.reading) jobs.older?.();
   }, [unlisted, jobs.reading, jobs.jobs?.items.length]);
+  // The server compares accepted runs only: any other chosen run is named here instead of being sent.
+  const unfit = runs.flatMap((id) => {
+    const a = jobs.jobs?.items.find((j) => j.attempt.id === id)?.attempt;
+    if (!a || (a.state === "succeeded" && a.validity === "accepted")) return [];
+    const why = ["queued", "starting", "running", "cancelling", "finalizing"].includes(a.state)
+      ? "its run has not finished" : "its run did not pass every check";
+    return [`${a.projectName} cannot be compared: ${why}.`];
+  });
   // Two runs or more are compared at once; there is no button to press.
   const chosen = runs.join(",");
+  const ready = jobs.jobs !== null && !unlisted && unfit.length === 0 && canCompare(runs);
   useEffect(() => {
-    if (canCompare(runs)) void comparison.compare([...runs], allow);
+    if (ready) void comparison.compare([...runs], allow);
     else comparison.clear();
-  }, [chosen, allow]);
+  }, [chosen, allow, ready]);
 
-  const candidates = jobs.jobs?.items.filter(({ attempt: a }) => a.state === "succeeded" || runs.includes(a.id)).map(({ attempt: a }) => ({
+  const candidates = jobs.jobs?.items.filter(({ attempt: a }) => (a.state === "succeeded" && a.validity === "accepted") || runs.includes(a.id)).map(({ attempt: a }) => ({
     id: a.id, simulation: a.projectName, line: whenWords(a.createdAt),
   })) ?? null;
   // A reply for another selection is not this one's.
   const result = comparison.result && comparison.result.series.map((s) => s.attemptId).sort().join(",") === [...runs].sort().join(",")
     ? comparison.result : null;
-  const refused = comparison.error?.issues.map((i) => i.message) ?? [];
+  const issues = comparison.error?.issues ?? [];
+  const refused = issues.map((i) => i.message);
+  // Only what changes the model can be allowed.
+  const allowable = issues.length > 0 && issues.every((i) => /^\/(model|basis|method)/.test(i.path));
   const error = jobs.error ?? (refused.length === 0 ? comparison.error : null);
   const ordered = result ? result.series.map((s) => s.attemptId) : runs;
   const files = useQueries({ queries: ordered.map((id) => runFilesQuery(api, { id, edition })) });
@@ -57,7 +69,7 @@ export function CompareRoute({ edition, runs, module, onRuns }: Props) {
     <CompareTemplate heading="Compare">
       {error && <RouteError error={error} />}
       {exporter.error && <RouteError error={exporter.error} />}
-      <CompareBoard candidates={candidates} chosen={ordered} names={names} result={result} refused={refused}
+      <CompareBoard candidates={candidates} chosen={ordered} names={names} result={result} refused={refused} allowable={allowable} unfit={unfit}
         compared={files.every((f) => f.data) ? "yes" : files.some((f) => f.error) ? "failed" : "reading"}
         differences={differences} setupOf={(id) => <SetupOfRun id={id} edition={edition} />}
         extra={result ? module?.compareContent(result, names) : null}

@@ -21,6 +21,10 @@ export type CompareBoardProps = {
   readonly setupOf: (id: string) => ReactNode;
   /** Why the server will not compare these runs; empty when it will. */
   readonly refused: readonly string[];
+  /** Whether allowing model differences would let these runs be compared. */
+  readonly allowable: boolean;
+  /** Why chosen runs cannot be compared at all: nothing is asked of the server while there is one. */
+  readonly unfit: readonly string[];
   readonly extra: ReactNode;
   readonly exportLink: ReactNode;
   readonly onOlder: (() => void) | null;
@@ -130,14 +134,15 @@ export function CompareBoard(p: CompareBoardProps) {
       </ul>
       <AddRuns {...p} open={open} onClose={() => setOpen(false)} />
       {p.chosen.length < 2 && <p>Choose two or more runs to see what differs.</p>}
+      {p.unfit.length > 0 && <div role="alert">{p.unfit.map((m) => <p key={m}>{m}</p>)}<p>Remove it, or run it again.</p></div>}
       {p.refused.length > 0 && (
         <div role="alert">
-          <p>These runs use different models. Compare anyway?</p>
+          <p>{p.allowable ? "These runs use different models. Compare anyway?" : "These runs cannot be compared."}</p>
           <ul>{p.refused.map((m) => <li key={m}>{m}</li>)}</ul>
-          <Button variant="secondary" onPress={p.onAnyway}>Compare anyway</Button>
+          {p.allowable && <Button variant="secondary" onPress={p.onAnyway}>Compare anyway</Button>}
         </div>
       )}
-      {p.chosen.length >= 2 && !p.result && p.refused.length === 0 && <Spinner label="Comparing" />}
+      {p.chosen.length >= 2 && !p.result && p.refused.length === 0 && p.unfit.length === 0 && <Spinner label="Comparing" />}
       {p.result && (
         <>
           <Tables result={p.result} names={p.names} differences={p.differences} compared={p.compared} />

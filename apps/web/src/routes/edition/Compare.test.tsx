@@ -10,7 +10,7 @@ afterEach(cleanupApp);
 const ids = comparison.series.map((s) => s.attemptId);
 const jobs = () => {
   const old = jobList.items[0]!;
-  const job = (id: string, name: string) => ({ ...old, jobId: id, attempt: { ...old.attempt, id, projectName: name, state: "succeeded" } });
+  const job = (id: string, name: string) => ({ ...old, jobId: id, attempt: { ...old.attempt, id, projectName: name, state: "succeeded", validity: "accepted" } });
   const files = (atoms: number) => [{ status: 200, json: { ...artifactListMd, config: { action: "md", initial_temperature: 1.4, structure: { atoms: { ids: Array(atoms).fill(1) } } } } }];
   return {
     "GET /api/v1/jobs": [{ status: 200, json: { items: [job(ids[0]!, "Cold box"), job(ids[1]!, "Hot box")], nextCursor: null } }],
@@ -56,4 +56,33 @@ it("does not call two runs identical while their setups cannot be read", async (
   });
   await expect.element(page.getByText("Some setups could not be read", { exact: false })).toBeVisible();
   expect(document.body.textContent).not.toContain("identical");
+});
+
+const oneBad = (state: string, validity: string | null) => {
+  const routes = jobs();
+  const [first, second] = routes["GET /api/v1/jobs"][0]!.json.items;
+  return { ...routes, "GET /api/v1/jobs": [{ status: 200, json: { items: [first, { ...second!, attempt: { ...second!.attempt, state, validity } }], nextCursor: null } }] };
+};
+
+it.each([
+  ["running", null, "Hot box cannot be compared: its run has not finished."],
+  ["succeeded", "partial", "Hot box cannot be compared: its run did not pass every check."],
+])("says why a chosen run that is %s cannot be compared and asks for nothing that would be refused", async (state, validity, words) => {
+  const app = await renderApp(<Page start={ids} />, oneBad(state, validity));
+  await expect.element(page.getByText(words)).toBeVisible();
+  expect(page.getByRole("button", { name: "Compare anyway" }).query()).toBeNull();
+  expect(await sent(app, "POST", "/api/v1/comparisons")).toEqual([]);
+  await page.getByRole("button", { name: "Remove B · Hot box" }).click();
+  await expect.element(page.getByText("Choose two or more runs to see what differs.")).toBeVisible();
+});
+
+it("offers only runs that passed every check, and any other refusal is shown as it is", async () => {
+  await renderApp(<Page start={[ids[0]!]} />, oneBad("succeeded", "partial"));
+  await expect.element(page.getByRole("group", { name: "Cold box" })).toBeVisible();
+  expect(page.getByRole("group", { name: "Hot box" }).query()).toBeNull();
+  await cleanupApp();
+  const refusal = { ...problemComparison, issues: [{ path: "/units", code: "not_comparable", message: "the runs use different units" }] };
+  await renderApp(<Page start={ids} />, { ...jobs(), "POST /api/v1/comparisons": [{ status: 422, json: refusal }] });
+  await expect.element(page.getByText("the runs use different units")).toBeVisible();
+  expect(page.getByRole("button", { name: "Compare anyway" }).query()).toBeNull();
 });

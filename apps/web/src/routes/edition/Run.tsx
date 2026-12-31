@@ -23,6 +23,7 @@ import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
 import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
 import { reducedUnits } from "../../features/live/model/units.ts";
 import { seeing } from "../../features/live/model/explain.ts";
+import { SimulationMenu } from "../../features/live/ui/SimulationMenu.tsx";
 import { LiveStage } from "../../features/live/ui/LiveStage.tsx";
 import { type StageParts } from "../../features/live/ui/RunStage.tsx";
 import { useStageHost } from "../../features/live/ui/StageHost.tsx";
@@ -41,6 +42,8 @@ export type RunViewProps = {
   readonly stage?: React.ReactNode;
   /** The "Study" button, for runs a study starts from. */
   readonly study?: React.ReactNode;
+  /** The ⋯ menu of the simulation. */
+  readonly more?: React.ReactNode;
   /** What this run calculated, under the title. */
   readonly line?: string | null | undefined;
   /** The runs of this simulation, oldest first, and which one is on screen. */
@@ -155,6 +158,7 @@ export function RunView(p: RunViewProps) {
           <Button variant="secondary" onPress={() => setExportOpen(true)}>Export</Button>
           {p.runs && p.runs.length > 1 && <Menu label={`Run ${(p.current ?? 0) + 1} of ${p.runs.length}`} items={p.runs} />}
           <span data-state={snapshot.state}><StatusChip state={snapshot.state} validity={snapshot.validity} /></span>
+          {p.more}
           {/* "Live" says nothing next to a run's own state; a lost or stale connection does. */}
           {p.stream.connectivity.status !== "live" && <NetworkStatus {...p.stream.connectivity} />}
         </div>
@@ -285,6 +289,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
     <RunView runs={ids.map((a, i) => ({
       id: a.id, label: `Run ${i + 1} · ${statusWord(a.state, a.validity)}`, onSelect: () => onNavigate(`/${edition}/runs/${a.id}`, { replace: true }),
     }))} current={ids.findIndex((a) => a.id === attemptId)} stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
+      more={<SimulationMenu edition={edition} projectId={snapshot.projectId} name={snapshot.projectName} onNavigate={(to) => onNavigate(to)} />}
       study={module?.studySheet?.(snapshot, { asked: askStudy === true, onStarted: (to) => onNavigate(to) })}
       line={artifacts.data?.config ? module?.runLine?.(artifacts.data.config) : null}
       stage={<>{stage}{host.stage(preview?.run === attemptId ? { data: preview.data, badge: <span className="live-badge" role="status">Preview, not calculated</span>, note: running ? "These control the run that goes on." : undefined } : null)}</>}

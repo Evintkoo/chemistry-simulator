@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLattice } from "@bstudio/domain-core/structure";
 import {
-  ATOM_COUNTS, changesOf, setupActions, setupFromConfig, structureFor, withLength, withMethod, previewSeconds, previewWords,
+  ATOM_COUNTS, changesOf, setupFromConfig, structureFor, withLength, withMethod, previewSeconds, previewWords,
 } from "./setup.ts";
 
 const lattice = (cells: number, density: number) => {
@@ -106,18 +106,6 @@ describe("structureFor", () => {
 
 it("offers the face-centred cubic counts", () => {
   expect(ATOM_COUNTS).toEqual([256, 500, 864, 1372, 2048, 4000]);
-});
-
-describe("setupActions, the table of section 3.3", () => {
-  it.each([
-    ["succeeded", false, "again", null], ["succeeded", true, "changes", null],
-    ["cancelled", false, "again", null], ["failed", true, "changes", null],
-    ["running", false, null, null], ["running", true, "stop", "after"],
-    ["starting", true, "stop", "after"], ["queued", true, "update", "keep"], ["queued", false, null, null],
-    ["cancelling", true, "changes", null], ["finalizing", false, null, null], ["finalizing", true, "changes", null],
-  ] as const)("%s, changed %s", (state, changed, primary, secondary) => {
-    expect(setupActions(state, changed)).toEqual({ primary, secondary });
-  });
 });
 
 it("estimates the preview time at normal speed", () => {

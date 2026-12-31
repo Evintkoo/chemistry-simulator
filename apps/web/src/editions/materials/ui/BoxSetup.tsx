@@ -5,8 +5,9 @@ import {
 } from "@bstudio/ui";
 import { PATHS, visibleFields, type LjRaw } from "../model/ljForm.ts";
 import {
-  ATOM_COUNTS, lengthOf, METHOD_WORDS, withLength, withMethod, type BoxSetup as Setup, type SetupAction,
+  ATOM_COUNTS, lengthOf, METHOD_WORDS, withLength, withMethod, type BoxSetup as Setup,
 } from "../model/setup.ts";
+import type { SetupAction } from "../../../features/live/model/setupActions.ts";
 import "./setup.css";
 
 export type BoxSetupProps = {

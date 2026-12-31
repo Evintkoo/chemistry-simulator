@@ -1,6 +1,8 @@
 // The calls that turn a changed setup into a new run.
-import type { MaterialsStructure, ProjectDetail, RecipeInput } from "@bstudio/contracts";
+import type { CanonicalStructure, ProjectDetail, QuantumStructure, RecipeInput } from "@bstudio/contracts";
 import type { Flow } from "../../../app/flow.ts";
+
+type Structure = CanonicalStructure | QuantumStructure;
 
 export type Rerun = {
   readonly projectId: string;
@@ -8,8 +10,8 @@ export type Rerun = {
   readonly recipeId: string;
   readonly runId: string;
   /** New atoms, or null to keep those of the run. */
-  readonly structure: MaterialsStructure | null;
-  readonly oldStructure: MaterialsStructure;
+  readonly structure: Structure | null;
+  readonly oldStructure: Structure;
   /** The new settings, or null to run the same recipe again. */
   readonly input: Omit<RecipeInput, "structureId"> | null;
   /** Stop the run on screen once the server has accepted the new setup. */
@@ -21,7 +23,7 @@ export function rerunFlow(o: Rerun): Flow<{ id: string }> {
   return (replies) => {
     let at = 0;
     const next = () => replies[at++];
-    const store = (structure: MaterialsStructure) =>
+    const store = (structure: Structure) =>
       ({ effect: { call: "createStructure" as const, args: [o.projectId, { source: "inline", structure, parentId: null }] } });
     let recipeId = o.recipeId;
     if (o.input) {

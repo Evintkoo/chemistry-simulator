@@ -1,5 +1,5 @@
 // The setup beside the stage: what a run was made from, what differs from it now, and what may be done about it.
-import type { AttemptState, MaterialsStructure } from "@bstudio/contracts";
+import type { MaterialsStructure } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
 import { buildLattice } from "@bstudio/domain-core/structure";
 import { toNumber } from "./latticeForm.ts";
@@ -112,18 +112,6 @@ export function structureFor(base: BoxSetup, now: BoxSetup): Result<MaterialsStr
   if (now.hand === base.hand && now.atoms === base.atoms && same(now.density, base.density)) return null;
   const n = Math.round(Math.cbrt(now.atoms / 4));
   return buildLattice({ kind: "fcc", cells: [n, n, n], density: toNumber(now.density) });
-}
-
-export type SetupAction = "again" | "changes" | "stop" | "update" | "after" | "keep";
-
-export function setupActions(state: AttemptState, changed: boolean): { primary: SetupAction | null; secondary: SetupAction | null } {
-  if (state === "queued") return changed ? { primary: "update", secondary: "keep" } : { primary: null, secondary: null };
-  if (state === "starting" || state === "running") {
-    return changed ? { primary: "stop", secondary: "after" } : { primary: null, secondary: null };
-  }
-  // A run that is stopping or storing cannot be stopped again; a new one simply waits its turn.
-  const ending = state === "cancelling" || state === "finalizing";
-  return { primary: changed ? "changes" : ending ? null : "again", secondary: null };
 }
 
 /** How long the preview takes at Normal speed, which plays 600 steps a second. */

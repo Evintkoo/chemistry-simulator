@@ -14,9 +14,10 @@ import { structureData } from "../../../features/projects/model/examples.ts";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
 import { PATHS, toRecipeInput, type LjRaw } from "../model/ljForm.ts";
 import {
-  changesOf, previewSeconds, previewWords, setupActions, setupFromConfig, structureFor, type BoxSetup as Setup, type SetupAction,
+  changesOf, previewSeconds, previewWords, setupFromConfig, structureFor, type BoxSetup as Setup,
 } from "../model/setup.ts";
-import { rerunFlow } from "../model/setupFlow.ts";
+import { rerunFlow } from "../../../features/live/model/rerunFlow.ts";
+import { setupActions, type SetupAction } from "../../../features/live/model/setupActions.ts";
 import { BoxSetup } from "../ui/BoxSetup.tsx";
 
 /** Where an issue of the run config belongs in the panel. */

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { err, ok } from "@bstudio/domain-core";
-import { rerunFlow, type Rerun } from "./setupFlow.ts";
+import { rerunFlow, type Rerun } from "./rerunFlow.ts";
 
 const input = { action: "md" as const, seed: 1, parameters: { a: 1 }, inputs: [] };
 const base: Rerun = { projectId: "p", recipeId: "r", runId: "a", structure: null, oldStructure: { cell: [1, 1, 1] } as never,

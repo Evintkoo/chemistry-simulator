@@ -23,3 +23,4 @@ export * from "./TransportBar.tsx";
 export * from "./SliderField.tsx";
 export * from "./Stepper.tsx";
 export * from "./StatusChip.tsx";
+export * from "./Sheet.tsx";

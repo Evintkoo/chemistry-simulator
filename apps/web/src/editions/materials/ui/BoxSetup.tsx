@@ -8,7 +8,7 @@ import {
   ATOM_COUNTS, lengthOf, METHOD_WORDS, withLength, withMethod, type BoxSetup as Setup,
 } from "../model/setup.ts";
 import type { SetupAction } from "../../../features/live/model/setupActions.ts";
-import "./setup.css";
+import "../../../features/live/ui/setup.css";
 
 export type BoxSetupProps = {
   readonly setup: Setup;

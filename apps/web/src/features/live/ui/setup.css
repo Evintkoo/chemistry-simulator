@@ -12,3 +12,9 @@
 .setup-fields details > summary { min-height: 32px; cursor: pointer; font-weight: 600; }
 .setup-fields details > div { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
 @media (pointer: coarse) { .setup-fields details > summary { min-height: 44px; } }
+.setup-label { font-size: var(--type-13, 13px); font-weight: 600; }
+.setup-picker .ui-segments { flex-wrap: wrap; }
+.molecule-rows { width: 100%; border-collapse: collapse; }
+.molecule-rows th { text-align: left; font-size: var(--type-1); font-weight: 600; }
+.molecule-rows td { padding: 2px; }
+.molecule-rows input { width: 100%; min-width: 0; min-height: var(--target, 32px); }

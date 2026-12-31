@@ -4,6 +4,7 @@ import type { EditionModule, Starter } from "../../app/editionRegistry.ts";
 import { starterSummary, starterTitle, summary, title } from "./content.ts";
 
 const Molecule = lazy(() => import("./pages/Molecule.tsx"));
+const RunSetup = lazy(() => import("./pages/RunSetup.tsx").then((m) => ({ default: m.RunSetup })));
 const Designer = lazy(() => import("./pages/Designer.tsx"));
 const ScfRun = lazy(() => import("./pages/ScfRun.tsx"));
 const EnergyRun = lazy(() => import("./pages/EnergyRun.tsx"));
@@ -66,6 +67,7 @@ const quantum: EditionModule = {
       { id: "scan", label: "Bond scan", content: show(ScanStart, { run, live }) },
     ];
   },
+  setup: (run, props) => (run.action === "scf" ? show(RunSetup, { key: run.id, run, ...props }) : null),
   replay: (run, props) => (run.action === "scf" || run.action === "field" ? show(Replay, { key: run.id, run, ...props }) : null),
   compareContent: (comparison) => show(CompareContent, { comparison }),
   parseRunExtras,

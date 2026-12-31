@@ -42,8 +42,8 @@ export type RunViewProps = {
   readonly stage?: React.ReactNode;
   /** The "Study" button, for runs a study starts from. */
   readonly study?: React.ReactNode;
-  /** The ⋯ menu of the simulation. */
-  readonly more?: React.ReactNode;
+  /** The ⋯ menu of the simulation; the other runs are listed in it. */
+  readonly more?: (runs: React.ComponentProps<typeof Menu>["items"]) => React.ReactNode;
   /** What this run calculated, under the title. */
   readonly line?: string | null | undefined;
   /** The runs of this simulation, oldest first, and which one is on screen. */
@@ -156,9 +156,10 @@ export function RunView(p: RunViewProps) {
         <div className="ui-row">
           {p.study}
           <Button variant="secondary" onPress={() => setExportOpen(true)}>Export</Button>
-          {p.runs && p.runs.length > 1 && <Menu label={`Run ${(p.current ?? 0) + 1} of ${p.runs.length}`} items={p.runs} />}
           <span data-state={snapshot.state}><StatusChip state={snapshot.state} validity={snapshot.validity} /></span>
-          {p.more}
+          {p.more
+            ? p.more((p.runs ?? []).length > 1 ? p.runs!.map((r, i) => (i === p.current ? { ...r, label: `${r.label} (shown)` } : r)) : [])
+            : p.runs && p.runs.length > 1 && <Menu label={`Run ${(p.current ?? 0) + 1} of ${p.runs.length}`} items={p.runs} />}
           {/* "Live" says nothing next to a run's own state; a lost or stale connection does. */}
           {p.stream.connectivity.status !== "live" && <NetworkStatus {...p.stream.connectivity} />}
         </div>
@@ -269,7 +270,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
       <>
         <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onAgain={runAgain} onCompare={onCompare} withSetup={setup !== null}
           onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
-        <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
+        <KeyNumbers rows={toMetricRows(snapshot, manifest)} config={artifacts.data?.config as Record<string, unknown> | undefined} />
       </>
     ), panel: (
       <>
@@ -293,7 +294,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
     <RunView runs={ids.map((a, i) => ({
       id: a.id, label: `Run ${i + 1} · ${statusWord(a.state, a.validity)}`, onSelect: () => onNavigate(`/${edition}/runs/${a.id}`, { replace: true }),
     }))} current={ids.findIndex((a) => a.id === attemptId)} stream={{ ...stream, snapshot }} artifacts={artifacts.data ?? null} view={view} onView={onView}
-      more={<SimulationMenu edition={edition} projectId={snapshot.projectId} name={snapshot.projectName} onNavigate={(to) => onNavigate(to)} />}
+      more={(others) => <SimulationMenu edition={edition} projectId={snapshot.projectId} name={snapshot.projectName} runs={others} onNavigate={(to) => onNavigate(to)} />}
       study={module?.studySheet?.(snapshot, { asked: askStudy === true, onStarted: (to) => onNavigate(to) })}
       line={artifacts.data?.config ? module?.runLine?.(artifacts.data.config) : null}
       stage={<>{stage}{host.stage(preview?.run === attemptId ? { data: preview.data, badge: <span className="live-badge" role="status">Preview, not calculated</span>, note: running ? "These control the run that goes on." : undefined } : null)}</>}

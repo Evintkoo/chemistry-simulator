@@ -1,13 +1,15 @@
 // The run page's ⋯ menu: what can be done with the simulation this run belongs to.
 import { useState } from "react";
 import type { Edition } from "@bstudio/contracts";
-import { Button, Menu, Sheet } from "@bstudio/ui";
+import { Button, Menu, Sheet, type MenuItem } from "@bstudio/ui";
 import { ActionError } from "../../../app/ActionError.tsx";
 import { useApi } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 
-export function SimulationMenu({ edition, projectId, name, onNavigate }: {
+export function SimulationMenu({ edition, projectId, name, runs = [], onNavigate }: {
   readonly edition: Edition; readonly projectId: string; readonly name: string; onNavigate(to: string): void;
+  /** The runs of the simulation, listed first; empty when there is only one. */
+  readonly runs?: readonly MenuItem[];
 }) {
   const api = useApi();
   const action = useAction();
@@ -22,6 +24,7 @@ export function SimulationMenu({ edition, projectId, name, onNavigate }: {
   return (
     <>
       <Menu label={`Actions for ${name}`} items={[
+        ...runs,
         { id: "rename", label: "Rename", onSelect: () => { setTyped(name); setAsked("rename"); } },
         { id: "duplicate", label: "Duplicate", onSelect: () => void action.run(
           () => api.createProject({ name: `${name} copy`, edition, duplicateOf: projectId }),

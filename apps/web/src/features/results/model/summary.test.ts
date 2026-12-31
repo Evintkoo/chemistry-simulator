@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arrangeSummary, summaryLabel, withErrors } from "./summary.ts";
+import { arrangeSummary, fieldNumbers, summaryLabel, withErrors } from "./summary.ts";
 
 it("names stored keys in words", () => {
   expect(["e_total", "n_ao", "nucleus.0.x", "potential_tau_int", "temperature_mean", "brand_new_key"].map(summaryLabel)).toEqual([
@@ -34,4 +34,13 @@ it("says a mean is still settling while its run has fewer than 8 blocks", () => 
   const all = arrangeSummary(rows);
   const shown = withErrors(all.main, [...all.main, ...all.details]);
   expect(shown.map((r) => r.hint)).toEqual(["Still settling: run longer for a reliable average", undefined]);
+});
+
+it("leads a field with its electrons, or with its orbital and keeps the zero integral for last", () => {
+  const rows = (unit: string) => ["grid_integral", "min", "max"].map((name) => ({ name, label: name, value: 2, unit, status: "accepted" as const }));
+  expect(fieldNumbers(rows("")).main.map((r) => r.label)).toEqual(["Electrons (integral over the grid)", "min", "max"]);
+  const orbital = fieldNumbers(rows("bohr³ᐟ²"), { orbital_index: 4 });
+  expect(orbital.main.map((r) => [r.label, r.name === "orbital" ? r.value : null])).toEqual([["Orbital", 5], ["min", null], ["max", null]]);
+  expect(orbital.last.map((r) => r.name)).toEqual(["grid_integral"]);
+  expect(fieldNumbers(rows("").slice(1)).main).toHaveLength(2);
 });

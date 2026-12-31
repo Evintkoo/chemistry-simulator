@@ -1,7 +1,7 @@
 // Under an ended run: is it good, what to do next, and the numbers it is read for.
 import type { AttemptSnapshot, MetricValueProps } from "@bstudio/contracts";
 import { Button, Panel, StatTile, ValidityBadge } from "@bstudio/ui";
-import { arrangeSummary, withErrors } from "../../results/model/summary.ts";
+import { arrangeSummary, fieldNumbers, withErrors, type SummaryRow } from "../../results/model/summary.ts";
 import type { MonitorProps } from "../../results/model/viewModels.ts";
 import { verdictOf } from "../model/runStage.ts";
 
@@ -33,11 +33,11 @@ export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, on
   );
 }
 
-export function KeyNumbers({ rows }: { readonly rows: readonly MetricValueProps[] }) {
+export function KeyNumbers({ rows, config }: { readonly rows: readonly MetricValueProps[]; readonly config?: Record<string, unknown> | undefined }) {
   const arranged = arrangeSummary(rows);
-  const all = withErrors(arranged.main, [...arranged.main, ...arranged.details]);
-  const main = all.slice(0, MOST);
-  const rest = all.slice(MOST);
+  const ordered = fieldNumbers<SummaryRow & { hint?: string }>(withErrors(arranged.main, [...arranged.main, ...arranged.details]), config);
+  const main = ordered.main.slice(0, MOST);
+  const rest = [...ordered.main.slice(MOST), ...ordered.last];
   if (main.length === 0) return null;
   return (
     <Panel title="Key numbers">

@@ -43,3 +43,14 @@ it("leaves after a delete without reading the deleted simulation again", async (
   await expect.poll(() => went).toEqual(["/simulations"]);
   expect((await sent(app, "GET", `/api/v1/projects/${id}`)).length).toBe(1);
 });
+
+it("lists the other runs above the actions, in the one menu", async () => {
+  const picked: string[] = [];
+  await renderApp(<SimulationMenu edition="materials" projectId={id} name="Melt" onNavigate={() => {}}
+    runs={[{ id: "a", label: "Run 1 · Accepted", onSelect: () => picked.push("a") }, { id: "b", label: "Run 2 · Accepted (shown)" }]} />);
+  await page.getByRole("button", { name: "Actions for Melt" }).click();
+  await expect.element(page.getByRole("button", { name: "Run 2 · Accepted (shown)" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Rename" })).toBeVisible();
+  await page.getByRole("button", { name: "Run 1 · Accepted" }).click();
+  expect(picked).toEqual(["a"]);
+});

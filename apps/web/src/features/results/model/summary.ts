@@ -77,3 +77,17 @@ export function withErrors(rows: readonly SummaryRow[], all: readonly SummaryRow
     return [error === undefined || error === null ? r : { ...r, hint: `standard error ${Number(error.toPrecision(2))}` }];
   });
 }
+
+/**
+ * The order the key numbers of a field are read in. A density integrates to its electrons, which lead. An orbital
+ * integrates to zero apart from rounding: which orbital it is leads, and the integral goes after everything else.
+ */
+export function fieldNumbers<T extends SummaryRow>(rows: readonly T[], config?: Record<string, unknown>): { main: T[]; last: T[] } {
+  const integral = rows.find((r) => r.name === "grid_integral");
+  if (integral === undefined) return { main: [...rows], last: [] };
+  const others = rows.filter((r) => r !== integral);
+  if (integral.unit === "" || integral.unit === "1") return { main: [{ ...integral, label: "Electrons (integral over the grid)" }, ...others], last: [] };
+  const orbital = config?.["orbital_index"];
+  const which = typeof orbital === "number" ? [{ name: "orbital", label: "Orbital", value: orbital + 1, unit: "", status: integral.status } as T] : [];
+  return { main: [...which, ...others], last: [integral] };
+}

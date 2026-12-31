@@ -1,5 +1,5 @@
 // The setup of a molecule run beside its stage: which molecule, how much detail, and what to do.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Button, Checkbox, FormField, Inspector, InspectorSection, NumericInput, SegmentedControl, Select, SliderField,
 } from "@bstudio/ui";
@@ -38,7 +38,18 @@ const MORE: readonly (readonly [TextKey, string])[] = [
   ["overlapThreshold", "Overlap eigenvalue threshold"], ["memoryMib", "Memory budget (MiB)"], ["seed", "Seed"],
 ];
 
+type Field = "bond" | "charge" | "multiplicity";
+/** What was typed in a field, and the molecule it stands beside: another molecule drops it. */
+type Typed = Partial<Record<Field, { readonly text: string; readonly of: MolSetup["structure"] }>>;
+
+const RULES: Record<Field, { readonly ok: (text: string) => boolean; readonly message: string }> = {
+  bond: { ok: (t) => Number(t) > 0.1, message: "Give a length above 0.1 Å" },
+  charge: { ok: (t) => /^\s*[+-]?\d+\s*$/.test(t), message: "Give a whole number, such as -1, 0 or 2" },
+  multiplicity: { ok: (t) => /^\s*[1-9]\d*\s*$/.test(t), message: "Give a whole number of at least 1" },
+};
+
 export function MoleculeSetup(p: MoleculeSetupProps) {
+  const [typed, setTyped] = useState<Typed>({});
   const { setup, was } = p;
   const { raw, structure } = setup;
   const preset = presetOf(structure);
@@ -46,7 +57,19 @@ export function MoleculeSetup(p: MoleculeSetupProps) {
   const changed = Object.keys(was).length > 0;
   const set = <K extends keyof QcRaw>(key: K, value: QcRaw[K]) => p.onChange({ ...setup, raw: { ...raw, [key]: value } });
   const label = (key: string, text: string) => (was[key] === undefined ? text : `${text} · was ${was[key]}`);
-  const molecule = (patch: Partial<MolSetup["structure"]>) => p.onChange({ ...setup, structure: { ...structure, ...patch } });
+  const kept = (field: Field) => (typed[field]?.of === structure ? typed[field].text : null);
+  const wrong = (field: Field) => {
+    const text = kept(field);
+    return text === null || RULES[field].ok(text) ? undefined : RULES[field].message;
+  };
+  // The text stays as typed; the molecule changes only once it reads as a value.
+  const type = (field: Field, text: string, apply: (value: number) => MolSetup["structure"]) => {
+    const next = RULES[field].ok(text) ? apply(Number(text)) : structure;
+    setTyped((was) => ({ ...was, [field]: { text, of: next } }));
+    if (next !== structure) p.onChange({ ...setup, structure: next });
+  };
+  const unread = (["bond", "charge", "multiplicity"] as const).some((f) => wrong(f) !== undefined);
+  const blocked = p.blocked ?? (unread ? "Fix the setting marked above" : null);
 
   return (
     <Inspector label="Setup of this run">
@@ -59,8 +82,8 @@ export function MoleculeSetup(p: MoleculeSetupProps) {
             <Button variant="secondary" onPress={p.onEditMolecule}>{preset ? "Build or import…" : "Edit molecule…"}</Button>
           </div>
           {bond !== null && (
-            <SliderField label="Bond length" unit="Å" value={String(Number(bond.toPrecision(4)))} min={0.3} max={3} step={0.01}
-              onChange={(v) => { const n = Number(v); if (n > 0.1) p.onChange({ ...setup, structure: withBond(structure, n) }); }} />
+            <SliderField label="Bond length" unit="Å" value={kept("bond") ?? String(Number(bond.toPrecision(4)))} min={0.3} max={3} step={0.01}
+              {...(wrong("bond") ? { error: wrong("bond")! } : {})} onChange={(v) => type("bond", v, (n) => withBond(structure, n))} />
           )}
           <div className="setup-group">
             <span className="setup-label">{label("basis", "Detail")}</span>
@@ -72,14 +95,14 @@ export function MoleculeSetup(p: MoleculeSetupProps) {
           <details>
             <summary>More settings</summary>
             <div>
-              <FormField id="setup-charge" label="Charge">
-                {(field) => <NumericInput {...field} rawValue={String(structure.charge)}
-                  onChange={(v) => { if (/^-?\d+$/.test(v)) molecule({ charge: Number(v) }); }} />}
-              </FormField>
-              <FormField id="setup-multiplicity" label="Spin multiplicity">
-                {(field) => <NumericInput {...field} rawValue={String(structure.multiplicity)}
-                  onChange={(v) => { if (/^\d+$/.test(v)) molecule({ multiplicity: Number(v) }); }} />}
-              </FormField>
+              {(["charge", "multiplicity"] as const).map((key) => (
+                <FormField key={key} id={`setup-${key}`} label={key === "charge" ? "Charge" : "Spin multiplicity"}
+                  {...(wrong(key) ? { error: wrong(key)! } : {})}>
+                  {(field) => <input id={field.id} aria-describedby={field.describedBy} aria-invalid={field.invalid || undefined}
+                    className="ui-input num" inputMode="numeric" value={kept(key) ?? String(structure[key])}
+                    onChange={(e) => type(key, e.target.value, (n) => ({ ...structure, [key]: n }))} />}
+                </FormField>
+              ))}
               {MORE.map(([key, text]) => (
                 <FormField key={key} id={`setup-${key}`} label={label(key, text)}>
                   {(field) => <NumericInput {...field} rawValue={raw[key]} onChange={(v) => set(key, v)} />}
@@ -107,11 +130,11 @@ export function MoleculeSetup(p: MoleculeSetupProps) {
           {(p.primary || p.secondary) && (
             <div className="setup-actions">
               {p.primary && (
-                <Button variant="primary" busy={p.busy} disabled={p.blocked !== null} {...(p.blocked ? { disabledReason: p.blocked } : {})}
+                <Button variant="primary" busy={p.busy} disabled={blocked !== null} {...(blocked ? { disabledReason: blocked } : {})}
                   onPress={() => p.onAct(p.primary!)}>{ACTION_WORDS[p.primary]}</Button>
               )}
               {p.secondary && (
-                <Button variant="secondary" disabled={p.secondary !== "keep" && (p.busy || p.blocked !== null)}
+                <Button variant="secondary" disabled={p.secondary !== "keep" && (p.busy || blocked !== null)}
                   onPress={() => p.onAct(p.secondary!)}>{ACTION_WORDS[p.secondary]}</Button>
               )}
               {p.primary === "stop" && <p className="setup-note">The stopped run is kept as partial.</p>}

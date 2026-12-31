@@ -5,7 +5,7 @@ import type { LatticeRaw } from "../model/latticeForm.ts";
 export type LatticeParametersProps = { value: LatticeRaw; issues: readonly Issue[]; onChange(v: LatticeRaw): void; onGenerate(): void };
 
 const AXES = ["x", "y", "z"] as const;
-const KINDS = [{ value: "sc", label: "Simple cubic" }, { value: "bcc", label: "Body-centred cubic" }, { value: "fcc", label: "Face-centred cubic" }];
+const KINDS = [{ value: "sc", label: "Simple cubic" }, { value: "bcc", label: "Body-centered cubic" }, { value: "fcc", label: "Face-centered cubic" }];
 
 export function LatticeParameters({ value, issues, onChange, onGenerate }: LatticeParametersProps) {
   const at = (path: string) => issues.filter((i) => i.path === path).map((i) => i.message).join("; ") || undefined;

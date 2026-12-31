@@ -78,7 +78,7 @@ function Results({ run, list }: { readonly run: AttemptSnapshot; readonly list: 
 
   const columns = (manifest.summary as unknown as { thermo_columns: string[] }).thermo_columns;
   const gate = capabilities.data ? gateAction(capabilities.data, "materials", "analyze", connectivity) : { enabled: false as const, reason: "Loading" };
-  const reason = !gate.enabled ? gate.reason : validityOf(run) !== "accepted" ? "Only an accepted run can be analysed" : null;
+  const reason = !gate.enabled ? gate.reason : validityOf(run) !== "accepted" ? "Only an accepted run can be analyzed" : null;
   const compute = (kind: AnalysisKind) => ({
     disabledReason: reason,
     busy: action.busy,

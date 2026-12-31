@@ -129,7 +129,7 @@ export function BoxSetup(p: BoxSetupProps) {
               ])}
               {shown.has("neighbors") && choice("neighbors", "Neighbor search", [{ value: "verlet", label: "Verlet list" }, { value: "direct", label: "Direct pairs" }])}
               {shown.has("removeCom") && (
-                <Checkbox id="setup-remove-com" label="Remove centre of mass motion" checked={raw.removeCom} onChange={(v) => set("removeCom", v)} />
+                <Checkbox id="setup-remove-com" label="Remove center of mass motion" checked={raw.removeCom} onChange={(v) => set("removeCom", v)} />
               )}
               {shown.has("tuneMoves") && (
                 <Checkbox id="setup-tune-moves" label="Tune the move size during warmup" checked={raw.tuneMoves} onChange={(v) => set("tuneMoves", v)} />

@@ -104,8 +104,8 @@ export function FramesReplay({ run, autoPlay, last, show }: Props) {
         {failed && <ErrorNotice title="The stored frames could not be read" code={failed.code} traceId={failed.traceId}
           onRetry={() => { void list.refetch(); retry(); }} />}
         {run.action === "md" && stored && !speeds && <p className="live-note">Stored frames have no speeds.</p>}
-        {speeds && <p className="live-note">The colours span all but the slowest and fastest 1% of speeds; those take the end colours.</p>}
         {stored?.curves && <StoredCharts action={run.action} table={stored.curves} step={shown?.step} onSeek={seek} />}
+        {speeds && <p className="live-note">The colors span all but the slowest and fastest 1% of speeds; those take the end colors.</p>}
       </>
     ),
   });

@@ -98,7 +98,7 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
           {mc ? <p>Monte Carlo uses direct pairs</p> : choice("neighbors", "neighbors", "Neighbor search", NEIGHBORS)}
           {raw.neighbors === "verlet" ? number("skin", "Verlet skin (σ)") : null}
           {shown.has("removeCom") ? (
-            <Checkbox id="remove-com" label="Remove centre of mass motion" checked={raw.removeCom} onChange={(v) => set("removeCom", v)} />
+            <Checkbox id="remove-com" label="Remove center of mass motion" checked={raw.removeCom} onChange={(v) => set("removeCom", v)} />
           ) : null}
           {number("memoryMib", "Memory budget (MiB)")}
         </div>

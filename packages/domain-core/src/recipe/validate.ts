@@ -158,7 +158,7 @@ function materialsRules(config: AnyConfig, structure: CanonicalStructure, inputs
     if (length > MAX_STEPS) overBudget(`at most ${MAX_STEPS} ${key}`, `/sampler/${key}`);
     if (sampling.warmup_steps > length) science("/sampling/warmup_steps", "warmup is longer than the run");
   }
-  if (config.remove_com && atoms < 2) science("/remove_com", "removing the centre of mass motion needs 2 atoms"); // M9
+  if (config.remove_com && atoms < 2) science("/remove_com", "removing the center of mass motion needs 2 atoms"); // M9
   if (config.action === "analyze") analyzeRules(config, s, inputs);
 }
 

@@ -21,14 +21,19 @@
 .live-plot path[data-series="1"] { stroke: var(--ink-muted); }
 .live-plot path[data-series="2"] { stroke: var(--ink); stroke-dasharray: 5 3; }
 .live-note { margin: 0; color: var(--ink-muted); font-size: var(--type-1); }
-.live-numbers { display: flex; flex-direction: column; gap: var(--space-4); }
+.live-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); align-items: start; gap: var(--space-3); }
+/* The verdict and the numbers side by side; one over the other where there is no room. */
+.live-summary { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-4); }
+.live-summary > * { flex: 1 1 180px; min-width: 0; }
+.live-summary > * + * { flex: 4 1 500px; }
+.live-summary > :only-child { flex-basis: 100%; }
+/* The charts side by side when two fit. */
+.live-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: var(--space-4) var(--space-5); }
 /* The one moment of motion: a run that was watched ends, and its verdict arrives. */
-[data-arrived] > .ui-box:first-child { animation: live-arrive 600ms ease-out; border-color: var(--accent); }
+[data-arrived] > :first-child { animation: live-arrive 600ms ease-out; border-color: var(--accent); }
 @keyframes live-arrive { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { [data-arrived] > .ui-box:first-child { animation: none; } }
+@media (prefers-reduced-motion: reduce) { [data-arrived] > :first-child { animation: none; } }
 @media (max-width: 767px) { .live-readouts { gap: var(--space-1) var(--space-3); } .live-readouts .ui-stat-value { font-size: var(--type-3); } }
-.live-panels { display: contents; }
-
 /* On a phone the badge and the readouts share the top edge: the readouts start under the badge. */
 @media (max-width: 600px) {
   .live-readouts { margin-top: var(--space-7); }

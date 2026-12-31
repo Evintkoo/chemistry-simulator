@@ -265,11 +265,14 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
   const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused, pictured: live.pictured });
   const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
   const ended = (parts: StageParts) => (
-    show({ ...parts, arrived: live.history.frames.length > 0, panel: (
+    show({ ...parts, arrived: live.history.frames.length > 0, results: (
       <>
         <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onAgain={runAgain} onCompare={onCompare} withSetup={setup !== null}
           onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
         <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
+      </>
+    ), panel: (
+      <>
         {parts.panel}
         {live.history.frames.length > 0 && <Panel title="What you are seeing"><p>{seeing(snapshot.action, live.history)}</p></Panel>}
         {edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}

@@ -1,4 +1,4 @@
-// A run while it is calculating: the newest frame, its numbers over it, live charts beside it and the transport.
+// A run while it is calculating: the newest frame, its numbers over it, live charts under it and the transport.
 import { useMemo, type ReactNode } from "react";
 import { Button, Panel, StatTile, TransportBar } from "@bstudio/ui";
 import type { StageData } from "@bstudio/ui-science";
@@ -91,26 +91,40 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
         </TransportBar>
         {paced && <p className="live-speed">{speedWords(snapshot.action, control.stepsPerSecond)}</p>}</>
       ),
-      panel: queued && queue ? <WaitingPanel {...queue} /> : phase === "working" ? (
+      results: queued && queue ? <WaitingPanel {...queue} /> : phase === "working" ? (
         <Panel title="Progress">
           <p>This run has no live picture. The bar under the stage shows how far it is; the results appear when it ends.</p>
           {monitor.denyReason !== null && <p className="live-note">{monitor.denyReason}</p>}
         </Panel>
       ) : (
+        // Where the verdict and the numbers will stand, so that the charts do not move when the run ends.
         <>
-          <Panel title="Live charts">
-            {history.frames.length === 0 ? <p>The curves start with the first picture.</p>
-              : charts.map((c, i) => (
-                <LiveChart key={c.title} title={c.title} unit={c.unit} series={c.series} scale={c.scale}
-                  note={i === 0 ? driftWords(history) : null} />
-              ))}
-            {paced && <p className="live-note">A preview. Only stored results get a verdict.</p>}
+          <Panel title="Result">
+            <p>The verdict comes when the run ends and its results are stored.</p>
+            {paced && <p className="live-note">What you see now is a preview.</p>}
+          </Panel>
+          <Panel title="Key numbers">
+            <p>Means and their errors are worked out from the stored run.</p>
+          </Panel>
+        </>
+      ),
+      panel: phase === "working" || (queued && queue) ? null : (
+        <>
+          <Panel title="Charts">
+            {history.frames.length === 0 ? <p>The curves start with the first picture.</p> : (
+              <div className="live-charts">
+                {charts.map((c, i) => (
+                  <LiveChart key={c.title} title={c.title} unit={c.unit} series={c.series} scale={c.scale}
+                    note={i === 0 ? driftWords(history) : null} />
+                ))}
+              </div>
+            )}
             {monitor.denyReason !== null && <p className="live-note">{monitor.denyReason}</p>}
           </Panel>
           <Panel title="What you are seeing">
             <p>{seeing(snapshot.action, history)}</p>
-            {snapshot.edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}
           </Panel>
+          {snapshot.edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}
         </>
       ),
   };

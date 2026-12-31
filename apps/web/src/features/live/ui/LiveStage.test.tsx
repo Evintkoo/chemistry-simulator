@@ -40,3 +40,11 @@ it("shows the progress of a run without a live picture and no pacing controls", 
   expect(page.getByRole("button", { name: "Pause" }).query()).toBeNull();
   expect(page.getByRole("radiogroup", { name: "Speed" }).query()).toBeNull();
 });
+
+it("keeps a place for the verdict and the numbers over the charts while the run goes on", () => {
+  const view = stage({});
+  const [results, below] = ["Result and numbers", "Charts and notes"].map((name) => view.container.querySelector(`[aria-label="${name}"]`)!);
+  expect([...results.querySelectorAll("h2, h3")].map((h) => h.textContent)).toEqual(["Result", "Key numbers"]);
+  expect([...below.querySelectorAll("h2, h3")].map((h) => h.textContent)).toEqual(["Charts", "What you are seeing"]);
+  expect(below.lastElementChild!.textContent).toContain("Reduced units");
+});

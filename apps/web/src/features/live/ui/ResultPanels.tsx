@@ -1,4 +1,4 @@
-// Beside an ended run: is it good, what to do next, and the numbers it is read for.
+// Under an ended run: is it good, what to do next, and the numbers it is read for.
 import type { AttemptSnapshot, MetricValueProps } from "@bstudio/contracts";
 import { Button, Panel, StatTile, ValidityBadge } from "@bstudio/ui";
 import { arrangeSummary, withErrors } from "../../results/model/summary.ts";

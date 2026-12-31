@@ -15,11 +15,13 @@ export function StoredCharts({ action, table, step, onSeek }: {
   if (charts.length === 0) return null;
   return (
     <Panel title="Charts">
+      <div className="live-charts">
       {charts.map(({ spec, series }) => (
         <LiveChart key={spec.title} title={spec.title} unit={spec.unit} series={series} scale={spec.scale}
           {...(step === undefined ? {} : { playhead: placeOf(table.x.values, step) })}
           {...(onSeek ? { onSeek: (place: number) => onSeek(stepAt(table.x.values, place)) } : {})} />
       ))}
+      </div>
     </Panel>
   );
 }

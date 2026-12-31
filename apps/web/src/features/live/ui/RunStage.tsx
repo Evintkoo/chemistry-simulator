@@ -11,6 +11,9 @@ export type StageParts = {
   readonly readouts?: ReactNode;
   readonly badge?: ReactNode;
   readonly transport?: ReactNode;
+  /** Right under the stage: the verdict and the numbers, or what stands for them while the run goes on. */
+  readonly results?: ReactNode;
+  /** Under those, as wide as the stage: the charts, what you are seeing and the units. */
   readonly panel?: ReactNode;
   /** The settings of the run, above the panels whatever the run is doing. */
   readonly setup?: ReactNode;
@@ -30,10 +33,14 @@ export function RunStage({ label, parts }: { readonly label: string; readonly pa
         ...(parts.badge ? { topRight: parts.badge } : {}),
       }}
       transport={parts.transport}
-      panel={(parts.setup || parts.panel) && (
-        <div className="live-panels" {...(parts.arrived ? { "data-arrived": "" } : {})}>{parts.setup}{parts.panel}</div>
+      panel={parts.setup}
+      panelLabel="Setup of this run"
+      summary={parts.results && (
+        <div className="live-summary" {...(parts.arrived ? { "data-arrived": "" } : {})}>{parts.results}</div>
       )}
-      panelLabel="About this run"
+      summaryLabel="Result and numbers"
+      below={parts.panel}
+      belowLabel="Charts and notes"
     />
   );
 }

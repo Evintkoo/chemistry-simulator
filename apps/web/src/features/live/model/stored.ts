@@ -1,7 +1,7 @@
 // What the replay reads besides the frames: the stored curves, the frame steps and, for newer runs, the speeds.
 import type { ArtifactListResponse, SeriesTable } from "@bstudio/contracts";
 import type { Flow } from "../../../app/flow.ts";
-import { thermoTable } from "./thermo.ts";
+import { storedTable } from "./storedTable.ts";
 
 export type Stored = {
   readonly curves: SeriesTable | null;
@@ -25,7 +25,7 @@ export function rangeOf(values: ArrayLike<number>): readonly [number, number] {
 
 export function storedFlow(list: ArtifactListResponse): Flow<Stored> {
   const find = (name: string) => list.artifacts.find((a) => a.name === name && (a.shape?.[0] ?? 0) > 0);
-  const curves = find("thermo.bsar") ?? find("relax_trace.bsar");
+  const curves = find("thermo.bsar") ?? find("relax_trace.bsar") ?? find("scf_trace.bsar");
   const steps = find("steps.bsar");
   const speeds = find("speeds.bsar");
   const wanted = [curves, steps, speeds].filter((a) => a !== undefined);
@@ -44,7 +44,7 @@ export function storedFlow(list: ArtifactListResponse): Flow<Stored> {
     const fast = value(speeds);
     return {
       done: {
-        curves: rows && columns ? thermoTable(columns, rows as Float64Array) : null,
+        curves: rows && columns ? storedTable(columns, rows as Float64Array) : null,
         steps: value(steps),
         speeds: fast ? { values: fast, atoms: speeds!.shape![1]!, range: rangeOf(fast) } : null,
       },

@@ -15,6 +15,8 @@ import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
 import { validityOf, worstValidity } from "../../../features/results/model/viewModels.ts";
+import { useStored } from "../../../features/live/application/useStored.ts";
+import { StoredCharts } from "../../../features/live/ui/StoredCharts.tsx";
 import { autoField, shownOf, type Shown } from "../model/autoField.ts";
 import {
   fieldFlow, fieldGate, fieldIdOf, fieldPoll, sourceFlow, submitFieldFlow, viewOf, type FieldSearch, type Nucleus,
@@ -38,6 +40,7 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
   const capture = useRef<(() => Promise<Blob>) | null>(null);
 
   const list = useQuery(artifactsQuery(api, run.id, run.state));
+  const stored = useStored(run, run.action === "scf" ? list.data : undefined);
   const atoms = (list.data?.config as { structure?: { atoms: Nucleus[] } } | undefined)?.structure?.atoms ?? null;
   const source = useFlow(useMemo(() => sourceFlow(run), [run.id, run.state]));
   const orbitals = source.state === "ready" ? source.value?.orbitals ?? [] : [];
@@ -116,14 +119,13 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
         {run.action === "scf" && !gate.enabled && <span className="ui-muted">{gate.reason}</span>}
       </div>
     ),
-    ...(action.error || failedField || (data && trust.reason) ? {
-      panel: (
-        <>
-          <ActionError error={action.error} onReload={action.reload} />
-          {failedField && <p role="status">The field run ended as {got.attempt.state}. Open the Fields details to try again.</p>}
-          {data && trust.reason && <p>{trust.reason}</p>}
-        </>
-      ),
-    } : {}),
+    panel: (
+      <>
+        <ActionError error={action.error} onReload={action.reload} />
+        {failedField && <p role="status">The field run ended as {got.attempt.state}. Open the Fields details to try again.</p>}
+        {data && trust.reason && <p>{trust.reason}</p>}
+        {stored?.curves && <StoredCharts action="scf" table={stored.curves} />}
+      </>
+    ),
   });
 }

@@ -1,7 +1,7 @@
 // The ended run on the stage: the stored frames of md and mc with a scrubber, the final geometry of a relaxation.
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { ArtifactListResponse, AttemptSnapshot, RunConfig, ValidityState } from "@bstudio/contracts";
+import type { AttemptSnapshot, RunConfig, ValidityState } from "@bstudio/contracts";
 import { Button, ErrorNotice, StatTile, TransportBar, VALIDITY_WORDS } from "@bstudio/ui";
 import { captionPng } from "@bstudio/ui-science";
 import { keys, type ApiError } from "@bstudio/web-client";
@@ -11,24 +11,12 @@ import { useApi, useArtifactClient } from "../../../app/providers.tsx";
 import { unwrap as unwrapResult } from "../../../app/query.ts";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
 import { validityOf } from "../../../features/results/model/viewModels.ts";
-import { storedFlow, type Stored } from "../model/replay.ts";
+import { useStored } from "../../../features/live/application/useStored.ts";
 import { frameLabel } from "../model/trajectory.ts";
 import { StoredCharts } from "../../../features/live/ui/StoredCharts.tsx";
 import { saveFigure } from "./figures.ts";
 import { cellOf, relaxFlow } from "./relax.ts";
 import { frameArtifacts, useFrames, usePlayback } from "./TrajectoryView.tsx";
-
-/** The curves and speeds; a run whose files cannot be read simply shows none, the frames say why. */
-function useStored(run: AttemptSnapshot, list: ArtifactListResponse | undefined): Stored | null {
-  const api = useApi();
-  const client = useArtifactClient();
-  const read = useQuery({
-    queryKey: keys.item("materials", "stored", run.id, run.state),
-    queryFn: ({ signal }) => unwrapResult(runFlow((e) => perform(api, client, e, signal), storedFlow(list!))),
-    enabled: list !== undefined,
-  });
-  return read.data ?? null;
-}
 
 type Props = ReplayProps & { readonly run: AttemptSnapshot };
 

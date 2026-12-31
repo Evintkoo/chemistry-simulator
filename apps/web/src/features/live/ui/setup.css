@@ -18,3 +18,5 @@
 .molecule-rows th { text-align: left; font-size: var(--type-1); font-weight: 600; }
 .molecule-rows td { padding: 2px; }
 .molecule-rows input { width: 100%; min-width: 0; min-height: var(--target, 32px); }
+.molecule-rows input.ui-input, .molecule-rows select { padding-inline: 6px; }
+.molecule-rows td:last-child .ui-btn { min-width: var(--target, 32px); padding: 0; }

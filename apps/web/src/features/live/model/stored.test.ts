@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ok } from "@bstudio/domain-core";
-import { rangeOf, storedFlow } from "./replay.ts";
+import { rangeOf, storedFlow } from "./stored.ts";
 
 const artifact = (name: string, shape: number[]) => ({ id: name, name, shape });
 const list = (...artifacts: ReturnType<typeof artifact>[]) =>
@@ -30,4 +30,11 @@ it("has no speeds for a run made before they were stored", () => {
 
 it("gives an empty set of numbers a range of nothing", () => {
   expect(rangeOf([])).toEqual([0, 0]);
+});
+
+it("reads the trace of an electronic run", () => {
+  const scf = { artifacts: [artifact("scf_trace.bsar", [2, 2])], manifest: { summary: { trace_columns: ["iter", "e_total"] } } } as never;
+  const got = run(scf, { "scf_trace.bsar": new Float64Array([1, -74, 2, -75]) });
+  if (!("done" in got)) throw new Error("not done");
+  expect(got.done.curves!.y.map((c) => c.id)).toEqual(["e_total"]);
 });

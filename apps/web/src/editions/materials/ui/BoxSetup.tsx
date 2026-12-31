@@ -130,14 +130,14 @@ export function BoxSetup(p: BoxSetupProps) {
           </details>
           {Object.entries(problems).filter(([key]) => key === "" || !(key in PATHS || key in { density: 1, atoms: 1, length: 1 }))
             .map(([key, message]) => <p key={key} role="alert">{message}</p>)}
+          {changed && (
+            <p className="setup-changed">
+              <span>Changes apply to a new run. The picture still shows the run with the old values.</span>
+              <Button variant="secondary" onPress={p.onUndo}>Undo changes</Button>
+            </p>
+          )}
           {(p.primary || p.secondary) && (
             <div className="setup-actions">
-              {changed && (
-                <p className="setup-changed">
-                  <span>Changes apply to a new run. The picture still shows the run with the old values.</span>
-                  <Button variant="secondary" onPress={p.onUndo}>Undo changes</Button>
-                </p>
-              )}
               {p.primary && (
                 <Button variant="primary" busy={p.busy} disabled={p.blocked !== null} {...(p.blocked ? { disabledReason: p.blocked } : {})}
                   onPress={() => p.onAct(p.primary!)}>{ACTION_WORDS[p.primary]}</Button>

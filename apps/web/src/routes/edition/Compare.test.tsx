@@ -46,3 +46,14 @@ it("asks before comparing runs of different models", async () => {
   const posted = (await sent(app, "POST", "/api/v1/comparisons")) as unknown as { body: { allowModelDifference: boolean } }[];
   expect(posted.map((r) => r.body.allowModelDifference)).toEqual([false, true]);
 });
+
+it("does not call two runs identical while their setups cannot be read", async () => {
+  await renderApp(<Page start={ids} />, {
+    "GET /api/v1/jobs": jobs()["GET /api/v1/jobs"],
+    [`GET /api/v1/attempts/${ids[0]}/artifacts`]: [{ status: 503, json: problemComparison }],
+    [`GET /api/v1/attempts/${ids[1]}/artifacts`]: [{ status: 503, json: problemComparison }],
+    "POST /api/v1/comparisons": [{ status: 200, json: { ...comparison, differences: [] } }],
+  });
+  await expect.element(page.getByText("Some setups could not be read", { exact: false })).toBeVisible();
+  expect(document.body.textContent).not.toContain("identical");
+});

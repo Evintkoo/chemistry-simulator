@@ -21,14 +21,36 @@ it("puts one quantity on a row with the difference of two runs", () => {
   expect(row!.difference).toBeCloseTo(0.02, 9);
 });
 
-it("shows what the server does not compare: the atoms and the basis by name, never a hash", () => {
-  const hash = (c: string) => c.repeat(64);
-  const configs = [
-    { structure: { atoms: { ids: [1, 2] } }, basis: { name: "sto-3g" } },
-    { structure: { atoms: { ids: [1, 2, 3] } }, basis: { name: "6-31g" } },
-  ];
-  const all = allDifferences([{ path: "/basis/sha256", values: [hash("a"), hash("b")] }], configs);
-  expect(all).toEqual([{ path: "atoms", values: [2, 3] }, { path: "/basis/name", values: ["STO-3G", "6-31G"] }]);
-  expect(runNames(2, all)).toEqual(["A · atoms 2 · detail STO-3G", "B · atoms 3 · detail 6-31G"]);
-  expect(allDifferences([], [configs[0], undefined])).toEqual([]);
+const hash = (c: string) => c.repeat(64);
+const box = (side: number, atoms: number, more: object = {}) => ({
+  structure: { cell: [side, side, side], atoms: { ids: Array(atoms).fill(1), species: Array(atoms).fill("A"), positions: Array(atoms).fill([side / 2, 0, 0]) } },
+  ...more,
+});
+const molecule = (zs: readonly number[], bond: number, more: object = {}) => ({
+  structure: { charge: 0, multiplicity: 1, atoms: zs.map((z, i) => ({ id: i + 1, z, xyz_bohr: [0, 0, (i * bond) / 0.529177210903] })), ...more },
+});
+const rows = (configs: Parameters<typeof allDifferences>[1]) => allDifferences([], configs).map((d) => [d.path, ...d.values]);
+
+it("names what differs about the atoms of a box", () => {
+  expect(rows([box(5, 100), box(10, 100)])).toEqual([["density", "0.8", "0.1"]]);
+  expect(rows([box(5, 100), box(5, 150)])).toEqual([["atoms", 100, 150], ["density", "0.8", "1.2"]]);
+  const moved = box(5, 100);
+  moved.structure.atoms.positions[0] = [1, 1, 1];
+  expect(rows([box(5, 100), moved])).toEqual([["start", "Different starting positions", "Different starting positions"]]);
+});
+
+it("names what differs about a molecule", () => {
+  expect(rows([molecule([1, 1], 0.74), molecule([1, 1], 1.2)])).toEqual([["bond", "0.74 Å", "1.2 Å"]]);
+  expect(rows([molecule([1, 1], 0.74), molecule([1, 9], 0.74)])).toEqual([["molecule", "H₂", "HF"]]);
+  expect(rows([molecule([8, 1, 1], 1), molecule([7, 1, 1, 1], 1)])).toEqual([["atoms", 3, 4], ["molecule", "H₂O", "NH₃"]]);
+  expect(rows([molecule([1, 1], 1), molecule([1, 1], 1, { charge: 2 })])).toEqual([["charge", 0, 2]]);
+});
+
+it("compares the settings the server leaves out, and never shows a basis hash", () => {
+  const a = { ...box(5, 100), basis: { name: "sto-3g" }, scf: { damping: 0, diis: false }, action: "scf" };
+  const b = { ...box(5, 100), basis: { name: "6-31g" }, scf: { diis: false, damping: 0.5 }, action: "scf" };
+  const all = allDifferences([{ path: "/basis/sha256", values: [hash("a"), hash("b")] }], [a, b]);
+  expect(all).toEqual([{ path: "/basis/name", values: ["STO-3G", "6-31G"] }, { path: "/scf/damping", values: [0, 0.5] }]);
+  expect(runNames(2, all)).toEqual(["A · detail STO-3G · damping 0", "B · detail 6-31G · damping 0.5"]);
+  expect(rows([a, structuredClone(a)])).toEqual([]);
 });

@@ -15,6 +15,8 @@ export type CompareBoardProps = {
   readonly names: readonly string[];
   readonly result: ComparisonResponse | null;
   readonly differences: Differences;
+  /** Whether the atoms and settings of every run were read: without them nothing is called identical. */
+  readonly compared: "yes" | "reading" | "failed";
   /** The setup of one run, read when its row is seen. */
   readonly setupOf: (id: string) => ReactNode;
   /** Why the server will not compare these runs; empty when it will. */
@@ -57,7 +59,8 @@ function AddRuns(p: CompareBoardProps & { readonly open: boolean; onClose(): voi
   );
 }
 
-function Tables({ result, names, differences }: {
+function Tables({ result, names, differences, compared }: {
+  readonly compared: CompareBoardProps["compared"];
   readonly result: ComparisonResponse; readonly names: readonly string[]; readonly differences: Differences;
 }) {
   const format = useNumberFormat();
@@ -70,7 +73,9 @@ function Tables({ result, names, differences }: {
   return (
     <>
       <h2>What differs</h2>
-      {differences.length === 0 ? <p>The settings are identical.</p> : (
+      {compared === "reading" && <p role="status">Reading the setups…</p>}
+      {compared === "failed" && <p role="alert">Some setups could not be read, so differences in the atoms may be missing.</p>}
+      {differences.length === 0 ? compared === "yes" && <p>The settings are identical.</p> : (
         <div className="ui-table-wrap" tabIndex={0}>
           <table className="ui-table compare-table" aria-label="What differs">
             {head("Setting")}
@@ -135,7 +140,7 @@ export function CompareBoard(p: CompareBoardProps) {
       {p.chosen.length >= 2 && !p.result && p.refused.length === 0 && <Spinner label="Comparing" />}
       {p.result && (
         <>
-          <Tables result={p.result} names={p.names} differences={p.differences} />
+          <Tables result={p.result} names={p.names} differences={p.differences} compared={p.compared} />
           {p.extra}
           <div className="ui-row">
             <Button variant="secondary" onPress={p.onExport}>Export comparison</Button>

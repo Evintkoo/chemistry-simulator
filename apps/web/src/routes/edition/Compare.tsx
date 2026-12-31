@@ -58,6 +58,7 @@ export function CompareRoute({ edition, runs, module, onRuns }: Props) {
       {error && <RouteError error={error} />}
       {exporter.error && <RouteError error={exporter.error} />}
       <CompareBoard candidates={candidates} chosen={ordered} names={names} result={result} refused={refused}
+        compared={files.every((f) => f.data) ? "yes" : files.some((f) => f.error) ? "failed" : "reading"}
         differences={differences} setupOf={(id) => <SetupOfRun id={id} edition={edition} />}
         extra={result ? module?.compareContent(result, names) : null}
         exportLink={exporter.href ? <a href={exporter.href}>Download the export</a>

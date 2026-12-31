@@ -68,7 +68,7 @@ export function StudySheet({ run, onStarted }: StudyProps & { readonly run: Atte
       <ActionError error={action.error} onReload={action.reload} />
       <h3>Vary temperature or density</h3>
       <p>Separate values by commas.</p>
-      {field("temperatures", "Temperatures")}
+      {field("temperatures", run.action === "md" ? "Starting temperatures" : "Temperatures")}
       {field("densities", "Densities")}
       {field("seeds", "Seeds")}
       {!parsed.ok && parsed.error.map((i) => <p key={i.path} role="alert">{i.message}</p>)}

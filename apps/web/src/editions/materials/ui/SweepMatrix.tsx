@@ -1,10 +1,11 @@
 import { useMemo } from "react";
-import { Link, Panel, Select, ValidityBadge } from "@bstudio/ui";
+import { Link, Select, ValidityBadge } from "@bstudio/ui";
 import { ScientificChart } from "@bstudio/ui-science";
 import { download } from "../../../app/editionKit.ts";
 import { summaryLabel } from "../../../features/results/model/summary.ts";
 import { limits } from "../content.ts";
 import type { SweepCell } from "../model/sweep.ts";
+import { sweepCharts } from "../model/sweepChart.ts";
 import { unitLabel } from "../model/units.ts";
 import { Scalar } from "./Scalar.tsx";
 
@@ -12,6 +13,8 @@ export type SweepMatrixProps = {
   readonly quantity: string;
   readonly quantities: readonly string[];
   readonly cells: readonly SweepCell[];
+  /** The measured mean temperature of each cell, for runs that only start at their temperature. */
+  readonly settled?: readonly SweepCell[] | null | undefined;
   /** One link per point, to open its attempt. */
   readonly links: readonly { readonly index: number; readonly temperature: number; readonly density: number; readonly label: string; readonly href: string }[];
   onQuantity(name: string): void;
@@ -32,39 +35,32 @@ function exclusions(cell: SweepCell): string {
 export function SweepMatrix(p: SweepMatrixProps) {
   const temperatures = unique(p.cells.map((c) => c.temperature));
   const densities = unique(p.cells.map((c) => c.density));
+  const at = (from: readonly SweepCell[], t: number, d: number) => from.find((c) => c.temperature === t && c.density === d);
   const unit = unitLabel(p.quantity);
   const name = summaryLabel(p.quantity);
-  // Along temperature, unless the sweep has only one.
-  const along = temperatures.length > 1 ? "temperature" : "density";
-  const [xs, lines, line] = along === "temperature" ? [temperatures, densities, "Density"] : [densities, temperatures, "Temperature"];
-  const other = along === "temperature" ? "density" : "temperature";
+  const settled = p.settled ?? null;
   // The chart redraws, and animates again, for every new table: it gets one only when a number changes.
-  const table = useMemo(() => ({
-    x: { id: along, label: along === "temperature" ? "Temperature" : "Density", unit: along === "temperature" ? "ε/kB" : "atoms per σ³", values: xs },
-    y: lines.map((v) => ({
-      id: `${other}-${v}`, label: `${line} ${v}`, unit,
-      values: xs.map((x) => p.cells.find((c) => c[along] === x && c[other] === v)?.stat.mean ?? null),
-      ci95: xs.map((x) => p.cells.find((c) => c[along] === x && c[other] === v)?.stat.ci95 ?? null),
-    })),
-  }), [JSON.stringify(p.cells.map((c) => [c.temperature, c.density, c.stat.mean, c.stat.ci95])), unit]);
+  const drawn = useMemo(() => sweepCharts(p.cells, p.quantity, settled),
+    [JSON.stringify([p.cells.map((c) => [c.temperature, c.density, c.stat.mean, c.stat.ci95]), settled?.map((c) => c.stat.mean)]), p.quantity]);
   return (
     <div className="ui-stack">
       <label>
         Show{" "}
         <Select id="sweep-quantity" value={p.quantity} options={p.quantities.map((q) => ({ value: q, label: summaryLabel(q) }))} onChange={p.onQuantity} />
       </label>
-      {xs.length > 1 && (
-        <Panel title={`${name} against ${along}`}>
-          <ScientificChart title={`${name} against ${along}`} table={table} validity={p.cells.some((c) => c.excluded.length > 0) ? "partial" : "accepted"}
-            limitations={limits} onDownloadCsv={(csv) => download(new Blob([csv], { type: "text/csv" }), "sweep.csv")}
-            onDownloadPng={(png) => download(png, "sweep.png")} />
-          {p.cells.some((c) => c.stat.ci95) && <p>The bars are 95% intervals over the seeds.</p>}
-        </Panel>
-      )}
+      {/* Each chart carries its own title; no second heading around it. */}
+      {drawn.charts.map((chart) => (
+        <ScientificChart key={chart.key} table={chart} validity={p.cells.some((c) => c.excluded.length > 0) ? "partial" : "accepted"}
+          title={`${name} against ${drawn.along}${drawn.charts.length > 1 ? `, density ${chart.key}` : ""}`}
+          limitations={limits} onDownloadCsv={(csv) => download(new Blob([csv], { type: "text/csv" }), "sweep.csv")}
+          onDownloadPng={(png) => download(png, "sweep.png")} />
+      ))}
+      {drawn.measured && <p>Plotted against the temperature each run settled at (its measured mean), not the one it started at.</p>}
+      {p.cells.some((c) => c.stat.ci95) && <p>The bars are 95% intervals over the seeds.</p>}
       <table className="num" aria-label="Sweep matrix">
         <thead>
           <tr>
-            <th scope="col">Temperature (ε/kB) by density (atoms per σ³)</th>
+            <th scope="col">{settled ? "Starting temperature" : "Temperature"} (ε/kB) by density (atoms per σ³)</th>
             {densities.map((d) => <th key={d} scope="col">{d}</th>)}
           </tr>
         </thead>
@@ -89,6 +85,7 @@ export function SweepMatrix(p: SweepMatrixProps) {
                         95% interval {cell.stat.ci95[0].toPrecision(6)} to {cell.stat.ci95[1].toPrecision(6)} {unit}
                       </p>
                     ) : null}
+                    {settled && at(settled, t, d)?.stat.mean != null && <p>measured T {at(settled, t, d)!.stat.mean!.toPrecision(3)}</p>}
                     {cell.excluded.length > 0 ? <p>{exclusions(cell)}</p> : null}
                     <ul className="ui-plain">
                       {p.links.filter((l) => l.temperature === t && l.density === d).map((l) => (

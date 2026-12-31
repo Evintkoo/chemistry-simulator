@@ -19,7 +19,9 @@ it("writes the setup in one line from what is known", () => {
   expect(setupLine(undefined, undefined)).toBe("");
   const atoms = projectDetail.structures.at(-1)!.atomCount;
   const detail = { ...projectDetail, recipes: [{ ...projectDetail.recipes[0]!, action: "md" }] };
-  expect(setupLine(detail, { action: "md", initial_temperature: 1.4 })).toBe(`Molecular dynamics · ${atoms} atoms · T 1.4`);
+  expect(setupLine(detail, { action: "md", initial_temperature: 1.4 })).toBe(`Molecular dynamics · ${atoms} atoms · starts at T 1.4`);
+  // Monte Carlo holds its temperature: that one is not a starting value.
+  expect(setupLine(undefined, { action: "mc", sampler: { kind: "mc_nvt", temperature: 1.2 } })).toBe("Monte Carlo · T 1.2");
   expect(setupLine(detail, { action: "scf", basis: { name: "sto-3g" } })).toBe(`Electronic structure · ${atoms} atoms · STO-3G`);
   expect(setupLine({ ...detail, recipes: [], structures: [] }, undefined)).toBe("Not run yet");
   // A run's own configuration needs nothing else.

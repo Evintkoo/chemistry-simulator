@@ -33,12 +33,15 @@ export function setupLine(detail: ProjectDetail | undefined, config: Readonly<Re
   if (detail === undefined && config === undefined) return "";
   const action = typeof config?.action === "string" ? config.action : detail?.recipes.at(-1)?.action;
   const atoms = atomCount(config?.structure) ?? detail?.structures.at(-1)?.atomCount;
-  const temperature = config?.initial_temperature;
+  // Only Monte Carlo holds a temperature; elsewhere the number is where the run starts and it drifts from there.
+  const held = (config?.sampler as { temperature?: unknown } | undefined)?.temperature;
+  const start = config?.initial_temperature;
+  const temperature = typeof held === "number" ? `T ${held}` : typeof start === "number" ? `starts at T ${start}` : null;
   const basis = (config?.basis as { name?: unknown } | undefined)?.name;
   return [
     action === undefined ? "Not run yet" : actionWords(action),
     atoms === undefined ? null : `${atoms} ${atoms === 1 ? "atom" : "atoms"}`,
-    typeof temperature === "number" ? `T ${temperature}` : null,
+    temperature,
     typeof basis === "string" ? basis.toUpperCase() : null,
   ].filter(Boolean).join(" · ");
 }

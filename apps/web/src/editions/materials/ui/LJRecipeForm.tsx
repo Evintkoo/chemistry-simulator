@@ -68,7 +68,8 @@ export function LJRecipeForm(p: LJRecipeFormProps) {
             <SegmentedControl label="Temperature preset" value={raw.temperature} options={TEMPERATURES}
               onChange={(v) => set("temperature", v)} />
           )}
-          {number("temperature", "Temperature (ε/kB)", "Higher is hotter: the atoms start out faster.")}
+          {raw.ensemble === "mc" ? number("temperature", "Temperature (ε/kB)", "Higher is hotter. The run holds this temperature.")
+            : number("temperature", "Starting temperature (ε/kB)", "Higher is hotter: the atoms start out faster, then settle lower.")}
           {number("steps", "Steps", "How long to run.")}
           {number("moves", "Moves", "How long to run.")}
           {number("maxSteps", "Maximum steps", "It stops sooner once the forces are small enough.")}

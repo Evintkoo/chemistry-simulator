@@ -27,7 +27,7 @@ it("shows an issue at its field and blocks Run", async () => {
 
 it("shows what matters and folds the rest under Advanced", async () => {
   renderThemed(<LJRecipeForm {...props} />);
-  for (const label of ["Template", "Temperature (ε/kB)", "Steps"]) await expect.element(page.getByLabelText(label, { exact: true })).toBeVisible();
+  for (const label of ["Template", "Starting temperature (ε/kB)", "Steps"]) await expect.element(page.getByLabelText(label, { exact: true })).toBeVisible();
   for (const label of ["Cutoff (σ)", "Seed", "Timestep (τ)"]) await expect.element(page.getByLabelText(label, { exact: true })).not.toBeVisible();
   await page.getByText("Advanced", { exact: true }).click();
   await expect.element(page.getByLabelText("Cutoff (σ)")).toBeVisible();

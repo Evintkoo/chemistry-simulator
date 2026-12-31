@@ -25,6 +25,9 @@ export function SweepStudy({ study }: { readonly study: StudyResponse }) {
   const flow = useMemo(() => summariesFlow(accepted === "" ? [] : accepted.split(",")), [accepted]);
   const summaries = useFlow(flow);
   const cells = summaries.state === "ready" ? sweepCells(study, summaries.value, quantity) : null;
+  // Molecular dynamics only starts at its temperature; Monte Carlo holds it.
+  const settled = summaries.state === "ready" && study.points[0]?.attempt.action === "md"
+    ? sweepCells(study, summaries.value, "temperature_mean") : null;
   const excluded = cells ? cells.reduce((n, c) => n + c.excluded.length, 0) : study.points.filter((p) => !counted(p)).length;
   const panel = useStudyPanel(api, action, study, { title: "Sweep", statisticNote: STATISTIC_NOTE, excluded });
   return (
@@ -32,7 +35,7 @@ export function SweepStudy({ study }: { readonly study: StudyResponse }) {
       {summaries.state === "error" ? <ViewError error={summaries.error} /> : null}
       {summaries.state === "loading" ? <Spinner label="Loading" /> : null}
       {cells ? (
-        <SweepMatrix quantity={quantity} quantities={QUANTITIES} cells={cells} onQuantity={setQuantity}
+        <SweepMatrix settled={settled} quantity={quantity} quantities={QUANTITIES} cells={cells} onQuantity={setQuantity}
           links={study.points.map((p) => ({
             index: p.index, temperature: p.label.temperature!, density: p.label.density!,
             label: `seed ${p.label.seed}`, href: `/materials/runs/${p.attempt.id}`,

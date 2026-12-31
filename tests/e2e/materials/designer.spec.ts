@@ -90,7 +90,7 @@ test("T-M-S03 the tutorial creates the 256-atom project and opens the designer",
   expect(project.structures.map((s) => s.atomCount)).toEqual([256]);
   await expect(page.getByLabel("Template")).toHaveValue("nve");
   for (const [label, value] of [
-    ["Cutoff (σ)", "2.5"], ["Temperature (ε/kB)", "1.2"], ["Timestep (τ)", "0.002"], ["Steps", "10000"],
+    ["Cutoff (σ)", "2.5"], ["Starting temperature (ε/kB)", "1.2"], ["Timestep (τ)", "0.002"], ["Steps", "10000"],
     ["Warmup steps", "2000"], ["Thermodynamics stride (steps)", "10"], ["Trajectory stride (steps)", "50"], ["Seed", "1"],
   ] as const) {
     await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);

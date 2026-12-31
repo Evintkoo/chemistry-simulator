@@ -87,8 +87,8 @@ export function BoxSetup(p: BoxSetupProps) {
           </FormField>
           {shown.has("temperature") && (
             <div className="setup-group">
-              <SliderField label="Temperature" unit="ε/kB" value={raw.temperature} min={0.1} max={5} step={0.05}
-                help="Higher is hotter: the atoms start out faster." {...marks("temperature")} onChange={(v) => set("temperature", v)} />
+              <SliderField label={raw.ensemble === "mc" ? "Temperature" : "Starting temperature"} unit="ε/kB" value={raw.temperature} min={0.1} max={5} step={0.05}
+                help={raw.ensemble === "mc" ? "Higher is hotter. The run holds this temperature." : "Higher is hotter: the atoms start out faster, then settle lower."} {...marks("temperature")} onChange={(v) => set("temperature", v)} />
               <SegmentedControl label="Temperature preset" value={raw.temperature} options={TEMPERATURES}
                 onChange={(v) => set("temperature", v)} />
             </div>

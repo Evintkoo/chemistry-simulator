@@ -5,9 +5,10 @@ import { isTerminal } from "@bstudio/domain-core/attempt";
 import { sendOnce, type Api } from "@bstudio/web-client";
 import type { Action } from "../../../app/useAction.ts";
 
-export function pointLabel(label: Record<string, number>): string {
+/** `starting`: the runs only start at the temperature (molecular dynamics); Monte Carlo holds it. */
+export function pointLabel(label: Record<string, number>, starting = false): string {
   if (label.vacancy !== undefined) return label.vacancy === 0 ? "Pristine" : "Vacancy";
-  return `T=${label.temperature}, density=${label.density}, seed=${label.seed}`;
+  return `${starting ? "starts at T" : "T"} ${label.temperature}, density ${label.density}, seed ${label.seed}`;
 }
 
 export function useStudyPanel(api: Api, action: Action, study: StudyResponse,
@@ -20,7 +21,7 @@ export function useStudyPanel(api: Api, action: Action, study: StudyResponse,
     // The panel offers Retry on every unsuccessful point, so it is shown only once none is still running.
     canRetry: study.points.every((p) => isTerminal(p.attempt.state)),
     points: study.points.map((p) => ({
-      index: p.index, label: pointLabel(p.label), state: p.attempt.state, validity: p.attempt.validity,
+      index: p.index, label: pointLabel(p.label, p.attempt.action === "md"), state: p.attempt.state, validity: p.attempt.validity,
       href: `/materials/runs/${p.attempt.id}`,
     })),
     onFilter: setFilter,

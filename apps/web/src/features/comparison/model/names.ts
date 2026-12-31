@@ -6,7 +6,7 @@ import { summaryLabel } from "../../results/model/summary.ts";
 export const letterOf = (index: number): string => String.fromCharCode(65 + index);
 
 const WORDS: Record<string, string> = {
-  "/initial_temperature": "Temperature", "/sampler/temperature": "Target temperature", "/sampler/dt": "Time step",
+  "/initial_temperature": "Starting temperature", "/sampler/temperature": "Temperature", "/sampler/dt": "Time step",
   "/sampler/steps": "Steps", "/sampler/kind": "Method", "/seed": "Seed", "/basis/name": "Detail", atoms: "Atoms", elements: "Elements", molecule: "Molecule", bond: "Bond length",
   density: "Density", charge: "Charge", multiplicity: "Spin multiplicity", start: "Start", "/action": "Method",
 };

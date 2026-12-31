@@ -9,7 +9,8 @@ it("labels runs by letter and what differs, never by id", () => {
 });
 
 it("says settings and their values in words", () => {
-  expect(settingWords("/initial_temperature")).toBe("Temperature");
+  expect(settingWords("/initial_temperature")).toBe("Starting temperature");
+  expect(settingWords("/sampler/temperature")).toBe("Temperature");
   expect(settingWords("/basis/name")).toBe("Detail");
   expect(settingWords("/scf/energy_tol_hartree")).toBe("Energy tol hartree");
   expect([shownValue(1.4), shownValue("sto-3g"), shownValue({ a: 1 }), shownValue(undefined)]).toEqual(["1.4", "sto-3g", "differs", "not set"]);

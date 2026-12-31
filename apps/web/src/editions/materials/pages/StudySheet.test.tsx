@@ -18,7 +18,7 @@ it("starts four runs at four temperatures and goes to the study", async () => {
     [`GET /api/v1/attempts/${attemptSucceeded.id}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config } }],
     "POST /api/v1/studies": [{ status: 202, json: study }],
   });
-  await expect.element(page.getByRole("textbox", { name: "Temperatures" })).toHaveValue("0.6, 0.8, 1, 1.2");
+  await expect.element(page.getByRole("textbox", { name: "Starting temperatures" })).toHaveValue("0.6, 0.8, 1, 1.2");
   expect(document.body.textContent).not.toContain("not a number");
   await page.getByRole("button", { name: "Start 4 runs" }).click();
   await expect.poll(() => went, { timeout: 8000 }).toEqual([`/materials/studies/${study.id}`]);

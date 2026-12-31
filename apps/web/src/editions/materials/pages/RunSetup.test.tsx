@@ -34,10 +34,10 @@ const routes = {
 it("fills the setup from the run, marks changes and stops the run for the new one", async () => {
   const went: string[] = [];
   const app = await renderApp(<RunSetup run={run} onPreview={() => {}} onRun={(id) => went.push(id)} />, routes);
-  await expect.element(page.getByRole("textbox", { name: "Temperature (ε/kB)" })).toHaveValue("1.4");
+  await expect.element(page.getByRole("textbox", { name: "Starting temperature (ε/kB)" })).toHaveValue("1.4");
   expect(page.getByRole("button", { name: /run/i }).query()).toBeNull();
 
-  await page.getByRole("textbox", { name: "Temperature (ε/kB)" }).fill("2");
+  await page.getByRole("textbox", { name: "Starting temperature (ε/kB)" }).fill("2");
   await page.getByRole("button", { name: "More: Atoms" }).click();
   await expect.element(page.getByText("was 1.4")).toBeVisible();
   await expect.element(page.getByText("was 256")).toBeVisible();

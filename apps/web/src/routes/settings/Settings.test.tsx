@@ -11,7 +11,7 @@ it("shows the retention days and changes the theme with If-Match", async () => {
     "GET /api/v1/jobs": [{ status: 200, json: jobList }],
     "PATCH /api/v1/preferences": [{ status: 200, json: preferences }],
   });
-  await expect.element(page.getByText(new RegExp(`can be restored for ${capabilities.retentionDays} days`))).toBeVisible();
+  await expect.element(page.getByText(new RegExp(`removed after ${capabilities.retentionDays} days`))).toBeVisible();
   await userEvent.selectOptions(page.getByRole("combobox", { name: "Theme" }), "dark");
   await expect.poll(async () => (await sent(app, "PATCH", "/api/v1/preferences")).length).toBe(1);
   expect((await sent(app, "PATCH", "/api/v1/preferences"))[0]).toMatchObject({
@@ -38,6 +38,7 @@ it("changes the number format, and downloads the log and the chosen runs' diagno
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Number format" }), "scientific");
     await expect.poll(async () => (await sent(app, "PATCH", "/api/v1/preferences")).length).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Download log" }));
+    await userEvent.click(page.getByText("Choose runs to include…"));
     const box = page.getByRole("checkbox").first();
     await userEvent.click(box);
     await userEvent.click(box);

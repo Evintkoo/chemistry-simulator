@@ -10,5 +10,5 @@ it("states the methods, limits and privacy", async () => {
   for (const text of ["Lennard-Jones", "restricted Hartree-Fock", "32,768", "64 atomic basis functions", "calls no other host"]) {
     expect(view.container.textContent).toContain(text);
   }
-  await expect.element(page.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Keyboard" })).toBeVisible();
 });

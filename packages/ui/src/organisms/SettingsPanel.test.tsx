@@ -8,5 +8,5 @@ const button = (root: ParentNode, name: string) => [...root.querySelectorAll("bu
 
 test("renders the four slots under headings", () => {
   const { container } = renderThemed(<SettingsPanel preferences="pp" storage="ss" retention="rr" diagnostics="dd" />);
-  expect([...container.querySelectorAll("section")].map((s) => s.textContent)).toEqual(["Preferencespp", "Storagess", "Retentionrr", "Diagnosticsdd"]);
+  expect([...container.querySelectorAll("section")].map((s) => s.textContent)).toEqual(["Appearancepp", "Storagess", "Deleted simulationsrr", "Diagnosticsdd"]);
 });

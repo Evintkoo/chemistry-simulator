@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { formatBytes, retentionText } from "./viewModels.ts";
 
 it("states the retention days", () => {
-  expect(retentionText(30)).toBe("A deleted project can be restored for 30 days, then it and the exports and comparisons that include its runs are removed");
+  expect(retentionText(30)).toBe("Deleted simulations are removed after 30 days, with exports and comparisons that use them.");
 });
 
 it("formats bytes in binary units", () => {

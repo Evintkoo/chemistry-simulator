@@ -77,3 +77,5 @@ form.ui-panel > details[open] > summary { margin-bottom: var(--space-4); }
 @media (min-width: 1100px) {
   .ui-run-bar { position: sticky; bottom: 0; z-index: 2; background: var(--raised); border-top: 1px solid var(--border); }
 }
+.ui-settings-section + .ui-settings-section { border-top: 1px solid var(--border); padding-top: var(--space-5); }
+.ui-settings-section summary { display: flex; align-items: center; min-height: var(--target); }

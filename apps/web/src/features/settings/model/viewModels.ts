@@ -1,5 +1,5 @@
 export function retentionText(days: number): string {
-  return `A deleted project can be restored for ${days} days, then it and the exports and comparisons that include its runs are removed`;
+  return `Deleted simulations are removed after ${days} days, with exports and comparisons that use them.`;
 }
 
 export function formatBytes(bytes: number): string {

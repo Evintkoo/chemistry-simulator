@@ -29,7 +29,7 @@ export type SettingsViewProps = {
 export function SettingsView(p: SettingsViewProps) {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   return (
-    <SettingsTemplate heading="Settings">
+    <SettingsTemplate heading="Preferences">
       <ActionError error={p.actionError} onReload={p.onReload} />
       <SettingsPanel
         preferences={
@@ -37,7 +37,7 @@ export function SettingsView(p: SettingsViewProps) {
             <label htmlFor="theme">Theme</label>
             <Select id="theme" value={p.preferences.theme}
               onChange={(theme) => p.onPreferences({ theme: theme as PreferencesResponse["theme"] })}
-              options={[{ value: "system", label: "Follow the system" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+              options={[{ value: "system", label: "System default" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
             <label htmlFor="number-format">Number format</label>
             <Select id="number-format" value={p.preferences.numberFormat}
               onChange={(numberFormat) => p.onPreferences({ numberFormat: numberFormat as PreferencesResponse["numberFormat"] })}
@@ -48,17 +48,23 @@ export function SettingsView(p: SettingsViewProps) {
         retention={<p>{retentionText(p.retentionDays)}</p>}
         diagnostics={
           <>
-            <h3>Events in this browser tab</h3>
-            <pre tabIndex={0}>{p.log.map((e) => JSON.stringify(e)).join("\n")}</pre>
-            <Button variant="secondary" onPress={p.onDownloadLog}>Download log</Button>
-            <h3>Diagnostics</h3>
+            <details>
+              <summary>Choose runs to include…</summary>
             {p.jobs?.items.map(({ attempt: a }) => (
               <Checkbox key={a.id} id={`diagnostics-${a.id}`} label={`${a.projectName}: ${a.action}, ${a.createdAt}`}
                 checked={chosen.includes(a.id)}
                 onChange={(on) => setChosen((c) => (on ? [...c, a.id] : c.filter((id) => id !== a.id)))} />
             ))}
-            {p.onOlderRuns ? <Button variant="secondary" onPress={p.onOlderRuns}>Show older runs</Button> : null}
-            <Button variant="secondary" onPress={() => p.onDiagnostics([...chosen])}>Download diagnostics</Button>
+              {p.onOlderRuns ? <Button variant="secondary" onPress={p.onOlderRuns}>Show older runs</Button> : null}
+            </details>
+            <div className="ui-row">
+              <Button variant="secondary" onPress={() => p.onDiagnostics([...chosen])}>Download diagnostics</Button>
+              <Button variant="secondary" onPress={p.onDownloadLog}>Download log</Button>
+            </div>
+            <details>
+              <summary>Events in this browser tab</summary>
+              <pre tabIndex={0}>{p.log.map((e) => JSON.stringify(e)).join("\n")}</pre>
+            </details>
           </>
         }
       />
@@ -75,7 +81,7 @@ export function SettingsRoute() {
   const capabilities = useCapabilities();
   const jobs = useRunPages(api, {});
   const error = (preferences.error ?? capabilities.error) as ApiError | null;
-  if (error) return <PageError heading="Settings" error={error} onRetry={action.reload} />;
+  if (error) return <PageError heading="Preferences" error={error} onRetry={action.reload} />;
   const current = preferences.data;
   if (!current || !capabilities.data) return <Spinner label="Loading" />;
   return (

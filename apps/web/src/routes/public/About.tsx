@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import type { HealthResponse } from "@bstudio/contracts";
-import { DocumentationLayout, NetworkStatus, Spinner } from "@bstudio/ui";
+import { NetworkStatus, Spinner } from "@bstudio/ui";
 import type { ApiError } from "@bstudio/web-client";
 import { RouteError } from "../../app/errors.tsx";
 import { useApi } from "../../app/providers.tsx";
 import { unwrap } from "../../app/query.ts";
+import { HelpPage } from "./Help.tsx";
 
 declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
@@ -19,7 +20,7 @@ export type AboutViewProps = {
 
 export function AboutView({ version, commit, health, error, lastConfirmedAt }: AboutViewProps) {
   return (
-    <DocumentationLayout heading="About">
+    <HelpPage tab="about">
       <dl>
         <dt>Version</dt><dd>{version}</dd>
         <dt>Commit</dt><dd>{commit}</dd>
@@ -32,7 +33,7 @@ export function AboutView({ version, commit, health, error, lastConfirmedAt }: A
           {Object.entries(health.checks).map(([name, ok]) => <li key={name}>{name}: {ok ? "passed" : "failed"}</li>)}
         </ul>
       ) : null}
-    </DocumentationLayout>
+    </HelpPage>
   );
 }
 

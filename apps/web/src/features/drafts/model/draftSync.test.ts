@@ -22,6 +22,8 @@ function run(state: SyncState, events: SyncEvent[]): { state: SyncState; effects
   }
   return { state, effects };
 }
+/** The first request of a full run waits for a busy event loop: one second, the default, is not enough. */
+const ARRIVES = { timeout: 4000 };
 const puts = (effects: SyncEffect[]) => effects.filter((e) => e.type === "put");
 
 describe("draftSyncStep", () => {
@@ -202,7 +204,7 @@ describe("createDraftSync against a server", () => {
 
   it("saves when the autosave delay passes, and resolves once nothing is on its way", async () => {
     const t = await started({ [`GET ${route}`]: [{ status: 200, json: stored(0) }], [`PUT ${route}`]: [{ status: 200, json: stored(1) }] });
-    await expect.poll(() => t.states.at(-1)?.server?.rowVersion).toBe(0);
+    await expect.poll(() => t.states.at(-1)?.server?.rowVersion, ARRIVES).toBe(0);
     expect(await t.sync.settled()).toBe("saved");
     t.sync.edit("structure", { a: 1 });
     t.scheduled.at(-1)!();
@@ -221,14 +223,14 @@ describe("createDraftSync against a server", () => {
       [`GET ${route}`]: [{ status: 200, json: stored(0) }, { status: 200, json: stored(5) }],
       [`PUT ${route}`]: [reply(409, "conflict"), { status: 200, json: stored(6) }, reply(409, "conflict")],
     });
-    await expect.poll(() => t.states.at(-1)?.server?.rowVersion).toBe(0);
+    await expect.poll(() => t.states.at(-1)?.server?.rowVersion, ARRIVES).toBe(0);
     t.sync.edit("structure", { a: 1 });
     expect(await t.sync.settled()).toBe("conflict");
     t.sync.keepMine();
-    await expect.poll(() => t.states.at(-1)?.status).toBe("saved");
+    await expect.poll(() => t.states.at(-1)?.status, ARRIVES).toBe("saved");
     t.sync.edit("structure", { a: 2 });
     t.sync.flush();
-    await expect.poll(() => t.states.at(-1)?.status).toBe("conflict");
+    await expect.poll(() => t.states.at(-1)?.status, ARRIVES).toBe("conflict");
     t.sync.useServer();
     expect(t.states.at(-1)?.status).toBe("saved");
     expect(t.logged()).toEqual(["conflict", "saved", "conflict", "saved"]);
@@ -240,11 +242,11 @@ describe("createDraftSync against a server", () => {
       [`GET ${route}`]: [reply(500, "internal"), reply(500, "internal"), { status: 200, json: stored(3) }],
       [`PUT ${route}`]: [reply(409, "conflict"), { status: 200, json: stored(4) }],
     });
-    await expect.poll(() => t.sent("GET").length).toBe(1);
+    await expect.poll(() => t.sent("GET").length, ARRIVES).toBe(1);
     t.sync.edit("structure", { a: 1 });
     expect(await t.sync.settled()).toBe("failed");
     t.target.dispatchEvent(new Event("online"));
-    await expect.poll(() => t.states.at(-1)?.status).toBe("saved");
+    await expect.poll(() => t.states.at(-1)?.status, ARRIVES).toBe("saved");
     expect(t.sent("PUT")).toHaveLength(2);
     t.sync.close();
   });
@@ -254,11 +256,11 @@ describe("createDraftSync against a server", () => {
       [`GET ${route}`]: [{ status: 200, json: stored(0) }],
       [`PUT ${route}`]: [{ status: 200, json: stored(1) }, { status: 200, json: stored(2) }],
     });
-    await expect.poll(() => t.states.at(-1)?.server?.rowVersion).toBe(0);
+    await expect.poll(() => t.states.at(-1)?.server?.rowVersion, ARRIVES).toBe(0);
     t.sync.edit("structure", { a: 1 });
     t.sync.close();
     t.sync.edit("structure", { a: 2 });
-    await expect.poll(() => t.sent("PUT").length).toBe(2);
+    await expect.poll(() => t.sent("PUT").length, ARRIVES).toBe(2);
     expect(t.sent("PUT")[1]!.body).toEqual({ structure: { a: 2 }, recipe: null });
   });
 });

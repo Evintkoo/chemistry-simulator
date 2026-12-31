@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { artifactListMd, attemptSucceeded, jobResponse } from "../../../../../tests/web/fixtures.ts";
@@ -195,4 +196,33 @@ it("says why a queued run waits and lets the other one finish, with no pause or 
   expect((await app.requests()).find((r) => r.method === "PUT")!.body).toEqual({ paused: false, stepsPerSecond: 0 });
   // The wait is read again, so that the page moves on when the slot frees.
   await expect.poll(async () => (await sent(app, "GET", base)).length, { timeout: 10_000 }).toBeGreaterThan(1);
+});
+
+it("keeps the stage on screen while another run is read", async () => {
+  const first = { ...attemptSucceeded, action: "md" };
+  const next = { ...first, id: "0190a000-0000-7000-8000-00000000beef" };
+  const nextBase = `/api/v1/attempts/${next.id}`;
+  const none = { ...artifactListMd, manifest: null, artifacts: [] };
+  function Harness() {
+    const [id, setId] = useState(first.id);
+    return (
+      <>
+        <button onClick={() => setId(next.id)}>Other run</button>
+        <RunRoute edition={first.edition} attemptId={id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />
+      </>
+    );
+  }
+  await renderApp(<Harness />, {
+    [`GET ${base}`]: [{ status: 200, json: first }],
+    [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+    [`GET ${base}/artifacts`]: [{ status: 200, json: none }],
+    [`GET ${nextBase}`]: [{ status: 200, json: { ...next, projectName: "The next one" } }],
+    [`GET ${nextBase}/events`]: [{ status: 200, sse: [] }],
+    [`GET ${nextBase}/artifacts`]: [{ status: 200, json: none }],
+  });
+  await expect.element(page.getByText("This run has no picture. Its results are below.")).toBeVisible();
+  const stage = document.querySelector(".ui-stage-view");
+  await page.getByRole("button", { name: "Other run" }).click();
+  await expect.element(page.getByRole("heading", { level: 1, name: /^The next one:/ })).toBeVisible();
+  expect(document.querySelector(".ui-stage-view")).toBe(stage);
 });

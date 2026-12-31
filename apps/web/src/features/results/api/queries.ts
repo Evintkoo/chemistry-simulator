@@ -11,6 +11,7 @@ export const attemptQuery = (api: Api, aid: string) =>
 export const artifactsQuery = (api: Api, aid: string, state: string) =>
   queryOptions({ queryKey: keys.item("all", "artifacts", aid, state), queryFn: ({ signal }) => unwrap(api.listArtifacts(aid, { signal })) });
 
+/** The stream of one attempt. While another is being read, the last one's view stays, under its own id. */
 export function useAttemptStream(api: Api, initial: AttemptSnapshot | undefined): StreamView | null {
   const [view, setView] = useState<StreamView | null>(null);
   const id = initial?.id;
@@ -23,11 +24,9 @@ export function useAttemptStream(api: Api, initial: AttemptSnapshot | undefined)
       now: () => Date.now(),
       onState: setView,
     });
-    return () => {
-      watcher.close();
-      setView(null);
-    };
+    // A closed watcher says nothing more, so the view it left stays until the next one speaks.
+    return () => watcher.close();
     // One watcher per attempt: a refetched snapshot of the same attempt must not restart the stream.
   }, [api, id]);
-  return view?.snapshot.id === id ? view : null;
+  return view;
 }

@@ -7,24 +7,27 @@ afterEach(cleanup);
 
 const calls: string[] = [];
 const props: TrajectoryScrubberProps = {
-  count: 160, index: 0, label: { step: "Step 2050", time: "4.1 tau" }, playing: false, state: "ready",
+  count: 160, index: 0, playing: false, state: "ready",
   onSeek: (i) => calls.push(`seek ${i}`), onPlay: () => calls.push("play"), onPause: () => calls.push("pause"),
 };
 
-it("plays, pauses and shows the frame, step and time", async () => {
+it("plays, pauses and names the frame once", async () => {
   calls.length = 0;
   const view = renderThemed(<TrajectoryScrubber {...props} />);
-  expect(view.container.textContent).toContain("Time 4.1 tau");
+  expect(view.container.textContent).toBe("PlayFrameFrame 1 of 160");
   await page.getByRole("button", { name: "Play" }).click();
   view.rerender(<TrajectoryScrubber {...props} playing />);
   await page.getByRole("button", { name: "Pause" }).click();
   expect(calls).toEqual(["play", "pause"]);
-  await expect.element(page.getByRole("slider", { name: "Frame" })).toHaveAttribute("aria-valuetext", "Frame 1 of 160, Step 2050");
+  await expect.element(page.getByRole("slider", { name: "Frame" })).toHaveAttribute("aria-valuetext", "Frame 1 of 160");
 });
 
-it("shows no time for Monte Carlo", () => {
-  const view = renderThemed(<TrajectoryScrubber {...props} label={{ step: "Move 2560", time: null }} />);
-  expect(view.container.textContent).not.toContain("Time");
+it("starts again from the first frame when the last one is shown", async () => {
+  calls.length = 0;
+  renderThemed(<TrajectoryScrubber {...props} index={159}><button type="button">Save</button></TrajectoryScrubber>);
+  await page.getByRole("button", { name: "Play" }).click();
+  expect(calls).toEqual(["seek 0", "play"]);
+  await expect.element(page.getByRole("button", { name: "Save" })).toBeVisible();
 });
 
 it.each([

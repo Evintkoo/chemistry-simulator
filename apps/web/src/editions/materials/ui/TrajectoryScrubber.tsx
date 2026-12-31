@@ -1,30 +1,35 @@
-// DS-DM04: frame slider and playback of the stored frames.
-import { Button, Slider } from "@bstudio/ui";
+// DS-DM04: frame slider and playback of the stored frames, on the same bar as the main replay.
+import type { ReactNode } from "react";
+import { TransportBar } from "@bstudio/ui";
 
 export type TrajectoryScrubberProps = {
   readonly count: number;
   readonly index: number;
-  readonly label: { step: string; time: string | null };
   readonly playing: boolean;
   readonly state: "loading" | "ready" | "partial" | "missing";
   onSeek(i: number): void;
   onPlay(): void;
   onPause(): void;
+  /** Downloads of the shown frame. */
+  readonly children?: ReactNode;
 };
 
 const NOTE = { loading: "Loading frame", ready: null, partial: "Partial: the run did not finish", missing: "No stored frames" } as const;
 
 export function TrajectoryScrubber(p: TrajectoryScrubberProps) {
   if (p.state === "missing") return <p role="status">{NOTE.missing}</p>;
-  const at = `Frame ${p.index + 1} of ${p.count}`;
+  const last = Math.max(0, p.count - 1);
   return (
-    <div className="ui-row">
-      <Button variant="secondary" onPress={p.playing ? p.onPause : p.onPlay}>{p.playing ? "Pause" : "Play"}</Button>
-      <Slider id="trajectory-frame" label="Frame" value={p.index} min={0} max={Math.max(0, p.count - 1)} step={1}
-        valueText={`${at}, ${p.label.step}`} onChange={p.onSeek} />
-      <span>{p.label.step}</span>
-      {p.label.time !== null && <span>Time {p.label.time}</span>}
+    <TransportBar paused={!p.playing}
+      onPausedChange={(paused) => {
+        if (paused) return p.onPause();
+        // Play from the start when the end is on screen.
+        if (p.index >= last) p.onSeek(0);
+        p.onPlay();
+      }}
+      scrubber={{ value: p.index, max: last, valueText: `Frame ${p.index + 1} of ${p.count}`, onChange: p.onSeek }}>
       {NOTE[p.state] !== null && <span role="status">{NOTE[p.state]}</span>}
-    </div>
+      {p.children}
+    </TransportBar>
   );
 }

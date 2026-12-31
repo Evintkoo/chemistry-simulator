@@ -10,6 +10,6 @@ export const scene: ViewScene = {
 };
 
 export const positions: SeriesTable = {
-  x: { id: "id", label: "id", unit: "", values: [1, 2] },
+  x: { id: "id", label: "Atom", unit: "", values: [1, 2] },
   y: ["x", "y", "z"].map((id, axis) => ({ id, label: id, unit: "σ", values: scene.atoms.map((a) => a.position[axis]!) })),
 };

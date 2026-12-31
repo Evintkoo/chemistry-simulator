@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { expect, it } from "vitest";
 import { frozen } from "../../../app/testModules.ts";
-import { distance, frameCsv, frameLabel, nextFrame, unwrap } from "./trajectory.ts";
+import { distance, frameLabel, nextFrame, unwrap } from "./trajectory.ts";
 
 const cell = frozen({ x: 10, y: 20, z: 40 });
 
@@ -39,9 +39,4 @@ it.each([
   ["hidden", { index: 0, playing: true, hidden: true }, null],
 ])("playback: %s", (_, state, next) => {
   expect(nextFrame({ ...state, count: 4, loaded: new Set([0, 1, 3]) })).toBe(next);
-});
-
-it("writes a frame as CSV", () => {
-  expect(frameCsv(Uint32Array.from([1, 7]), Float64Array.from([0.5, 1, 2, 3, 4, 0.1 + 0.2])))
-    .toBe("id,x,y,z\r\n1,0.5,1,2\r\n7,3,4,0.30000000000000004\r\n");
 });

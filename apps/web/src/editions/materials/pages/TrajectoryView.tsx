@@ -3,7 +3,7 @@ import { captionPng } from "@bstudio/ui-science";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ArtifactInfo, ArtifactListResponse, AttemptSnapshot, RunConfig, SeriesTable, ViewScene } from "@bstudio/contracts";
-import { ErrorNotice, Spinner, VALIDITY_WORDS } from "@bstudio/ui";
+import { Button, ErrorNotice, Spinner, StatTile, VALIDITY_WORDS } from "@bstudio/ui";
 import type { Api, ApiError } from "@bstudio/web-client";
 import { RouteEmpty } from "../../../app/errors.tsx";
 import { perform, runFlow, type Flow } from "../../../app/flow.ts";
@@ -11,8 +11,7 @@ import { useApi, useArtifactClient } from "../../../app/providers.tsx";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
 import { validityOf } from "../../../features/results/model/viewModels.ts";
 import type { Vec3 } from "../model/geometry.ts";
-import { distance, frameCsv, frameLabel, nextFrame, unwrap } from "../model/trajectory.ts";
-import { Scalar } from "../ui/Scalar.tsx";
+import { distance, frameLabel, nextFrame, unwrap } from "../model/trajectory.ts";
 import { TrajectoryScrubber } from "../ui/TrajectoryScrubber.tsx";
 import { TrajectoryViewport, type MeasureMode } from "../ui/TrajectoryViewport.tsx";
 import { ViewError } from "../ui/ViewError.tsx";
@@ -138,15 +137,16 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
   const ids = (config.structure as unknown as { atoms: { ids: number[] } }).atoms.ids;
   const cell: Vec3 = { x: summaryValue(list, "cell_x")!, y: summaryValue(list, "cell_y")!, z: summaryValue(list, "cell_z")! };
   const radius = 0.4 * (summaryValue(list, "lj_sigma") ?? 1);
+  const species = (config.structure as unknown as { species?: readonly string[] }).species?.[0] ?? "Atom";
   const positions = unwrapped ? unwrap(shown.frame.positions, shown.frame.images, cell) : shown.frame.positions;
   const at = (i: number) => ({ x: positions[3 * i]!, y: positions[3 * i + 1]!, z: positions[3 * i + 2]! });
   const scene: ViewScene = {
-    atoms: ids.map((id, i) => ({ id, position: [at(i).x, at(i).y, at(i).z], species: "A", colorIndex: 0, radius })),
+    atoms: ids.map((id, i) => ({ id, position: [at(i).x, at(i).y, at(i).z], species, colorIndex: 0, radius })),
     cell: [[cell.x, 0, 0], [0, cell.y, 0], [0, 0, cell.z]],
     unit: "σ",
   };
   const table: SeriesTable = {
-    x: { id: "id", label: "id", unit: "", values: ids },
+    x: { id: "id", label: "Atom", unit: "", values: ids },
     y: (["x", "y", "z"] as const).map((axis) => ({ id: axis, label: axis, unit: "σ", values: ids.map((_, i) => at(i)[axis]) })),
   };
   const sampler = run.action === "mc" ? "mc_nvt" : "nve";
@@ -156,26 +156,39 @@ function Frames({ api, run, list, artifacts }: ViewProps) {
   const measured = pair.length === 2 ? distance(at(pair[0]!), at(pair[1]!), cell, mode) : null;
   const figure = `frame-${shown.index}`;
 
+  const step = shown.frame.step;
+  const savePicture = () => void capture.current?.()
+    .then((view) => captionPng(view, [
+      Object.values(frameLabel(sampler, step, dt)).filter(Boolean).join(", "), `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} σ`,
+      `Validity: ${VALIDITY_WORDS[validity]}`,
+    ]))
+    .then((png) => saveFigure(api, run.id, figure, png));
+
   return (
-    <div className="ui-stack">
-      <TrajectoryScrubber count={count} index={index} label={frameLabel(sampler, shown.frame.step, dt)} playing={playing}
-        state={!current ? "loading" : validity === "accepted" ? "ready" : "partial"}
-        onSeek={(i) => { setPlaying(false); seek(i); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-      <Scalar name="frame_step" label={sampler === "nve" ? "Step (1)" : "Move"} value={shown.frame.step}
-        unit={sampler === "nve" ? "1" : "moves"} status={validity} />
-      {sampler === "nve" && dt !== null && <Scalar name="frame_time" label="Time" value={shown.frame.step * dt} unit="τ" status={validity} />}
-      <TrajectoryViewport scene={scene} positions={table} validity={validity} selectedIds={selected} unwrapped={unwrapped}
-        mode={mode} distance={measured} captureRef={capture} onSelect={setSelected}
-        onUnwrap={(v) => setSearch({ unwrap: v ? true : undefined })} onMode={(m) => setSearch({ mode: m })}
-        onExportCsv={() => saveFigure(api, run.id, figure, frameCsv(Uint32Array.from(ids), positions))}
-        onExportTable={(csv) => saveFigure(api, run.id, figure, csv)}
-        onExportPng={() => void capture.current?.()
-          .then((view) => captionPng(view, [
-            Object.values(frameLabel(sampler, shown.frame.step, dt)).filter(Boolean).join(", "), `Cell ${[cell.x, cell.y, cell.z].map((edge) => Number(edge.toPrecision(6))).join(" × ")} σ`,
-            `Validity: ${VALIDITY_WORDS[validity]}`,
-          ]))
-          .then((png) => saveFigure(api, run.id, figure, png))} />
-    </div>
+    <TrajectoryViewport scene={scene} positions={table} validity={validity} selectedIds={selected} unwrapped={unwrapped}
+      mode={mode} distance={measured} captureRef={capture} onSelect={setSelected}
+      onUnwrap={(v) => setSearch({ unwrap: v ? true : undefined })} onMode={(m) => setSearch({ mode: m })}
+      onExportTable={(csv) => saveFigure(api, run.id, figure, csv)}
+      readouts={(
+        <div className="live-readouts">
+          <div data-testid="frame_step" data-value={String(step)}>
+            {sampler === "nve" ? <StatTile size="sm" label="Step (1)" value={step} precision={9} />
+              : <StatTile size="sm" label="Move" value={step} precision={9} unit="moves" />}
+          </div>
+          {sampler === "nve" && dt !== null && (
+            <div data-testid="frame_time" data-value={String(step * dt)}>
+              <StatTile size="sm" label="Time" value={step * dt} precision={6} unit="τ" />
+            </div>
+          )}
+        </div>
+      )}
+      transport={(
+        <TrajectoryScrubber count={count} index={index} playing={playing}
+          state={!current ? "loading" : validity === "accepted" ? "ready" : "partial"}
+          onSeek={(i) => { setPlaying(false); seek(i); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}>
+          <Button variant="secondary" onPress={savePicture}>Save frame picture</Button>
+        </TrajectoryScrubber>
+      )} />
   );
 }
 

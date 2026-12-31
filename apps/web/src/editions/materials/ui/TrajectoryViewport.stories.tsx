@@ -7,7 +7,7 @@ const meta = {
   component: TrajectoryViewport,
   args: {
     scene, positions, validity: "accepted", selectedIds: [], unwrapped: false, mode: "euclidean", distance: null,
-    onSelect: () => {}, onUnwrap: () => {}, onMode: () => {}, onExportCsv: () => {}, onExportTable: () => {}, onExportPng: () => {},
+    onSelect: () => {}, onUnwrap: () => {}, onMode: () => {}, onExportTable: () => {}, readouts: null, transport: null,
   },
 } satisfies Meta<typeof TrajectoryViewport>;
 

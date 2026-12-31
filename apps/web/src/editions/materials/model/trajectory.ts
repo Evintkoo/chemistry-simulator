@@ -24,11 +24,6 @@ export function nextFrame(s: {
   return s.playing && !s.hidden && next < s.count && s.loaded.has(next) ? next : null;
 }
 
-export function frameCsv(ids: Uint32Array, positions: Float64Array): string {
-  const rows = Array.from(ids, (id, i) => `${id},${positions[3 * i]},${positions[3 * i + 1]},${positions[3 * i + 2]}`);
-  return ["id,x,y,z", ...rows].map((line) => `${line}\r\n`).join("");
-}
-
 /** A Monte Carlo move has no time. The shown time has 6 significant digits. */
 export function frameLabel(sampler: "nve" | "mc_nvt", step: number, dt: number | null): { step: string; time: string | null } {
   if (sampler === "mc_nvt") return { step: `Move ${step}`, time: null };

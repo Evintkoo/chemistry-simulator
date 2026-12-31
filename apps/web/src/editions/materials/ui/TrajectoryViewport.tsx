@@ -1,9 +1,10 @@
-// DS-DM05: one stored frame in 3D (or projection and table), atom measurement and frame export.
-import { useEffect, useMemo, useState, type MutableRefObject } from "react";
+// DS-DM05: one stored frame on the stage (or a flat view), atom measurement and positions.
+import { useEffect, useMemo, useState, type MutableRefObject, type ReactNode } from "react";
 import type { SeriesTable, ValidityState, ViewScene } from "@bstudio/contracts";
-import { Button, Checkbox, NumericInput, Label, SelectionMeasurement, Select, ValidityBadge } from "@bstudio/ui";
+import { Checkbox, Label, NumericInput, Panel, Select, StageLayout, Text, ValidityBadge } from "@bstudio/ui";
 import { ResultsTable, SimulationStage, type StageData } from "@bstudio/ui-science";
 import { Scalar } from "./Scalar.tsx";
+import "../../../features/live/ui/live.css";
 
 export type MeasureMode = "euclidean" | "minimum_image";
 
@@ -18,12 +19,14 @@ export type TrajectoryViewportProps = {
   /** Null until two atoms are selected. */
   readonly distance: number | null;
   readonly captureRef?: MutableRefObject<(() => Promise<Blob>) | null>;
+  /** Step and time, over the stage. */
+  readonly readouts: ReactNode;
+  /** The bar under the stage. */
+  readonly transport: ReactNode;
   onSelect(ids: readonly number[]): void;
   onUnwrap(v: boolean): void;
   onMode(m: MeasureMode): void;
-  onExportCsv(): void;
   onExportTable(csv: string): void;
-  onExportPng(): void;
 };
 
 const idsOf = (raw: readonly string[], known: readonly number[]) =>
@@ -50,43 +53,53 @@ export function TrajectoryViewport(p: TrajectoryViewportProps) {
     wrapped: !p.unwrapped, minimumImage: p.mode === "minimum_image",
   }), [p.scene, p.unwrapped, p.mode]);
 
+  const [first, second] = p.selectedIds;
   return (
     <section aria-label="Frame" className="ui-stack">
-      <ValidityBadge status={p.validity} />
-      <Checkbox id="trajectory-unwrap" label="Unwrap positions" checked={p.unwrapped} onChange={p.onUnwrap} />
-      <div className="ui-split-box">
-        <div className="ui-split">
-          <div>
-            <SimulationStage label="Trajectory frame" data={data} height="clamp(320px, 65vh, 720px)" selectedIds={p.selectedIds}
-              onSelect={pick} pickOne still {...(p.captureRef ? { captureRef: p.captureRef } : {})} />
-          </div>
-          <div className="ui-stack">
-            <div className="ui-row">
-              {([0, 1] as const).map((at) => (
-                <span key={at} className="ui-field">
-                  <Label htmlFor={`measure-atom-${at}`}>{at === 0 ? "First atom" : "Second atom"}</Label>
-                  <NumericInput id={`measure-atom-${at}`} rawValue={raw[at]} onChange={(v) => type(at, v)} />
-                </span>
-              ))}
+      <StageLayout
+        label="Trajectory frame"
+        stage={<SimulationStage label="Trajectory frame" data={data} height="100%" selectedIds={p.selectedIds}
+          onSelect={pick} pickOne still {...(p.captureRef ? { captureRef: p.captureRef } : {})} />}
+        overlay={{ topLeft: p.readouts, topRight: <ValidityBadge status={p.validity} /> }}
+        transport={p.transport}
+        panelLabel="About this frame"
+        panel={(
+          <>
+            <Panel title="Distance">
+              <div role="status">
+                {first === undefined && <Text>Click two atoms to measure their distance, or type their numbers.</Text>}
+                {first !== undefined && second === undefined && <Text>Atom {first} is chosen. Click a second atom.</Text>}
+                {p.distance !== null && (
+                  <Scalar name="distance" label={`From atom ${first} to atom ${second}`} value={p.distance} unit="σ" status={p.validity} />
+                )}
+              </div>
+              <div className="ui-row">
+                {([0, 1] as const).map((at) => (
+                  <span key={at} className="ui-field">
+                    <Label htmlFor={`measure-atom-${at}`}>{at === 0 ? "First atom" : "Second atom"}</Label>
+                    <NumericInput id={`measure-atom-${at}`} rawValue={raw[at]} onChange={(v) => type(at, v)} />
+                  </span>
+                ))}
+              </div>
               <span className="ui-field">
                 <Label htmlFor="measure-mode">Distance mode</Label>
                 <Select id="measure-mode" value={p.mode}
-                  options={[{ value: "euclidean", label: "Euclidean" }, { value: "minimum_image", label: "Minimum image" }]}
+                  options={[
+                    { value: "euclidean", label: "Straight line" },
+                    { value: "minimum_image", label: "Shortest way, across the walls" },
+                  ]}
                   onChange={(v) => p.onMode(v as MeasureMode)} />
               </span>
-            </div>
-            <SelectionMeasurement selectedIds={p.selectedIds} distance={p.distance === null ? null : { value: p.distance, unit: "σ" }} />
-            {p.distance !== null && (
-              <Scalar name="distance" label="Measured distance" value={p.distance} unit="σ" status={p.validity} />
-            )}
-            <ResultsTable caption="Positions" table={p.positions} validity={p.validity} onDownloadCsv={p.onExportTable} />
-            <div className="ui-row">
-              <Button variant="secondary" onPress={p.onExportCsv}>Export frame CSV</Button>
-              <Button variant="secondary" onPress={p.onExportPng}>Export frame PNG</Button>
-            </div>
-          </div>
-        </div>
-      </div>
+              <Text muted>The box repeats on every side. These two are the Euclidean and the minimum image distance.</Text>
+            </Panel>
+            <Panel title="Atom positions">
+              <Checkbox id="trajectory-unwrap" label="Show atoms leaving the box" checked={p.unwrapped} onChange={p.onUnwrap} />
+              <Text muted>Unwrapped positions: an atom that crosses a wall keeps going instead of coming back in on the other side.</Text>
+              <ResultsTable caption="Positions" table={p.positions} validity={p.validity} onDownloadCsv={p.onExportTable} />
+            </Panel>
+          </>
+        )}
+      />
     </section>
   );
 }

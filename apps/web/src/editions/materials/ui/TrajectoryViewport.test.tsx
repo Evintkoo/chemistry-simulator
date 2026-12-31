@@ -10,18 +10,17 @@ const calls: unknown[] = [];
 const props: TrajectoryViewportProps = {
   scene, positions, validity: "accepted", selectedIds: [], unwrapped: false, mode: "euclidean", distance: null,
   onSelect: (ids) => calls.push(ids), onUnwrap: (v) => calls.push(v), onMode: (m) => calls.push(m),
-  onExportCsv: () => calls.push("csv"), onExportTable: () => calls.push("table"), onExportPng: () => calls.push("png"),
+  onExportTable: () => calls.push("table"), readouts: <span>readouts</span>, transport: <span>transport</span>,
 };
 
 it("selects atoms by id, toggles unwrap and mode, and exports", async () => {
   calls.length = 0;
   renderThemed(<TrajectoryViewport {...props} />);
   await page.getByLabelText("First atom").fill("2");
-  await page.getByRole("checkbox", { name: "Unwrap positions" }).click();
+  await page.getByRole("checkbox", { name: "Show atoms leaving the box" }).click();
   await page.getByLabelText("Distance mode").selectOptions("minimum_image");
-  await page.getByRole("button", { name: "Export frame CSV" }).click();
-  await page.getByRole("button", { name: "Export frame PNG" }).click();
-  expect(calls).toEqual([[2], true, "minimum_image", "csv", "png"]);
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  expect(calls).toEqual([[2], true, "minimum_image", "table"]);
 });
 
 it("shows the measured distance with its full value and validity", async () => {
@@ -42,4 +41,16 @@ it("picks atoms in the view, keeping the last two, and gives a PNG of the frame"
   const third = scene.atoms[2]?.id;
   expect(calls).toEqual([third === undefined ? [2, 1] : [2, third], []]);
   expect((await capture.current!()).type).toBe("image/png");
+});
+
+it("says what to do until two atoms are chosen, and names the distance modes in plain words", async () => {
+  const view = renderThemed(<TrajectoryViewport {...props} />);
+  const said = () => view.container.querySelector('.ui-box [role="status"]')!.textContent;
+  expect(said()).toBe("Click two atoms to measure their distance, or type their numbers.");
+  view.rerender(<TrajectoryViewport {...props} selectedIds={[2]} />);
+  expect(said()).toBe("Atom 2 is chosen. Click a second atom.");
+  view.rerender(<TrajectoryViewport {...props} selectedIds={[1, 2]} distance={2} />);
+  expect(said()).toContain("From atom 1 to atom 2");
+  const modes = [...view.container.querySelectorAll("#measure-mode option")].map((o) => o.textContent);
+  expect(modes).toEqual(["Straight line", "Shortest way, across the walls"]);
 });

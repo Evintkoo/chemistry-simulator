@@ -2,16 +2,16 @@ import type { Edition, ScientificChartProps } from "@bstudio/contracts";
 import { speciesColor, tokens } from "@bstudio/design-tokens";
 import { Button, ChartLegend } from "@bstudio/ui";
 import { LineChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TitleComponent, TooltipComponent } from "echarts/components";
+import { GridComponent, LegendComponent, MarkLineComponent, TitleComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef, useState } from "react";
 import { toCsv } from "../units/csv.ts";
 import { titleWithValidity } from "../units/quantity.ts";
-import { buildChartOption, pngExport } from "./chartOption.ts";
+import { buildChartOption, intervalSummary, pngExport, wrappedTitle } from "./chartOption.ts";
 import { dataUrlToBlob } from "./dataUrl.ts";
 
-echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, TitleComponent, CanvasRenderer]);
+echarts.use([LineChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, TitleComponent, CanvasRenderer]);
 
 type Look = { theme: "light" | "dark"; edition: Edition; reducedMotion: boolean };
 
@@ -51,13 +51,18 @@ export function ScientificChart(p: ScientificChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
   const title = titleWithValidity(p.title, p.validity);
+  const [width, setWidth] = useState(0);
+  const intervals = intervalSummary(p.table);
 
   useEffect(() => {
     const element = host.current;
     if (element === null) return;
     const instance = echarts.init(element);
     chart.current = instance;
-    const observer = new ResizeObserver(() => instance.resize());
+    const observer = new ResizeObserver(() => {
+      instance.resize();
+      setWidth(instance.getWidth());
+    });
     observer.observe(element);
     return () => {
       observer.disconnect();
@@ -68,11 +73,16 @@ export function ScientificChart(p: ScientificChartProps) {
 
   useEffect(() => {
     const option = buildChartOption(p.table, { ...look, hidden });
+    const wrapped = wrappedTitle(title, chart.current?.getWidth() ?? width);
     chart.current?.setOption(
-      { ...option, title: { text: title, textStyle: { color: tokens.color[look.theme].ink, fontSize: 16 } } },
+      {
+        ...option,
+        grid: { ...option.grid, top: option.grid.top + wrapped.extra },
+        title: { text: title, textStyle: { color: tokens.color[look.theme].ink, fontSize: 16, ...wrapped.textStyle } },
+      },
       { notMerge: true },
     );
-  }, [p.table, title, look, hidden]);
+  }, [p.table, title, look, hidden, width]);
 
   // Drawn apart from the page's chart, which has its legend and limits in HTML.
   const downloadPng = () => {
@@ -92,6 +102,11 @@ export function ScientificChart(p: ScientificChartProps) {
   return (
     <figure aria-label={title} style={{ margin: 0 }}>
       <div ref={host} role="img" aria-label={title} style={{ width: "100%", height: 320 }} />
+      {intervals.length > 0 && (
+        <ul aria-label={`Intervals of ${title}`} style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>
+          {intervals.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      )}
       <ChartLegend
         items={p.table.y.map((column, index) => ({
           id: column.id,

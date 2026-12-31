@@ -63,3 +63,16 @@ it("takes the width of the stack it stands in", async () => {
   const { container } = renderThemed(<div className="ui-stack" style={{ width: 900 }}><ScientificChart {...base} /></div>);
   await expect.poll(() => container.querySelector("figure")!.getBoundingClientRect().width).toBe(900);
 });
+
+it("shows a long title whole on a narrow page and reads out the intervals", async () => {
+  const name = "Potential energy per atom against temperature";
+  const withIntervals = {
+    x: { id: "t", label: "Temperature", unit: "", values: [1, 2] },
+    y: [{ id: "e", label: "Energy", unit: "epsilon", values: [-5, -4], ci95: [[-6, -4.5], [-4.2, -3.8]] as const }],
+  };
+  const { container } = renderThemed(<div style={{ width: 340 }}><ScientificChart {...base} title={name} table={withIntervals} /></div>);
+  await expect.poll(() => (option(container).title[0] as { textStyle?: { overflow?: string } }).textStyle?.overflow).toBe("break");
+  expect(container.querySelector(`[aria-label="Intervals of ${name}"]`)?.textContent).toContain("95% interval -6 to -4.5 epsilon");
+  const marks = (option(container).series[0] as { markLine?: { data: unknown[] } }).markLine;
+  expect(marks?.data).toHaveLength(2);
+});

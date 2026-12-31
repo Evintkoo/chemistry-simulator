@@ -1,6 +1,16 @@
-import type { Edition, SeriesTable } from "@bstudio/contracts";
+import type { Column, Edition, SeriesTable } from "@bstudio/contracts";
 import { speciesColor, tokens } from "@bstudio/design-tokens";
 import { columnHeader } from "../units/csv.ts";
+
+/** A column that may carry a 95% interval per row, drawn as error bars. */
+export type ChartColumn = Column & { readonly ci95?: readonly (readonly [number, number] | null | undefined)[] | undefined };
+export type ChartTable = { readonly x: Column; readonly y: readonly ChartColumn[] };
+
+type End = { coord: [number, number] };
+type ErrorBars = {
+  silent: true; animation: false; symbol: [string, string]; symbolSize: [number, number]; symbolRotate: 0;
+  label: { show: false }; lineStyle: { type: "solid"; width: number }; data: [End, End][];
+};
 
 export type ChartOption = {
   animation: boolean;
@@ -10,7 +20,7 @@ export type ChartOption = {
   tooltip: { trigger: "axis"; renderMode: "richText" };
   xAxis: Axis;
   yAxis: Axis[];
-  series: { type: "line"; id: string; name: string; yAxisIndex: number; connectNulls: false; showSymbol: boolean; data: [number, number | null][] }[];
+  series: { type: "line"; id: string; name: string; yAxisIndex: number; connectNulls: false; showSymbol: boolean; data: [number, number | null][]; markLine?: ErrorBars }[];
 };
 type Axis = {
   type: "value";
@@ -20,6 +30,8 @@ type Axis = {
   nameRotate?: number;
   scale: boolean;
   offset?: number;
+  min?: number;
+  max?: number;
   axisLine: { lineStyle: { color: string } };
   splitLine: { lineStyle: { color: string } };
 };
@@ -50,9 +62,40 @@ function points(xs: ArrayLike<number | null>, ys: ArrayLike<number | null>): [nu
   return out;
 }
 
+/** One upright line with a cap at each end per row that has an interval. */
+function errorBars(xs: ArrayLike<number | null>, column: ChartColumn): ErrorBars | null {
+  const data: [End, End][] = [];
+  for (let row = 0; row < xs.length; row += 1) {
+    const at = finite(xs[row]);
+    const low = finite(column.ci95?.[row]?.[0]);
+    const high = finite(column.ci95?.[row]?.[1]);
+    if (at !== null && low !== null && high !== null) data.push([{ coord: [at, low] }, { coord: [at, high] }]);
+  }
+  return data.length === 0 ? null : {
+    silent: true, animation: false, symbol: ["rect", "rect"], symbolSize: [10, 2], symbolRotate: 0,
+    label: { show: false }, lineStyle: { type: "solid", width: 1.5 }, data,
+  };
+}
+
+/** ECharts does not stretch an axis for marks: with intervals, the axis is given the room they need. */
+function room(columns: readonly ChartColumn[]): { min: number; max: number } | null {
+  if (!columns.some((c) => c.ci95?.some((pair) => pair))) return null;
+  const values = columns.flatMap((c) => [...Array.from(c.values), ...(c.ci95 ?? []).flatMap((pair) => pair ?? [])])
+    .filter((v): v is number => finite(v) !== null);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const pad = (high - low || Math.abs(high) || 1) * 0.08;
+  // Ends on a round step (1, 2 or 5), so that the last tick does not crowd the one before.
+  const rough = (high - low + 2 * pad) / 5;
+  const base = 10 ** Math.floor(Math.log10(rough));
+  const step = base * (rough / base > 5 ? 10 : rough / base > 2 ? 5 : rough / base > 1 ? 2 : 1);
+  const round = (v: number) => Number(v.toPrecision(12));
+  return { min: round(Math.floor((low - pad) / step) * step), max: round(Math.ceil((high + pad) / step) * step) };
+}
+
 /** One y axis per unit. Series colors follow the column order, so hiding one keeps the others. */
 export function buildChartOption(
-  t: SeriesTable,
+  t: ChartTable,
   o: { theme: "light" | "dark"; edition: Edition; hidden: ReadonlySet<string>; reducedMotion?: boolean },
 ): ChartOption {
   const colors = tokens.color[o.theme];
@@ -81,8 +124,12 @@ export function buildChartOption(
     tooltip: { trigger: "axis", renderMode: "richText" },
     xAxis: axis(columnHeader(t.x), 28),
     yAxis: (units.length === 0 ? [""] : units).map((unit, i) =>
-      ({ ...axis(unit, 52), nameRotate: 90, ...(i > 1 ? { offset: (i - 1) * AXIS_WIDTH } : {}) })),
+      ({
+        ...axis(unit, 52), nameRotate: 90, ...(i > 1 ? { offset: (i - 1) * AXIS_WIDTH } : {}),
+        ...room(shown.filter(({ column }) => column.unit === unit).map(({ column }) => column)),
+      })),
     series: shown.map(({ column }) => ({
+      ...(errorBars(t.x.values, column) === null ? {} : { markLine: errorBars(t.x.values, column)! }),
       type: "line",
       id: column.id,
       name: column.label,
@@ -112,7 +159,7 @@ const MIN_WIDTH = 640;
 
 /** The option of the exported PNG: the chart with its title, validity, legend, named axes and model limits. */
 export function pngExport(
-  t: SeriesTable,
+  t: ChartTable,
   o: { theme: "light" | "dark"; edition: Edition; hidden: ReadonlySet<string>; title: string; limitations: readonly string[]; width: number },
 ): PngExport {
   const chart = buildChartOption(t, { ...o, reducedMotion: true });
@@ -149,4 +196,24 @@ export function pngExport(
       },
     },
   };
+}
+
+/** The title broken to the width of the chart, and how much lower the plot then starts. */
+export function wrappedTitle(text: string, width: number): { textStyle: { width: number; overflow: "break"; lineHeight: number }; extra: number } {
+  const room = Math.max(width - 16, 80);
+  // About 9 px per character at the title's 16 px, on the generous side.
+  const lines = Math.max(1, Math.ceil((text.length * 9) / room));
+  return { textStyle: { width: room, overflow: "break", lineHeight: 20 }, extra: (lines - 1) * 20 };
+}
+
+/** What the error bars show, in words. */
+export function intervalSummary(t: ChartTable): string[] {
+  return t.y.flatMap((column) => (column.ci95 ?? []).flatMap((pair, row) => {
+    const value = column.values[row];
+    const at = t.x.values[row];
+    if (!pair || typeof value !== "number" || typeof at !== "number") return [];
+    const n = (v: number) => String(Number(v.toPrecision(6)));
+    const unit = column.unit === "" ? "" : ` ${column.unit}`;
+    return [`${column.label}, ${t.x.label} ${n(at)}: ${n(value)}${unit}, 95% interval ${n(pair[0])} to ${n(pair[1])}${unit}`];
+  }));
 }

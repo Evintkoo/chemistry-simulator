@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChartOption, pngExport } from "./chartOption.ts";
+import { buildChartOption, pngExport, intervalSummary, wrappedTitle } from "./chartOption.ts";
 
 const opts = { theme: "light" as const, edition: "materials" as const, hidden: new Set<string>() };
 const t = {
@@ -74,4 +74,23 @@ describe("pngExport", () => {
 
 it("is never drawn narrower than its axes need", () => {
   expect(pngExport(two, { ...opts, title: "Energy", limitations: [], width: 250 }).width).toBe(640);
+});
+
+it("draws the 95% intervals as error bars, with room on the axis and in words", () => {
+  const table = {
+    x: { id: "t", label: "Temperature", unit: "", values: [1, 2] },
+    y: [{ id: "e", label: "Energy", unit: "ε", values: [-5, -4], ci95: [[-6, -4.5], null] as const }],
+  };
+  const option = buildChartOption(table, { theme: "light", edition: "materials", hidden: new Set() });
+  expect(option.series[0]?.markLine?.data).toEqual([[{ coord: [1, -6] }, { coord: [1, -4.5] }]]);
+  expect(option.yAxis[0]!.min).toBeLessThan(-6);
+  expect(option.yAxis[0]!.max).toBeGreaterThan(-4);
+  expect(intervalSummary(table)).toEqual(["Energy, Temperature 1: -5 ε, 95% interval -6 to -4.5 ε"]);
+});
+
+it("breaks a long title into lines on a narrow chart", () => {
+  expect(wrappedTitle("Energy", 390).extra).toBe(0);
+  const long = wrappedTitle("Potential energy per atom against temperature (Partial)", 350);
+  expect(long.textStyle.width).toBe(334);
+  expect(long.extra).toBe(20);
 });

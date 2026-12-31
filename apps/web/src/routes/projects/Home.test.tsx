@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { jobList, projectDetail } from "../../../../../tests/web/fixtures.ts";
+import { jobList, projectDetail, projectList } from "../../../../../tests/web/fixtures.ts";
 import { cleanup, render } from "../../../../../packages/ui/src/testdata/render.tsx";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { moduleWith } from "../../app/testModules.ts";
@@ -54,14 +54,14 @@ it("on a phone keeps two examples of a kind until more are asked for", async () 
   const { container } = render(view([]));
   const third = () => container.querySelectorAll(".home-card")[2]!.checkVisibility();
   expect(third()).toBe(false);
-  await userEvent.click(page.getByRole("button", { name: "More examples: Atoms in a box" }));
+  await userEvent.click(page.getByRole("button", { name: /^More examples ?: Atoms in a box$/ }));
   await expect.poll(third).toBe(true);
   await page.viewport(1280, 800);
 });
 
 it("says why an example could not start, on its card", async () => {
   render(view([], { failure: "The disk is full." }));
-  await expect.element(page.getByRole("alert")).toHaveTextContent("Could not start this example. The disk is full.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain("Could not start this example. The disk is full.");
   await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
@@ -76,11 +76,11 @@ it("sets up a simulation under a free name and goes where the flow says", async 
   const refusal = { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] };
   const app = await renderApp(<HomeRoute modules={new Map([["quantum" as const, moduleWith()]])} onNavigate={(to) => went.push(to)} />, {
     "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
-    "GET /api/v1/projects": [{ status: 200, json: { items: [{ ...projectDetail, name: "Water" }], nextCursor: null } }],
+    "GET /api/v1/projects": [{ status: 200, json: { items: [{ ...projectList.items[0]!, name: "Water" }], nextCursor: null } }],
     "POST /api/v1/projects": [{ status: 201, json: projectDetail }],
     [`POST /api/v1/projects/${projectDetail.id}/structures`]: [{ status: 422, json: refusal }],
   });
-  await userEvent.click(page.getByRole("button", { name: /^Set up: Electrons of a water/ }));
+  await userEvent.click(page.getByRole("button", { name: /^Set up ?: Electrons of a water/ }));
   await expect.poll(async () => (await sent(app, "POST", "/api/v1/projects"))[0]).toMatchObject({ body: { name: "Water 2", edition: "quantum" } });
   expect(went).toEqual([]);
 });

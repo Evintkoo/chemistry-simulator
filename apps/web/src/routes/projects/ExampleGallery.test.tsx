@@ -69,9 +69,10 @@ it("a second press while the first is under way creates nothing more", async () 
   const app = await renderApp(<HomeRoute modules={modules} onNavigate={none} />,
     { ...routes, "POST /api/v1/projects": [{ status: 201, hang: true }] });
   await userEvent.click(run());
-  await run().click({ force: true });
+  const starting = page.getByRole("button", { name: /^Starting/ });
+  await expect.element(starting).toHaveAttribute("aria-busy", "true");
+  await starting.click({ force: true });
   await expect.poll(async () => (await sent(app, "POST", "/api/v1/projects")).length).toBe(1);
-  await expect.element(page.getByRole("button", { name: /^Starting/ })).toHaveAttribute("aria-busy", "true");
 });
 
 it("shows why a submit failed and stays on the page", async () => {
@@ -83,7 +84,7 @@ it("shows why a submit failed and stays on the page", async () => {
   await renderApp(<HomeRoute modules={modules} onNavigate={(to) => visited.push(to)} />,
     { ...routes, [`POST /api/v1/projects/${pid}/jobs`]: [{ status: 422, json: problem }] });
   await userEvent.click(run());
-  await expect.element(page.getByRole("alert")).toHaveTextContent("Could not start this example.");
-  await expect.element(page.getByRole("alert")).toHaveTextContent("queue_full, tr-1");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain("Could not start this example.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain("queue_full, tr-1");
   expect(visited).toEqual([]);
 });

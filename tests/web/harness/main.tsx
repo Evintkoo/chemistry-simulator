@@ -11,9 +11,9 @@ import { HomeView } from "../../../apps/web/src/routes/projects/Home.tsx";
 import { ProjectView } from "../../../apps/web/src/routes/projects/Project.tsx";
 import { JobsView } from "../../../apps/web/src/routes/jobs/Jobs.tsx";
 import { RunView } from "../../../apps/web/src/routes/edition/Run.tsx";
-import { CompareView } from "../../../apps/web/src/routes/edition/Compare.tsx";
+import { CompareBoard } from "../../../apps/web/src/features/comparison/ui/CompareBoard.tsx";
+import { EXAMPLES } from "../../../apps/web/src/features/projects/model/examples.ts";
 import { SettingsView } from "../../../apps/web/src/routes/settings/Settings.tsx";
-import { toProjectRows } from "../../../apps/web/src/features/projects/model/viewModels.ts";
 import { toQueueRows } from "../../../apps/web/src/features/jobs/model/viewModels.ts";
 import * as fx from "../fixtures.ts";
 
@@ -25,10 +25,7 @@ const table = {
   x: { id: "step", label: "step", unit: "", values: [0, 1, 2] },
   y: [{ id: "e", label: "E", unit: "epsilon", values: [-1, null, -2] }],
 };
-const listIntents = {
-  onOpen: intent("open"), onRename: intent("rename"), onDuplicate: intent("duplicate"), onArchive: intent("archive"),
-  onDelete: intent("delete"), onRestore: intent("restore"),
-};
+const listIntents = { onRename: intent("rename"), onDuplicate: intent("duplicate"), onArchive: intent("archive"), onDelete: intent("delete") };
 
 function ArtifactProbe() {
   const [status, setStatus] = useState<string | null>(null);
@@ -67,9 +64,8 @@ const succeeded = {
 };
 
 const views: Record<string, () => ReactNode> = {
-  home: () => <HomeView starters={[]} projects={toProjectRows(fx.projectList)} retentionDays={30} search={{ q: "", archived: false, deleted: false }}
-    network={live} loadError={null} actionError={null} nextCursor={null} onSearch={intent("search")} onStart={intent("start")}
-    onCreate={intent("create")} onReload={intent("reload")} {...listIntents} />,
+  home: () => <HomeView examples={EXAMPLES} questions={[]} jobs={fx.jobList.items} network={live} busy={false} actionError={null} now={0}
+    onRun={intent("run")} onSetUp={intent("setUp")} onQuestion={intent("question")} onReload={intent("reload")} />,
   project: () => <ProjectView project={fx.projectDetail} jobs={fx.jobList} hasEditionPages retentionDays={30} actionError={null}
     onReload={intent("reload")} onOpenRun={intent("openRun")} onCancelRun={intent("cancel")} onRetryRun={intent("retry")}
     onResumeRun={intent("resume")} {...listIntents} />,
@@ -80,8 +76,10 @@ const views: Record<string, () => ReactNode> = {
     extraViews={[]} view="status" actionError={null} exportState={{ status: "idle", sha256: null, href: null, error: null }}
     onView={intent("view")} onCancel={intent("cancel")} onRetry={intent("retry")} onResume={intent("resume")}
     onExport={intent("export")} onReload={intent("reload")} />,
-  compare: () => <CompareView candidates={[{ id: fx.attemptSucceeded.id, label: "Run", validity: "accepted", selected: false }]}
-    result={fx.comparison} error={null} extra={null} onToggle={intent("toggle")} onCompare={intent("compare")} />,
+  compare: () => <main><h1>Compare</h1><CompareBoard candidates={[{ id: fx.attemptSucceeded.id, simulation: "Run", line: "Today" }]}
+    chosen={fx.comparison.series.map((r) => r.attemptId)} names={["A", "B"]} result={fx.comparison} differences={fx.comparison.differences}
+    compared="yes" setupOf={() => null} refused={[]} allowable={false} unfit={[]} extra={null} exportLink={null} onOlder={null}
+    onToggle={intent("toggle")} onAnyway={intent("anyway")} onExport={intent("export")} /></main>,
   settings: () => <SettingsView preferences={fx.preferences} storage={fx.capabilities.storage} retentionDays={30} log={[]}
     jobs={fx.jobList} actionError={null} onPreferences={intent("preferences")} onDiagnostics={intent("diagnostics")}
     onDownloadLog={intent("log")} onReload={intent("reload")} />,

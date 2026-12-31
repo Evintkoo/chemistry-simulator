@@ -22,3 +22,19 @@ it("renders a module page when the module is there", async () => {
   await at("/materials/reference", new Map([["materials", module]]));
   await expect.element(page.getByText("Probe reference")).toBeVisible();
 });
+
+it("sends the former Jobs address to the runs of My simulations", async () => {
+  const router = createAppRouter(new Map(), createMemoryHistory({ initialEntries: ["/jobs?state=failed"] }));
+  await renderApp(<RouterProvider router={router} />, { "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }] });
+  await expect.element(page.getByRole("heading", { level: 1, name: "My simulations" })).toBeVisible();
+  expect(router.state.location.pathname).toBe("/simulations");
+  expect(router.state.location.search).toEqual({ view: "runs", state: "failed" });
+});
+
+it("keeps Help, the reference checks and About one click apart", async () => {
+  await at("/docs", new Map([["materials", moduleWith()]]));
+  await page.getByRole("link", { name: "Reference checks" }).click();
+  await expect.element(page.getByRole("link", { name: "Atoms in a box", exact: true })).toHaveAttribute("href", "/materials/reference");
+  await page.getByRole("link", { name: "About" }).click();
+  await expect.element(page.getByText("Health checks")).toBeVisible();
+});

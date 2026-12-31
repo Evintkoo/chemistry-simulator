@@ -16,7 +16,10 @@ export type Reply = {
    *  then the end message if `end`, else the stream stays open. */
   live?: { files: readonly string[]; everyMs: number; control?: LiveControlState; end?: true };
 };
-/** Keyed by "METHOD /path" (the literal path, no query). Replies are used in order; the last one repeats. */
+/**
+ * Keyed by "METHOD /path" (the literal path, no query). Replies are used in order; the last one repeats.
+ * A key "METHOD /path?cursor=c" answers that page only ("?cursor=" the first), whatever was asked before.
+ */
 export type Routes = Record<string, readonly Reply[]>;
 export type RecordedRequest = {
   method: string;
@@ -123,7 +126,9 @@ export async function startTestServer(routes: Routes): Promise<TestServer> {
       headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])),
       body: await readBody(req),
     });
-    const key = `${method} ${url.pathname}`;
+    const path = `${method} ${url.pathname}`;
+    const page = `${path}?cursor=${url.searchParams.get("cursor") ?? ""}`;
+    const key = routes[page] === undefined ? path : page;
     const replies = routes[key] ?? [];
     const index = served.get(key) ?? 0;
     served.set(key, index + 1);

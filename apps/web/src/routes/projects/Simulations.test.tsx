@@ -108,9 +108,12 @@ it("offers to compare within the kinds that are there", async () => {
 const old = { ...base, id: id(8), name: "Old melt", edition: "materials" as const, createdAt: "2026-01-01T00:00:00Z" };
 const rerun = { ...job, attempt: { ...job.attempt, id: id(9), projectId: old.id, edition: old.edition, action: "md", state: "running" as const, validity: null, createdAt: new Date(Date.now() + 1000).toISOString() } };
 const finished = runs.map((r) => ({ ...r, attempt: { ...r.attempt, state: "succeeded" as const } }));
+// Each page answers to its cursor, so that a refetch reads the same list again.
 const paged = {
-  "GET /api/v1/projects": [{ status: 200, json: { items: projects, nextCursor: "p2" } }, { status: 200, json: { items: [old], nextCursor: null } }],
-  "GET /api/v1/jobs": [{ status: 200, json: { items: finished, nextCursor: "j2" } }, { status: 200, json: { items: [rerun], nextCursor: null } }],
+  "GET /api/v1/projects?cursor=": [{ status: 200, json: { items: projects, nextCursor: "p2" } }],
+  "GET /api/v1/projects?cursor=p2": [{ status: 200, json: { items: [old], nextCursor: null } }],
+  "GET /api/v1/jobs?cursor=": [{ status: 200, json: { items: finished, nextCursor: "j2" } }],
+  "GET /api/v1/jobs?cursor=j2": [{ status: 200, json: { items: [rerun], nextCursor: null } }],
 };
 const names = (container: Element) => [...container.querySelectorAll(".ui-sim-name")].map((a) => a.textContent);
 
@@ -126,11 +129,19 @@ it("puts an old simulation that just ran first", async () => {
 
 it("can compare a simulation whose newest run is far down the list, and says why it cannot compare", async () => {
   const seen: unknown[] = [];
-  await renderApp(element({}, seen), paged);
+  const app = await renderApp(element({}, seen), paged);
   await click("Select");
   await expect.element(page.getByText("Choose two or more to compare.")).toBeVisible();
   await userEvent.click(page.getByRole("checkbox", { name: "Select Old melt" }));
   await userEvent.click(page.getByRole("checkbox", { name: "Select Melt 1" }));
+  // Coming back to the window reads both lists again, page by page.
+  const reads = async () => [(await sent(app, "GET", "/api/v1/projects")).length, (await sent(app, "GET", "/api/v1/jobs")).length];
+  const before = await reads();
+  window.dispatchEvent(new Event("visibilitychange"));
+  await expect.poll(async () => (await reads()).every((n, i) => n >= before[i]! + 2)).toBe(true);
+  await expect.element(page.getByRole("checkbox", { name: "Select Old melt" })).toBeChecked();
+  await expect.element(page.getByRole("checkbox", { name: "Select Melt 1" })).toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Compare", exact: true })).toBeEnabled();
   await click("Compare");
   await expect.poll(() => seen).toEqual([["materials", expect.arrayContaining([id(9), id(5)])]]);
 });

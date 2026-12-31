@@ -6,6 +6,21 @@ data:
     license: "project work; the project has no licence yet"
     redistributed: true
     rights_note: "Takes the licence Evint chooses for the source."
+  - path: fixtures/analytic/live
+    source_url: "this repository (live frames written by the project's materials engine)"
+    license: "project work; the project has no licence yet"
+    redistributed: true
+    rights_note: "Takes the licence Evint chooses for the source."
+  - path: fixtures/analytic/live/ch4-631g
+    source_url: "this repository (live frames of methane written by the project's quantum engine)"
+    license: "project work; the project has no licence yet"
+    redistributed: true
+    rights_note: "Takes the licence Evint chooses for the source."
+  - path: fixtures/analytic/live/h2o-631g
+    source_url: "this repository (live frames of water written by the project's quantum engine)"
+    license: "project work; the project has no licence yet"
+    redistributed: true
+    rights_note: "Takes the licence Evint chooses for the source."
   - path: fixtures/analytic/materials/bad
     source_url: "this repository (invalid run configurations written for the tests)"
     license: "project work; the project has no licence yet"

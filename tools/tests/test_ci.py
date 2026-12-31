@@ -331,7 +331,7 @@ def test_actions_pinned_by_sha():
 
 def test_workflow_only_calls_ci():
     installs = {"pnpm install --frozen-lockfile", "uv sync --locked",
-                "pnpm exec playwright install --with-deps chromium"}
+                "pnpm exec playwright install --with-deps chromium firefox webkit"}
     pins = json.loads((REPO / "architecture/versions.json").read_text(encoding="utf-8"))
     archive = pins["blood"]["archives"]["linux-x86_64"]
     for job in jobs().values():

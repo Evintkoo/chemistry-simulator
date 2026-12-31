@@ -148,6 +148,9 @@ class Planner:
     def lint(self) -> list[Step]:
         blood = build.find_blood()
         steps = [
+            # The sources name build_info.blood, which git does not hold.
+            self._when("lint", "build-info", "tools/build.py",
+                       [sys.executable, "tools/build.py", "--info-only"]),
             self._when("lint", "blood-check", "workspace.blood", [blood, "check"], heavy=True),
             self._when("lint", "blood-lint", "workspace.blood", [blood, "lint"], heavy=True),
             self._when("lint", "eslint", "eslint.config.js", ["pnpm", "exec", "eslint", "."]),

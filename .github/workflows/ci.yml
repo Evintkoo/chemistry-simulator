@@ -38,8 +38,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Python packages
         run: uv sync --locked
-      - name: Install the test browser
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Install the test browsers
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Run the stage
         run: python3 tools/ci.py "$GITHUB_JOB"
   build:

@@ -4,7 +4,7 @@ import { material, shownHex } from "./look.ts";
 import { type ColorMode, DEFAULT_OPTIONS, StageEngine, type Surface, type ViewOptions } from "./engine.ts";
 import { FlatView, type StageView } from "./flat.ts";
 import { measure } from "./measure.ts";
-import { type Model, toModel, PARTICLE_FILLED, PARTICLE_RADIUS } from "./model.ts";
+import { type Model, toModel } from "./model.ts";
 import { surfaceLevels } from "./surfaces.ts";
 import type { SimulationStageProps, StageStyle } from "./types.ts";
 import { useStable } from "./useStable.ts";
@@ -57,7 +57,19 @@ function describe(model: Model, positions: ArrayLike<number>, picked: readonly n
   return result.kind === "distance" ? `Distance ${result.value.toFixed(3)} ${model.unit}` : `Angle ${result.value.toFixed(1)}°`;
 }
 
-export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
+/** What an editor needs beyond showing a system. */
+type Extra = {
+  /** Draw with the 2D fallback. */
+  flat?: boolean;
+  /** No slow turning while nobody touches the view. */
+  still?: boolean;
+  /** A pick reports the picked atom alone; the owner decides what becomes of the selection. */
+  pickOne?: boolean;
+  /** Called after each drawn picture. */
+  onRendered?: () => void;
+};
+
+export function SimulationStage(p: SimulationStageProps & Extra) {
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<StageView | null>(null);
   const [flat, setFlat] = useState(p.flat === true);
@@ -93,8 +105,8 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     return ids.map(index).filter((i) => i >= 0 && i < model.count);
   }, [p.selectedIds, own, model]);
 
-  const latest = useRef({ picked, model });
-  latest.current = { picked, model };
+  const latest = useRef({ picked, model, onRendered: p.onRendered, still: p.still });
+  latest.current = { picked, model, onRendered: p.onRendered, still: p.still };
 
   // Text that changes with every picture is written to the DOM directly.
   const refresh = useCallback((v: StageView) => {
@@ -116,14 +128,28 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
     canvas.setAttribute("aria-hidden", "true");
     host.prepend(canvas);
     let created: StageView;
-    const draw = () => refresh(created);
+    const draw = () => {
+      refresh(created);
+      latest.current.onRendered?.();
+    };
+    // app/providers.tsx logs this event as client_webgl_lost.
+    const report = (code: "lost" | "unavailable") =>
+      host.dispatchEvent(new CustomEvent("bstudio:webgl", { detail: { code }, bubbles: true }));
     if (flat) {
       created = new FlatView(canvas, draw);
     } else {
       try {
-        created = new StageEngine(canvas, { onDraw: draw, onLost: () => setFlat(true) });
+        created = new StageEngine(canvas, {
+          onDraw: draw,
+          idleOrbit: latest.current.still !== true,
+          onLost: () => {
+            report("lost");
+            setFlat(true);
+          },
+        });
       } catch {
         canvas.remove();
+        report("unavailable");
         setFlat(true);
         return;
       }
@@ -187,6 +213,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
   };
   const toggle = (i: number) => {
     if (i < 0) return pick(NONE);
+    if (p.pickOne) return pick([i]);
     pick(picked.includes(i) ? picked.filter((x) => x !== i) : [...picked.slice(-2), i]);
   };
 
@@ -265,7 +292,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
 
   // Which size is drawn is not to be read off the picture.
   const sizeNote = flat || model === null || model.box === null ? "" : `${options.atoms === "small" ? "Atoms drawn small" : "Atoms drawn space filling"}${
-    model.unit === "σ" ? ` (radius ${options.atoms === "small" ? PARTICLE_RADIUS : PARTICLE_FILLED} σ)` : ""}. `;
+    model.unit === "σ" && model.count > 0 ? ` (radius ${Number((model.radius[0]! * (options.atoms === "small" ? 1 : model.fill)).toFixed(2))} σ)` : ""}. `;
 
   const molecular = model !== null && (model.field !== null || model.unit === "bohr" || model.unit === "angstrom") && model.box === null;
   const swatches = model === null ? [] : species(model, flat);
@@ -352,7 +379,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                 </select>
               </label>
             )}
-            {molecular && (
+            {molecular && data?.kind !== "structure" && (
               <button type="button" aria-pressed={(style ?? "ball") === "ball"} onClick={() => setStyle((style ?? "ball") === "ball" ? "sphere" : "ball")}>
                 Bonds
               </button>

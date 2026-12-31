@@ -168,7 +168,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
       labels: data.atoms.map((x) => x.species),
       scalar: null, scalarName: null, box, edges: data.cell,
       bonds: NO_BONDS, field: null, unit: data.unit,
-      key: `structure:${count}:${box?.join()}`,
+      key: `structure:${data.unit}:${count}:${box?.join()}`,
     };
   }
   const live = data.kind === "frame" ? data.frame : null;

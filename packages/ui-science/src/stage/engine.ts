@@ -258,6 +258,15 @@ export class StageEngine {
       this.scaleRadii(model);
       this.fit();
       this.buildAtoms(model);
+    } else if (model.radius.some((r, i) => r !== previous.radius[i])) {
+      // An edit changed what an atom is: the same place, another size.
+      this.scaleRadii(model);
+      this.buildAtoms(model);
+      this.uploadMarks();
+      this.from = model.positions.slice();
+      this.delta = new Float32Array(model.positions.length);
+      this.positions = model.positions.slice();
+      this.duration = 0;
     } else if (model.positions !== previous.positions) {
       this.history = [...this.history.slice(1 - TRAIL_STATES), previous.positions.slice()];
       this.from = this.positions.slice();

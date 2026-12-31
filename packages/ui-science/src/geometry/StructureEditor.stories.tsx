@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Saved: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("toolbar")).toBeVisible();
+    await expect(within(canvasElement).getByRole("toolbar", { name: "Structure editing" })).toBeVisible();
   },
 };
 export const Conflict: Story = { args: { saveState: "conflict", canUndo: true } };

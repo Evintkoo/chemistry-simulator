@@ -105,3 +105,43 @@ it("fills a stack that shrinks its children, without widening a phone page", asy
   await expect.poll(() => rendered.container.querySelector("canvas")?.getBoundingClientRect().width).toBeCloseTo(stack, 0);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 });
+
+it("picks one atom at a time in the 3D view, by pointer and keyboard, and gives a PNG", async () => {
+  await page.viewport(1280, 800);
+  const picked: (readonly number[])[] = [];
+  const capture = { current: null as (() => Promise<Blob>) | null };
+  let drawn = 0;
+  const editor = (selectedIds: readonly number[], atoms = [atom(7)]) => (
+    <StructureEditor label="Structure" scene={scene(atoms)} selectedIds={selectedIds} onSelect={(ids) => picked.push(ids)}
+      captureRef={capture} onRendered={() => { drawn += 1; }} rows={[]} unit="sigma" readOnly={false} errors={{}} onEdit={() => {}}
+      saveState="saved" canUndo={false} canRedo={false} onUndo={() => {}} onRedo={() => {}} onSave={() => {}} onReload={() => {}} />
+  );
+  const view = renderThemed(editor([]));
+  await expect.poll(() => capture.current).not.toBeNull();
+  await expect.poll(() => drawn).toBeGreaterThan(0);
+  const stage = view.container.querySelector<HTMLElement>(".bsim-stage")!;
+  const canvas = stage.querySelector("canvas")!;
+  const box = canvas.getBoundingClientRect();
+  // The fitted atom stands in the middle of what the toolbar leaves free.
+  await userEvent.click(canvas, { position: { x: box.width / 2, y: (box.height - 56) / 2 } });
+  expect(picked).toEqual([[7]]);
+  // A click on an atom that is already selected names it again, so that the owner can deselect it.
+  view.rerender(editor([7, 9], [atom(7), atom(9, [40, 0, 0])]));
+  stage.focus();
+  await userEvent.keyboard("]");
+  await userEvent.keyboard("{Escape}");
+  expect(picked.slice(1)).toEqual([[7], []]);
+  expect((await capture.current!()).type).toBe("image/png");
+});
+
+it("shows an empty structure and takes its first atom", async () => {
+  const props = {
+    label: "Structure", selectedIds: [], onSelect: () => {}, rows: [], unit: "sigma", readOnly: false, errors: {}, onEdit: () => {},
+    saveState: "saved" as const, canUndo: false, canRedo: false, onUndo: () => {}, onRedo: () => {}, onSave: () => {}, onReload: () => {},
+  };
+  const view = renderThemed(<StructureEditor {...props} scene={scene([])} />);
+  await expect.poll(() => view.container.querySelector("canvas")).not.toBeNull();
+  view.rerender(<StructureEditor {...props} scene={scene([atom(1)])} />);
+  await expect.poll(() => view.container.querySelector(".bsim-legend")?.textContent).toContain("Ar");
+  expect(view.container.textContent).not.toContain("showing a flat view");
+});

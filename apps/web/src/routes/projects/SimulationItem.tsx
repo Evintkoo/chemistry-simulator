@@ -48,13 +48,11 @@ export function SimulationItem(p: SimulationItemProps) {
   const [open, setOpen] = useState(false);
   const { ref, seen } = useSeen<HTMLDivElement>();
   const deleted = project.deletedAt !== null;
-  // The list of runs on the page holds the newest ones only; an older simulation asks for its own.
-  const own = seen && p.latest === undefined && !deleted;
-  const runs = useQuery({ ...jobsQuery(api, { projectId: project.id }), enabled: open || own, ...(open ? {} : { refetchInterval: false as const }) });
-  const latest = p.latest ?? runs.data?.items[0]?.attempt;
+  const runs = useQuery({ ...jobsQuery(api, { projectId: project.id }), enabled: open });
+  const latest = p.latest;
   const files = useQuery({ ...runFilesQuery(api, latest ?? { id: "", edition: project.edition }), enabled: seen && latest !== undefined });
   // A simulation that never ran is described by what was made for it.
-  const unrun = seen && !deleted && latest === undefined && runs.data !== undefined;
+  const unrun = seen && !deleted && latest === undefined;
   const detail = useQuery({ ...projectQuery(api, project.id), enabled: unrun });
   const revision = detail.data?.structures.at(-1)?.id;
   const stored = useQuery({

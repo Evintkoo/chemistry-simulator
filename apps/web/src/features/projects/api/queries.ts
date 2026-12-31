@@ -1,6 +1,7 @@
-import { keepPreviousData, queryOptions, useQueries } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import type { AttemptSnapshot, ProjectSummary, ProjectsQuery } from "@bstudio/contracts";
-import { keys, type Api } from "@bstudio/web-client";
+import { keys, type Api, type ApiError } from "@bstudio/web-client";
 import type { Action } from "../../../app/useAction.ts";
 import { unwrap } from "../../../app/query.ts";
 import type { ProjectsSearch, SimulationsSearch } from "../../../app/search.ts";
@@ -20,19 +21,28 @@ export function projectsQuery(api: Api, search: ProjectsSearch) {
   });
 }
 
-/** My simulations: unlike the start page, "Active" leaves the archived ones out. */
-export function simulationsQuery(api: Api, search: SimulationsSearch) {
+/**
+ * Every simulation the filters allow, or null until all pages are read: the list is ordered and filtered by runs, which
+ * the server's order by creation says nothing about. Unlike the start page, "Active" leaves the archived ones out.
+ */
+export function useAllSimulations(api: Api, search: SimulationsSearch) {
   const query: ProjectsQuery = {
     ...(search.q ? { q: search.q } : {}),
     ...(search.kind ? { edition: search.kind } : {}),
     ...(search.show === "deleted" ? { deleted: true } : { archived: search.show === "archived" }),
-    ...(search.cursor ? { cursor: search.cursor } : {}),
+    limit: 100,
   };
-  return queryOptions({
-    queryKey: keys.item("all", "projects", JSON.stringify(query), 0),
-    queryFn: ({ signal }) => unwrap(api.listProjects(query, { signal })),
-    placeholderData: keepPreviousData,
+  const pages = useInfiniteQuery({
+    queryKey: keys.item("all", "projectPages", JSON.stringify(query), 0),
+    queryFn: ({ pageParam, signal }) => unwrap(api.listProjects({ ...query, ...(pageParam === "" ? {} : { cursor: pageParam }) }, { signal })),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  const { hasNextPage, isFetching, fetchNextPage } = pages;
+  useEffect(() => {
+    if (hasNextPage && !isFetching) void fetchNextPage();
+  }, [hasNextPage, isFetching, fetchNextPage]);
+  return { items: pages.data && !hasNextPage ? pages.data.pages.flatMap((p) => p.items) : null, error: pages.error as ApiError | null };
 }
 
 export const projectQuery = (api: Api, pid: string) =>

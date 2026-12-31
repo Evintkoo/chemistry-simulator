@@ -1,6 +1,5 @@
 // My simulations: every simulation and its runs, with filters and actions on several at once.
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import type { AttemptSnapshot, Edition, ProjectSummary } from "@bstudio/contracts";
 import { err, ok, type Result } from "@bstudio/domain-core";
 import {
@@ -16,7 +15,7 @@ import { useApi, useCapabilities, useConnectivity } from "../../app/providers.ts
 import { parseSimulationsSearch, type SimulationsSearch } from "../../app/search.ts";
 import { useAction } from "../../app/useAction.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
-import { simulationsQuery } from "../../features/projects/api/queries.ts";
+import { useAllSimulations } from "../../features/projects/api/queries.ts";
 import { EXAMPLES, setUpFlow } from "../../features/projects/model/examples.ts";
 import { DAYS, dayOf, freeName, isProblem, isRunning } from "../../features/projects/model/simulations.ts";
 import { JobsRoute } from "../jobs/Jobs.tsx";
@@ -36,6 +35,8 @@ type Props = {
   onNavigate(to: string): void;
   onCompare(edition: Edition, runs: string[]): void;
 };
+
+const PAGE = 50;
 
 const many = (n: number) => `${n} ${n === 1 ? "simulation" : "simulations"}`;
 
@@ -59,30 +60,36 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
   const action = useAction();
   const capabilities = useCapabilities();
   const [intents] = useState(() => new Map<string, string>());
-  const list = useQuery(simulationsQuery(api, search));
+  const list = useAllSimulations(api, search);
   const runs = useRunPages(api, {});
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<readonly ProjectSummary[] | null>(null);
   const days = capabilities.data?.retentionDays ?? 30;
 
-  // The newest run of each simulation; runs arrive newest first.
-  const latest = new Map<string, AttemptSnapshot>();
-  for (const { attempt } of runs.jobs?.items ?? []) if (!latest.has(attempt.projectId)) latest.set(attempt.projectId, attempt);
-  // "Running" and "Problems" are about the newest run, so every page of runs has to be read for them.
+  // Every run is read: an old simulation may have run a moment ago.
   const { older, reading } = runs;
   useEffect(() => {
-    if (search.only && older && !reading) older();
-  }, [search.only, older, reading]);
+    if (older && !reading) older();
+  }, [older, reading]);
+  // The newest run of each simulation. Runs come in the order their jobs were made, which a rerun does not follow.
+  const latest = new Map<string, AttemptSnapshot>();
+  for (const { attempt } of runs.jobs?.items ?? []) {
+    const known = latest.get(attempt.projectId);
+    if (!known || attempt.createdAt > known.createdAt) latest.set(attempt.projectId, attempt);
+  }
 
-  const items = list.data?.items ?? null;
-  const shown = (items ?? []).filter((s) =>
-    search.only === "running" ? isRunning(latest.get(s.id)) : search.only === "problems" ? isProblem(latest.get(s.id)) : true);
-  const now = new Date();
+  const items = runs.jobs && !runs.older ? list.items : null;
   const at = (s: ProjectSummary) => latest.get(s.id)?.createdAt ?? s.createdAt;
-  const groups = DAYS.map((day) => ({ day, rows: shown.filter((s) => dayOf(at(s), now) === day).sort((a, b) => at(b).localeCompare(at(a))) }))
-    .filter((g) => g.rows.length > 0);
-  const chosen = shown.filter((s) => selected?.has(s.id));
+  const shown = (items ?? [])
+    .filter((s) => (search.only === "running" ? isRunning(latest.get(s.id)) : search.only === "problems" ? isProblem(latest.get(s.id)) : true))
+    .sort((a, b) => at(b).localeCompare(at(a)));
+  const page = Math.max(0, Math.min(Number(search.cursor) || 0, Math.ceil(shown.length / PAGE) - 1));
+  const visible = shown.slice(page * PAGE, (page + 1) * PAGE);
+  const now = new Date();
+  const groups = DAYS.map((day) => ({ day, rows: visible.filter((s) => dayOf(at(s), now) === day) })).filter((g) => g.rows.length > 0);
+  const chosen = visible.filter((s) => selected?.has(s.id));
+  const error = list.error ?? runs.error;
 
   const set = (change: Partial<SimulationsSearch>) => {
     const { cursor: _, ...rest } = { ...search, ...change };
@@ -160,7 +167,7 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
       {selected !== null && (
         <div className="sim-bar" role="group" aria-label="Selected simulations">
           <span role="status">{chosen.length} selected</span>
-          <button type="button" className="ui-btn" data-variant="ghost" onClick={() => setSelected(new Set(shown.map((s) => s.id)))}>
+          <button type="button" className="ui-btn" data-variant="ghost" onClick={() => setSelected(new Set(visible.map((s) => s.id)))}>
             Select all
           </button>
           {search.show === "deleted" ? (
@@ -186,9 +193,9 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
         </div>
       )}
       <ActionError error={action.error} onReload={action.reload} />
-      {list.error ? <RouteError error={list.error as unknown as ApiError} onRetry={action.reload} /> : null}
-      {items === null && !list.error ? <Spinner label="Loading" /> : null}
-      {items !== null && shown.length === 0 && !(search.only && reading) ? <p className="sim-empty">{empty}</p> : null}
+      {error ? <RouteError error={error} onRetry={action.reload} /> : null}
+      {items === null && !error ? <Spinner label="Loading" /> : null}
+      {items !== null && shown.length === 0 ? <p className="sim-empty">{empty}</p> : null}
       {groups.map((group) => (
         <section key={group.day} className="sim-group" aria-label={group.day}>
           <h2>{group.day}</h2>
@@ -217,10 +224,10 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
           </SimulationList>
         </section>
       ))}
-      {search.cursor !== undefined || (list.data?.nextCursor ?? null) !== null ? (
-        <Pagination hasPrevious={search.cursor !== undefined} hasNext={(list.data?.nextCursor ?? null) !== null}
-          onPrevious={() => set({})}
-          onNext={() => { if (list.data?.nextCursor) onSearch({ ...search, cursor: list.data.nextCursor }); }} />
+      {shown.length > PAGE ? (
+        <Pagination hasPrevious={page > 0} hasNext={(page + 1) * PAGE < shown.length}
+          onPrevious={() => onSearch(parseSimulationsSearch({ ...search, cursor: page > 1 ? String(page - 1) : "" }))}
+          onNext={() => onSearch({ ...search, cursor: String(page + 1) })} />
       ) : null}
       <Sheet open={deleting !== null} side="center" onClose={() => setDeleting(null)}
         title={deleting?.length === 1 ? `Delete ${deleting[0]!.name}?` : `Delete ${many(deleting?.length ?? 0)}?`}

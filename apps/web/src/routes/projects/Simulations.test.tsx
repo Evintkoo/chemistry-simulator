@@ -103,3 +103,23 @@ it("offers to compare within the kinds that are there", async () => {
   await renderApp(<CompareChoice editions={new Set(["quantum"])} />);
   await expect.element(page.getByRole("link", { name: "Compare molecules" })).toHaveAttribute("href", "/quantum/compare");
 });
+
+// More than one page of each: the old simulation is on the second page by creation date, and so is its rerun by job date.
+const old = { ...base, id: id(8), name: "Old melt", edition: "materials" as const, createdAt: "2026-01-01T00:00:00Z" };
+const rerun = { ...job, attempt: { ...job.attempt, id: id(9), projectId: old.id, edition: old.edition, action: "md", state: "running" as const, validity: null, createdAt: new Date(Date.now() + 1000).toISOString() } };
+const finished = runs.map((r) => ({ ...r, attempt: { ...r.attempt, state: "succeeded" as const } }));
+const paged = {
+  "GET /api/v1/projects": [{ status: 200, json: { items: projects, nextCursor: "p2" } }, { status: 200, json: { items: [old], nextCursor: null } }],
+  "GET /api/v1/jobs": [{ status: 200, json: { items: finished, nextCursor: "j2" } }, { status: 200, json: { items: [rerun], nextCursor: null } }],
+};
+const names = (container: Element) => [...container.querySelectorAll(".ui-sim-name")].map((a) => a.textContent);
+
+it("finds a running simulation however old it is, and lists by last activity", async () => {
+  const running = await renderApp(element({ only: "running" }, []), paged);
+  await expect.poll(() => names(running.container)).toEqual(["Old melt"]);
+});
+
+it("puts an old simulation that just ran first", async () => {
+  const all = await renderApp(element({}, []), paged);
+  await expect.poll(() => names(all.container)[0]).toBe("Old melt");
+});

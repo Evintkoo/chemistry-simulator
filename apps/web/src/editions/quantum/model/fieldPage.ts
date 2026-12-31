@@ -1,6 +1,7 @@
 // The fields view: which field attempt is shown, what is read for it and how a new one is submitted.
 import type {
-  ArtifactInfo, ArtifactListResponse, AttemptSnapshot, CapabilitiesResponse, JobResponse, ProjectDetail, RecipeRevision,
+  ArtifactInfo, ArtifactListResponse, AttemptSnapshot, CapabilitiesResponse, JobListResponse, JobResponse, ProjectDetail,
+  RecipeRevision,
 } from "@bstudio/contracts";
 import type { Grid, MeshRequest } from "@bstudio/ui-science";
 import type { ApiError, Connectivity } from "@bstudio/web-client";
@@ -211,4 +212,41 @@ export function sourcePanel(
 export function fieldFigure(figure: "slice.csv" | "slice.png" | "surface.png", view: FieldViewState): { figure: string; ext: "csv" | "png" } {
   const [name, ext] = figure.split(".") as ["slice" | "surface", "csv" | "png"];
   return { figure: name === "slice" ? `slice-${AXIS_NAMES[view.axis]}${view.slice + 1}` : "surface", ext };
+}
+
+/**
+ * The run whose orbitals and fields the stage offers: an SCF run itself, and for a field run the newest accepted SCF
+ * run of the same structure and basis. Null when the simulation holds none.
+ */
+export function originFlow(run: AttemptSnapshot, basis: string | undefined): Flow<AttemptSnapshot | null> {
+  return (replies) => {
+    if (run.action !== "field") return { done: run };
+    if (basis === undefined) return { done: null };
+    const error = failure(replies);
+    if (error) return { error };
+    if (replies.length === 0) return { effect: { call: "getProject", args: [run.projectId] } };
+    let at = 1;
+    const jobs: JobResponse[] = [];
+    let cursor: string | null = null;
+    do {
+      if (replies.length === at) {
+        return { effect: { call: "listJobs", args: [{ projectId: run.projectId, ...(cursor === null ? {} : { cursor }) }] } };
+      }
+      const page: JobListResponse = value<JobListResponse>(replies[at++]!);
+      jobs.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    const { recipes } = value<ProjectDetail>(replies[0]!);
+    const mine = recipes.find((r) => r.id === run.recipeId);
+    const scf = new Set(recipes.filter((r) => r.action === "scf" && r.structureId === mine?.structureId).map((r) => r.id));
+    const candidates = jobs.map((j) => j.attempt)
+      .filter((a) => scf.has(a.recipeId) && a.state === "succeeded" && a.validity === "accepted")
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    for (const candidate of candidates) {
+      if (replies.length === at) return { effect: { call: "listArtifacts", args: [candidate.id] } };
+      const list = value<ArtifactListResponse>(replies[at++]!);
+      if ((list.config as { basis?: { name: string } }).basis?.name === basis) return { done: candidate };
+    }
+    return { done: null };
+  };
 }

@@ -10,6 +10,7 @@ import { ActionError } from "../../../app/ActionError.tsx";
 import type { ReplayProps } from "../../../app/editionRegistry.ts";
 import { download, figureName } from "../../../app/editionKit.ts";
 import { keeping, perform, runFlow } from "../../../app/flow.ts";
+import { unitText } from "../../../app/units.ts";
 import { useApi, useArtifactClient, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
 import { useFlow } from "../../../app/useFlow.ts";
@@ -19,8 +20,9 @@ import { useStored } from "../../../features/live/application/useStored.ts";
 import { StoredCharts } from "../../../features/live/ui/StoredCharts.tsx";
 import { autoField, shownOf, type Shown } from "../model/autoField.ts";
 import {
-  fieldFlow, fieldGate, fieldIdOf, fieldPoll, sourceFlow, submitFieldFlow, viewOf, type FieldSearch, type Nucleus,
+  fieldFlow, fieldGate, fieldIdOf, fieldPoll, originFlow, sourceFlow, submitFieldFlow, viewOf, type FieldSearch, type Nucleus,
 } from "../model/fieldPage.ts";
+import "./replay.css";
 
 const CHOICES: readonly { value: Shown; label: string }[] = [
   { value: "molecule", label: "Molecule" }, { value: "density", label: "Electron density" },
@@ -42,7 +44,12 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
   const list = useQuery(artifactsQuery(api, run.id, run.state));
   const stored = useStored(run, run.action === "scf" ? list.data : undefined);
   const atoms = (list.data?.config as { structure?: { atoms: Nucleus[] } } | undefined)?.structure?.atoms ?? null;
-  const source = useFlow(useMemo(() => sourceFlow(run), [run.id, run.state]));
+  // A field run offers the pictures of the SCF run it came from.
+  const basis = (list.data?.config as { basis?: { name: string } } | undefined)?.basis?.name;
+  const found = useFlow(useMemo(() => originFlow(run, basis), [run.id, run.state, basis]));
+  const origin = found.state === "ready" ? found.value : null;
+  const base = origin ?? run;
+  const source = useFlow(useMemo(() => sourceFlow(base), [base.id, base.state]));
   const orbitals = source.state === "ready" ? source.value?.orbitals ?? [] : [];
   const fieldId = fieldIdOf(run, search);
   const field = useQuery({
@@ -54,13 +61,17 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
   });
   const got = field.data?.ok ? field.data.value : null;
   const data = got?.data ?? null;
-  const gate = fieldGate(run, caps.data, net);
+  const gate = fieldGate(base, caps.data, net);
   // A watched run ends on its last live density, which stays selected until the viewer picks something else.
   const [picked, setPicked] = useState(false);
   const lastCloud = !picked && fieldId === null && last?.header.kind === "density" ? last : null;
   const choose = (shown: Shown) => {
     setPicked(true);
-    const set = (id: string | undefined) => void navigate({ to: ".", replace: true, search: { ...search, field: id, iso: undefined, slice: undefined } as never });
+    // From a field run the picture is shown on the page of its SCF run.
+    const to = run.action === "field" ? `/quantum/runs/${base.id}` : ".";
+    const set = (id: string | undefined) => void navigate({
+      to: to as never, replace: run.action !== "field", search: { ...search, field: id, iso: undefined, slice: undefined } as never,
+    });
     if (shown === "molecule") return set(undefined);
     const known = asked.get(shown);
     if (known !== undefined) return set(known);
@@ -68,7 +79,7 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
     if (options === null) return;
     void action.run(
       () => sendOnce(intents, `field:${run.id}:${shown}`, (key) =>
-        runFlow(keeping(key, (e) => perform(api, client, e)), submitFieldFlow(run, options, key))),
+        runFlow(keeping(key, (e) => perform(api, client, e)), submitFieldFlow(base, options, key))),
       (id) => { asked.set(shown, id); set(id); },
     );
   };
@@ -82,6 +93,12 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
     ...(got && run.action === "scf" ? [{ name: "The field run", validity: validityOf(got.attempt) }] : []),
   ]);
   const view = data ? viewOf(search, data) : null;
+  const energy = orbitals.find((o) => o.index === data?.orbital)?.energy;
+  // Why the other pictures cannot be asked for, if they cannot.
+  const usable = !!atoms && base.action === "scf" && gate.enabled;
+  const why = run.action === "field" && found.state === "ready" && origin === null
+    ? "No accepted electronic structure run of this molecule and basis is here, so no other picture can be computed."
+    : base.action === "scf" && !gate.enabled ? gate.reason : null;
   const caption = data
     ? (data.quantity === "density" ? "Electron density" : `Orbital ${data.orbital}`) + `, surface at ${view!.iso} ${data.units}`
     : "Molecule";
@@ -104,19 +121,23 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
     readouts: (
       <div className="live-readouts">
         <StatTile size="sm" label="Showing" value={computing ? "Computing…" : failedField ? "No field" : lastCloud ? "Electron density" : caption.split(",")[0]!} />
-        {data && <StatTile size="sm" label="Surface at" value={view!.iso} unit={data.units} />}
+        {data && <StatTile size="sm" label="Surface at" value={view!.iso} unit={unitText(data.units)} />}
+        {data?.quantity === "orbital" && energy !== undefined && <StatTile size="sm" label="Orbital energy" value={energy} unit="hartree" />}
         {data && trust.validity !== "accepted" && <ValidityBadge status={trust.validity} />}
       </div>
     ),
     transport: (
       <div className="ui-transport">
-        <SegmentedControl label="Show" value={current} onChange={(value) => choose(value as Shown)}
-          options={CHOICES.map((c) => ({
-            ...c,
-            disabled: c.value !== "molecule" && (!atoms || run.action !== "scf" || !gate.enabled || action.busy || autoField(c.value, atoms.map((a) => a.xyz_bohr), orbitals) === null),
-          }))} />
+        <div className="quantum-show">
+          <SegmentedControl label="Show" value={current} onChange={(value) => choose(value as Shown)}
+            options={CHOICES.map((c) => ({
+              ...c,
+              disabled: c.value === "molecule" ? run.action === "field" && origin === null
+                : !usable || action.busy || autoField(c.value, atoms!.map((a) => a.xyz_bohr), orbitals) === null,
+            }))} />
+        </div>
         <Button variant="secondary" onPress={() => void save()}>Save picture</Button>
-        {run.action === "scf" && !gate.enabled && <span className="ui-muted">{gate.reason}</span>}
+        {why !== null && <span className="ui-muted">{why}</span>}
       </div>
     ),
     panel: (

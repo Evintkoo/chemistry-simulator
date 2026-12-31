@@ -1,0 +1,2 @@
+/* The choices not shown read as choices, not as switched off. */
+.quantum-show .ui-segments input:enabled + span { color: var(--ink); }

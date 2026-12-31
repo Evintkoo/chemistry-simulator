@@ -4,7 +4,7 @@ import { attemptRunning, attemptSucceeded, capabilities, jobResponse, projectDet
 import type { Flow, Reply } from "../../../app/flow.ts";
 import { frozen } from "../../../app/testModules.ts";
 import {
-  fieldFigure, fieldFlow, fieldGate, fieldIdOf, fieldPanel, fieldPoll, sourceFlow, submitFieldFlow, viewOf,
+  fieldFigure, fieldFlow, fieldGate, fieldIdOf, fieldPanel, fieldPoll, originFlow, sourceFlow, submitFieldFlow, viewOf,
 } from "./fieldPage.ts";
 
 const run = frozen({ ...attemptSucceeded, edition: "quantum" as const, action: "scf" });
@@ -130,4 +130,26 @@ it("has no surface to compute before a field is loaded", () => {
 it("names a figure after its plane", () => {
   expect(fieldFigure("slice.csv", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "slice-x5", ext: "csv" });
   expect(fieldFigure("surface.png", { iso: 1, axis: 0, slice: 4 })).toEqual({ figure: "surface", ext: "png" });
+});
+
+it("finds the electronic structure run a field came from: same structure, same basis, newest accepted", () => {
+  const recipe = (id: string, action: string, structureId: string) => ({ ...recipeRevision, id, action, structureId });
+  const field = { ...run, action: "field", recipeId: "f", createdAt: "2026-05-01T00:00:00Z" };
+  const attempt = (id: string, recipeId: string, createdAt: string, validity = "accepted") =>
+    ({ ...jobResponse, attempt: { ...run, id, recipeId, createdAt, validity: validity as "accepted" } });
+  const project = { ...projectDetail, recipes: [recipe("f", "field", "s"), recipe("q", "scf", "s"), recipe("other", "scf", "t")] };
+  const replies = [
+    ok(project),
+    ok({ items: [attempt("old", "q", "2026-01-01T00:00:00Z"), attempt("elsewhere", "other", "2026-04-01T00:00:00Z")], nextCursor: "n" }),
+    ok({ items: [attempt("new", "q", "2026-02-01T00:00:00Z"), attempt("refused", "q", "2026-03-01T00:00:00Z", "invalid")], nextCursor: null }),
+    ok({ config: { basis: { name: "6-31g" } } }),
+    ok({ config: { basis: { name: "sto-3g" } } }),
+  ];
+  const got = play(originFlow(field, "sto-3g"), replies);
+  expect(got.calls).toEqual(["getProject", "listJobs", "listJobs", "listArtifacts", "listArtifacts"]);
+  expect(got.end).toMatchObject({ done: { id: "old" } });
+  expect(play(originFlow(field, "cc-pvdz"), replies.slice(0, 5)).end).toEqual({ done: null });
+  expect(play(originFlow(run, undefined), []).end).toEqual({ done: run });
+  expect(play(originFlow(field, undefined), []).end).toEqual({ done: null });
+  expect(play(originFlow(field, "sto-3g"), [{ ok: false, error }]).end).toEqual({ error });
 });

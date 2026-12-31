@@ -1,12 +1,14 @@
 // One field: its surfaces in 3D, its slices on a 2D canvas and the value under the cursor.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Atom, ValidityState } from "@bstudio/contracts";
-import { Button, ErrorNotice, Label, Select, Slider, Spinner, Text, ValidityBadge, VALIDITY_WORDS } from "@bstudio/ui";
+import { Button, ErrorNotice, formatNumber, Label, Select, Slider, Spinner, Text, useNumberFormat, VALIDITY_WORDS } from "@bstudio/ui";
+import { unitText } from "../../../app/units.ts";
 import { captionPng, GeometryTable, SimulationStage, type Grid, type StageData } from "@bstudio/ui-science";
 import { meshBounds, type SurfaceState } from "../model/meshes.ts";
 import {
   AXIS_NAMES, planeAxes, pointPosition, sliceColors, sliceCsv, sliceIndex, sliceValues, type Axis,
 } from "../model/slices.ts";
+import "./field.css";
 
 /** `false` when the canvas gives no 2D context, for example because it already holds a WebGL one. */
 export function paintSlice(canvas: HTMLCanvasElement, width: number, height: number, rgba: Uint8ClampedArray): boolean {
@@ -48,6 +50,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
   const [painted, setPainted] = useState(true);
   const [cursor, setCursor] = useState<[number, number]>([0, 0]);
   const paint = p.paint ?? paintSlice;
+  const format = useNumberFormat();
   const largest = useMemo(() => p.field.reduce((max, v) => Math.max(max, Math.abs(v)), 0), [p.field]);
   const plane = useMemo(() => sliceValues(p.field, p.grid.shape, p.axis, p.slice), [p.field, p.grid, p.axis, p.slice]);
 
@@ -93,7 +96,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
       `Field slice normal to ${AXIS_NAMES[p.axis]}, ${p.slice + 1} of ${p.grid.shape[p.axis]}`,
       `Columns: ${AXIS_NAMES[columns]} from ${extent(columns)} bohr`,
       `Rows, from the top: ${AXIS_NAMES[rows]} from ${extent(rows)} bohr`,
-      `Colour scale: ${p.signed ? -largest : 0} to ${largest} ${p.units}`,
+      `Color scale: ${p.signed ? -largest : 0} to ${largest} ${p.units}`,
       validity,
     ]));
   };
@@ -121,7 +124,8 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
               <GeometryTable rows={p.atoms.map((a) => ({ id: a.id, species: a.species, raw: a.position.map(String) as [string, string, string] }))}
                 unit="bohr" readOnly errors={{}} selectedIds={[]} onSelect={() => {}} onEdit={() => {}} />
             )}
-            <ul className="ui-plain" aria-label="Surface meshes">
+            {/* The text form of the surfaces; the picture and its legend show them. */}
+            <ul className="sr-only" aria-label="Surface meshes">
               {meshes.map((m) => (
                 <li key={m.id} data-mesh={m.id} data-triangles={m.mesh.indices.length / 3} data-bounds={JSON.stringify(meshBounds(m.mesh))}>
                   {m.label}: {m.mesh.indices.length / 3} triangles
@@ -129,32 +133,32 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
               ))}
             </ul>
             <Button variant="secondary" onPress={() => void surfacePng()}>
-              Download view PNG
+              Save surface picture
             </Button>
           </>
         )}
         {p.signed && <Text muted>The + and - lobes have opposite signs; the overall sign is arbitrary.</Text>}
       </section>
-      <section className="ui-panel" aria-label="Slice">
-        <Label htmlFor="quantum-axis">Plane normal</Label>
+      <section className="ui-panel field-slice" aria-label="Slice">
+        <Label htmlFor="quantum-axis">Cut across the axis</Label>
         <Select id="quantum-axis" value={String(p.axis)} onChange={(v) => p.onAxis(Number(v) as Axis)}
           options={AXIS_NAMES.map((name, i) => ({ value: String(i), label: name }))} />
         <Slider id="quantum-slice" label="Slice" value={p.slice} min={0} max={p.grid.shape[p.axis] - 1} step={1}
           valueText={`${p.slice + 1} of ${p.grid.shape[p.axis]}`} onChange={p.onSlice} />
-        <Text muted>Rows run along {AXIS_NAMES[rows]} from the top, columns along {AXIS_NAMES[columns]}. Arrow keys move the cursor.</Text>
+        <Text muted>Point at the picture, or use the arrow keys, to read a value. Down is {AXIS_NAMES[rows]}, right is {AXIS_NAMES[columns]}.</Text>
         {!painted && <Text>Not available: this browser gives no 2D canvas for the slice picture.</Text>}
         <canvas ref={canvas} tabIndex={0} role="img" aria-label="Field slice" onKeyDown={move} onPointerMove={point}
           style={{ width: "min(100%, 400px)", aspectRatio: `${plane.width} / ${plane.height}`, imageRendering: "pixelated" }} />
         <p data-testid="readout">
           Value at ({pointPosition(p.grid, at).map((v) => v.toFixed(3)).join(", ")}) bohr:{" "}
-          <span data-value={String(value)} data-unit={p.units}>{value}</span> {p.units} <ValidityBadge status={p.validity} />
+          <span data-value={String(value)} data-unit={p.units} title={String(value)}>{formatNumber(value, { format })}</span> {unitText(p.units)}
         </p>
         <div className="ui-row">
           <Button variant="secondary"
             onPress={() => p.onFigure("slice.csv", new Blob([sliceCsv(p.field, p.grid, p.axis, p.slice, p.units)], { type: "text/csv" }))}>
-            Download slice CSV
+            Download slice values (CSV)
           </Button>
-          <Button variant="secondary" disabled={!painted} disabledReason="No slice picture" onPress={() => void slicePng()}>Download slice PNG</Button>
+          <Button variant="secondary" disabled={!painted} disabledReason="No slice picture" onPress={() => void slicePng()}>Save slice picture</Button>
         </div>
       </section>
     </div></div>

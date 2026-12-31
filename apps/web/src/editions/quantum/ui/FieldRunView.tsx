@@ -16,6 +16,7 @@ import type { Vec3 } from "../model/elements.ts";
 import type { SurfaceState } from "../model/meshes.ts";
 import type { ViewState } from "../model/result.ts";
 import type { Axis } from "../model/slices.ts";
+import { unitText } from "../../../app/units.ts";
 import { ElectronicFieldViewport, type ElectronicFieldViewportProps } from "./ElectronicFieldViewport.tsx";
 import { IsovalueField } from "./IsovalueField.tsx";
 import { OrbitalSelector } from "./OrbitalSelector.tsx";
@@ -76,22 +77,24 @@ function FieldForm(p: FieldFormProps) {
   );
 }
 
-function GridTable({ data, validity }: { readonly data: FieldData; readonly validity: ValidityState }) {
+/** What each sentence of `interpretation` is about. */
+const NOTES = ["Depends on", "Units", "Not included", "Orbital sign"];
+
+function GridTable({ data }: { readonly data: FieldData }) {
   const format = useNumberFormat();
   const number = (value: number, unit: string) => (
-    <><span data-value={String(value)} data-unit={unit}>{formatNumber(value, { format })}</span> {unit === "1" ? "" : unit}</>
+    <><span data-value={String(value)} data-unit={unit}>{formatNumber(value, { format })}</span> {unitText(unit)}</>
   );
   const vector = (v: readonly number[]) => `(${v.join(", ")})`;
   return (
     <section className="ui-panel" aria-label="Field data">
-      <ValidityBadge status={validity} />
       <table className="ui-table">
         <caption>{data.quantity === "density" ? "Electron density" : `Orbital ${data.orbital}`}</caption>
         <tbody>
-          <tr><th scope="row">Values in</th><td>{data.units}</td></tr>
-          <tr><th scope="row">Origin</th><td>{vector(data.grid.origin)} bohr</td></tr>
-          <tr><th scope="row">Axes (step vectors)</th><td>{data.grid.axes.map(vector).join(" ")} bohr</td></tr>
-          <tr><th scope="row">Shape</th><td>{data.grid.shape.join(" x ")}</td></tr>
+          <tr><th scope="row">Unit</th><td>{unitText(data.units)}</td></tr>
+          <tr><th scope="row">First point</th><td>{vector(data.grid.origin)} bohr</td></tr>
+          <tr><th scope="row">Step between points</th><td>{data.grid.axes.map(vector).join(" ")} bohr</td></tr>
+          <tr><th scope="row">Points</th><td>{data.grid.shape.join(" x ")}</td></tr>
           <tr data-row="integral"><th scope="row">Grid integral</th><td>{number(data.integral, data.integralUnits)}</td></tr>
           <tr data-row="min"><th scope="row">Minimum</th><td>{number(data.min, data.units)}</td></tr>
           <tr data-row="max"><th scope="row">Maximum</th><td>{number(data.max, data.units)}</td></tr>
@@ -133,16 +136,17 @@ function Result(p: FieldRunViewProps & { readonly result: FieldResult }) {
   const validity = attempt.validity ?? "unavailable";
   return (
     <>
-      <GridTable data={data} validity={validity} />
-      <IsovalueField key={attempt.id} value={p.view.iso} unit={data.units} onChange={p.onIso} />
+      <ValidityBadge status={validity} />
+      <IsovalueField key={attempt.id} value={p.view.iso} unit={unitText(data.units)} onChange={p.onIso} />
       <ElectronicFieldViewport atoms={atomsOf(data.nuclei)} surfaces={p.surfaces} field={data.values} grid={data.grid}
         units={data.units} signed={data.quantity === "orbital"} validity={validity} axis={p.view.axis} slice={p.view.slice}
         theme={p.theme} onAxis={p.onAxis} onSlice={p.onSlice} onFigure={p.onFigure} {...(p.paint ? { paint: p.paint } : {})} />
+      <GridTable data={data} />
       <DomainInspector title="Model" limits={[...limits, ...uncovered(data.limitations)]}
         sections={[{ id: "model", title: "How to read this", rows: [
           { label: "Method", value: data.method.toUpperCase() },
           { label: "Basis", value: `${data.basis.name} version ${data.basis.version}` },
-          ...interpretation.map((text, i) => ({ label: `Note ${i + 1}`, value: text })),
+          ...interpretation.map((text, i) => ({ label: NOTES[i] ?? "Also", value: text })),
         ] }]} />
     </>
   );

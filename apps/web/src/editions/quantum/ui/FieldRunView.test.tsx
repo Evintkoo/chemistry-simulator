@@ -74,3 +74,13 @@ it("lists a limit once: the sentence, and an engine limitation only when no sent
   expect(page.getByText("gas phase", { exact: true }).query()).toBeNull();
   expect(page.getByText("finite basis", { exact: true }).query()).toBeNull();
 });
+
+it("shows the picture before the numbers of the grid, the validity once, and names each note", async () => {
+  const { container } = render(<FieldRunView {...loaded(density)} />);
+  const before = container.querySelector('[aria-label="Surfaces"]')!.compareDocumentPosition(container.querySelector('[aria-label="Field data"]')!);
+  expect(before & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(container.textContent!.match(/Accepted/g)).toHaveLength(1);
+  expect(container.textContent).not.toContain("Note 1");
+  expect(container.textContent).toContain("Orbital sign");
+  expect(container.textContent).toContain("Step between points");
+});

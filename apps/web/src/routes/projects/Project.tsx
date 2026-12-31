@@ -137,7 +137,7 @@ export function ProjectRoute({ projectId, hasEditionPages, showHistory, onNaviga
     <ProjectView project={detail} jobs={jobs.jobs} results={results} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages} showHistory={showHistory}
       retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}
       onRename={onRename} onDuplicate={onDuplicate} onArchive={onArchive}
-      onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/simulations"))}
+      onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/simulations"), { leaving: true })}
       onOpenRun={(aid) => onNavigate(`/${detail.edition}/runs/${aid}`)}
       onCancelRun={(aid) => void action.run(() => api.cancelAttempt(aid))}
       onRetryRun={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey, live: watched(aid) })))}

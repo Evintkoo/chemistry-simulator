@@ -39,7 +39,7 @@ export function SimulationMenu({ edition, projectId, name, onNavigate }: {
       <Sheet open={asked === "delete"} title={`Delete ${name}?`} onClose={close}>
         <p>The simulation and its runs move to Deleted, where they can be restored for 30 days.</p>
         <Button variant="danger" busy={action.busy}
-          onPress={() => void action.run(() => api.deleteProject(projectId), () => onNavigate("/simulations"))}>Delete</Button>
+          onPress={() => void action.run(() => api.deleteProject(projectId), () => onNavigate("/simulations"), { leaving: true })}>Delete</Button>
       </Sheet>
     </>
   );

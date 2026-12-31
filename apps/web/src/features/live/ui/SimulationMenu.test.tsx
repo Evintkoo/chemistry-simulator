@@ -1,7 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { projectDetail } from "../../../../../../tests/web/fixtures.ts";
+import { useApi } from "../../../app/providers.tsx";
 import { cleanupApp, renderApp, sent } from "../../../app/testdata/app.tsx";
+import { projectQuery } from "../../projects/api/queries.ts";
 import { SimulationMenu } from "./SimulationMenu.tsx";
 
 afterEach(cleanupApp);
@@ -19,4 +22,24 @@ it("links History to the simulation and renames it with the version it read", as
   await page.getByRole("textbox", { name: "Name" }).fill("Slow melt");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect.poll(async () => (await sent(app, "PATCH", `/api/v1/projects/${id}`)).length).toBe(1);
+});
+
+// Stands in for the page around the menu, which reads the simulation it belongs to.
+function Around({ went }: { readonly went: string[] }) {
+  const project = useQuery(projectQuery(useApi(), id));
+  return <><p>{project.data?.name}</p><SimulationMenu edition="materials" projectId={id} name="Melt" onNavigate={(to) => went.push(to)} /></>;
+}
+
+it("leaves after a delete without reading the deleted simulation again", async () => {
+  const went: string[] = [];
+  const app = await renderApp(<Around went={went} />, {
+    [`GET /api/v1/projects/${id}`]: [{ status: 200, json: projectDetail }],
+    [`DELETE /api/v1/projects/${id}`]: [{ status: 204 }],
+  });
+  await expect.element(page.getByText(projectDetail.name)).toBeVisible();
+  await page.getByRole("button", { name: "Actions for Melt" }).click();
+  await page.getByText("Delete", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => went).toEqual(["/simulations"]);
+  expect((await sent(app, "GET", `/api/v1/projects/${id}`)).length).toBe(1);
 });

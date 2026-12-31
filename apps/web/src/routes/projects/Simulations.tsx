@@ -217,9 +217,11 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
           </SimulationList>
         </section>
       ))}
-      <Pagination hasPrevious={search.cursor !== undefined} hasNext={(list.data?.nextCursor ?? null) !== null}
-        onPrevious={() => set({})}
-        onNext={() => { if (list.data?.nextCursor) onSearch({ ...search, cursor: list.data.nextCursor }); }} />
+      {search.cursor !== undefined || (list.data?.nextCursor ?? null) !== null ? (
+        <Pagination hasPrevious={search.cursor !== undefined} hasNext={(list.data?.nextCursor ?? null) !== null}
+          onPrevious={() => set({})}
+          onNext={() => { if (list.data?.nextCursor) onSearch({ ...search, cursor: list.data.nextCursor }); }} />
+      ) : null}
       <Sheet open={deleting !== null} side="center" onClose={() => setDeleting(null)}
         title={deleting?.length === 1 ? `Delete ${deleting[0]!.name}?` : `Delete ${many(deleting?.length ?? 0)}?`}
         footer={

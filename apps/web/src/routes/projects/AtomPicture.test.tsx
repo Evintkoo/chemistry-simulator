@@ -14,7 +14,8 @@ it("draws as many atoms as the molecule has", () => {
 
 it("draws a gas with smaller atoms for its box than a crystal", () => {
   const size = (id: string) => Math.max(...circles(id).map((c) => Number(c.getAttribute("r"))));
-  expect(circles("lj-liquid")).toHaveLength(256);
+  // The front layer of the 256.
+  expect(circles("lj-liquid")).toHaveLength(32);
   expect(size("lj-gas")).toBeLessThan(size("lj-liquid") * 0.8);
 });
 

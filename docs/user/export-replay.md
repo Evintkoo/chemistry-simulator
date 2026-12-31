@@ -8,7 +8,9 @@ hours, after which it is removed (export again if needed).
 One folder `attempt-<id>/` per run:
 
 - `config.json`: the exact bytes the engine was given.
-- the result files: `manifest.json`, the arrays (`.bsar`) and diagnostics.
+- the result files: `manifest.json`, the arrays (`.bsar`) and diagnostics. A molecular dynamics run also holds
+  `speeds.bsar`: the speed of every atom in every stored frame (f32, frames by atoms, in σ/τ), in the frame order of
+  `positions.bsar`. Runs made before the engine stored it do not have it.
 - `thermo.csv` or `scf_trace.csv`, chart files (`charts/*.svg`, `*.json`) and `report.md`. A report of a run that is
   not accepted starts with `PARTIAL`.
 - `input/original` (your uploaded file), or only `input/original.sha256` if you marked it as not to be redistributed.

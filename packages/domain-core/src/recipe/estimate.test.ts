@@ -19,7 +19,7 @@ it("matches the hand-worked memory cases of the contract fixture", () => {
 });
 
 it("estimate_output of materials runs", () => {
-  expect(output(md())).toBe(9488916);
+  expect(output(md())).toBe(9592340); // 101 frames x 256 atoms x 4 bytes of speeds included
   expect(output(mc({ sampler: { ...SAMPLERS.mc, moves: 1000 } }))).toBe(8543916);
   expect(output(relax())).toBe(8426752);
   expect(output(request("analyze", { ...common, definition: { kind: "rdf", bins: 10, r_max: 2 } }))).toBe(8388608);

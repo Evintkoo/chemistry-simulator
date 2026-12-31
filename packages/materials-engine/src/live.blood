@@ -52,8 +52,9 @@ priv fn atoms(action: str, step: u64, total: u64, move values: Map<str, f64>, ce
     }
 }
 
-// The length of each atom's 3-vector.
-priv fn lengths(flat: [f64]) -> Vec<f32> {
+/// The length of each atom's 3-vector, as f32: the speed of each atom from flat velocities,
+/// in a live frame and in a stored run alike.
+pub fn lengths(flat: [f64]) -> Vec<f32> {
     let out: Vec<f32> = Vec.with_capacity(flat.len() / 3)
     for i in 0..flat.len() / 3 {
         let v = core.vec3.Vec3 { x: flat[3 * i], y: flat[3 * i + 1], z: flat[3 * i + 2] }

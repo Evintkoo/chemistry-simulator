@@ -184,6 +184,13 @@ pub fn put_f64(out_dir: str, name: str, kind: str, units: str, shape: [u64], dat
     core.manifest.put_array(out_dir, "$name.bsar", kind, move bytes)?
 }
 
+pub fn put_f32(out_dir: str, name: str, kind: str, units: str, shape: [u64], data: [f32])
+    -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = try { core.arrayio.encode_f32(name, units, shape, data)? } catch { e => fail core.errors.from_bsar(e) }
+    core.manifest.put_array(out_dir, "$name.bsar", kind, move bytes)?
+}
+
 pub fn put_u32(out_dir: str, name: str, kind: str, units: str, shape: [u64], data: [u32])
     -> core.protocol.Artifact needs { std.sys.Fs } fails { core.errors.SimError }
 {

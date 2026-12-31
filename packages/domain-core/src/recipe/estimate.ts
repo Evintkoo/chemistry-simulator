@@ -57,10 +57,12 @@ export function estimateBytes(config: AnyConfig, inputBytes = 0): { memoryBytes:
     rows = config.sampler!.max_steps!;
   }
   let output = 8 * MIB;
-  if (config.action === "md" || config.action === "mc") output += frames * (atoms * 36 + 4) + rows * 128 + atoms * 160;
+  // A kept frame is positions and images; an md frame also holds a 4-byte speed per atom.
+  const frameBytes = config.action === "md" ? 40 : 36;
+  if (config.action === "md" || config.action === "mc") output += frames * (atoms * frameBytes + 4) + rows * 128 + atoms * 160;
   if (config.action === "relax") output += rows * 64 + atoms * 24;
   return {
-    memoryBytes: bounded(16 * MIB + 256 * atoms + 6 * atoms * neighbors + 36 * atoms * frames + 96 * rows),
+    memoryBytes: bounded(16 * MIB + 256 * atoms + 6 * atoms * neighbors + frameBytes * atoms * frames + 96 * rows),
     outputBytes: bounded(output),
     aoCount: null,
   };

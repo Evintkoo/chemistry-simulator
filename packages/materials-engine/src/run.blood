@@ -50,6 +50,10 @@ priv struct Samples {
     steps: Vec<u32>,
     positions: Vec<f64>,
     images: Vec<i32>,
+    // One speed per atom and frame; md only.
+    speeds: Vec<f32>,
+    // False for a resume of a run stored without speeds: its earlier frames have none.
+    keeps_speeds: bool,
 }
 
 priv fn input_dir(req: Request, name: str) -> str {
@@ -58,7 +62,7 @@ priv fn input_dir(req: Request, name: str) -> str {
 }
 
 priv fn Samples.new() -> Samples {
-    Samples { thermo: [], steps: [], positions: [], images: [] }
+    Samples { thermo: [], steps: [], positions: [], images: [], speeds: [], keeps_speeds: true }
 }
 
 priv fn Samples.frame(mut s: Samples, step: u64, pos: [f64], images: [i32]) {
@@ -190,6 +194,14 @@ priv fn read_f64(dir: str, m: core.protocol.Manifest, name: str) -> (Vec<u64>, V
     (d.0.shape.clone(), d.1.clone())
 }
 
+priv fn read_f32(dir: str, m: core.protocol.Manifest, name: str) -> Vec<f32>
+    needs { std.sys.Fs } fails { core.errors.SimError }
+{
+    let bytes = input_bytes_of(dir, m, name)?
+    let d = try { core.arrayio.decode_f32(bytes)? } catch { e => fail core.errors.from_bsar(e) }
+    d.1.clone()
+}
+
 priv fn read_u32(dir: str, m: core.protocol.Manifest, name: str) -> Vec<u32>
     needs { std.sys.Fs } fails { core.errors.SimError }
 {
@@ -237,10 +249,19 @@ priv fn load_previous(req: Request, sha256: str, action: u8, n: u64, width: u64,
     if positions.1.len() != steps.len() * 3 * n || images.len() != steps.len() * 3 * n {
         fail core.errors.SimError.InputIntegrity { at: "positions" }
     }
+    let speeds: Vec<f32> = []
+    samples.keeps_speeds = action == mat.checkpoint.ACTION_MD && find_name(m.artifacts, "speeds").is_some()
+    if samples.keeps_speeds {
+        speeds = read_f32(dir, m, "speeds")?
+        if speeds.len() != steps.len() * n { fail core.errors.SimError.InputIntegrity { at: "speeds" } }
+    }
     for f in 0..steps.len() {
         if steps[f].to_u64() <= ck.step {
             let a = f * 3 * n
             samples.frame(steps[f].to_u64(), positions.1[a..a + 3 * n], images[a..a + 3 * n])
+            if samples.keeps_speeds {
+                for i in 0..n { samples.speeds.push(speeds[f * n + i]) }
+            }
         }
     }
     ck
@@ -391,6 +412,7 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         }
         if s.step > warmup && s.step % c.sampling.trajectory_stride == 0 {
             samples.frame(s.step, s.pos, s.images)
+            for v in mat.frames.lengths(s.vel) { samples.speeds.push(v) }
         }
         if metrics_due(p) {
             let values: Map<str, f64> = Map.new()
@@ -424,6 +446,10 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     let artifacts: Vec<core.protocol.Artifact> = []
     write_samples(req.out_dir, samples, n, THERMO_MD, "1", mut artifacts)?
     artifacts.push(mat.outputs.put_f64(req.out_dir, "velocities_final", "velocities", "sigma/tau", [n, 3], s.vel)?)
+    if samples.keeps_speeds {
+        let frames = samples.steps.len()
+        artifacts.push(mat.outputs.put_f32(req.out_dir, "speeds", "speeds", "sigma/tau", [frames, n], samples.speeds)?)
+    }
     let checkpoint = mat.checkpoint.Checkpoint {
         config_sha256: req.config_sha256.clone(),
         engine_version: req.engine.version.clone(),

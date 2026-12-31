@@ -437,7 +437,7 @@ test "units_match_table" {
         let done = go(md)?
         let m = manifest_of(md.out_dir, done)?
         check_artifacts(m, md.out_dir, ["thermo=mixed", "positions=sigma", "images=1", "steps=1",
-                                        "velocities_final=sigma/tau", "checkpoint=", "diagnostics="])?
+                                        "velocities_final=sigma/tau", "speeds=sigma/tau", "checkpoint=", "diagnostics="])?
         // A series too short for 5 blocks has no stderr, so only the names that exist are listed.
         let md_scalars: Vec<str> = []
         for e in series {

@@ -37,12 +37,13 @@ priv fn nve(steps: u64) -> Option<mat.config.Sampler> {
 
 test "estimate_formula" {
     // nb = ceil(4 pi/3 * 2.8^3 * 0.8 / 2) + 1 = ceil(36.78) + 1 = 38; frames = 101
-    // memory = 16777216 + 256*256 + 6*256*38 + 36*256*101 + 96*1001 = 17928032
+    // An md frame is 40 bytes an atom: positions 24, images 12, speed 4.
+    // memory = 16777216 + 256*256 + 6*256*38 + 40*256*101 + 96*1001 = 18031456
     let e = mat.estimate.estimate(config(256, nve(10000), 2048)?, 0)?
     assert e.atoms == 256
     assert e.frames == 101
-    assert e.memory_bytes == 17928032
-    assert e.disk_bytes == 36 * 256 * 101 + 96 * 1001 + 128 * 256
+    assert e.memory_bytes == 18031456
+    assert e.disk_bytes == 40 * 256 * 101 + 96 * 1001 + 128 * 256
     assert e.pair_evals == 10000 * 256 * 38
 }
 

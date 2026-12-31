@@ -109,3 +109,13 @@ test "an_edge_or_cutoff_that_is_not_a_positive_finite_length_is_refused" {
         assert !w.is_finite()
     }
 }
+
+// The forced-inline copy of std.f64.round_ties_even must not differ from it in any bit.
+test "nearest_even_is_std" {
+    let rng = core.random.Stream.open(2, core.random.TEST)
+    let cases: Vec<f64> = [0.0f64, -0.0, 0.5, -0.5, 1.5, -2.5, 0.49999999999999994, 4503599627370495.5,
+                           4503599627370496.0, -9007199254740993.0, std.f64.INFINITY, -std.f64.INFINITY,
+                           std.f64.NAN].to_vec()
+    for _ in 0..10000 { cases.push(8.0 * rng.open_unit() - 4.0) }
+    for x in cases { assert nearest_even(x).to_bits() == std.f64.round_ties_even(x).to_bits() }
+}

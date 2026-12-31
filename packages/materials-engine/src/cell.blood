@@ -22,8 +22,25 @@ pub fn Cell.min_length(c: Cell) -> f64 {
 }
 
 // A tie at +-L/2 rounds to the even quotient 0, so it keeps its sign (P1).
-priv fn image_of(d: f64, l: f64) -> f64 { d - l * std.f64.round_ties_even(d / l) }
+//
+// This is std.f64.round_ties_even, bit for bit, forced inline: the compiler takes std's inline
+// hint or not depending on the size of the rest of the program, and the call costs a pair-force
+// run about 7% of its time.
+@inline(always)
+priv fn nearest_even(x: f64) -> f64 {
+    let u: u64 = x.to_bits()
+    let mag: u64 = u & 0x7fff_ffff_ffff_ffff
+    // Below 2^52, adding and subtracting 2^52 rounds to the nearest whole number, ties to even.
+    if mag >= 0x4330_0000_0000_0000 { return x }
+    let shift: f64 = 4_503_599_627_370_496.0f64
+    let rounded: f64 = (std.f64.from_bits(mag) + shift) - shift
+    std.f64.from_bits((u & std.f64.SIGN) | rounded.to_bits())
+}
 
+@inline(always)
+priv fn image_of(d: f64, l: f64) -> f64 { d - l * nearest_even(d / l) }
+
+@inline(always)
 pub fn Cell.min_image(c: Cell, d: core.vec3.Vec3) -> core.vec3.Vec3 {
     core.vec3.Vec3 { x: image_of(d.x, c.lx), y: image_of(d.y, c.ly), z: image_of(d.z, c.lz) }
 }

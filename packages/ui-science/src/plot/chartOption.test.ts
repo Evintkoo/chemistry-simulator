@@ -36,9 +36,14 @@ describe("buildChartOption", () => {
     expect(option.series[1]?.yAxisIndex).toBe(1);
   });
 
-  it("drops hidden series and respects reduced motion", () => {
+  it("drops hidden series", () => {
     expect(buildChartOption(two, { ...opts, hidden: new Set(["E"]) }).series.map((s) => s.name)).toEqual(["T"]);
-    expect(buildChartOption(two, { ...opts, reducedMotion: true }).animation).toBe(false);
+  });
+
+  // Between two states a curve would show numbers that no run produced.
+  it("never animates data, neither at first nor on an update", () => {
+    const option = buildChartOption(two, opts);
+    expect([option.animation, option.animationDurationUpdate]).toEqual([false, 0]);
   });
 });
 

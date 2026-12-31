@@ -76,3 +76,11 @@ it("shows a long title whole on a narrow page and reads out the intervals", asyn
   const marks = (option(container).series[0] as { markLine?: { data: unknown[] } }).markLine;
   expect(marks?.data).toHaveLength(2);
 });
+
+it("shows a changed table at once, without animating from the old numbers", async () => {
+  const { container, rerender } = renderThemed(<ScientificChart {...base} />);
+  await expect.poll(() => option(container).series.length).toBe(1);
+  rerender(<ScientificChart {...base} table={{ ...table, y: [{ ...table.y[0]!, values: [5, 6, 7, 8] }] }} />);
+  const shown = () => option(container) as unknown as { animation: boolean; animationDurationUpdate: number };
+  await expect.poll(() => [shown().animation, shown().animationDurationUpdate]).toEqual([false, 0]);
+});

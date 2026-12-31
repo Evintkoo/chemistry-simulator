@@ -13,7 +13,7 @@ import { dataUrlToBlob } from "./dataUrl.ts";
 
 echarts.use([LineChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, TitleComponent, CanvasRenderer]);
 
-type Look = { theme: "light" | "dark"; edition: Edition; reducedMotion: boolean };
+type Look = { theme: "light" | "dark"; edition: Edition };
 
 function readLook(): Look {
   const root = document.documentElement.dataset;
@@ -23,7 +23,6 @@ function readLook(): Look {
   return {
     theme,
     edition: root.edition === "quantum" ? "quantum" : "materials",
-    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
 }
 

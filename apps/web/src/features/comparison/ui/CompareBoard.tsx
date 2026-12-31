@@ -33,7 +33,6 @@ export type CompareBoardProps = {
   onExport(): void;
 };
 
-const KEY = 4;
 const MOST = 16;
 
 function AddRuns(p: CompareBoardProps & { readonly open: boolean; onClose(): void }) {
@@ -99,17 +98,17 @@ function Tables({ result, names, differences, compared }: {
         <table className="ui-table compare-table" aria-label="Results">
           {head("Quantity", result.series.length === 2 ? ["Difference"] : [])}
           <tbody>
-            {(all ? rows : rows.slice(0, KEY)).map((r) => (
+            {rows.filter((r) => all || r.key).map((r) => (
               <tr key={r.name}>
                 <th scope="row">{r.label}{r.unit ? ` (${r.unit})` : ""}</th>
-                {r.values.map((v, i) => <td key={names[i]} data-value={v === null ? undefined : String(v)}>{number(v)}</td>)}
+                {r.values.map((v, i) => <td key={names[i]} data-value={v === null ? undefined : String(v)}>{number(v)}{v !== null && r.errors[i] != null && ` ± ${Number(r.errors[i]!.toPrecision(2))}`}</td>)}
                 {result.series.length === 2 && <td>{number(r.difference)}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {rows.length > KEY && <Button variant="secondary" onPress={() => setAll(!all)}>{all ? "Key numbers only" : "All numbers"}</Button>}
+      {rows.some((r) => !r.key) && <Button variant="secondary" onPress={() => setAll(!all)}>{all ? "Key numbers only" : "All numbers"}</Button>}
     </>
   );
 }

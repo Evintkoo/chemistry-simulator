@@ -4,4 +4,5 @@ const SYMBOLS: Record<string, string> = {
   "sigma^2": "σ²", "sigma^3": "σ³", "sigma^2/tau": "σ²/τ", "m*sigma/tau": "m·σ/τ", "bohr^-3": "per bohr³",
 };
 
-export const unitText = (unit: string): string => SYMBOLS[unit] ?? unit;
+// A pure number has no unit: "(1)" beside it says nothing to a reader.
+export const unitText = (unit: string): string => (unit === "1" ? "" : SYMBOLS[unit] ?? unit);

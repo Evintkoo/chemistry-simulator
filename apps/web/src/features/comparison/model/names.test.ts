@@ -55,3 +55,20 @@ it("compares the settings the server leaves out, and never shows a basis hash", 
   expect(runNames(2, all)).toEqual(["A · detail STO-3G · damping 0", "B · detail 6-31G · damping 0.5"]);
   expect(rows([a, structuredClone(a)])).toEqual([]);
 });
+
+const run = (id: string, over: Record<string, { value: number; units: string }>) => ({ attemptId: id, artifactIds: [], summary: over });
+const value = (v: number, units = "1") => ({ value: v, units });
+
+it("leads with potential energy, temperature, pressure and drift, each with its error, and keeps statistics for later", () => {
+  const summary = {
+    potential_tau_int: value(160), potential_blocks: value(12), potential_mean: value(-5, "epsilon"), potential_stderr: value(0.01, "epsilon"),
+    pressure_mean: value(1, "epsilon/sigma^3"), pressure_stderr: value(0.1, "epsilon/sigma^3"), temperature_mean: value(0.4, "epsilon/k_B"),
+    nve_max_energy_dev_over_max_e0_k0: value(0.0002),
+  };
+  const rows = keyRows({ series: [run("a", summary), run("b", summary)] } as never);
+  expect(rows.filter((r) => r.key).map((r) => r.name))
+    .toEqual(["potential_mean", "temperature_mean", "pressure_mean", "nve_max_energy_dev_over_max_e0_k0"]);
+  expect(rows.map((r) => r.name)).not.toContain("potential_stderr");
+  expect(rows[0]).toMatchObject({ errors: [0.01, 0.01] });
+  expect(rows.map((r) => r.unit)).not.toContain("1");
+});

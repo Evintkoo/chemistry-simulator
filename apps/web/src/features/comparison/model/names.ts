@@ -119,17 +119,30 @@ export function allDifferences(server: Differences, configs: readonly (object | 
 
 export type ResultRow = {
   readonly name: string; readonly label: string; readonly unit: string; readonly values: readonly (number | null)[];
+  /** The standard error of each run's mean, where one was stored. */
+  readonly errors: readonly (number | null)[];
+  /** Shown before "All numbers". */
+  readonly key: boolean;
   /** Second minus first, for exactly two runs. */
   readonly difference: number | null;
 };
 
+const KEY = ["potential_mean", "temperature_mean", "pressure_mean", "nve_max_energy_dev_over_max_e0_k0"];
+const STATISTIC = /_(tau_int|blocks)$/;
+
 export function keyRows(c: ComparisonResponse): ResultRow[] {
-  const names = [...new Set(c.series.flatMap((s) => Object.keys(s.summary)))];
+  const all = [...new Set(c.series.flatMap((s) => Object.keys(s.summary)))];
+  // A standard error stands beside its mean, not on a row of its own.
+  const names = all.filter((n) => !(n.endsWith("_stderr") && all.includes(`${n.slice(0, -7)}_mean`)))
+    .sort((a, b) => (KEY.includes(a) ? KEY.indexOf(a) : KEY.length) - (KEY.includes(b) ? KEY.indexOf(b) : KEY.length));
+  // A run of another kind has none of those four: then its first results lead.
+  const lead = names.some((n) => KEY.includes(n)) ? names.filter((n) => KEY.includes(n)) : names.filter((n) => !STATISTIC.test(n)).slice(0, KEY.length);
   return names.map((name) => {
     const values = c.series.map((s) => s.summary[name]?.value ?? null);
     const [first, second] = values;
     return {
-      name, label: summaryLabel(name), values,
+      name, label: summaryLabel(name), values, key: lead.includes(name),
+      errors: c.series.map((s) => (name.endsWith("_mean") ? s.summary[`${name.slice(0, -5)}_stderr`]?.value ?? null : null)),
       unit: unitText(c.series.map((s) => s.summary[name]?.units).find((u) => u !== undefined) ?? ""),
       difference: values.length === 2 && first != null && second != null ? second - first : null,
     };

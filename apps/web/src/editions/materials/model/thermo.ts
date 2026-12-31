@@ -1,7 +1,8 @@
 import type { Column, SeriesTable } from "@bstudio/contracts";
 import { unitLabel } from "./units.ts";
 
-const column = (id: string, values: Float64Array): Column => ({ id, label: id, unit: unitLabel(id), values });
+const AXES: Record<string, string> = { step: "Step", move: "Move" };
+const column = (id: string, values: Float64Array): Column => ({ id, label: AXES[id] ?? id, unit: unitLabel(id), values });
 
 /** `rows` is the flat [rows, columns] thermo array; the first column (`step` or `move`) is the x axis. */
 export function thermoTable(columns: readonly string[], rows: Float64Array): SeriesTable {

@@ -10,7 +10,7 @@ const units = (columns: string[]) => {
 
 it("thermo units of an MD run", () => {
   expect(units(MD)).toEqual({
-    step: "1", time: "τ", potential: "ε", kinetic: "ε", total: "ε", temperature: "ε/kB",
+    step: "", time: "τ", potential: "ε", kinetic: "ε", total: "ε", temperature: "ε/kB",
     pressure: "ε/σ³", px: "m·σ/τ", py: "m·σ/τ", pz: "m·σ/τ",
   });
 });
@@ -18,7 +18,7 @@ it("thermo units of an MD run", () => {
 it("thermo units of an MC run: moves on the x axis and no time", () => {
   expect(units(MC)).toEqual({
     move: "moves", potential: "ε", temperature: "ε/kB", pressure: "ε/σ³",
-    acceptance: "1", step_size: "σ",
+    acceptance: "", step_size: "σ",
   });
   const t = thermoTable(MC, Float64Array.from([10, -1, 1.2, 3, 0.5, 0.1]));
   expect(t.x.id).toBe("move");
@@ -34,4 +34,9 @@ it("splits the flat rows into columns, each value under its own name", () => {
 it("counts non-finite values per column", () => {
   const t = thermoTable(["step", "potential", "kinetic"], Float64Array.from([10, NaN, 1, 20, -3, 4]));
   expect(invalidCount(t)).toEqual({ step: 0, potential: 1, kinetic: 0 });
+});
+
+it("names the axis in words and shows no unit for a count", () => {
+  const table = thermoTable(["step", "potential"], Float64Array.of(1, -5));
+  expect(table.x).toMatchObject({ label: "Step", unit: "" });
 });

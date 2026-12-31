@@ -16,7 +16,7 @@ it("shows no number for an unavailable value", () => {
   expect(view.container.textContent).toContain("Not available");
 });
 
-it("marks a dimensionless value with (1), as the column headers do", () => {
-  const view = renderThemed(<Scalar name="mc_acceptance" label="Acceptance ratio" value={0.4} unit="1" status="accepted" />);
-  expect(view.container.textContent).toContain("(1)");
+it("shows no unit beside a pure number", () => {
+  const view = renderThemed(<Scalar name="drift" label="Drift" value={0.5} unit="1" status="accepted" />);
+  expect(view.container.textContent).not.toContain("(1)");
 });

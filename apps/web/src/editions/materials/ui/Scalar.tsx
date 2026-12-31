@@ -6,7 +6,6 @@ export function Scalar({ name, ...metric }: MetricValueProps & { readonly name: 
   return (
     <div data-value={String(metric.value)} data-testid={name}>
       <MetricValue {...metric} />
-      {metric.unit === "1" && <span className="sr-only">(1)</span>}
     </div>
   );
 }

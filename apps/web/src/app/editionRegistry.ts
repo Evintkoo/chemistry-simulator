@@ -2,6 +2,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { AttemptSnapshot, ComparisonResponse, Edition, RunTemplateProps } from "@bstudio/contracts";
 import type { Result } from "@bstudio/domain-core";
+import type { StageData } from "@bstudio/ui-science";
 import type { Api, ApiError, Connectivity, LiveFrame, MetricsSample } from "@bstudio/web-client";
 import type { StageParts } from "../features/live/ui/RunStage.tsx";
 
@@ -13,6 +14,12 @@ export type ReplayProps = {
   /** The last live picture, if this tab watched: shown while the stored frames are read. */
   readonly last: LiveFrame | null;
   show(parts: StageParts): ReactNode;
+};
+/** What the run page hands an edition's setup panel. */
+export type SetupProps = {
+  /** Shows a start not yet calculated on the stage; null shows the run again. */
+  onPreview(data: StageData | null): void;
+  onRun(attemptId: string): void;
 };
 export type Starter = { id: string; title: string; summary: string; start(api: Api): Promise<Result<{ to: string }, ApiError>> };
 export type EditionModule = {
@@ -27,6 +34,8 @@ export type EditionModule = {
   compareContent(c: ComparisonResponse): ReactNode;
   /** The replay of an ended run, or null for a run with no picture. */
   replay?(run: AttemptSnapshot, props: ReplayProps): ReactNode;
+  /** The settings of a run, editable beside its stage, or null where they are not. */
+  setup?(run: AttemptSnapshot, props: SetupProps): ReactNode;
   parseRunExtras(q: Record<string, unknown>): Record<string, string | number | boolean>;
   parseCompareExtras(q: Record<string, unknown>): Record<string, string | number | boolean>;
 };

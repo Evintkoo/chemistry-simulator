@@ -95,7 +95,8 @@ const same = (a: string | boolean, b: string | boolean): boolean => {
 /** The old value of everything that differs from the run on screen; an empty record means unchanged. */
 export function changesOf(base: BoxSetup, now: BoxSetup): Readonly<Record<string, string>> {
   const was: Record<string, string> = {};
-  if (now.atoms !== base.atoms) was.atoms = String(base.atoms);
+  if (base.hand && !now.hand) was.atoms = `${base.atoms}, edited by hand`;
+  else if (now.atoms !== base.atoms) was.atoms = String(base.atoms);
   if (!same(now.density, base.density)) was.density = base.density;
   if (now.raw.ensemble !== base.raw.ensemble) was.method = METHOD_WORDS[base.raw.ensemble];
   if (!same(lengthOf(now), lengthOf(base))) was.length = lengthOf(base);
@@ -108,7 +109,7 @@ export function changesOf(base: BoxSetup, now: BoxSetup): Readonly<Record<string
 
 /** The new atoms, or null while the ones of the run still serve. */
 export function structureFor(base: BoxSetup, now: BoxSetup): Result<MaterialsStructure, { message: string }> | null {
-  if (now.atoms === base.atoms && same(now.density, base.density)) return null;
+  if (now.hand === base.hand && now.atoms === base.atoms && same(now.density, base.density)) return null;
   const n = Math.round(Math.cbrt(now.atoms / 4));
   return buildLattice({ kind: "fcc", cells: [n, n, n], density: toNumber(now.density) });
 }

@@ -22,7 +22,7 @@ it("creates the project, the structure and the draft, in that order", () => {
   const project = ok({ id: "p" });
   const structure = ok({ id: "s" });
   expect(starterFlow([])).toEqual({
-    effect: { call: "createProject", args: [{ name: expect.stringMatching(/^The hydrogen molecule, \d/), edition: "quantum" }] },
+    effect: { call: "createProject", args: [{ name: "Hydrogen molecule", edition: "quantum" }] },
   });
   expect(starterFlow([project])).toEqual({
     effect: { call: "createStructure", args: ["p", { source: "inline", structure: h2Structure, parentId: null }] },

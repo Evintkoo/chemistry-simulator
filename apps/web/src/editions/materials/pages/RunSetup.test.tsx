@@ -1,0 +1,49 @@
+import { afterEach, expect, it } from "vitest";
+import { page } from "vitest/browser";
+import { buildLattice } from "@bstudio/domain-core/structure";
+import {
+  artifactListMd, attemptSucceeded, capabilities, jobResponse, projectDetail, recipeRevision, structureRevision,
+} from "../../../../../../tests/web/fixtures.ts";
+import { cleanupApp, renderApp, sent } from "../../../app/testdata/app.tsx";
+import { RunSetup } from "./RunSetup.tsx";
+
+afterEach(cleanupApp);
+
+const built = buildLattice({ kind: "fcc", cells: [4, 4, 4], density: 0.8 });
+if (!built.ok) throw new Error(built.error.message);
+const config = {
+  schema_version: "1.0", edition: "materials", action: "md", seed: 1, structure: built.value,
+  model: { kind: "lj_12_6", sigma: 1, epsilon: 1, cutoff: 2.5, cutoff_mode: "force_shift" },
+  neighbors: { kind: "verlet", skin: 0.3 }, initial_temperature: 1.4, remove_com: true,
+  sampler: { kind: "nve", dt: 0.002, steps: 20000 },
+  sampling: { warmup_steps: 2000, thermo_stride: 10, trajectory_stride: 100 },
+  execution: { backend: "scalar", threads: 1, memory_budget_mib: 1024 },
+};
+const run = { ...attemptSucceeded, action: "md", recipeId: recipeRevision.id, state: "running" as const, validity: null };
+const project = run.projectId;
+const routes = {
+  "GET /api/v1/capabilities": [{ status: 200, json: capabilities }],
+  [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config } }],
+  [`GET /api/v1/projects/${project}`]: [{ status: 200, json: projectDetail }],
+  [`POST /api/v1/projects/${project}/structures`]: [{ status: 201, json: structureRevision }],
+  [`POST /api/v1/projects/${project}/recipes`]: [{ status: 201, json: recipeRevision }],
+  [`POST /api/v1/attempts/${run.id}/cancel`]: [{ status: 202, json: run }],
+  [`POST /api/v1/projects/${project}/jobs`]: [{ status: 202, json: jobResponse }],
+};
+
+it("fills the setup from the run, marks changes and stops the run for the new one", async () => {
+  const went: string[] = [];
+  const app = await renderApp(<RunSetup run={run} onPreview={() => {}} onRun={(id) => went.push(id)} />, routes);
+  await expect.element(page.getByRole("textbox", { name: "Temperature (ε/kB)" })).toHaveValue("1.4");
+  expect(page.getByRole("button", { name: /run/i }).query()).toBeNull();
+
+  await page.getByRole("textbox", { name: "Temperature (ε/kB)" }).fill("2");
+  await page.getByRole("button", { name: "More: Atoms" }).click();
+  await expect.element(page.getByText("was 1.4")).toBeVisible();
+  await expect.element(page.getByText("was 256")).toBeVisible();
+  await page.getByRole("button", { name: "Stop and run with changes" }).click();
+
+  await expect.poll(() => went, { timeout: 8000 }).toEqual([jobResponse.attempt.id]);
+  const posts = (await sent(app, "POST", `/api/v1/projects/${project}/structures`));
+  expect(((posts[0] as unknown as { body: unknown }).body as { structure: { atoms: { ids: number[] } } }).structure.atoms.ids).toHaveLength(500);
+});

@@ -73,7 +73,7 @@ it("downloads an artifact too large for one request in parts, not through a link
 });
 
 it("follows a retry and a resume to the new attempt", async () => {
-  for (const [state, label, path] of [["failed", "Retry", "retry"], ["cancelled", "Resume", "resume"]] as const) {
+  for (const [state, label, path] of [["failed", "Retry", "retry"], ["cancelled", "Continue", "resume"]] as const) {
     const run = { ...attemptSucceeded, state, validity: null, action: "md" };
     const went: string[] = [];
     await renderApp(

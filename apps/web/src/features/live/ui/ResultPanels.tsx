@@ -7,10 +7,12 @@ import { verdictOf } from "../model/runStage.ts";
 
 const MOST = 6;
 
-export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, onSettings, onCompare }: {
+export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, onSettings, onCompare, withSetup = false }: {
   readonly snapshot: AttemptSnapshot; readonly monitor: MonitorProps; onRetry(): void;
   /** Submits the recipe of a succeeded run as a new job. */
   onAgain(): void; onResume(): void; onSettings(): void;
+  /** The setup is beside the stage, so running again and changing settings are done there. */
+  readonly withSetup?: boolean;
   /** Absent where there is nothing to compare from. */
   onCompare?: (() => void) | undefined;
 }) {
@@ -20,10 +22,10 @@ export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, on
       <ValidityBadge status={verdict.validity} />
       <p role="status"><strong>{verdict.title}.</strong> {verdict.next}</p>
       <div className="ui-row">
-        {monitor.canResume && <Button variant="primary" onPress={onResume}>Resume</Button>}
-        {monitor.canRetry && <Button variant={monitor.canResume ? "secondary" : "primary"} onPress={onRetry}>Retry</Button>}
-        {snapshot.state === "succeeded" && monitor.denyReason === null && <Button variant="primary" onPress={onAgain}>Run again</Button>}
-        {snapshot.action !== "analyze" && snapshot.action !== "field" && <Button variant="secondary" onPress={onSettings}>Change settings</Button>}
+        {monitor.canResume && <Button variant="primary" onPress={onResume}>Continue</Button>}
+        {!withSetup && monitor.canRetry && <Button variant={monitor.canResume ? "secondary" : "primary"} onPress={onRetry}>Retry</Button>}
+        {!withSetup && snapshot.state === "succeeded" && monitor.denyReason === null && <Button variant="primary" onPress={onAgain}>Run again</Button>}
+        {!withSetup && snapshot.action !== "analyze" && snapshot.action !== "field" && <Button variant="secondary" onPress={onSettings}>Change settings</Button>}
         {onCompare && snapshot.validity === "accepted" && <Button variant="secondary" onPress={onCompare}>Compare</Button>}
       </div>
     </Panel>

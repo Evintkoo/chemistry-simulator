@@ -11,7 +11,7 @@ it("creates the project, the lattice and the draft, then opens the designer", ()
   const flow = tutorialFlow();
   const pid = projectDetail.id;
   expect(flow([])).toEqual({
-    effect: { call: "createProject", args: [{ name: expect.stringMatching(/^Crystal melting into a liquid, \d/), edition: "materials" }] },
+    effect: { call: "createProject", args: [{ name: "Crystal melting", edition: "materials" }] },
   });
   const second = flow([ok(projectDetail)]);
   if (!("effect" in second)) throw new Error("expected a call");

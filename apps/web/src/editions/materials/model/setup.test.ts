@@ -90,6 +90,15 @@ describe("structureFor", () => {
     expect(got).toEqual({ ok: true, value: lattice(5, 0.8) });
   });
 
+  it("rebuilds hand-edited atoms that are replaced with a lattice, even at the same count", () => {
+    const moved = lattice(4, 0.8);
+    moved.atoms.positions[0] = [0.1, 0.1, 0.1];
+    const hand = setupFromConfig(md(moved));
+    const replaced = { ...hand, hand: false };
+    expect(structureFor(hand, replaced)).toMatchObject({ ok: true });
+    expect(changesOf(hand, replaced)).toEqual({ atoms: "256, edited by hand" });
+  });
+
   it("refuses a density that is no number", () => {
     expect(structureFor(base, { ...base, density: "" })).toMatchObject({ ok: false });
   });

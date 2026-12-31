@@ -1,7 +1,7 @@
 // The H2 starter (decision Q2): a project, its structure and a recipe draft the user submits.
 import type { ProjectDetail, QuantumStructure, StructureRevision } from "@bstudio/contracts";
 import type { Flow } from "../../../app/flow.ts";
-import { EXAMPLES, projectName } from "../../../features/projects/model/examples.ts";
+import { EXAMPLES } from "../../../features/projects/model/examples.ts";
 import { BOHR_IN_ANGSTROM } from "./elements.ts";
 
 const hydrogen = EXAMPLES.find((e) => e.starterId === "h2")!;
@@ -34,7 +34,7 @@ export const starterFlow: Flow<{ to: string }> = (replies) => {
   if (failed && !failed.ok) return { error: failed.error };
   const [project, structure, draft] = replies.map((r) => (r.ok ? r.value : null));
   if (project === undefined) {
-    return { effect: { call: "createProject", args: [{ name: projectName(hydrogen, new Date()), edition: "quantum" }] } };
+    return { effect: { call: "createProject", args: [{ name: hydrogen.name, edition: "quantum" }] } };
   }
   const pid = (project as ProjectDetail).id;
   if (structure === undefined) {

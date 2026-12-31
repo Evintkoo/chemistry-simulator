@@ -12,6 +12,8 @@ export type StageParts = {
   readonly badge?: ReactNode;
   readonly transport?: ReactNode;
   readonly panel?: ReactNode;
+  /** The settings of the run, above the panels whatever the run is doing. */
+  readonly setup?: ReactNode;
   readonly captureRef?: MutableRefObject<(() => Promise<Blob>) | null>;
   /** The run was watched and has just ended. */
   readonly arrived?: boolean;
@@ -28,7 +30,9 @@ export function RunStage({ label, parts }: { readonly label: string; readonly pa
         ...(parts.badge ? { topRight: parts.badge } : {}),
       }}
       transport={parts.transport}
-      panel={parts.panel && <div className="live-panels" {...(parts.arrived ? { "data-arrived": "" } : {})}>{parts.panel}</div>}
+      panel={(parts.setup || parts.panel) && (
+        <div className="live-panels" {...(parts.arrived ? { "data-arrived": "" } : {})}>{parts.setup}{parts.panel}</div>
+      )}
       panelLabel="About this run"
     />
   );

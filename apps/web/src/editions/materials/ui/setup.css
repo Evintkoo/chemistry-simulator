@@ -1,0 +1,9 @@
+.setup-fields { display: flex; flex-direction: column; gap: var(--space-3); }
+.setup-note { margin: 0; color: var(--ink-muted); font-size: var(--type-1); }
+.setup-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-2, 8px); font-size: var(--type-1); }
+.setup-actions { display: flex; flex-direction: column; gap: var(--space-2); position: sticky; bottom: 0; z-index: 1;
+  padding: var(--space-2) 0; background: var(--canvas); }
+.setup-fields details > summary { min-height: 32px; cursor: pointer; font-weight: 600; }
+.setup-fields details > div { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
+@media (pointer: coarse) { .setup-fields details > summary { min-height: 44px; } }

@@ -4,7 +4,7 @@ import type { Result } from "@bstudio/domain-core";
 import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, JobResponse, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
 import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, RunStatus, Spinner } from "@bstudio/ui";
 import { Tabs } from "radix-ui";
-import { ResultsTable, ScientificChart } from "@bstudio/ui-science";
+import { ResultsTable, ScientificChart, type StageData } from "@bstudio/ui-science";
 import { sendOnce, type ApiError, type StreamView } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
 import { download, figureName } from "../../app/editionKit.ts";
@@ -23,7 +23,8 @@ import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
 import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
 import { reducedUnits } from "../../features/live/model/units.ts";
 import { LiveStage } from "../../features/live/ui/LiveStage.tsx";
-import { RunStage, type StageParts } from "../../features/live/ui/RunStage.tsx";
+import { type StageParts } from "../../features/live/ui/RunStage.tsx";
+import { useStageHost } from "../../features/live/ui/StageHost.tsx";
 import { KeyNumbers, VerdictPanel } from "../../features/live/ui/ResultPanels.tsx";
 import "./run.css";
 import { seriesToTable, toMetricRows, toMonitorProps, validityOf } from "../../features/results/model/viewModels.ts";
@@ -175,22 +176,26 @@ type Props = {
   readonly view: string;
   readonly module: EditionModule | undefined;
   onView(id: string): void;
-  onNavigate(to: string): void;
+  onNavigate(to: string, options?: { replace: boolean }): void;
   /** Opens the comparison with this run chosen. */
   onCompare?(): void;
 };
 
-export function RunRoute({ edition, attemptId, view, module, onView, onNavigate, onCompare }: Props) {
+export function RunRoute({ edition, attemptId: asked, view, module, onView, onNavigate, onCompare }: Props) {
   const api = useApi();
   const action = useAction();
   const exporter = useExport(api);
   const [intents] = useState(() => new Map<string, string>());
   const attempt = useQuery({
-    ...attemptQuery(api, attemptId),
+    ...attemptQuery(api, asked),
     // What a queued run waits for changes without an event of its own.
     refetchInterval: (query) => (query.state.data?.state === "queued" ? 2000 : false),
   });
   const stream = useAttemptStream(api, attempt.data);
+  // While another run is being read the one on screen stays, so that nothing blinks or jumps.
+  const attemptId = stream?.snapshot.id ?? asked;
+  const host = useStageHost();
+  const [preview, setPreview] = useState<{ run: string; data: StageData } | null>(null);
   const artifacts = useQuery({
     ...artifactsQuery(api, attemptId, stream?.snapshot.state ?? ""),
     enabled: stream !== null,
@@ -226,31 +231,38 @@ export function RunRoute({ edition, attemptId, view, module, onView, onNavigate,
     onRetry: () => follow("retryAttempt"),
     onResume: () => follow("resumeAttempt"),
   };
+  const setup = module?.setup?.(snapshot, {
+    onPreview: (data) => setPreview(data ? { run: attemptId, data } : null),
+    onRun: (id) => onNavigate(`/${edition}/runs/${id}`, { replace: true }),
+  }) ?? null;
+  const publish = host.publish(`${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`);
+  const show = (parts: StageParts) => publish({ ...parts, setup });
   const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused, pictured: live.pictured });
   const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
   const ended = (parts: StageParts) => (
-    <RunStage label={label} parts={{ ...parts, arrived: live.history.frames.length > 0, panel: (
+    show({ ...parts, arrived: live.history.frames.length > 0, panel: (
       <>
-        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onAgain={runAgain} onCompare={onCompare}
+        <VerdictPanel snapshot={snapshot} monitor={monitor} {...actions} onAgain={runAgain} onCompare={onCompare} withSetup={setup !== null}
           onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
         <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
         {parts.panel}
         {edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}
       </>
-    ) }} />
+    ) })
   );
   const stage = phase === "replay" || phase === "failed"
     ? (phase === "replay" && module?.replay?.(snapshot, { autoPlay: replayStartsItself(live.seen), last: live.frame, show: ended }))
       || ended({ data: live.frame ? { kind: "frame", frame: live.frame } : null,
         empty: phase === "failed" ? "The run failed, so there is no picture." : "This run has no picture. Its results are below." })
-    : <LiveStage label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} start={start} onCancel={actions.onCancel}
+    : <LiveStage show={show} label={label} snapshot={snapshot} phase={phase} live={live} monitor={monitor} start={start} onCancel={actions.onCancel}
       queue={{
         waiting: attempt.data?.waitingFor,
         onFullSpeed: () => freeSlot((id) => api.setLiveControl(id, { paused: false, stepsPerSecond: 0 })),
         onCancel: () => freeSlot((id) => api.cancelAttempt(id)),
       }} />;
   return (
-    <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView} stage={stage}
+    <RunView stream={stream} artifacts={artifacts.data ?? null} view={view} onView={onView}
+      stage={<>{stage}{host.stage(preview?.run === attemptId ? { data: preview.data, badge: <span className="live-badge" role="status">Preview, not calculated</span> } : null)}</>}
       artifactHref={(id, offset, count) => api.artifactDataUrl(id, offset, count)}
       extraViews={module?.views(snapshot, { series, warnings, connectivity }) ?? []}
       actionError={action.error ?? live.error ?? ((attempt.error ?? artifacts.error) as ApiError | null)} exportState={exporter}

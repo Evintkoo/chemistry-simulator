@@ -1,5 +1,5 @@
 // A run while it is calculating: the newest frame, its numbers over it, live charts beside it and the transport.
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Button, Panel, StatTile, TransportBar } from "@bstudio/ui";
 import type { StageData } from "@bstudio/ui-science";
 import type { AttemptSnapshot } from "@bstudio/contracts";
@@ -12,7 +12,7 @@ import type { StagePhase } from "../model/runStage.ts";
 import { speedChoices, speedWords } from "../model/transport.ts";
 import { reducedUnits } from "../model/units.ts";
 import { LiveChart } from "./LiveChart.tsx";
-import { RunStage } from "./RunStage.tsx";
+import { RunStage, type StageParts } from "./RunStage.tsx";
 import { WaitingPanel } from "./WaitingPanel.tsx";
 import "./live.css";
 
@@ -52,9 +52,11 @@ type Props = {
   /** What a queued run waits for, with its panel's actions. */
   readonly queue?: Parameters<typeof WaitingPanel>[0] | undefined;
   onCancel(): void;
+  /** Where the parts go; by default this draws its own stage. */
+  readonly show?: ((parts: StageParts) => ReactNode) | undefined;
 };
 
-export function LiveStage({ label, snapshot, phase, live, monitor, start = null, queue, onCancel }: Props) {
+export function LiveStage({ label, snapshot, phase, live, monitor, start = null, queue, onCancel, show }: Props) {
   const { frame, history, control } = live;
   const newest = history.frames.at(-1);
   // Nothing runs yet, so there is nothing to pace.
@@ -73,8 +75,7 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
   const unreachable = live.watch === "failed" && !frame;
   const data = useMemo(() => (frame ? { kind: "frame" as const, frame } : start), [frame, start]);
   const word = live.watch === "reconnecting" ? "Reconnecting…" : live.watch === "ended" ? BADGE.ending : BADGE[phase];
-  return (
-    <RunStage label={label} parts={{
+  const parts: StageParts = {
       data,
       empty: unreachable ? WAITING.working : WAITING[phase],
       readouts,
@@ -120,6 +121,6 @@ export function LiveStage({ label, snapshot, phase, live, monitor, start = null,
           </Panel>
         </>
       ),
-    }} />
-  );
+  };
+  return show ? show(parts) : <RunStage label={label} parts={parts} />;
 }

@@ -1,15 +1,11 @@
 import type { StructureEditorProps } from "@bstudio/contracts";
 import { Button, SaveState } from "@bstudio/ui";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, useMemo } from "react";
 import { SimulationStage } from "../stage/SimulationStage.tsx";
 import type { StageData } from "../stage/types.ts";
-import { Viewport } from "../viewer/Viewport.tsx";
 import { GeometryTable } from "./GeometryTable.tsx";
 
-const hasWebgl2 = () => document.createElement("canvas").getContext("webgl2") !== null;
-
 export function StructureEditor(p: StructureEditorProps) {
-  const [webgl] = useState(hasWebgl2);
   const data = useMemo<StageData>(
     () => ({ kind: "structure", atoms: p.scene.atoms, cell: p.scene.cell, unit: p.scene.unit }),
     [p.scene],
@@ -43,28 +39,17 @@ export function StructureEditor(p: StructureEditorProps) {
       <div className="ui-split-box">
         <div className="ui-split">
           <div>
-            {webgl ? (
-              <SimulationStage
-                label={p.label}
-                data={data}
-                height="clamp(320px, 65vh, 720px)"
-                selectedIds={p.selectedIds}
-                onSelect={p.onSelect}
-                pickOne
-                still
-                {...(p.onRendered === undefined ? {} : { onRendered: p.onRendered })}
-                {...(p.captureRef === undefined ? {} : { captureRef: p.captureRef })}
-              />
-            ) : (
-              // Without 3D graphics: the projection, its own message and a table to read.
-              <Viewport
-                label={p.label}
-                scene={p.scene}
-                selectedIds={p.selectedIds}
-                onSelect={p.onSelect}
-                {...(p.captureRef === undefined ? {} : { captureRef: p.captureRef })}
-              />
-            )}
+            <SimulationStage
+              label={p.label}
+              data={data}
+              height="clamp(320px, 65vh, 720px)"
+              selectedIds={p.selectedIds}
+              onSelect={p.onSelect}
+              pickOne
+              still
+              {...(p.onRendered === undefined ? {} : { onRendered: p.onRendered })}
+              {...(p.captureRef === undefined ? {} : { captureRef: p.captureRef })}
+            />
           </div>
           <div>
             <GeometryTable

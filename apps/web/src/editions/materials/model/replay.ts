@@ -8,7 +8,7 @@ export type Stored = {
   /** The step of each stored frame. */
   readonly steps: ArrayLike<number> | null;
   /** Speed of every atom in every frame, [frames, atoms] flattened, and its range over the whole run. */
-  readonly speeds: { readonly values: ArrayLike<number> & { subarray(from: number, to: number): ArrayLike<number> };
+  readonly speeds: { readonly values: Float32Array | Float64Array;
     readonly atoms: number; readonly range: readonly [number, number] } | null;
 };
 
@@ -36,7 +36,7 @@ export function storedFlow(list: ArtifactListResponse): Flow<Stored> {
     if (next) return { effect: { call: "rows", args: [next, 0, next.shape![0]] } };
     const value = (a: (typeof wanted)[number] | undefined) => {
       const reply = a ? replies[wanted.indexOf(a)] : undefined;
-      return reply?.ok ? (reply.value as Float64Array) : null;
+      return reply?.ok ? (reply.value as Float32Array | Float64Array) : null;
     };
     const summary = list.manifest?.summary as { thermo_columns?: string[]; trace_columns?: string[] } | undefined;
     const columns = curves?.name === "thermo.bsar" ? summary?.thermo_columns : summary?.trace_columns;
@@ -44,7 +44,7 @@ export function storedFlow(list: ArtifactListResponse): Flow<Stored> {
     const fast = value(speeds);
     return {
       done: {
-        curves: rows && columns ? thermoTable(columns, rows) : null,
+        curves: rows && columns ? thermoTable(columns, rows as Float64Array) : null,
         steps: value(steps),
         speeds: fast ? { values: fast, atoms: speeds!.shape![1]!, range: rangeOf(fast) } : null,
       },

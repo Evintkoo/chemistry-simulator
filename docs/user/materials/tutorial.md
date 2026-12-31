@@ -1,18 +1,18 @@
 # Materials tutorial
 
-The tutorial takes under ten minutes and needs no command line. Every step can be done with the keyboard. The same steps are listed on the Reference page of the materials edition.
+The tutorial takes under ten minutes and needs no command line. Every step can be done with the keyboard. The same steps are listed under Help, Reference checks, Atoms in a box.
 
 ## Create the starter project
 
-On the Start page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a project with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.
+On the Home page, press Set up on the crystal card, “Crystal melting into a liquid”. It creates a simulation with a face-centred cubic lattice of 256 atoms at density 0.8 and opens the designer.
 
 ## Check the structure
 
-Open the structure page of the project (Start, Open, Structure). The cell and the positions of all 256 atoms are listed in units of σ.
+Open the atoms of the simulation (My simulations, the simulation’s name, Atoms). The cell and the positions of all 256 atoms are listed in units of σ.
 
 ## Run the simulation
 
-On the designer page (the project's New experiment link) keep the values and choose Run live. The atoms move while the engine calculates; you can pause or change the speed.
+On the setup page (the simulation’s Set up a run link) keep the values and choose Run live. The atoms move while the engine calculates; you can pause or change the speed.
 
 ## Scrub the trajectory
 

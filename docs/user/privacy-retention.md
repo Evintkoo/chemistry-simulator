@@ -5,13 +5,13 @@
 - There is no login: anyone who can use your computer, or Docker on it, can read the data.
 - Logs hold identifiers, codes, counts and timings, never structures, coordinates, names or file names. They are capped
   at three files of 10 MiB per service.
-- The diagnostics download (Settings) lists the chosen runs' ids, states, error codes, run times and engine versions.
+- The diagnostics download (Preferences) lists the chosen runs' ids, states, error codes, run times and engine versions.
   It is saved to your computer; nothing is sent.
 
 ## Deleting
 
-Deleting a project hides it at once and cancels its queued and running runs. For 30 days you can restore it from the
-start page. After that its records are purged, and files no other run uses are removed.
+Deleting a simulation hides it at once and stops its queued and running runs. For 30 days you can restore it from the
+My simulations page (Show: Deleted). After that its records are purged, and files no other run uses are removed.
 
 **Backups keep deleted data** until you delete them yourself:
 

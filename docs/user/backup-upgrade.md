@@ -1,6 +1,6 @@
 # Backup, restore, upgrade and undo
 
-Projects, runs and uploaded files live in Docker volumes on your computer. Backups are stored in another volume on the
+Simulations, runs and uploaded files live in Docker volumes on your computer. Backups are stored in another volume on the
 same disk, so **copy them out** if you want to survive a lost disk. `docker compose down -v` erases both.
 
 ## Back up
@@ -64,7 +64,7 @@ When the new version needs to change the database, a `pre_upgrade` backup is mad
 are already missing or damaged, the upgrade goes on and `docker compose logs preflight` shows a WARNING with the list;
 repair as above with an earlier complete backup. If the backup
 fails, nothing is changed and the app does not start (see [troubleshooting](troubleshooting.md), backup_failed). Runs
-in progress during an upgrade are marked interrupted; retry them.
+in progress during an upgrade are marked Stopped early; choose Run again.
 
 ## Undo an upgrade
 

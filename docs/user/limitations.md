@@ -4,7 +4,7 @@
 
 | Limit | Value |
 |---|---|
-| atoms in a materials structure | 32,768 |
+| atoms in a box | 32,768 |
 | atoms in a molecule | 64 |
 | basis size | 64 atomic orbitals |
 | elements in a molecule | H to Ne |
@@ -32,12 +32,12 @@
 - Gas phase, fixed nuclei, nonrelativistic.
 - Restricted Hartree-Fock only, closed shells only, without electron correlation.
 - Bases `sto-3g` and `6-31g`.
-- No gradients, geometry optimisation or excited states.
+- No gradients, optimisation of molecules or excited states.
 
 ## The platform
 
 - One local user, no login. Do not expose the port to a network.
 - Windows and Linux are not tested on real hardware.
-- A run interrupted by a restart or an upgrade is not continued; retry it. Only a cancelled materials run with a
-  checkpoint can be resumed.
+- A run interrupted by a restart or an upgrade is not continued; choose Run again. Only a stopped box run with a
+  checkpoint offers Continue.
 - Builds from the same source have not been shown to give identical bytes.

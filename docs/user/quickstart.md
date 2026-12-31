@@ -22,9 +22,9 @@ Then open <http://localhost:8080>.
 
 ## A first run
 
-1. On the start page, open a starter of either edition.
-2. Submit the run and watch it on its run page. The queue page lists all runs.
-3. Read the result. A value is a result only when the run is marked accepted; partial and nonconverged runs are
+1. On the Home page, press **Run live** on an example.
+2. Watch it on its run page. My simulations lists every simulation and its runs.
+3. Read the result. A value is a result only when the run is marked Accepted; Partial and Not converged runs are
    labelled.
 4. Export the run as a ZIP (see [export and replay](export-replay.md)).
 
@@ -46,7 +46,7 @@ BSTUDIO_PORT=8090 docker compose up -d
 
 To keep it, put `BSTUDIO_PORT=8090` in a file named `.env` next to `compose.yaml`.
 
-## Settings
+## Environment variables
 
 | Variable | Default | Meaning |
 |---|---|---|

@@ -26,4 +26,4 @@ A changed `config.json` no longer matches the digest in the request, and the wor
 
 ## Repeat
 
-Submitting the same recipe again gives the same `config_sha256` and, with the same worker, the same summary values. Any change of a setting, such as the time step, gives another `config_sha256`.
+Running the same setup again gives the same `config_sha256` and, with the same worker, the same summary values. Any change of the setup, such as the time step, gives another `config_sha256`.

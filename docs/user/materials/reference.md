@@ -9,8 +9,8 @@ The Reference page shows the verification results loaded into the server: for ea
 
 ## Two particles
 
-The page offers `two-particle.extxyz` and `two-particle.json`. Import the structure, then run the relaxation the JSON file describes. Two Lennard-Jones atoms with a truncated cutoff of 2.5 settle at a separation of 2^(1/6) σ with a potential energy of -ε.
+The page offers `two-particle.extxyz` and `two-particle.json`. Import the atoms, then run the relaxation the JSON file describes. Two Lennard-Jones atoms with a truncated cutoff of 2.5 settle at a separation of 2^(1/6) σ with a potential energy of -ε.
 
 ## Starter inputs
 
-`starter-nve.json` and `starter-mc.json` are the settings of the 256-atom tutorial.
+`starter-nve.json` and `starter-mc.json` are the setups of the 256-atom tutorial.

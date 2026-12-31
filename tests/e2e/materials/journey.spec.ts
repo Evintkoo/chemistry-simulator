@@ -52,13 +52,13 @@ test("T-M-S14 the tutorial by keyboard alone", async ({ page }) => {
   await activate(page, "button", "Start tutorial");
   await page.waitForURL(/\/experiments\/new/);
 
-  await activate(page, "link", "Start");
-  await activate(page, "button", /^Crystal melting into a liquid, /);
-  await activate(page, "link", "Structure");
+  await activate(page, "link", "My simulations");
+  await activate(page, "link", /^Crystal melting( \d+)?$/);
+  await activate(page, "link", "Atoms");
   await expect(page.getByTestId("atom-count")).toHaveAttribute("data-value", "256");
 
   await page.goBack();
-  await activate(page, "link", "New experiment");
+  await activate(page, "link", "Set up a run");
   await activate(page, "button", "Run live");
   await page.waitForURL(/\/materials\/runs\//);
   await waitForState(page, "succeeded", 600_000);

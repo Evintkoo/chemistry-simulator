@@ -32,7 +32,7 @@ it("picks ammonia and runs it as a new molecule of the same settings", async () 
   const app = await renderApp(<RunSetup run={run} onPreview={(d) => shown.push(d?.kind ?? null)} onRun={(id) => went.push(id)} />, {
     "GET /api/v1/capabilities": [{ status: 200, json: withNitrogen }],
     [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config } }],
-    [`GET /api/v1/projects/${project}`]: [{ status: 200, json: { ...projectDetail, name: "Water" } }],
+    [`GET /api/v1/projects/${project}`]: [{ status: 200, json: { ...projectDetail, name: "Water", rowVersion: 1 } }],
     ["GET /api/v1/projects"]: [{ status: 200, json: { items: [], nextCursor: null } }],
     [`PATCH /api/v1/projects/${project}`]: [{ status: 200, json: { ...projectDetail, name: "Ammonia" } }],
     [`POST /api/v1/projects/${project}/structures`]: [{ status: 201, json: structureRevision }],

@@ -1,17 +1,28 @@
 import { expect, it } from "vitest";
-import { moleculeOf } from "./molecules.ts";
-import { newName, runLine } from "./naming.ts";
+import { moleculeOf, withBond } from "./molecules.ts";
+import { newName, runLine, untouched } from "./naming.ts";
+
+const water = moleculeOf("water");
 
 it("renames only a simulation that still has a name the app gave it", () => {
-  for (const given of ["Water", "Water 3", "Molecule", "Molecule 2", "Hydrogen molecule", "Methane"]) {
-    expect(newName(given, moleculeOf("ammonia"))).toBe("Ammonia");
+  for (const given of ["Water", "Water 3", "Molecule", "Molecule 2", "Methane"]) {
+    expect(newName(given, water, moleculeOf("ammonia"))).toBe("Ammonia");
   }
-  for (const typed of ["My water", "Water test", "water", "Run 4"]) expect(newName(typed, moleculeOf("ammonia"))).toBeNull();
+  for (const typed of ["My water", "Water test", "water", "Run 4"]) expect(newName(typed, water, moleculeOf("ammonia"))).toBeNull();
 });
 
-it("keeps the name when it already says the molecule, or the molecule has none", () => {
-  expect(newName("Water 2", moleculeOf("water"))).toBeNull();
-  expect(newName("Water", { ...moleculeOf("water"), charge: 2 })).toBeNull();
+it("keeps the name while the molecule is the same, whatever its bond length", () => {
+  expect(newName("Hydrogen molecule", moleculeOf("h2"), withBond(moleculeOf("h2"), 1.2))).toBeNull();
+  expect(newName("Water 2", water, moleculeOf("water"))).toBeNull();
+  expect(newName("Water", water, { ...moleculeOf("water"), charge: 2 })).toBeNull();
+});
+
+it("leaves alone a simulation that somebody has renamed or archived", () => {
+  expect(untouched(1, null)).toBe(true);
+  // The app's own earlier rename left this version.
+  expect(untouched(2, 2)).toBe(true);
+  expect(untouched(2, null)).toBe(false);
+  expect(untouched(3, 2)).toBe(false);
 });
 
 it("says which molecule a run calculated and in how much detail", () => {

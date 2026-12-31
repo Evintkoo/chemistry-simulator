@@ -73,7 +73,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
       }))),
       (job) => {
         setEdited(null);
-        if (newStructure) void renameForMolecule(api, run.projectId, newStructure as QuantumStructure).finally(() => onRun(job.id));
+        if (newStructure) void renameForMolecule(api, run.projectId, base.structure, newStructure as QuantumStructure).finally(() => onRun(job.id));
         else onRun(job.id);
       },
     );

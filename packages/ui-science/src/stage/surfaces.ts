@@ -10,8 +10,8 @@ export function surfaceLevels(signed: boolean, iso: number | null): readonly Lev
   if (signed) {
     const at = iso ?? 0.05;
     return [
-      { iso: at, negate: false, color: "#F59A4A", opacity: 0.3, label: `Orbital, positive phase, ${at} per bohr^1.5` },
-      { iso: at, negate: true, color: "#4FA8F0", opacity: 0.3, label: `Orbital, negative phase, ${at} per bohr^1.5` },
+      { iso: at, negate: false, color: "#F59A4A", opacity: 0.3, label: `Orbital, positive phase, amplitude ${at} bohr⁻³ᐟ²` },
+      { iso: at, negate: true, color: "#4FA8F0", opacity: 0.3, label: `Orbital, negative phase, amplitude ${at} bohr⁻³ᐟ²` },
     ];
   }
   if (iso !== null) return [{ iso, negate: false, color: "#5CC8F5", opacity: 0.24, label: density(iso) }];

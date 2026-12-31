@@ -84,7 +84,7 @@ export class Pipeline {
     blur: pass(BLUR_FRAGMENT, { uDepth: u(null), uProjection: u(new Matrix4()), uInput: u(null), uStep: u(new Vector2()), uRadius: this.light["uRadius"]! }),
     light: pass(LIGHT_FRAGMENT, this.light),
     cloud: pass(CLOUD_FRAGMENT, this.cloud),
-    copy: pass(COPY_FRAGMENT, { uInput: u(null) }, true),
+    copy: pass(COPY_FRAGMENT, { uInput: u(null), uSpread: u(1) }, true),
     bright: pass(BRIGHT_FRAGMENT, { uInput: u(null), uStep: u(new Vector2()) }),
     spread: pass(GLOW_FRAGMENT, { uInput: u(null), uStep: u(new Vector2()) }),
     focus: pass(FOCUS_FRAGMENT, this.focus),
@@ -192,7 +192,8 @@ export class Pipeline {
 
     if (o.cloud) {
       this.full("cloud", this.cloudTarget);
-      this.full("copy", this.scene, { uInput: this.cloudTarget.texture }, false);
+      const spread = this.cloud["uSigned"]!.value === true ? 0.5 : 1;
+      this.full("copy", this.scene, { uInput: this.cloudTarget.texture, uSpread: spread }, false);
     }
     this.draw(this.over, camera, this.scene, false);
 
@@ -208,7 +209,7 @@ export class Pipeline {
     if (q.focus && o.focus !== null) {
       this.focus["uFocus"]!.value = o.focus.distance;
       this.focus["uRange"]!.value = o.focus.range;
-      this.focus["uAperture"]!.value = h * 0.0042;
+      this.focus["uAperture"]!.value = h * 0.0065;
       (this.focus["uSize"]!.value as Vector2).set(w, h);
       this.full("focus", this.focused, { uInput: input });
       input = this.focused.texture;

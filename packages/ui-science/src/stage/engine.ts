@@ -11,6 +11,7 @@ import { easeRange, type Range, scalarRange, writeColor } from "./colormap.ts";
 import { bondGeometry, sphereGeometry } from "./geometry.ts";
 import { albedoFor, LIGHT, material, type Material } from "./look.ts";
 import { pickAtom, separation } from "./measure.ts";
+import { openness } from "./openness.ts";
 import { extent, type Model, outline } from "./model.ts";
 import { frameInterval, glideTime, moveAtoms, planMotion } from "./motion.ts";
 import { MAX_FLOOR_BALLS, Pipeline } from "./pipeline.ts";
@@ -97,6 +98,7 @@ export class StageEngine {
   private from = new Float32Array(0);
   private delta = new Float32Array(0);
   private movedAt = 0;
+  private shadedAt = 0;
   private duration = 0;
   private interval = 0;
   private arrivedAt = 0;
@@ -135,7 +137,7 @@ export class StageEngine {
     };
     const shared = { size: this.pipeline.size, fog: this.pipeline.fog };
     this.cloud = new Cloud(this.pipeline.cloud);
-    this.cell = new Ribbons(this.pipeline.over, shared, { color: [0.24, 0.33, 0.62], depthTest: true, fade: 0.78 });
+    this.cell = new Ribbons(this.pipeline.over, shared, { color: [0.2, 0.28, 0.52], depthTest: true, fade: 0.92 });
     this.trail = new Ribbons(this.pipeline.over, shared, { color: [0.75, 0.85, 1.0], depthTest: true, fade: 0.5 });
     this.lines = new Ribbons(this.pipeline.over, shared, { color: [1.2, 0.75, 0.08], depthTest: false, fade: 0 });
     canvas.addEventListener("webglcontextlost", this.lost);
@@ -175,7 +177,7 @@ export class StageEngine {
     this.pipeline.level = this.level;
     this.pipeline.setSize(width, height, ratio);
     const scale = this.pipeline.size.value.x / width;
-    this.cell.width = 0.9 * scale;
+    this.cell.width = 0.6 * scale;
     this.trail.width = 2.2 * scale;
     this.lines.width = 1.8 * scale;
   }
@@ -221,6 +223,7 @@ export class StageEngine {
     this.buildBonds(model);
     this.paint(mode);
     this.uploadPositions();
+    this.shadeCrowd(model, now, !same);
     this.applyField(now);
     this.invalidate();
   }
@@ -232,7 +235,7 @@ export class StageEngine {
     const { points, pad } = outline(this.model);
     this.radius = radius;
     this.center.set(...center);
-    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 1);
+    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 0.88);
     this.fitted = this.camera.distance;
     this.applyFloor();
     this.invalidate();
@@ -408,7 +411,7 @@ export class StageEngine {
       light,
       cloud: this.cloud.shown,
       // Sharp everywhere while something is picked or measured.
-      focus: this.selected.size === 0 ? { distance: d, range: this.radius * 0.6 } : null,
+      focus: this.selected.size === 0 ? { distance: d - this.radius * 0.3, range: this.radius * 0.4 } : null,
     });
     this.frames += 1;
     this.options.onDraw?.();
@@ -452,7 +455,7 @@ export class StageEngine {
         (bits & 1) * model.edges![0][d]! + ((bits >> 1) & 1) * model.edges![1][d]! + ((bits >> 2) & 1) * model.edges![2][d]!);
       for (let bits = 0; bits < 8; bits += 1) {
         for (const axis of [1, 2, 4]) {
-          if ((bits & axis) === 0) segments.push({ from: corner(bits), to: corner(bits | axis), alpha: [0.65, 0.65] });
+          if ((bits & axis) === 0) segments.push({ from: corner(bits), to: corner(bits | axis), alpha: [0.6, 0.6] });
         }
       }
     }
@@ -509,6 +512,16 @@ export class StageEngine {
     light["uFloorY"]!.value = lowest - (model.unit === "bohr" ? 2.2 : 1.2);
     (light["uFloorCenter"]!.value as Vector3).copy(this.center);
     light["uFloorExtent"]!.value = this.radius * 2.4;
+  }
+
+  /** Darkens the inside of a crowd. Large ones are looked at a few times a second, which is enough. */
+  private shadeCrowd(model: Model, now: number, fresh: boolean): void {
+    const attribute = this.spheres?.[0].geometry.getAttribute("iOpen") as InstancedBufferAttribute | undefined;
+    if (attribute === undefined || model.box === null) return;
+    if (!fresh && model.count > 2000 && now - this.shadedAt < 250) return;
+    this.shadedAt = now;
+    openness(model.positions, model.radius, attribute.array as Float32Array);
+    attribute.needsUpdate = true;
   }
 
   private uploadPositions(): void {

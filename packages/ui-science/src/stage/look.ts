@@ -14,19 +14,22 @@ const unit = (v: V): V => {
 /** All directions are relative to the camera: the studio turns with it. */
 export const LIGHT = {
   key: unit([-0.5, 0.7, 0.5]),
-  keyColor: [1.34, 1.29, 1.22] as V,
-  wrap: 0.16,
+  keyColor: [1.75, 1.67, 1.56] as V,
+  wrap: 0.12,
   fill: unit([0.75, 0.05, 0.66]),
-  fillColor: [0.14, 0.17, 0.24] as V,
-  sky: [0.31, 0.35, 0.44] as V,
-  ground: [0.085, 0.072, 0.064] as V,
+  fillColor: [0.05, 0.065, 0.1] as V,
+  sky: [0.21, 0.24, 0.31] as V,
+  ground: [0.05, 0.044, 0.042] as V,
+  /** A weak cool light from behind that parts silhouettes from what lies behind them. */
+  rim: unit([0.6, 0.45, -0.66]),
+  rimColor: [0.2, 0.36, 0.7] as V,
 };
 
 /** A soft box of the studio, seen in reflections. */
 type Box = { dir: V; half: readonly [number, number]; radiance: V };
 export const BOXES: readonly Box[] = [
-  { dir: LIGHT.key, half: [0.3, 0.2], radiance: [4.6, 4.4, 4.15] },
-  { dir: unit([0.92, 0.05, 0.38]), half: [0.1, 0.55], radiance: [1.1, 1.25, 1.55] },
+  { dir: LIGHT.key, half: [0.55, 0.42], radiance: [1.7, 1.62, 1.52] },
+  { dir: unit([0.92, 0.05, 0.38]), half: [0.1, 0.55], radiance: [0.55, 0.65, 0.85] },
   { dir: unit([0.15, 0.82, -0.55]), half: [0.55, 0.2], radiance: [0.9, 1.0, 1.25] },
 ];
 
@@ -36,12 +39,12 @@ const METALS = new Set([3, 4, 11, 12, 13]);
 
 /** By atomic number; 0 is a particle of a model without chemistry. */
 export function material(z: number): Material {
-  if (METALS.has(z)) return { roughness: 0.34, metalness: 0.45 };
-  if (z === 1) return { roughness: 0.42, metalness: 0 };
-  if (z === 6) return { roughness: 0.48, metalness: 0 };
-  // Noble gases and the particles that model them are smooth.
-  if (z === 2 || z === 10 || z === 18) return { roughness: 0.28, metalness: 0 };
-  return { roughness: 0.36, metalness: 0 };
+  if (METALS.has(z)) return { roughness: 0.4, metalness: 0.45 };
+  if (z === 1) return { roughness: 0.54, metalness: 0 };
+  if (z === 6) return { roughness: 0.58, metalness: 0 };
+  // Noble gases and the particles that model them are a little smoother.
+  if (z === 2 || z === 10 || z === 18) return { roughness: 0.46, metalness: 0 };
+  return { roughness: 0.5, metalness: 0 };
 }
 
 const vec3 = (v: V) => `vec3(${v.map((x) => x.toFixed(5)).join(",")})`;
@@ -55,6 +58,8 @@ const vec3 FILL = ${vec3(LIGHT.fill)};
 const vec3 FILL_COLOR = ${vec3(LIGHT.fillColor)};
 const vec3 SKY = ${vec3(LIGHT.sky)};
 const vec3 GROUND = ${vec3(LIGHT.ground)};
+const vec3 RIM = ${vec3(LIGHT.rim)};
+const vec3 RIM_COLOR = ${vec3(LIGHT.rimColor)};
 
 /* One soft box: a rectangle on the sky, blurred by the roughness. Its energy stays the same. */
 float softbox(vec3 r, vec3 dir, vec2 half_, float roughness) {
@@ -103,17 +108,8 @@ vec3 surface(vec3 albedo, float roughness, float metalness, vec3 n, vec3 v, floa
   color += diffuse * albedo * terminator * 0.16 * mix(0.4, 1.0, shadow) * ao;
   float occluded = clamp(ao * ao + 0.15 * ao, 0.0, 1.0);
   color += studio(reflect(-v, n), roughness, shadow) * reflected * occluded;
-  // The key light itself as a glint (GGX), on top of its soft box.
-  if (nl > 0.0) {
-    vec3 h = normalize(KEY + v);
-    float nh = max(dot(n, h), 0.0);
-    float a2 = pow(roughness, 4.0);
-    float d = a2 / pow(nh * nh * (a2 - 1.0) + 1.0, 2.0);
-    float k = roughness * roughness * 0.5;
-    float visible = 0.25 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k));
-    vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
-    color += KEY_COLOR * f * (d * visible * nl * shadow);
-  }
+  float behind = smoothstep(-0.3, 0.7, dot(n, RIM));
+  color += RIM_COLOR * pow(1.0 - nv, 3.0) * behind * mix(vec3(0.35), albedo, 0.65) * ao;
   return color;
 }
 
@@ -173,20 +169,12 @@ function facing(albedo: V, m: Material): Rgb {
   // Seen head on the ball mirrors straight back at the camera, where the studio has no box.
   const sky = smooth(-0.7, 0.8, 0);
   const f0 = albedo.map((c) => 0.04 + (c - 0.04) * m.metalness);
-  // The key light's glint, seen off its peak.
-  const h = unit([LIGHT.key[0], LIGHT.key[1], LIGHT.key[2] + 1]);
-  const a2 = m.roughness ** 4;
-  const ggx = a2 / (h[2] * h[2] * (a2 - 1) + 1) ** 2;
-  const k = (m.roughness * m.roughness) / 2;
-  const geometry = 0.25 / (1 * (nl * (1 - k) + k));
-  const schlick = (1 - h[2]) ** 5;
   return [0, 1, 2].map((d) => {
     const reflected = f0[d]! * ab[0] + Math.min(Math.max(50 * f0[1]!, 0), 1) * ab[1];
     const diffuse = albedo[d]! * (1 - m.metalness) * (1 - reflected);
     const irradiance = (LIGHT.ground[d]! + LIGHT.sky[d]!) / 2 + LIGHT.fillColor[d]! * fill;
     const env = LIGHT.ground[d]! * 0.5 * (1 - sky) + LIGHT.sky[d]! * 0.75 * sky;
-    const glint = LIGHT.keyColor[d]! * (f0[d]! + (1 - f0[d]!) * schlick) * ggx * geometry * nl;
-    return diffuse * (irradiance + LIGHT.keyColor[d]! * wrapped) + diffuse * albedo[d]! * terminator * 0.16 + env * reflected + glint;
+    return diffuse * (irradiance + LIGHT.keyColor[d]! * wrapped) + diffuse * albedo[d]! * terminator * 0.16 + env * reflected;
   }) as Rgb;
 }
 

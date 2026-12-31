@@ -15,11 +15,18 @@ function instanced(base: BufferGeometry, count: number, attributes: Record<strin
   return geometry;
 }
 
+/** Every atom in the open, until a crowd says otherwise. */
+function openStart(count: number): Float32Array {
+  const open = new Float32Array(4 * count);
+  for (let i = 0; i < count; i += 1) open[4 * i + 3] = 1;
+  return open;
+}
+
 export const sphereGeometry = (count: number, a: {
   positions: Float32Array; colors: Float32Array; radius: Float32Array; material: Float32Array;
 }) => instanced(new PlaneGeometry(2, 2), count, {
   iPosition: [a.positions, 3], iColor: [a.colors, 3], iRadius: [a.radius, 1], iMaterial: [a.material, 2],
-  iMark: [new Float32Array(count), 1],
+  iMark: [new Float32Array(count), 1], iOpen: [openStart(count), 4],
 });
 
 /** A lathe blank: `position.y` runs from 0 at the first atom to 1 at the second, x and z go round. */

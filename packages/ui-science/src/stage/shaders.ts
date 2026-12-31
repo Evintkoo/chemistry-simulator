@@ -19,7 +19,9 @@ in vec3 iColor;
 in float iRadius;
 in vec2 iMaterial;
 in float iMark;
+in vec4 iOpen;
 out vec3 vView;
+flat out vec4 vOpen;
 flat out vec3 vCenter;
 flat out vec3 vColor;
 flat out float vRadius;
@@ -31,6 +33,7 @@ void main() {
   vRadius = iRadius;
   vMaterial = iMaterial;
   vMark = iMark;
+  vOpen = vec4(mat3(modelViewMatrix) * iOpen.xyz, iOpen.w);
   if (projectionMatrix[2][3] < -0.5) {
     // Perspective: a quad facing the eye, wide enough for the sphere's outline.
     float d = length(vCenter);
@@ -73,12 +76,16 @@ export const SPHERE_FRAGMENT = HEAD + HIT + /* glsl */ `
 flat in vec3 vColor;
 flat in vec2 vMaterial;
 flat in float vMark;
+flat in vec4 vOpen;
 layout(location = 0) out vec4 gAlbedo;
 layout(location = 1) out vec4 gNormal;
 void main() {
   vec3 p = hit();
+  vec3 n = normalize(p - vCenter);
+  // The length of the normal carries how open this side of the atom is to the light around the crowd.
+  float open = clamp(vOpen.w * (1.0 + 1.8 * dot(n, vOpen.xyz)), 0.05, 1.0);
   gAlbedo = vec4(vColor, vMaterial.x);
-  gNormal = vec4(normalize(p - vCenter), vMaterial.y + (vMark > 0.5 ? 2.0 : 0.0));
+  gNormal = vec4(n * open, vMaterial.y + (vMark > 0.5 ? 2.0 : 0.0));
   gl_FragDepth = depthOf(p);
 }
 `;
@@ -268,7 +275,7 @@ float shadowAt(vec3 p, vec3 n, float turn) {
   }
   if (count == 0.0) return 1.0;
   float gap = (receiver - blockers / count) * uShadowDepth;
-  float spread = clamp(gap * 0.24, uRadius * 0.2, uRadius * 2.0) / uShadowWidth;
+  float spread = clamp(gap * 0.13, uRadius * 0.14, uRadius * 1.2) / uShadowWidth;
   float lit = 0.0;
   for (int i = 0; i < 16; i++) {
     float angle = -turn * 6.2831853 + float(i) * 2.39996323;
@@ -291,7 +298,7 @@ void main() {
   float near = occlusion(p, n, uRadius * 1.3, turn);
   float wide = occlusion(p, n, uRadius * 3.6, turn + 0.37);
   float ao = clamp(1.0 - 1.9 * near, 0.0, 1.0) * clamp(1.0 - 1.6 * wide, 0.3, 1.0);
-  color = vec4(ao, uShadows ? mix(0.18, 1.0, shadowAt(p, n, turn)) : 1.0, 0.0, 1.0);
+  color = vec4(ao, uShadows ? mix(0.04, 1.0, shadowAt(p, n, turn)) : 1.0, 0.0, 1.0);
 }
 `;
 
@@ -413,8 +420,9 @@ void main() {
   vec2 seen = visibility(-p.z);
   bool marked = g.w > 1.5;
   float metalness = marked ? g.w - 2.0 : g.w;
-  vec3 lit = surface(albedo.rgb, albedo.a, metalness, n, v, seen.x, seen.y);
-  float fade = smoothstep(uFog.x, uFog.y, -p.z) * 0.5;
+  float open = clamp(length(g.xyz), 0.0, 1.0);
+  vec3 lit = surface(albedo.rgb, albedo.a, metalness, n, v, seen.x * open, seen.y * mix(0.3, 1.0, open));
+  float fade = smoothstep(uFog.x, uFog.y, -p.z) * 0.6;
   lit = mix(lit, uFogColor, fade);
   if (marked) {
     float rim = 1.0 - max(dot(n, v), 0.0);
@@ -447,6 +455,13 @@ float field(vec3 t) {
   return mix(texture(uFieldA, t).r, texture(uFieldB, t).r, uMix);
 }
 
+vec3 slope(vec3 at) {
+  return vec3(
+    field(at + vec3(uTexel.x, 0.0, 0.0)) - field(at - vec3(uTexel.x, 0.0, 0.0)),
+    field(at + vec3(0.0, uTexel.y, 0.0)) - field(at - vec3(0.0, uTexel.y, 0.0)),
+    field(at + vec3(0.0, 0.0, uTexel.z)) - field(at - vec3(0.0, 0.0, uTexel.z)));
+}
+
 /* A soft shell around the value iso, a factor wide. */
 float shell(float d, float iso, float width) {
   float x = log(max(d, 1e-5) / iso) / width;
@@ -457,7 +472,7 @@ float shell(float d, float iso, float width) {
 vec4 matter(float value) {
   float d = abs(value);
   if (uSigned) {
-    float sigma = 0.07 * smoothstep(uLevel * 0.35, uLevel * 2.5, d) + 1.5 * shell(d, uLevel, 0.11);
+    float sigma = 0.09 * smoothstep(uLevel * 0.5, uLevel * 2.5, d);
     return vec4(value > 0.0 ? vec3(1.0, 0.36, 0.035) : vec3(0.02, 0.3, 1.0), sigma);
   }
   float sigma = 0.012 * smoothstep(0.008, 0.03, d) + 0.05 * smoothstep(0.06, 0.25, d) + 0.14 * smoothstep(0.3, 1.2, d)
@@ -488,18 +503,41 @@ void main() {
   float t = enter + ds * (0.2 + 0.6 * noise4(gl_FragCoord.xy));
   vec3 sum = vec3(0.0);
   float through = 1.0;
+  float before = uSigned ? field(o + r * enter) : 0.0;
   for (int i = 0; i < 192; i++) {
     if (i >= uSteps || through < 0.02) break;
     vec3 at = o + r * t;
     t += ds;
-    vec4 m = matter(field(at));
+    float here = field(at);
+    if (uSigned) {
+      if ((abs(here) > uLevel) != (abs(before) > uLevel)) {
+        // An orbital has a skin at its isovalue: find it exactly, so its outline stays sharp.
+        float near = t - 2.0 * ds;
+        float far = t - ds;
+        bool inside = abs(before) > uLevel;
+        for (int k = 0; k < 6; k++) {
+          float mid = 0.5 * (near + far);
+          if ((abs(field(o + r * mid)) > uLevel) == inside) near = mid;
+          else far = mid;
+        }
+        vec3 s = o + r * far;
+        float sign_ = (inside ? before : here) > 0.0 ? 1.0 : -1.0;
+        vec3 n = transpose(mat3(uWorldToField)) * slope(s) * -sign_;
+        n = dot(n, n) > 0.0 ? normalize(n) : -ray;
+        float facing = abs(dot(n, ray));
+        float diffuse = clamp((dot(n, uLightWorld) + 0.4) / 1.4, 0.0, 1.0);
+        float glint = pow(max(dot(n, normalize(uLightWorld - ray)), 0.0), 40.0);
+        float cover = 0.2 + 0.7 * pow(1.0 - facing, 3.0);
+        vec3 skin = matter(sign_ * uLevel).rgb * (0.12 + 1.1 * diffuse) + vec3(0.6) * glint;
+        sum += through * skin * cover;
+        through *= 1.0 - cover;
+      }
+      before = here;
+    }
+    vec4 m = matter(here);
     if (m.a < 0.004) continue;
-    vec3 gradient = vec3(
-      field(at + vec3(uTexel.x, 0.0, 0.0)) - field(at - vec3(uTexel.x, 0.0, 0.0)),
-      field(at + vec3(0.0, uTexel.y, 0.0)) - field(at - vec3(0.0, uTexel.y, 0.0)),
-      field(at + vec3(0.0, 0.0, uTexel.z)) - field(at - vec3(0.0, 0.0, uTexel.z)));
     // From texture to world: the transpose of the linear part.
-    vec3 n = transpose(mat3(uWorldToField)) * gradient * (uSigned && field(at) < 0.0 ? 1.0 : -1.0);
+    vec3 n = transpose(mat3(uWorldToField)) * slope(at) * (uSigned && here < 0.0 ? 1.0 : -1.0);
     n = dot(n, n) > 0.0 ? normalize(n) : -ray;
     // Light that reaches this point through the cloud.
     float depthToLight = 0.0;
@@ -523,11 +561,12 @@ void main() {
 /** Lays a premultiplied picture over what is there. */
 export const COPY_FRAGMENT = HEAD + /* glsl */ `
 uniform sampler2D uInput;
+uniform float uSpread;
 in vec2 vUv;
 out vec4 color;
 void main() {
   // Four taps between texels average 4 x 4 of them: the grain of the marching cancels out.
-  vec2 texel = 1.0 / vec2(textureSize(uInput, 0));
+  vec2 texel = uSpread / vec2(textureSize(uInput, 0));
   color = 0.25 * (texture(uInput, vUv + texel * vec2(-1.0, -1.0)) + texture(uInput, vUv + texel * vec2(1.0, -1.0))
     + texture(uInput, vUv + texel * vec2(-1.0, 1.0)) + texture(uInput, vUv + texel * vec2(1.0, 1.0)));
 }
@@ -663,8 +702,10 @@ out vec4 color;
 
 float blurAt(float depth) {
   if (depth >= 1.0) return 0.0;
-  float off = abs(viewDistance(depth) - uFocus) - uRange;
-  return clamp(off / (uRange * 2.5), 0.0, 1.0) * uAperture;
+  float behind = viewDistance(depth) - uFocus;
+  float off = abs(behind) - uRange;
+  // What is in front of the focus stays nearly sharp.
+  return clamp(off / (uRange * 2.2), 0.0, 1.0) * uAperture * (behind < 0.0 ? 0.35 : 1.0);
 }
 
 void main() {

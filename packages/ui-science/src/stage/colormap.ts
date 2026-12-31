@@ -1,5 +1,8 @@
-/** Scalar colors: dark-stage friendly, monotone in lightness up to the warm end. */
-export const STOPS = ["#3552C8", "#1FA7D8", "#4FD6A0", "#F2D64B", "#F26539"] as const;
+/**
+ * Scalar colors: deep blue over a pale middle to amber. Lightness rises all the way, also for color blind
+ * eyes, and the usual mass of values stays calm while the large ones stand out.
+ */
+export const STOPS = ["#2A4480", "#3F6BA6", "#849DB8", "#C4AD92", "#FFC450"] as const;
 
 export type Rgb = [number, number, number];
 export type Range = readonly [number, number];

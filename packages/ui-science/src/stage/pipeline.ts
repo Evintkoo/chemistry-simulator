@@ -6,6 +6,7 @@ import {
 } from "three";
 import type { Level, Quality } from "./quality.ts";
 import { QUALITY } from "./quality.ts";
+import { type Spheres, Tracer } from "./tracer.ts";
 import {
   BLUR_FRAGMENT, BRIGHT_FRAGMENT, CLOUD_FRAGMENT, COPY_FRAGMENT, FINAL_FRAGMENT, FOCUS_FRAGMENT, GLOW_FRAGMENT,
   LIGHT_FRAGMENT, SCREEN_VERTEX, SMOOTH_FRAGMENT, VISIBILITY_FRAGMENT,
@@ -55,7 +56,7 @@ export class Pipeline {
     uDepth: u(null), uProjection: u(new Matrix4()), uAlbedo: u(null), uNormal: u(null), uVisibility: u(null), uShadow: u(null),
     uCameraWorld: u(new Matrix4()), uWorldToShadow: u(new Matrix4()), uVisibilitySize: u(new Vector2(1, 1)), uFog: this.fog,
     uRadius: u(1), uFogColor: u(new Vector3(0.006, 0.009, 0.018)), uFloor: u(0), uFloorY: u(0), uFloorCenter: u(new Vector3()),
-    uFloorExtent: u(1), uBallCount: u(0), uBalls: u(Array.from({ length: MAX_FLOOR_BALLS }, () => new Vector4())),
+    uTraced: u(false), uFloorExtent: u(1), uFootprint: u(new Vector2()), uBallCount: u(0), uBalls: u(Array.from({ length: MAX_FLOOR_BALLS }, () => new Vector4())),
     uBallColors: u(Array.from({ length: MAX_FLOOR_BALLS }, () => new Vector3())),
   };
   private readonly visibility: Uniforms = {
@@ -68,6 +69,7 @@ export class Pipeline {
     uAperture: u(0),
   };
 
+  private tracer: Tracer | null = null;
   private readonly renderer: WebGLRenderer;
   private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly gbuffer = target({ count: 2, depthBuffer: true, depthTexture: new DepthTexture(1, 1), magFilter: NearestFilter, minFilter: NearestFilter });
@@ -125,6 +127,7 @@ export class Pipeline {
     for (const t of this.glow) t.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
     (this.visibility["uSize"]!.value as Vector2).set(halfW, halfH);
     (this.light["uVisibilitySize"]!.value as Vector2).set(halfW, halfH);
+    this.tracer?.setSize(halfW, halfH);
     const shadow = this.quality.shadowSize || 4;
     if (this.shadow.width !== shadow) this.shadow.setSize(shadow, shadow);
   }
@@ -141,12 +144,27 @@ export class Pipeline {
     this.draw(scene, this.flat, into, clear);
   }
 
+  restart(): void {
+    this.tracer?.restart();
+  }
+
+  /** What rays are traced against; the next pictures with `trace` set use it. */
+  setSpheres(spheres: Spheres): void {
+    if (this.tracer === null) {
+      this.tracer = new Tracer(this.renderer, this.gbuffer.depthTexture!, this.gbuffer.textures[1]!);
+      this.tracer.setSize(this.half[0].width, this.half[0].height);
+    }
+    this.tracer.setScene(spheres);
+  }
+
   /**
    * One picture. `light` is the key light's direction in the world; `radius` bounds the system around
    * `center`; `focus` is null when the whole picture must be sharp.
    */
   render(camera: Camera & { projectionMatrix: Matrix4; position: Vector3 }, o: {
     center: Vector3; radius: number; light: Vector3; cloud: boolean; focus: { distance: number; range: number } | null;
+    /** Light by ray tracing: least share of the new frame, and frames gathered so far. */
+    trace: { weight: number; samples: number } | null;
   }): void {
     const q = this.quality;
     const shadows = q.shadowSize > 0;
@@ -182,12 +200,19 @@ export class Pipeline {
     const blur = this.passes.blur.material.uniforms;
     const halfW = this.half[0].width;
     const halfH = this.half[0].height;
-    this.full("visibility", this.half[0]);
-    (blur["uStep"]!.value as Vector2).set(1 / halfW, 0);
-    this.full("blur", this.half[1], { uInput: this.half[0].texture });
-    (blur["uStep"]!.value as Vector2).set(0, 1 / halfH);
-    this.full("blur", this.half[0], { uInput: this.half[1].texture });
-    this.light["uVisibility"]!.value = this.half[0].texture;
+    const traced = o.trace !== null && this.tracer !== null;
+    this.light["uTraced"]!.value = traced;
+    if (traced) {
+      const radius = this.light["uRadius"]!.value as number;
+      this.light["uVisibility"]!.value = this.tracer!.render(camera, radius, o.trace!.weight, o.trace!.samples);
+    } else {
+      this.full("visibility", this.half[0]);
+      (blur["uStep"]!.value as Vector2).set(1 / halfW, 0);
+      this.full("blur", this.half[1], { uInput: this.half[0].texture });
+      (blur["uStep"]!.value as Vector2).set(0, 1 / halfH);
+      this.full("blur", this.half[0], { uInput: this.half[1].texture });
+      this.light["uVisibility"]!.value = this.half[0].texture;
+    }
     this.full("light", this.scene);
 
     if (o.cloud) {
@@ -222,6 +247,7 @@ export class Pipeline {
   }
 
   dispose(): void {
+    this.tracer?.dispose();
     for (const t of [this.gbuffer, this.shadow, ...this.half, this.scene, this.cloudTarget, ...this.glow, this.focused, this.picture]) {
       t.depthTexture?.dispose();
       t.dispose();

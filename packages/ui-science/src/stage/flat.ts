@@ -9,7 +9,7 @@ import { extent, type Model, outline } from "./model.ts";
 export type StageView = Pick<
   StageEngine,
   | "canvas" | "camera" | "positions" | "model" | "range" | "frames" | "setSize" | "setVisible" | "setModel" | "fit" | "orbit"
-  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setOptions" | "level" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
+  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setOptions" | "level" | "settle" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
 >;
 
 const css = (c: ArrayLike<number>, at: number, light: number) =>
@@ -110,6 +110,10 @@ export class FlatView implements StageView {
   setSurfaces(): void {}
 
   setOptions(): void {}
+
+  settle(): void {
+    this.draw();
+  }
 
   readonly level = "fast";
 

@@ -37,7 +37,7 @@ export function paintPreview(target: HTMLCanvasElement, model: Model, width: num
   view.setModel({ ...model, key: `${model.key}:${Math.random()}` }, model.scalar === null ? "species" : "scalar");
   // A card has no panels over it and does not turn: go closer than the stage does.
   view.dolly(model.box === null ? 0.84 : 0.96);
-  view.draw();
+  view.settle(32);
   target.width = view.canvas.width;
   target.height = view.canvas.height;
   target.getContext("2d")?.drawImage(view.canvas, 0, 0);

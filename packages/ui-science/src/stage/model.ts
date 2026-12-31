@@ -14,6 +14,8 @@ export type Model = {
   readonly ids: readonly number[] | null;
   readonly labels: readonly string[] | null;
   readonly radius: Float32Array;
+  /** What `radius` is multiplied by to fill space: neighbors at their closest then touch. */
+  readonly fill: number;
   /** [N,3] species colors. */
   readonly colors: Float32Array;
   /** [N,2] roughness and metalness. */
@@ -34,6 +36,8 @@ export type Model = {
 
 /** Sphere radius for atoms of a particle model, in its length unit (sigma). */
 export const PARTICLE_RADIUS = 0.38;
+/** Space filling: half the distance of closest approach, a little under the potential's minimum of 1.122. */
+export const PARTICLE_FILLED = 0.55;
 /** The single-species color of a particle model. */
 const PARTICLE_COLOR = "#8FB7FF";
 const NO_BONDS = new Uint32Array(0);
@@ -58,6 +62,29 @@ function materials(numbers: readonly number[]): Float32Array {
   return out;
 }
 
+/** How much the radii must grow for a typical atom to touch its nearest neighbor. */
+export function touching(positions: Float32Array, radius: Float32Array): number {
+  const count = radius.length;
+  if (count < 2) return 1;
+  const ratios: number[] = [];
+  const step = Math.max(1, Math.floor(count / 64));
+  for (let i = 0; i < count; i += step) {
+    let nearest = Infinity;
+    let pair = 1;
+    for (let j = 0; j < count; j += 1) {
+      if (i === j) continue;
+      const d = Math.hypot(positions[3 * i]! - positions[3 * j]!, positions[3 * i + 1]! - positions[3 * j + 1]!, positions[3 * i + 2]! - positions[3 * j + 2]!);
+      if (d < nearest) {
+        nearest = d;
+        pair = radius[i]! + radius[j]!;
+      }
+    }
+    ratios.push(nearest / pair);
+  }
+  const median = ratios.sort((a, b) => a - b)[ratios.length >> 1]!;
+  return median > 0 ? median : 1;
+}
+
 function molecule(
   atoms: readonly { z: number; position: Vec3 }[],
   perAngstrom: number,
@@ -77,7 +104,7 @@ function molecule(
     colors.set(hexRgb(info.color), 3 * i);
   });
   return {
-    count, positions, radius, colors, unit,
+    count, positions, radius, colors, unit, fill: 1,
     material: materials(atoms.map((a) => a.z)),
     ids: null,
     labels: atoms.map((a) => element(a.z).symbol),
@@ -133,6 +160,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
       : null;
     return {
       count, positions, radius, colors,
+      fill: box === null ? 1 : touching(positions, radius),
       material: materials(data.atoms.map((a) => atomicNumber(a.species))),
       ids: data.atoms.map((x) => x.id),
       labels: data.atoms.map((x) => x.species),
@@ -162,6 +190,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
     ids: null,
     labels: species ?? null,
     radius: new Float32Array(count).fill(PARTICLE_RADIUS),
+    fill: PARTICLE_FILLED / PARTICLE_RADIUS,
     colors,
     material: materials(numbers ?? new Array<number>(count).fill(0)),
     scalar: (data.kind === "trajectory" ? data.scalar : live?.arrays["scalar"]) ?? null,

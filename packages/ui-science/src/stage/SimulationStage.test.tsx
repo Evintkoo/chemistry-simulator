@@ -75,12 +75,15 @@ describe.each([["3D", false], ["flat", true]] as const)("SimulationStage (%s)", 
   });
 });
 
-it("adds the surfaces of a density", async () => {
+it("shows a density as a cloud, or as surfaces on request", async () => {
   const capture = { current: null as (() => Promise<Blob>) | null };
   const { container, rerender } = renderThemed(sized(<SimulationStage label="Cloud" data={waterData} captureRef={capture} height={480} />));
   await expect.poll(() => capture.current).not.toBeNull();
   const bare = new Uint8Array(await (await capture.current!()).arrayBuffer()).join();
   rerender(sized(<SimulationStage label="Cloud" data={densityData} captureRef={capture} height={480} />));
+  expect(container.querySelector('[aria-label^="Electron density"]')?.textContent).toContain("per bohr³");
+  await userEvent.click(container.querySelector<HTMLElement>("summary")!);
+  await userEvent.selectOptions(container.querySelector<HTMLSelectElement>(".bsim-options select")!, "surfaces");
   expect(container.querySelector('[aria-label="Surfaces"]')?.textContent).toBe("Electron density 0.02 per bohr³Electron density 0.15 per bohr³");
   await expect.poll(async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join(), { timeout: 5000 }).not.toBe(bare);
 });

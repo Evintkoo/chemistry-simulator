@@ -3,7 +3,7 @@ import type { Mesh as SurfaceMesh } from "@bstudio/contracts";
 import {
   AddEquation, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, GLSL3, type InstancedBufferAttribute,
   type InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RawShaderMaterial, Vector3,
-  Vector4, WebGLRenderer,
+  Vector2, Vector4, WebGLRenderer,
 } from "three";
 import { basis, type Camera, fitCamera, FOV, pan, rotate, zoom } from "./camera.ts";
 import { Cloud } from "./cloud.ts";
@@ -15,6 +15,7 @@ import { openness } from "./openness.ts";
 import { extent, type Model, outline } from "./model.ts";
 import { frameInterval, glideTime, moveAtoms, planMotion } from "./motion.ts";
 import { MAX_FLOOR_BALLS, Pipeline } from "./pipeline.ts";
+import { MAX_TRACED } from "./tracer.ts";
 import { createGovernor, type Level, startLevel } from "./quality.ts";
 import { Ribbons, type Segment } from "./ribbons.ts";
 import {
@@ -28,13 +29,17 @@ export type ColorMode = "species" | "scalar";
 export type ViewOptions = {
   /** How the field of a molecule is shown. */
   cloud: "cloud" | "surfaces";
+  /** Space filling atoms, or small ones to look inside. */
+  atoms: "filled" | "small";
   floor: boolean;
   trails: boolean;
   quality: "auto" | Level;
 };
-export const DEFAULT_OPTIONS: ViewOptions = { cloud: "cloud", floor: true, trails: false, quality: "auto" };
+export const DEFAULT_OPTIONS: ViewOptions = { cloud: "cloud", atoms: "filled", floor: true, trails: false, quality: "auto" };
 
 const IDLE_AFTER_MS = 6000;
+/** A picture that stands still is gathered from this many frames. */
+const SAMPLES = 96;
 const ORBIT_RADIANS_PER_MS = 0.00005;
 
 export type EngineOptions = {
@@ -99,6 +104,13 @@ export class StageEngine {
   private delta = new Float32Array(0);
   private movedAt = 0;
   private shadedAt = 0;
+  private mode: ColorMode = "species";
+  /** Radii as drawn. */
+  private radii = new Float32Array(0);
+  private samples = 0;
+  /** The atoms or their colors changed since the tracer saw them. */
+  private stale = true;
+  private seenView = "";
   private duration = 0;
   private interval = 0;
   private arrivedAt = 0;
@@ -154,8 +166,18 @@ export class StageEngine {
   }
 
   setOptions(view: ViewOptions): void {
+    const resized = view.atoms !== this.view.atoms;
     this.view = view;
     this.resize();
+    if (resized && this.model !== null) {
+      this.scaleRadii(this.model);
+      this.buildAtoms(this.model);
+      this.buildBonds(this.model);
+      this.paint(this.mode);
+      this.uploadMarks();
+      this.shadeCrowd(this.model, performance.now(), true);
+    }
+    this.samples = 0;
     this.applyField();
     this.applyFloor();
     this.drawTrails();
@@ -182,6 +204,11 @@ export class StageEngine {
     this.lines.width = 1.8 * scale;
   }
 
+  private scaleRadii(model: Model): void {
+    const scale = this.view.atoms === "filled" ? model.fill : 1;
+    this.radii = model.radius.map((r) => r * scale);
+  }
+
   /** Stops the loop while the stage is off screen. */
   setVisible(visible: boolean): void {
     this.visible = visible;
@@ -206,6 +233,7 @@ export class StageEngine {
       this.picked = [];
       this.governor.reset(startLevel(model.count, this.size.width * this.size.height));
       this.resize();
+      this.scaleRadii(model);
       this.fit();
       this.buildAtoms(model);
     } else if (model.positions !== previous.positions) {
@@ -218,7 +246,9 @@ export class StageEngine {
       this.movedAt = now;
       moveAtoms(this.from, this.delta, this.duration === 0 ? 1 : 0, this.positions, model.box);
     }
+    this.stale = true;
     this.arrivedAt = now;
+    this.samples = 0;
     this.fast = fastAtoms(model.count, model.scalarName === "speed" ? model.scalar : null);
     this.buildBonds(model);
     this.paint(mode);
@@ -233,9 +263,10 @@ export class StageEngine {
     if (this.model === null) return;
     const { center, radius } = extent(this.model);
     const { points, pad } = outline(this.model);
+    if (this.model.box !== null) pad.fill(this.radii.reduce((a, b) => Math.max(a, b), 0) * 0.6);
     this.radius = radius;
     this.center.set(...center);
-    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 0.88);
+    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 0.68);
     this.fitted = this.camera.distance;
     this.applyFloor();
     this.invalidate();
@@ -264,6 +295,9 @@ export class StageEngine {
 
   /** Recolors by species or by the model's scalar. */
   paint(mode: ColorMode): void {
+    this.mode = mode;
+    this.stale = true;
+    this.samples = 0;
     const model = this.model;
     const attribute = this.spheres?.[0].geometry.getAttribute("iColor") as InstancedBufferAttribute | undefined;
     if (model === null || attribute === undefined) return;
@@ -340,7 +374,7 @@ export class StageEngine {
     const b = basis(this.camera);
     const direction = new Vector3((px / this.size.width) * 2 - 1, 1 - (py / this.size.height) * 2, 0.5)
       .unproject(this.three).sub(this.three.position).normalize();
-    return pickAtom(b.eye, [direction.x, direction.y, direction.z], this.positions, model.radius);
+    return pickAtom(b.eye, [direction.x, direction.y, direction.z], this.positions, this.radii);
   }
 
   invalidate(): void {
@@ -384,7 +418,8 @@ export class StageEngine {
     }
     this.draw();
     this.lastDraw = now;
-    if (again) this.invalidate();
+    // A traced picture that stands still gets better for a while.
+    if (again || (this.traced && this.samples < SAMPLES)) this.invalidate();
   };
 
   private aim(): void {
@@ -398,10 +433,39 @@ export class StageEngine {
     this.three.updateMatrixWorld();
   }
 
+  private get traced(): boolean {
+    return this.model !== null && this.model.count <= MAX_TRACED && this.level !== "fast";
+  }
+
+  /** Hands the tracer the atoms and bonds as they are drawn. */
+  private feed(model: Model): void {
+    const attribute = (name: string) => this.spheres![0].geometry.getAttribute(name).array as Float32Array;
+    const colors = attribute("iColor");
+    const radius = model.bonds.length === 0 ? 0 : (this.materials.bond.uniforms["uBondRadius"]!.value as number);
+    const capsules = Array.from({ length: model.bonds.length / 2 }, (_, b) => {
+      const i = model.bonds[2 * b]!;
+      return {
+        from: this.positions.subarray(3 * i, 3 * i + 3),
+        to: this.positions.subarray(3 * model.bonds[2 * b + 1]!, 3 * model.bonds[2 * b + 1]! + 3),
+        radius, color: colors.subarray(3 * i, 3 * i + 3),
+      };
+    });
+    this.pipeline.setSpheres({ positions: this.positions, radius: this.radii, albedo: colors, open: model.box === null ? null : attribute("iOpen"), capsules });
+    this.stale = false;
+  }
+
   /** Draws the current state now. */
-  draw(): void {
+  draw(frozen = false): void {
     if (this.model === null) return;
     this.aim();
+    const traced = this.traced && this.spheres !== null;
+    if (traced && this.stale) this.feed(this.model);
+    const view = `${this.three.matrixWorld.elements.join()}|${this.size.width}x${this.size.height}`;
+    const turned = view !== this.seenView;
+    this.seenView = view;
+    const moving = !frozen && (turned || this.duration !== 0);
+    // Moving pictures keep a little of the past; still ones average everything since they stopped.
+    this.samples = moving ? 1 : Math.min(this.samples + 1, SAMPLES);
     const d = this.camera.distance;
     this.pipeline.fog.value.set(d - this.radius * 0.3, d + this.radius * 1.4);
     const light = new Vector3(...(LIGHT.key as [number, number, number])).applyQuaternion(this.three.quaternion);
@@ -411,17 +475,27 @@ export class StageEngine {
       light,
       cloud: this.cloud.shown,
       // Sharp everywhere while something is picked or measured.
+      trace: traced ? { weight: moving ? 0.18 : this.samples === 1 ? 1 : 0, samples: this.samples } : null,
       focus: this.selected.size === 0 ? { distance: d - this.radius * 0.3, range: this.radius * 0.4 } : null,
     });
     this.frames += 1;
     this.options.onDraw?.();
   }
 
+  /** Draws the picture and, where it is traced, gathers it until it is clean. */
+  settle(frames = SAMPLES): void {
+    this.draw();
+    if (!this.traced) return;
+    this.samples = 0;
+    this.pipeline.restart();
+    for (let i = 0; i < frames; i += 1) this.draw(true);
+  }
+
   /** A PNG of the current view. Drawn and read in one task, so no drawing buffer has to be kept. */
   capture(): Promise<Blob> {
     // Also while the stage is off screen and the loop rests.
     this.advance(performance.now());
-    this.draw();
+    this.settle(48);
     return new Promise((resolve, reject) => {
       this.canvas.toBlob((blob) => (blob === null ? reject(new Error("capture failed")) : resolve(blob)), "image/png");
     });
@@ -445,7 +519,7 @@ export class StageEngine {
   private buildAtoms(model: Model): void {
     this.drop(this.spheres);
     const geometry = sphereGeometry(model.count, {
-      positions: this.positions.slice(), colors: model.colors.slice(), radius: model.radius.slice(), material: model.material.slice(),
+      positions: this.positions.slice(), colors: model.colors.slice(), radius: this.radii.slice(), material: model.material.slice(),
     });
     this.spheres = this.pair(geometry, this.materials.sphere, this.materials.sphereShadow);
 
@@ -461,7 +535,7 @@ export class StageEngine {
     }
     this.cell.set(segments);
     let mean = 0;
-    for (const r of model.radius) mean += r / Math.max(model.count, 1);
+    for (const r of this.radii) mean += r / Math.max(model.count, 1);
     this.pipeline.light["uRadius"]!.value = mean || 0.4;
   }
 
@@ -477,7 +551,7 @@ export class StageEngine {
       for (const [end, i] of [["Start", model.bonds[2 * b]!], ["End", model.bonds[2 * b + 1]!]] as const) {
         data[`i${end}`].set(this.positions.subarray(3 * i, 3 * i + 3), 3 * b);
         data[`i${end}Color`].set(colors.subarray(3 * i, 3 * i + 3), 3 * b);
-        data[`i${end}Ball`].set([model.radius[i]!, model.material[2 * i]!, model.material[2 * i + 1]!, 0], 4 * b);
+        data[`i${end}Ball`].set([this.radii[i]!, model.material[2 * i]!, model.material[2 * i + 1]!, 0], 4 * b);
       }
     }
     const sized = Object.fromEntries(Object.entries(data).map(([name, array]) => [name, [array, array.length / pairs]])) as
@@ -498,12 +572,23 @@ export class StageEngine {
     const light = this.pipeline.light;
     const molecule = model !== null && model.box === null && (model.unit === "bohr" || model.unit === "angstrom")
       && model.count > 0 && model.count <= MAX_FLOOR_BALLS;
-    light["uFloor"]!.value = molecule && this.view.floor ? 1 : 0;
+    const footprint = light["uFootprint"]!.value as Vector2;
+    footprint.set(0, 0);
+    light["uFloor"]!.value = (molecule || model?.box != null) && this.view.floor ? 1 : 0;
+    if (model?.box != null) {
+      // The box stands a little above the floor.
+      footprint.set(model.box[0] / 2, model.box[2] / 2);
+      light["uBallCount"]!.value = 0;
+      light["uFloorY"]!.value = -0.1 * model.box[1];
+      (light["uFloorCenter"]!.value as Vector3).copy(this.center);
+      light["uFloorExtent"]!.value = this.radius * 2;
+      return;
+    }
     if (!molecule) return;
     let lowest = Infinity;
     for (let i = 0; i < model.count; i += 1) {
-      lowest = Math.min(lowest, this.positions[3 * i + 1]! - model.radius[i]!);
-      (light["uBalls"]!.value as Vector4[])[i]!.set(this.positions[3 * i]!, this.positions[3 * i + 1]!, this.positions[3 * i + 2]!, model.radius[i]!);
+      lowest = Math.min(lowest, this.positions[3 * i + 1]! - this.radii[i]!);
+      (light["uBalls"]!.value as Vector4[])[i]!.set(this.positions[3 * i]!, this.positions[3 * i + 1]!, this.positions[3 * i + 2]!, this.radii[i]!);
       const [r, g, b] = [0, 1, 2].map((d) => model.colors[3 * i + d]! ** 2.2);
       (light["uBallColors"]!.value as Vector3[])[i]!.set(r!, g!, b!);
     }
@@ -520,7 +605,7 @@ export class StageEngine {
     if (attribute === undefined || model.box === null) return;
     if (!fresh && model.count > 2000 && now - this.shadedAt < 250) return;
     this.shadedAt = now;
-    openness(model.positions, model.radius, attribute.array as Float32Array);
+    openness(model.positions, this.radii, attribute.array as Float32Array);
     attribute.needsUpdate = true;
   }
 

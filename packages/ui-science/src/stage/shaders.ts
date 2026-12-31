@@ -334,11 +334,13 @@ uniform mat4 uWorldToShadow;
 uniform vec2 uVisibilitySize;
 uniform vec2 uFog;
 uniform float uRadius;
+uniform bool uTraced;       // uVisibility then holds traced irradiance and key light
 uniform vec3 uFogColor;
 uniform float uFloor;       // strength of the floor, 0 for none
 uniform float uFloorY;
 uniform vec3 uFloorCenter;
 uniform float uFloorExtent;
+uniform vec2 uFootprint;     // half sides of the box above, 0 for a molecule
 uniform int uBallCount;
 uniform vec4 uBalls[48];    // center and radius
 uniform vec3 uBallColors[48];
@@ -346,18 +348,19 @@ in vec2 vUv;
 out vec4 color;
 
 /* The half size visibility, taken from the neighbours that lie on the same surface. */
-vec2 visibility(float z) {
+vec4 visibility(float z, vec3 n) {
   vec2 at = vUv * uVisibilitySize - 0.5;
   vec2 base = floor(at);
   vec2 f = at - base;
-  vec2 sum = vec2(0.0);
+  vec4 sum = vec4(0.0);
   float weights = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(float(i & 1), float(i >> 1));
     vec2 uv = (base + o + 0.5) / uVisibilitySize;
     float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
     w *= max(0.0, 1.0 - abs(viewDistance(texture(uDepth, uv).x) - z) / uRadius) + 1e-3;
-    sum += texture(uVisibility, uv).xy * w;
+    w *= pow(max(dot(n, normalize(texture(uNormal, uv).xyz)), 0.0), 16.0) + 1e-3;
+    sum += texture(uVisibility, uv) * w;
     weights += w;
   }
   return sum / weights;
@@ -399,7 +402,11 @@ vec4 floorColor() {
       lit += texture(uShadow, at.xy + o).x < at.z - 0.002 ? 0.0 : 1.0 / 16.0;
     }
   }
-  vec3 base = vec3(0.034, 0.042, 0.062) * mix(0.25, 1.0, lit) * (1.0 - min(contact * 1.3, 0.85));
+  if (uFootprint.x > 0.0) {
+    vec2 outside = abs(p.xz - uFloorCenter.xz) - uFootprint * 0.8;
+    contact = 0.62 * (1.0 - smoothstep(-0.2, 0.55, length(max(outside, 0.0)) / max(uFootprint.x, uFootprint.y)));
+  }
+  vec3 base = vec3(0.04, 0.05, 0.074) * mix(0.25, 1.0, lit) * (1.0 - min(contact * 1.3, 0.85));
   float reflectance = nearest < 1e8 ? 0.32 * exp(-nearest * 0.3) : 0.0;
   float alpha = 0.9 * edge * uFloor;
   return vec4((base + seen * reflectance) * alpha, alpha);
@@ -417,11 +424,17 @@ void main() {
   vec3 p = viewPosition(vUv, depth);
   vec3 n = normalize(g.xyz);
   vec3 v = normalize(-p);
-  vec2 seen = visibility(-p.z);
+  vec4 seen = visibility(-p.z, n);
   bool marked = g.w > 1.5;
   float metalness = marked ? g.w - 2.0 : g.w;
   float open = clamp(length(g.xyz), 0.0, 1.0);
-  vec3 lit = surface(albedo.rgb, albedo.a, metalness, n, v, seen.x * open, seen.y * mix(0.3, 1.0, open));
+  vec3 lit;
+  if (uTraced) {
+    float reaching = clamp(dot(seen.rgb, vec3(0.333)) / 0.16, 0.0, 1.0);
+    lit = shade(albedo.rgb, albedo.a, metalness, n, v, seen.rgb, reaching, seen.a);
+  } else {
+    lit = surface(albedo.rgb, albedo.a, metalness, n, v, seen.x * open, seen.y * mix(0.3, 1.0, open));
+  }
   float fade = smoothstep(uFog.x, uFog.y, -p.z) * 0.6;
   lit = mix(lit, uFogColor, fade);
   if (marked) {
@@ -745,7 +758,7 @@ void main() {
   vec3 light = scene.rgb + texture(uGlow, vUv).rgb * uBloom;
   // A soft studio sweep: lighter behind the subject, deep blue towards the corners.
   vec2 q = (vUv - vec2(0.5, 0.6)) * vec2(uCanvas.x / uCanvas.y, 1.15);
-  vec3 backdrop = mix(vec3(0.098, 0.126, 0.188), vec3(0.024, 0.031, 0.055), smoothstep(0.0, 1.05, length(q)));
+  vec3 backdrop = mix(vec3(0.15, 0.185, 0.262), vec3(0.028, 0.036, 0.062), smoothstep(0.0, 1.0, length(q)));
   vec3 mapped = toSrgb(tonemap(light));
   vec3 c = mapped + backdrop * (1.0 - clamp(scene.a, 0.0, 1.0));
   // Dither, so that the slow gradients show no bands.

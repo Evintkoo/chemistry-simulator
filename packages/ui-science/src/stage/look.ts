@@ -14,11 +14,11 @@ const unit = (v: V): V => {
 /** All directions are relative to the camera: the studio turns with it. */
 export const LIGHT = {
   key: unit([-0.5, 0.7, 0.5]),
-  keyColor: [1.75, 1.67, 1.56] as V,
+  keyColor: [1.82, 1.66, 1.46] as V,
   wrap: 0.12,
   fill: unit([0.75, 0.05, 0.66]),
   fillColor: [0.05, 0.065, 0.1] as V,
-  sky: [0.21, 0.24, 0.31] as V,
+  sky: [0.19, 0.245, 0.35] as V,
   ground: [0.05, 0.044, 0.042] as V,
   /** A weak cool light from behind that parts silhouettes from what lies behind them. */
   rim: unit([0.6, 0.45, -0.66]),
@@ -94,23 +94,30 @@ vec3 environmentBrdf(vec3 f0, float roughness, float nv) {
  * Linear radiance of a surface; n and v are in view space, as is the studio.
  * ao darkens the ambient light, shadow the key light.
  */
-vec3 surface(vec3 albedo, float roughness, float metalness, vec3 n, vec3 v, float ao, float shadow) {
+vec3 shade(vec3 albedo, float roughness, float metalness, vec3 n, vec3 v, vec3 irradiance, float ao, float shadow) {
   float nv = clamp(dot(n, v), 1e-3, 1.0);
   float nl = dot(n, KEY);
   vec3 f0 = mix(vec3(0.04), albedo, metalness);
   vec3 reflected = environmentBrdf(f0, roughness, nv);
   float wrapped = clamp((nl + WRAP) / (1.0 + WRAP), 0.0, 1.0);
-  vec3 irradiance = mix(GROUND, SKY, n.y * 0.5 + 0.5) + FILL_COLOR * max(dot(n, FILL), 0.0);
   vec3 diffuse = albedo * (1.0 - metalness) * (1.0 - reflected);
-  vec3 color = diffuse * (irradiance * ao + KEY_COLOR * wrapped * shadow * mix(1.0, ao, 0.35));
+  vec3 color = diffuse * (irradiance + KEY_COLOR * wrapped * shadow * mix(1.0, ao, 0.35));
   // A soft glow of the color across the terminator, as light does inside a waxy body.
   float terminator = smoothstep(-0.45, 0.0, nl) * (1.0 - smoothstep(0.0, 0.45, nl));
-  color += diffuse * albedo * terminator * 0.16 * mix(0.4, 1.0, shadow) * ao;
+  color += diffuse * mix(albedo, vec3(1.0, 0.55, 0.35), 0.25) * terminator * 0.3 * mix(0.35, 1.0, shadow) * ao;
   float occluded = clamp(ao * ao + 0.15 * ao, 0.0, 1.0);
   color += studio(reflect(-v, n), roughness, shadow) * reflected * occluded;
+  // A thin clear coat: a broad reflection of the window, faint head on and stronger at the edge.
+  float coat = 0.035 + 0.5 * pow(1.0 - nv, 4.0);
+  color += studio(reflect(-v, n), 0.34, shadow) * coat * occluded;
   float behind = smoothstep(-0.3, 0.7, dot(n, RIM));
   color += RIM_COLOR * pow(1.0 - nv, 3.0) * behind * mix(vec3(0.35), albedo, 0.65) * ao;
   return color;
+}
+
+vec3 surface(vec3 albedo, float roughness, float metalness, vec3 n, vec3 v, float ao, float shadow) {
+  vec3 irradiance = mix(GROUND, SKY, n.y * 0.5 + 0.5) + FILL_COLOR * max(dot(n, FILL), 0.0);
+  return shade(albedo, roughness, metalness, n, v, irradiance * ao, ao, shadow);
 }
 
 /* Khronos PBR Neutral. */
@@ -174,7 +181,7 @@ function facing(albedo: V, m: Material): Rgb {
     const diffuse = albedo[d]! * (1 - m.metalness) * (1 - reflected);
     const irradiance = (LIGHT.ground[d]! + LIGHT.sky[d]!) / 2 + LIGHT.fillColor[d]! * fill;
     const env = LIGHT.ground[d]! * 0.5 * (1 - sky) + LIGHT.sky[d]! * 0.75 * sky;
-    return diffuse * (irradiance + LIGHT.keyColor[d]! * wrapped) + diffuse * albedo[d]! * terminator * 0.16 + env * reflected;
+    return diffuse * (irradiance + LIGHT.keyColor[d]! * wrapped) + diffuse * (albedo[d]! * 0.75 + [1, 0.55, 0.35][d]! * 0.25) * terminator * 0.3 + env * (reflected + 0.035);
   }) as Rgb;
 }
 

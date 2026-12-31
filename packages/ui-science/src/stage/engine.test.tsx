@@ -38,8 +38,11 @@ it("glides between states and draws only on demand", async () => {
   const target = toModel(liquidData(1)).positions;
   // Frames come slowly on a loaded machine.
   await expect.poll(() => Math.abs(engine.positions[0]! - target[0]!), { timeout: 10_000 }).toBeLessThan(1e-6);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const frames = engine.frames;
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(engine.frames).toBe(frames);
+  // A traced picture is gathered over a number of frames first; then the drawing stops.
+  let frames = 0;
+  await expect.poll(async () => {
+    frames = engine.frames;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return engine.frames - frames;
+  }, { timeout: 30_000 }).toBe(0);
 });

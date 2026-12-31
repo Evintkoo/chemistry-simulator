@@ -348,6 +348,15 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                       </select>
                     </label>
                   )}
+                  {model.box !== null && (
+                    <label>
+                      <span>Atom size</span>
+                      <select value={options.atoms} onChange={(e) => change({ atoms: e.target.value as ViewOptions["atoms"] })}>
+                        <option value="filled">Space filling</option>
+                        <option value="small">Small, to look inside</option>
+                      </select>
+                    </label>
+                  )}
                   <label>
                     <span>Quality</span>
                     <select value={options.quality} onChange={(e) => change({ quality: e.target.value as ViewOptions["quality"] })}>
@@ -357,7 +366,7 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                       <option value="fast">Fast</option>
                     </select>
                   </label>
-                  {molecular && (
+                  {(molecular || model.box !== null) && (
                     <label>
                       <input type="checkbox" checked={options.floor} onChange={(e) => change({ floor: e.target.checked })} />
                       <span>Floor</span>

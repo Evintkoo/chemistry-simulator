@@ -62,7 +62,7 @@
 .bsim-tools button:hover { background: rgb(148 170 224 / 0.16); }
 .bsim-tools button[aria-pressed="true"] { border-color: var(--stage-accent); color: var(--stage-accent); }
 .bsim-options { position: relative; }
-.bsim-options summary { list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; min-height: 20px; }
+.bsim-options summary { color: var(--stage-text); list-style: none; cursor: pointer; padding: 4px 8px; border-radius: 6px; min-height: 20px; }
 .bsim-options summary::-webkit-details-marker { display: none; }
 .bsim-options summary:hover, .bsim-options[open] summary { background: rgb(148 170 224 / 0.16); }
 .bsim-options > div { right: 0; bottom: calc(100% + 8px); width: 250px; display: grid; gap: 8px; }
@@ -81,7 +81,7 @@
 
 .bsim-readout {
   left: 50%;
-  bottom: 76px;
+  bottom: 12px;
   transform: translateX(-50%);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -89,6 +89,8 @@
 }
 .bsim-readout:empty { visibility: hidden; }
 .bsim-note { right: 12px; top: 12px; margin: 0; color: var(--stage-muted); }
+.bsim-note button { margin-left: 8px; font: inherit; color: var(--stage-text); background: #131a2b; border: 1px solid var(--stage-line); border-radius: 6px; min-height: 28px; cursor: pointer; }
+.bsim-limit { left: 12px; top: 12px; margin: 0; color: var(--stage-muted); }
 .bsim-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: var(--stage-muted); }
 .bsim-preview { display: block; width: 100%; background: #090c14; border-radius: 8px; }
 
@@ -96,7 +98,10 @@
 @container (max-width: 860px) {
   .bsim-legend { left: 8px; bottom: 60px; }
   .bsim-tools { right: 8px; bottom: 8px; }
-  .bsim-readout { bottom: 132px; white-space: normal; width: max-content; max-width: calc(100% - 16px); }
+}
+/* No room between legend and tools: the readout goes to the top. */
+@container (max-width: 699px) {
+  .bsim-readout { top: 8px; bottom: auto; white-space: normal; width: max-content; max-width: calc(100% - 16px); }
 }
 @container (max-width: 599px) {
   .bsim-menu { display: block; }
@@ -106,5 +111,4 @@
   .bsim-tools { left: 8px; right: 8px; bottom: auto; top: 8px; flex-wrap: wrap; }
   .bsim-options > div { top: calc(100% + 8px); bottom: auto; left: 0; right: auto; }
   .bsim-tools button, .bsim-tools select, .bsim-options summary { min-height: 44px; }
-  .bsim-readout { bottom: 60px; }
 }

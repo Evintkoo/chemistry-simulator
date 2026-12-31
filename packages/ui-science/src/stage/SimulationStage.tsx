@@ -8,10 +8,14 @@ import { type Model, toModel } from "./model.ts";
 import { surfaceLevels } from "./surfaces.ts";
 import type { SimulationStageProps, StageStyle } from "./types.ts";
 import { useStable } from "./useStable.ts";
+import { decimate } from "../viewer/decimate.ts";
 import { useSurfaces } from "./useSurfaces.ts";
 import "./stage.css";
 
 const ABOUT = "Atoms have no surface or color in reality. Size and color show the element or a value; light, shadow and focus only help you see depth.";
+/** More atoms than this are not all drawn, in 3D and in the flat view; selected ones always are. */
+const DRAWN = 10_000;
+const DRAWN_FLAT = 2_000;
 const QUALITY_KEY = "bsim-stage-quality";
 /** Narrower stages put the legend and the view tools behind one button; the same width is in stage.css. */
 const NARROW = 600;
@@ -52,7 +56,7 @@ function describe(model: Model, positions: ArrayLike<number>, picked: readonly n
     parts.push(`at ${[0, 1, 2].map((d) => positions[3 * i + d]!.toFixed(2)).join(", ")} ${model.unit}`);
     return parts.join(" · ");
   }
-  const result = measure(positions, picked, model.box);
+  const result = measure(positions, picked, model.straight ? null : model.box);
   if (result === null) return "";
   return result.kind === "distance" ? `Distance ${result.value.toFixed(3)} ${model.unit}` : `Angle ${result.value.toFixed(1)}°`;
 }
@@ -67,6 +71,8 @@ type Extra = {
   pickOne?: boolean;
   /** Called after each drawn picture. */
   onRendered?: () => void;
+  /** Surfaces computed by the caller, with their names for the legend. */
+  surfaces?: readonly (Surface & { readonly id: string; readonly label: string })[];
 };
 
 export function SimulationStage(p: SimulationStageProps & Extra) {
@@ -91,7 +97,18 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
 
   useEffect(() => setStyle(p.style), [p.style]);
   const data = useStable(p.data);
-  const model = useMemo(() => (data === null ? null : toModel(data, style)), [data, style]);
+  // Of a very large structure only so many are drawn.
+  const budget = flat ? DRAWN_FLAT : DRAWN;
+  const total = data?.kind === "structure" ? data.atoms.length : 0;
+  const keep = total > budget ? (p.selectedIds ?? own).join() : "";
+  const model = useMemo(() => {
+    if (data === null) return null;
+    if (data.kind !== "structure" || data.atoms.length <= budget) return toModel(data, style);
+    const ids = new Set(keep.split(",").filter(Boolean).map(Number));
+    const selected = new Set(data.atoms.flatMap((a, i) => (ids.has(a.id) ? [i] : [])));
+    return toModel({ ...data, atoms: Array.from(decimate(data.atoms.length, budget, selected), (i) => data.atoms[i]!) }, style);
+  }, [data, style, budget, keep]);
+  const [lost, setLost] = useState(false);
   const wanted: ColorMode = p.colorBy === undefined
     ? (model?.scalar ? "scalar" : "species")
     : p.colorBy !== "species" && p.colorBy === model?.scalarName ? "scalar" : "species";
@@ -144,6 +161,7 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
           idleOrbit: latest.current.still !== true,
           onLost: () => {
             report("lost");
+            setLost(true);
             setFlat(true);
           },
         });
@@ -195,7 +213,11 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
   }, [view, picked, model, refresh]);
 
   const apply = useMemo(() => (view === null || flat ? null : (s: readonly Surface[]) => view.setSurfaces(s)), [view, flat]);
-  useSurfaces(options.cloud === "surfaces" ? (model?.field ?? null) : null, apply);
+  useSurfaces(options.cloud === "surfaces" ? (model?.field ?? null) : null, p.surfaces === undefined ? apply : null);
+
+  useEffect(() => {
+    if (view !== null && model !== null && p.surfaces !== undefined) view.setGivenSurfaces(p.surfaces);
+  }, [view, model === null, p.surfaces]);
 
   const captureRef = p.captureRef;
   useEffect(() => {
@@ -358,6 +380,16 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
                 </div>
               </figure>
             )}
+            {!flat && p.surfaces !== undefined && p.surfaces.length > 0 && (
+              <ul aria-label="Surface colors">
+                {p.surfaces.map((s) => (
+                  <li key={s.id}>
+                    <span className="bsim-dot" style={{ background: s.color }} />
+                    {s.label}
+                  </li>
+                ))}
+              </ul>
+            )}
             {levels.length > 0 && (
               <ul aria-label="Surfaces">
                 {levels.map((level) => (
@@ -438,7 +470,13 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
         </>
       )}
       <span className="bsim-hidden">{sizeNote}{ABOUT}</span>
-      {flat && <p className="bsim-note bsim-panel">3D graphics are not available, showing a flat view.</p>}
+      {total > budget && <p role="status" className="bsim-limit bsim-panel">{`${budget.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} shown`}</p>}
+      {flat && (
+        <p className="bsim-note bsim-panel">
+          {lost ? "The 3D view stopped working." : "3D view is not available in this browser."} Showing a flat view.
+          {lost && <button type="button" onClick={() => { setLost(false); setFlat(false); }}>Retry 3D</button>}
+        </p>
+      )}
     </div>
   );
 }

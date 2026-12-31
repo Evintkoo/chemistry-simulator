@@ -58,6 +58,10 @@ export type StageData =
       readonly atoms: readonly Atom[];
       readonly cell: readonly [Vec3, Vec3, Vec3] | null;
       readonly unit: string;
+      /** False for unwrapped positions: they are drawn where they are, also outside the cell. Default true. */
+      readonly wrapped?: boolean;
+      /** False to measure straight between the positions, not to the nearest periodic image. Default true. */
+      readonly minimumImage?: boolean;
     }
   /** Nuclei with bonds. */
   | { readonly kind: "molecule"; readonly atoms: readonly MoleculeAtom[]; readonly unit: "bohr" | "angstrom" }

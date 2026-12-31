@@ -69,3 +69,9 @@ it("keeps a color range that is given for a trajectory", () => {
   expect(toModel({ ...trajectory, scalarRange: [0, 5] }).scalarRange).toEqual([0, 5]);
   expect(toModel(trajectory).scalarRange).toBeUndefined();
 });
+
+it("takes unwrapped positions as they are and straight distances on request", () => {
+  const data = { kind: "structure" as const, atoms: [], cell: null, unit: "sigma" };
+  expect([toModel(data).free, toModel(data).straight]).toEqual([false, false]);
+  expect([toModel({ ...data, wrapped: false }).free, toModel({ ...data, minimumImage: false }).straight]).toEqual([true, true]);
+});

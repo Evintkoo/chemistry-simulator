@@ -26,6 +26,10 @@ export type Model = {
   readonly scalarRange?: readonly [number, number];
   /** Side lengths of a periodic orthorhombic cell, for wrapping and distances. */
   readonly box: Vec3 | null;
+  /** Positions are not wrapped into the cell. */
+  readonly free?: boolean;
+  /** Distances are straight, not to the nearest image. */
+  readonly straight?: boolean;
   /** Edge vectors of the frame to draw, from the origin. */
   readonly edges: readonly [Vec3, Vec3, Vec3] | null;
   /** Pairs of atom indices. */
@@ -168,6 +172,7 @@ export function toModel(data: StageData, style?: StageStyle): Model {
       labels: data.atoms.map((x) => x.species),
       scalar: null, scalarName: null, box, edges: data.cell,
       bonds: NO_BONDS, field: null, unit: data.unit,
+      free: data.wrapped === false, straight: data.minimumImage === false,
       key: `structure:${data.unit}:${count}:${box?.join()}`,
     };
   }

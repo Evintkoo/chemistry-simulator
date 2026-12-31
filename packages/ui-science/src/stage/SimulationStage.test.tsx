@@ -92,7 +92,7 @@ it("falls back to the flat view when the context is lost", async () => {
   const { container } = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} />));
   await expect.poll(() => container.querySelector("canvas")).not.toBeNull();
   container.querySelector("canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext();
-  await expect.poll(() => container.textContent).toContain("showing a flat view");
+  await expect.poll(() => container.textContent).toContain("Showing a flat view");
 });
 
 it("gives every WebGL context back, also after many mounts", async () => {
@@ -106,7 +106,7 @@ it("gives every WebGL context back, also after many mounts", async () => {
   expect(contexts.every((c) => c.isContextLost())).toBe(true);
   const { container } = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} />));
   await expect.poll(() => container.querySelector("canvas")).not.toBeNull();
-  expect(container.textContent).not.toContain("showing a flat view");
+  expect(container.textContent).not.toContain("Showing a flat view");
 });
 
 it("says how the atoms are drawn in a tooltip that the keyboard reaches", async () => {
@@ -136,4 +136,33 @@ it("puts legend and tools behind one button on a narrow stage", async () => {
   await userEvent.keyboard("{Escape}");
   expect(open.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(open);
+});
+
+const argon = (count: number) => ({
+  kind: "structure" as const, cell: null, unit: "sigma",
+  atoms: Array.from({ length: count }, (_, i) => ({ id: i + 1, species: "Ar", colorIndex: 0, radius: 0.4, position: [i % 50, Math.floor(i / 50) % 50, Math.floor(i / 2500)] as [number, number, number] })),
+});
+
+it("draws only so many atoms of a very large structure, and says so", async () => {
+  const { container } = renderThemed(sized(<SimulationStage label="Large" data={argon(10_500)} selectedIds={[10_500]} height={480} still />));
+  await expect.poll(() => container.querySelector('[role="status"]')?.textContent).toBe("10,000 of 10,500 shown");
+  await expect.poll(() => readout(container)).toContain("Atom 10500");
+});
+
+it("shows surfaces that came with the system, and offers 3D again after a loss", async () => {
+  const capture = { current: null as (() => Promise<Blob>) | null };
+  const mesh = { positions: Float32Array.of(-4, -4, 0, 4, -4, 0, 0, 4, 0), normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1), indices: Uint32Array.of(0, 1, 2) };
+  const surface = { id: "d", label: "Density 0.1", color: "#4FA8F0", opacity: 0.6, mesh };
+  const element = (surfaces: (typeof surface)[]) => sized(<SimulationStage label="Field" data={argon(1)} surfaces={surfaces} captureRef={capture} height={480} still />);
+  const bytes = async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join();
+  const view = renderThemed(element([]));
+  await expect.poll(() => capture.current).not.toBeNull();
+  const bare = await bytes();
+  view.rerender(element([surface]));
+  await expect.poll(() => view.container.querySelector('[aria-label="Surface colors"]')?.textContent).toBe("Density 0.1");
+  await expect.poll(bytes, { timeout: 30_000 }).not.toBe(bare);
+  view.container.querySelector("canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext();
+  await expect.poll(() => view.container.textContent).toContain("The 3D view stopped working.");
+  await userEvent.click(button(view.container, "Retry 3D"));
+  await expect.poll(() => view.container.textContent).not.toContain("Showing a flat view");
 });

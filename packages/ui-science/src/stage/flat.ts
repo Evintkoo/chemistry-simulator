@@ -9,7 +9,7 @@ import { extent, type Model, outline } from "./model.ts";
 export type StageView = Pick<
   StageEngine,
   | "canvas" | "camera" | "positions" | "model" | "range" | "frames" | "setSize" | "setVisible" | "setModel" | "fit" | "orbit"
-  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setOptions" | "level" | "settle" | "setInsets" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
+  | "dolly" | "slide" | "touch" | "paint" | "mark" | "setSurfaces" | "setGivenSurfaces" | "setOptions" | "level" | "settle" | "setInsets" | "pick" | "invalidate" | "draw" | "capture" | "dispose"
 >;
 
 const css = (c: ArrayLike<number>, at: number, light: number) =>
@@ -116,6 +116,8 @@ export class FlatView implements StageView {
   /** Surfaces, clouds and levels of detail need WebGL; the fallback shows the atoms and bonds. */
   setSurfaces(): void {}
 
+  setGivenSurfaces(): void {}
+
   setOptions(): void {}
 
   settle(): void {
@@ -193,7 +195,7 @@ export class FlatView implements StageView {
     for (let k = 1; k < this.picked.length; k += 1) {
       const a = this.picked[this.picked.length === 3 ? 1 : 0]!;
       const to = this.picked[this.picked.length === 3 && k === 1 ? 0 : k]!;
-      const step = separation(this.positions, a, to, model.box);
+      const step = separation(this.positions, a, to, model.straight ? null : model.box);
       const end = [0, 1, 2].map((d) => this.positions[3 * a + d]! + step[d]!);
       line(at(a), project(b, width, height, end[0]!, end[1]!, end[2]!), "#FFD84D", 1.5);
     }

@@ -75,6 +75,20 @@ function rampAlbedos(): Float32Array {
 
 type Instanced = Mesh<InstancedBufferGeometry, RawShaderMaterial>;
 
+/** The eight corners of the box around the surfaces. */
+function surfaceCorners(surfaces: readonly Surface[]): number[] {
+  const low = [Infinity, Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (const { mesh } of surfaces) {
+    mesh.positions.forEach((v, i) => {
+      low[i % 3] = Math.min(low[i % 3]!, v);
+      high[i % 3] = Math.max(high[i % 3]!, v);
+    });
+  }
+  if (low[0] === Infinity) return [];
+  return Array.from({ length: 8 }, (_, bits) => [0, 1, 2].map((d) => ((bits >> d) & 1 ? high[d]! : low[d]!))).flat();
+}
+
 export class StageEngine {
   readonly canvas: HTMLCanvasElement;
   camera: Camera = { yaw: 0.6, pitch: 0.32, distance: 10, target: [0, 0, 0] };
@@ -117,6 +131,7 @@ export class StageEngine {
   /** The atoms or their colors changed since the tracer saw them. */
   private stale = true;
   private seenView = "";
+  private given: readonly Surface[] = [];
   private insets: Insets = { bottom: 0, side: 0 };
   private duration = 0;
   private interval = 0;
@@ -272,10 +287,10 @@ export class StageEngine {
       this.from = this.positions.slice();
       const gap = now - this.arrivedAt;
       this.interval = frameInterval(this.interval, gap);
-      planMotion(this.from, model.positions, this.delta, model.box);
+      planMotion(this.from, model.positions, this.delta, model.free ? null : model.box);
       this.duration = this.calm ? 0 : glideTime(this.interval, gap);
       this.movedAt = now;
-      moveAtoms(this.from, this.delta, this.duration === 0 ? 1 : 0, this.positions, model.box);
+      moveAtoms(this.from, this.delta, this.duration === 0 ? 1 : 0, this.positions, model.free ? null : model.box);
     }
     this.stale = true;
     this.arrivedAt = now;
@@ -293,8 +308,14 @@ export class StageEngine {
   fit(): void {
     if (this.model === null) return;
     const { center, radius } = extent(this.model);
-    const { points, pad } = outline(this.model);
+    let { points, pad } = outline(this.model);
     if (this.model.box !== null) pad.fill(this.radii.reduce((a, b) => Math.max(a, b), 0) * 0.6);
+    // Surfaces that came with the system must fit in the picture as well.
+    if (this.given.length > 0) {
+      const corners = surfaceCorners(this.given);
+      points = Float32Array.of(...points, ...corners);
+      pad = Float32Array.of(...pad, ...new Array<number>(corners.length / 3).fill(0));
+    }
     this.radius = radius;
     this.center.set(...center);
     this.camera = fitClear(center, points, pad, this.size.width, this.size.height, this.model.box === null ? 1.12 : 1.08, this.insets);
@@ -364,6 +385,14 @@ export class StageEngine {
     this.invalidate();
   }
 
+  /** Surfaces computed elsewhere, shown with the atoms; the first ones frame the view anew. */
+  setGivenSurfaces(surfaces: readonly Surface[]): void {
+    const first = this.given.length === 0 && surfaces.length > 0;
+    this.given = surfaces;
+    this.setSurfaces(surfaces);
+    if (first) this.fit();
+  }
+
   setSurfaces(surfaces: readonly Surface[]): void {
     while (this.surfaces.length > surfaces.length) {
       const extra = this.surfaces.pop()!;
@@ -417,7 +446,7 @@ export class StageEngine {
     if (this.duration === 0 || this.model === null) return false;
     // Never before the start: a frame's timestamp can be older than the state it draws.
     const t = Math.min(Math.max((now - this.movedAt) / this.duration, 0), 1);
-    moveAtoms(this.from, this.delta, t, this.positions, this.model.box);
+    moveAtoms(this.from, this.delta, t, this.positions, this.model.free ? null : this.model.box);
     this.uploadPositions();
     if (t === 1) this.duration = 0;
     return t < 1;
@@ -536,8 +565,8 @@ export class StageEngine {
 
   /** A PNG of the current view. Drawn and read in one task, so no drawing buffer has to be kept. */
   capture(): Promise<Blob> {
-    // Also while the stage is off screen and the loop rests.
-    this.advance(performance.now());
+    // A picture shows the state itself, not a point on the way to it; also while the loop rests.
+    this.advance(this.movedAt + this.duration);
     this.settle(48);
     return new Promise((resolve, reject) => {
       this.canvas.toBlob((blob) => (blob === null ? reject(new Error("capture failed")) : resolve(blob)), "image/png");
@@ -606,7 +635,7 @@ export class StageEngine {
   private applyField(now = performance.now()): void {
     const field = this.model?.field ?? null;
     this.cloud.set(this.view.cloud === "cloud" ? field : null, now, this.calm);
-    if (this.view.cloud === "cloud" || field === null) this.setSurfaces([]);
+    if (this.given.length === 0 && (this.view.cloud === "cloud" || field === null)) this.setSurfaces([]);
   }
 
   /** A faint floor under a molecule, with its shadow and reflection. */
@@ -708,7 +737,7 @@ export class StageEngine {
         // From both ends: across a periodic boundary each atom shows the way to the other's image.
         for (const [from, to] of [[a!, b!], [b!, a!]] as const) {
           const start = [0, 1, 2].map((d) => this.positions[3 * from + d]!);
-          const step = separation(this.positions, from, to, this.model.box);
+          const step = separation(this.positions, from, to, this.model.straight ? null : this.model.box);
           segments.push({ from: start, to: start.map((v, d) => v + step[d]!), alpha: [1, 1] });
         }
       }

@@ -1,164 +1,146 @@
-import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import type { Edition, JobListResponse, ProjectListProps } from "@bstudio/contracts";
-import { Button, Checkbox, HomeTemplate, NetworkStatus, Pagination, ProjectList, Select, Spinner } from "@bstudio/ui";
+// The start page: watch something at once, or go back to what was running.
+import { useState } from "react";
+import type { AttemptSnapshot, Edition, JobListResponse } from "@bstudio/contracts";
+import { err } from "@bstudio/domain-core";
+import { HomeTemplate, NetworkStatus, StatusChip } from "@bstudio/ui";
 import { canSubmit, type ApiError, type Connectivity } from "@bstudio/web-client";
 import { ActionError } from "../../app/ActionError.tsx";
 import type { EditionModule } from "../../app/editionRegistry.ts";
-import { RouteEmpty, RouteError } from "../../app/errors.tsx";
-import { useApi, useCapabilities, useConnectivity } from "../../app/providers.tsx";
-import type { ProjectsSearch } from "../../app/search.ts";
+import { keeping, perform, runFlow, type Flow } from "../../app/flow.ts";
+import { useApi, useConnectivity } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
-import { keeping, perform, runFlow } from "../../app/flow.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
-import { EXAMPLES, projectName, runLiveFlow, setUpFlow, type Example } from "../../features/projects/model/examples.ts";
-import { ExampleGallery } from "./ExampleGallery.tsx";
+import { EXAMPLES, runLiveFlow, setUpFlow, type Example } from "../../features/projects/model/examples.ts";
+import { freeName, isRunning } from "../../features/projects/model/simulations.ts";
+import { ExampleGallery, type GalleryProps } from "./ExampleGallery.tsx";
 import { RecentRuns } from "./RecentRuns.tsx";
-import { LastRun } from "./LastRun.tsx";
 import "./projects.css";
-import { projectIntents, projectsQuery, useKeyResults } from "../../features/projects/api/queries.ts";
-import { starterCards, toProjectRows, type StarterCard } from "../../features/projects/model/viewModels.ts";
 
-export type HomeViewProps = Omit<ProjectListProps, "items"> & {
-  readonly starters: readonly StarterCard[];
-  readonly projects: ProjectListProps["items"] | null;
-  readonly search: ProjectsSearch;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** What to go back to: something running, or else something that finished within the last day. */
+export function toContinue(jobs: JobListResponse["items"], now: number): AttemptSnapshot | null {
+  const running = jobs.find((j) => isRunning(j.attempt));
+  const recent = jobs.find((j) => j.attempt.finishedAt !== null && now - Date.parse(j.attempt.finishedAt) < DAY);
+  return (running ?? recent)?.attempt ?? null;
+}
+
+/** The questions a study answers, each with the example it starts from. */
+export const QUESTIONS = [
+  { id: "temperature", edition: "materials", example: "lj-liquid", name: "Energy and temperature", text: "How does energy change with temperature?" },
+  { id: "bond", edition: "quantum", example: "h2", name: "Energy and bond length", text: "How does energy change with bond length?" },
+] as const;
+export type Question = (typeof QUESTIONS)[number];
+
+export type HomeViewProps = Omit<GalleryProps, "offline"> & {
+  readonly questions: readonly Question[];
+  readonly jobs: JobListResponse["items"];
   readonly network: Connectivity;
-  readonly loadError: ApiError | null;
   readonly actionError: ApiError | null;
-  readonly nextCursor: string | null;
-  /** An action is under way: nothing that creates may be pressed again. */
-  readonly busy?: boolean;
-  readonly examples?: readonly Example[];
-  readonly recent?: JobListResponse["items"];
-  readonly lastRuns?: ReadonlyMap<string, ReactNode>;
-  onRun?(example: Example): void;
-  onSetUp?(example: Example): void;
-  onSearch(next: ProjectsSearch): void;
-  onStart(card: StarterCard): void;
-  onCreate(name: string, edition: Edition): void;
+  readonly now: number;
+  onQuestion(question: Question): void;
   onReload(): void;
 };
 
 export function HomeView(p: HomeViewProps) {
-  const [name, setName] = useState("");
-  const [edition, setEdition] = useState<Edition>("materials");
   const offline = canSubmit(p.network) ? null : "Server not reachable";
-  const blocked = offline ? { disabled: true, disabledReason: offline } : { busy: p.busy === true };
-  const filter = (change: Partial<ProjectsSearch>) => {
-    const { cursor: _, ...rest } = { ...p.search, ...change };
-    p.onSearch(rest);
-  };
-  // A card with "Set up" replaces the edition starter of the same example.
-  const starters = p.starters.filter((c) => !p.examples?.some((e) => e.starterId === c.starter.id));
+  const current = toContinue(p.jobs, p.now);
   return (
-    <HomeTemplate heading="Watch atoms and electrons being calculated">
-      <p className="home-lead">Pick an example and press Run live. The real calculation runs on this computer; there is nothing to set up.</p>
+    <HomeTemplate heading="See atoms move and electrons settle">
+      <p className="home-lead">Pick one and press Run live. It is calculated on this computer.</p>
       {offline !== null ? (
         <div className="home-offline" role="alert">
           <span>The server is not reachable. Start B-Studio on this computer; this page reconnects by itself.</span>
           <NetworkStatus status={p.network.status} lastConfirmedAt={p.network.lastConfirmedAt} />
         </div>
       ) : null}
-      {p.examples && p.examples.length > 0 ? (
-        <section className="home-section" aria-label="Examples">
-          <ExampleGallery examples={p.examples} offline={offline} busy={p.busy === true} onRun={(e) => p.onRun?.(e)} onSetUp={(e) => p.onSetUp?.(e)} />
+      {current && (
+        <section className="home-continue" aria-label="Continue">
+          <span>
+            Continue: <strong>{current.projectName}</strong>
+          </span>
+          <StatusChip state={current.state} validity={current.validity} />
+          <a className="ui-btn" data-variant="primary" href={`/${current.edition}/runs/${current.id}`}>
+            Open<span className="sr-only"> {current.projectName}</span>
+          </a>
         </section>
-      ) : null}
-      {starters.length > 0 ? (
-        <section className="home-templates" aria-label="Starters">
-          <span>More starting points</span>
-          {starters.map((card) => (
-            <Button key={`${card.edition}/${card.starter.id}`} variant="secondary" size="sm" onPress={() => p.onStart(card)} {...blocked}>
-              Start {card.starter.title}
-            </Button>
-          ))}
-        </section>
-      ) : null}
-      {p.recent && p.recent.length > 0 ? (
-        <section className="home-section" aria-label="Recent runs">
-          <h2>Recent runs</h2>
-          <RecentRuns jobs={p.recent} />
-        </section>
-      ) : null}
-      <section className="home-section" aria-label="Projects">
-        <h2>Your projects</h2>
-        <div className="home-toolbar">
-          <div>
-            <label htmlFor="project-search" className="sr-only">Search</label>
-            <input id="project-search" className="ui-input" type="text" placeholder="Search projects" value={p.search.q} onChange={(e) => filter({ q: e.target.value })} />
-            <Checkbox id="project-archived" label="Archived" checked={p.search.archived} onChange={(archived) => filter({ archived })} />
-            <Checkbox id="project-deleted" label="Deleted" checked={p.search.deleted} onChange={(deleted) => filter({ deleted })} />
+      )}
+      <ActionError error={p.failure ? null : p.actionError} onReload={p.onReload} />
+      <ExampleGallery examples={p.examples} offline={offline} busy={p.busy} failure={p.failure} onRun={p.onRun} onSetUp={p.onSetUp} />
+      {p.questions.length > 0 && (
+        <section className="home-section" aria-label="Questions you can answer">
+          <h2>Questions you can answer</h2>
+          <div className="home-questions">
+            {p.questions.map((q) => (
+              <button key={q.id} type="button" className="ui-btn" data-variant="secondary" disabled={offline !== null || p.busy} onClick={() => p.onQuestion(q)}>
+                {q.text}
+              </button>
+            ))}
           </div>
-          <form onSubmit={(e) => e.preventDefault()}>
-            <label htmlFor="project-name" className="sr-only">Name</label>
-            <input id="project-name" className="ui-input" type="text" placeholder="New project name" value={name} onChange={(e) => setName(e.target.value)} />
-            <label htmlFor="project-edition" className="sr-only">Edition</label>
-            <Select id="project-edition" value={edition} onChange={(v) => setEdition(v as Edition)}
-              options={[{ value: "materials", label: "Materials" }, { value: "quantum", label: "Quantum" }]} />
-            <Button variant="secondary" type="submit" {...blocked} onPress={() => {
-              if (name.trim() === "") return;
-              p.onCreate(name.trim(), edition);
-              setName("");
-            }}>Create project</Button>
-          </form>
-        </div>
-        <ActionError error={p.actionError} onReload={p.onReload} />
-        {p.loadError ? <RouteError error={p.loadError} onRetry={p.onReload} /> : null}
-        {p.projects === null && !p.loadError ? <Spinner label="Loading" /> : null}
-        {p.projects?.length === 0 ? <RouteEmpty title="No projects" body="Run an example above, or create a project." /> : null}
-        {p.projects && p.projects.length > 0 ? (
-          <ProjectList menu summaries={p.lastRuns} items={p.projects} retentionDays={p.retentionDays} onOpen={p.onOpen} onRename={p.onRename}
-            onDuplicate={p.onDuplicate} onArchive={p.onArchive} onDelete={p.onDelete} onRestore={p.onRestore} />
-        ) : null}
-        {p.search.cursor !== undefined || p.nextCursor !== null ? (
-          <Pagination hasPrevious={p.search.cursor !== undefined} hasNext={p.nextCursor !== null} onPrevious={() => filter({})}
-            onNext={() => { if (p.nextCursor !== null) p.onSearch({ ...p.search, cursor: p.nextCursor }); }} />
-        ) : null}
-      </section>
+        </section>
+      )}
+      {p.jobs.length > 0 && (
+        <section className="home-section" aria-label="Recent">
+          <h2>Recent</h2>
+          <RecentRuns jobs={p.jobs.slice(0, 3)} />
+          <p>
+            <a href="/simulations">All my simulations</a>
+          </p>
+        </section>
+      )}
     </HomeTemplate>
   );
 }
 
-type Props = {
-  readonly search: ProjectsSearch;
-  readonly modules: ReadonlyMap<Edition, EditionModule>;
-  onSearch(next: ProjectsSearch): void;
-  onNavigate(to: string): void;
-};
+type Props = { readonly modules: ReadonlyMap<Edition, EditionModule>; onNavigate(to: string): void };
 
-export function HomeRoute({ search, modules, onSearch, onNavigate }: Props) {
+export function HomeRoute({ modules, onNavigate }: Props) {
   const api = useApi();
   const network = useConnectivity();
   const action = useAction();
-  const capabilities = useCapabilities();
-  const list = useQuery(projectsQuery(api, search));
   const runs = useRunPages(api, {});
-  // The delete dialog states the restore days, so the list waits for them.
-  const rows = list.data && capabilities.data ? toProjectRows(list.data) : null;
-  // The newest run of each listed project; jobs arrive newest first.
-  const latest = (rows ?? []).flatMap((row) => runs.jobs?.items.find((j) => j.attempt.projectId === row.id)?.attempt ?? []);
-  const results = useKeyResults(api, latest);
-  const lastRuns = new Map(latest.map((a) => [a.projectId, <LastRun key={a.id} attempt={a} result={results.get(a.id)?.[0]} />]));
+  const [started, setStarted] = useState<string | null>(null);
+
+  /** Names the new simulation after what it is, then makes it. */
+  const make = (name: string, flow: (free: string) => Flow<{ to: string }>, key?: string, then = (to: string) => to) =>
+    void action.run(async () => {
+      const found = await api.listProjects({ q: name, limit: 100 });
+      if (!found.ok) return err(found.error);
+      const send = (e: Parameters<Parameters<typeof runFlow>[0]>[0]) => perform(api, null, e);
+      return runFlow(key === undefined ? send : keeping(key, send), flow(freeName(name, found.value.items.map((i) => i.name))));
+    }, ({ to }) => onNavigate(then(to)));
+
+  const live = (example: Example, name: string, then?: (to: string) => string) => {
+    const key = crypto.randomUUID();
+    make(name, (free) => runLiveFlow(example, free, key), key, then);
+  };
+
   return (
-    <HomeView examples={EXAMPLES.filter((e) => modules.has(e.edition))} recent={runs.jobs?.items.slice(0, 5)}
-      lastRuns={lastRuns}
-      onRun={(example) => void action.run(() => {
-        const key = crypto.randomUUID();
-        return runFlow(keeping(key, (e) => perform(api, null, e)), runLiveFlow(example, projectName(example, new Date()), key));
-      }, ({ to }) => onNavigate(to))}
-      onSetUp={(example) => void action.run(
-        () => runFlow((e) => perform(api, null, e), setUpFlow(example, projectName(example, new Date()))), ({ to }) => onNavigate(to))}
-      starters={starterCards(modules)} projects={rows} retentionDays={capabilities.data?.retentionDays ?? 0}
-      search={search} network={network} loadError={(list.error ?? capabilities.error) as ApiError | null}
-      actionError={action.error} busy={action.busy} nextCursor={list.data?.nextCursor ?? null} onSearch={onSearch} onReload={action.reload}
-      onStart={(card) => void action.run(() => card.starter.start(api), ({ to }) => onNavigate(to))}
-      onCreate={(name, edition) => void action.run(() => api.createProject({ name, edition }),
-        (project) => onNavigate(`/${project.edition}/projects/${project.id}`))}
-      onOpen={(id) => {
-        const row = rows?.find((r) => r.id === id);
-        if (row) onNavigate(`/${row.edition}/projects/${id}`);
+    <HomeView
+      examples={EXAMPLES.filter((e) => modules.has(e.edition))}
+      questions={QUESTIONS.filter((q) => modules.has(q.edition))}
+      jobs={runs.jobs?.items ?? []}
+      network={network}
+      now={Date.now()}
+      busy={action.busy}
+      actionError={action.error}
+      failure={started !== null && action.error ? { exampleId: started, reason: `${action.error.message} (${[action.error.code, action.error.traceId].filter(Boolean).join(", ")})` } : null}
+      onReload={action.reload}
+      onRun={(example) => {
+        setStarted(example.id);
+        live(example, example.name);
       }}
-      {...projectIntents(api, action, rows ?? [])} />
+      onSetUp={(example) => {
+        setStarted(null);
+        make(example.name, (free) => setUpFlow(example, free));
+      }}
+      onQuestion={(q) => {
+        setStarted(null);
+        const example = EXAMPLES.find((e) => e.id === q.example)!;
+        // The bond scan starts from a finished run of the molecule; the temperature sweep is set up in the designer.
+        if (q.id === "bond") live(example, q.name, (to) => `${to}?view=scan`);
+        else make(q.name, (free) => setUpFlow(example, free));
+      }}
+    />
   );
 }

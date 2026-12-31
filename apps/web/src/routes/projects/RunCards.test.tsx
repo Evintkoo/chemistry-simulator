@@ -20,21 +20,21 @@ it("shows the action, state and results, and only the allowed actions", async ()
     <RunCards rows={[row]} results={new Map([["a1", [{ label: "Mean temperature", value: 0.62252, unit: "ε/kB" }]]])}
       onOpen={(id) => calls.push(`open ${id}`)} onCancel={none} onRetry={(id) => calls.push(`retry ${id}`)} onResume={none} />,
   );
-  for (const part of ["Molecular dynamics", "Succeeded", "Mean temperature", "0.62252", "ε/kB"]) {
+  for (const part of ["Molecular dynamics", "Finished", "Mean temperature", "0.62252", "ε/kB"]) {
     expect(view.container.textContent).toContain(part);
   }
-  expect([...view.container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Open", "Retry"]);
+  expect([...view.container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Open", "Run again"]);
   await userEvent.click(page.getByRole("button", { name: "Open" }));
-  await userEvent.click(page.getByRole("button", { name: "Retry" }));
+  await userEvent.click(page.getByRole("button", { name: "Run again" }));
   expect(calls).toEqual(["open a1", "retry a1"]);
 });
 
 it("a project without runs says what to do", async () => {
   render(
     <ProjectView project={projectDetail} jobs={{ items: [], nextCursor: null }} hasEditionPages retentionDays={30} actionError={null}
-      onReload={none} onOpen={none} onRename={none} onDuplicate={none} onArchive={none} onDelete={none} onRestore={none}
+      onReload={none} onRename={none} onDuplicate={none} onArchive={none} onDelete={none}
       onOpenRun={none} onCancelRun={none} onRetryRun={none} onResumeRun={none} />,
   );
-  await expect.element(page.getByText("No runs yet")).toBeVisible();
-  await expect.element(page.getByText("Choose New experiment to run this structure.")).toBeVisible();
+  await expect.element(page.getByText("Not run yet")).toBeVisible();
+  await expect.element(page.getByText("Choose Set up a run to calculate it.")).toBeVisible();
 });

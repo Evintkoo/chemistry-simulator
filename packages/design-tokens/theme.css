@@ -53,8 +53,16 @@
   --radius-3: 12px;
   --focus-width: 2px;
   --focus-offset: 2px;
-  --nav-width: 224px;
-  --inspector-width: 320px;
+  --type-13: 13px;
+  --topbar: 56px;
+  --target: 32px;
+  --inspector-width: 360px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target: 44px;
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -184,15 +192,17 @@ h1, h2, h3, h4 {
 }
 
 h1 {
-  font-size: var(--type-5);
-}
-
-h2 {
   font-size: var(--type-4);
 }
 
-h3 {
+h2 {
   font-size: var(--type-3);
+  font-weight: 600;
+}
+
+h3 {
+  font-size: var(--type-2);
+  font-weight: 600;
 }
 
 table {

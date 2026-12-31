@@ -3,8 +3,7 @@ import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type
 import "../atoms/atoms.css";
 import "./templates.css";
 
-/** The navigation is a fixed rail from here on; the inspector needs more room. */
-const NAV_FIXED = "(min-width: 1024px)";
+/** From here on the inspector stands beside the page. */
 const INSPECTOR_FIXED = "(min-width: 1280px)";
 
 function useMedia(query: string): boolean {
@@ -19,7 +18,7 @@ function useMedia(query: string): boolean {
 }
 
 /** Below the wide width a side panel sits in a modal dialog: Escape closes it and focus returns. */
-function Drawer(p: { readonly label: string; readonly side: "left" | "right"; readonly children: ReactNode }) {
+function Drawer(p: { readonly label: string; readonly side: "right"; readonly children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -90,22 +89,15 @@ function BottomPanel(p: { readonly title: string; readonly content: ReactNode })
 }
 
 export function WorkbenchShell(p: WorkbenchShellProps) {
-  const wide = useMedia(NAV_FIXED);
   const roomy = useMedia(INSPECTOR_FIXED);
   const main = useRef<HTMLElement>(null);
-  const nav = (
-    <nav className="ui-side" aria-label="Main">
-      {p.nav}
-      {wide && <div className="ui-nav-foot">{p.topBar.queueState}</div>}
-    </nav>
-  );
   const inspector = p.inspector && (
     <aside className="ui-side" aria-label={p.inspector.title}>
       {p.inspector.content}
     </aside>
   );
   return (
-    <div className="ui-shell" data-wide={wide ? "" : undefined}>
+    <div className="ui-shell" data-inspector={roomy && p.inspector ? "" : undefined}>
       <a
         className="ui-skip"
         href="#main"
@@ -116,15 +108,11 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
       >
         Skip to content
       </a>
-      <header className="ui-header" hidden={wide && !(p.inspector && !roomy)}>
-        {!wide && (
-          <Drawer label="Menu" side="left">
-            {nav}
-          </Drawer>
-        )}
-        <div>{p.topBar.breadcrumb}</div>
+      <header className="ui-header">
+        {p.nav}
         <div className="ui-header-end">
-          {!wide && p.topBar.queueState}
+          {p.topBar.breadcrumb}
+          {p.topBar.queueState}
           {!roomy && p.inspector && (
             <Drawer label={p.inspector.title} side="right">
               {inspector}
@@ -132,7 +120,6 @@ export function WorkbenchShell(p: WorkbenchShellProps) {
           )}
         </div>
       </header>
-      {wide && nav}
       <div className="ui-content">
         <main id="main" className="ui-main" tabIndex={-1} ref={main}>
           {p.children}

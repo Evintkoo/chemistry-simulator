@@ -1,23 +1,25 @@
 // The only file that knows the router (W10). Routes are the C6 list; the shell owns every one (W13).
 import { useEffect, useRef, type MouseEvent } from "react";
 import {
-  createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, useLocation, useNavigate,
+  createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, redirect, useLocation, useNavigate,
   useRouter, type RouterHistory,
 } from "@tanstack/react-router";
 import type { Edition } from "@bstudio/contracts";
-import { ShellNav, WorkbenchShell } from "@bstudio/ui";
+import { TopBar, WorkbenchShell } from "@bstudio/ui";
 import { AboutRoute as About } from "../routes/public/About.tsx";
 import { Docs } from "../routes/public/Docs.tsx";
+import { ReferenceChecks } from "../routes/public/Help.tsx";
 import { NotFound as NotFoundPage } from "../routes/public/NotFound.tsx";
 import { HomeRoute as Home } from "../routes/projects/Home.tsx";
 import { ProjectRoute as Project } from "../routes/projects/Project.tsx";
-import { JobsRoute as Jobs } from "../routes/jobs/Jobs.tsx";
+import { CompareChoice } from "../routes/projects/CompareChoice.tsx";
+import { SimulationsRoute as Simulations } from "../routes/projects/Simulations.tsx";
 import { SettingsRoute as Settings } from "../routes/settings/Settings.tsx";
 import type { EditionModule } from "./editionRegistry.ts";
 import { editionModules } from "./editions.ts";
 import { RouteNotFound, RoutePending } from "./errors.tsx";
 import { useCapabilities } from "./providers.tsx";
-import { parseCompareRouteSearch, parseJobsSearch, parseProjectsSearch, parseRunRouteSearch } from "./search.ts";
+import { parseCompareRouteSearch, parseJobsSearch, parseRunRouteSearch, parseSimulationsSearch } from "./search.ts";
 
 type Modules = ReadonlyMap<Edition, EditionModule>;
 
@@ -26,13 +28,23 @@ const Compare = lazyRouteComponent(() => import("../routes/edition/Compare.tsx")
 
 const isEdition = (v: string): v is Edition => v === "materials" || v === "quantum";
 
+// A run that starts or ends inside the workbench changes the address but must not move the focus.
+const WORKBENCH = /^\/(materials|quantum)\/(projects\/[^/]+(\/experiments\/new)?|runs\/[^/]+)$/;
+
+function place(pathname: string): "home" | "simulations" | "compare" | "help" | "preferences" | null {
+  if (pathname === "/") return "home";
+  if (/^\/(simulations$|jobs$|[^/]+\/(projects|runs|studies)\/)/.test(pathname)) return "simulations";
+  if (/\/compare$/.test(pathname)) return "compare";
+  if (/^\/(docs|about|[^/]+\/reference)$/.test(pathname)) return "help";
+  return pathname === "/settings" ? "preferences" : null;
+}
+
 function Shell({ modules }: { readonly modules: Modules }) {
   const router = useRouter();
   const { pathname } = useLocation();
   const queue = useCapabilities().data?.queue;
   const first = pathname.split("/")[1];
   const edition: Edition | null = first === "materials" || first === "quantum" ? first : null;
-  const module = edition ? modules.get(edition) : undefined;
   const previous = useRef(pathname);
 
   useEffect(() => {
@@ -42,7 +54,9 @@ function Shell({ modules }: { readonly modules: Modules }) {
 
   useEffect(() => {
     if (previous.current === pathname) return;
+    const within = WORKBENCH.test(previous.current) && WORKBENCH.test(pathname);
     previous.current = pathname;
+    if (within) return;
     const main = document.querySelector("main");
     if (main) {
       main.tabIndex = -1;
@@ -60,31 +74,20 @@ function Shell({ modules }: { readonly modules: Modules }) {
     router.history.push(href);
   };
 
-  const items = [
-    { label: "Start", href: "/" },
-    { label: "Jobs", href: "/jobs" },
-    ...(module ? [
-      ...module.navItems().map(({ label, to }) => ({ label, href: to })),
-      { label: "Compare runs", href: `/${module.edition}/compare` },
-      { label: "Reference", href: `/${module.edition}/reference` },
-    ] : []),
-    { label: "Settings", href: "/settings" },
-    { label: "Documentation", href: "/docs" },
-    { label: "About", href: "/about" },
-  ]
-    // An edition may list a page the shell lists too.
-    .filter((item, i, all) => all.findIndex((other) => other.href === item.href) === i)
-    .map((item) => ({ ...item, current: item.href === pathname }));
+  const here = place(pathname);
+  const link = (label: string, href: string, id: ReturnType<typeof place>) => ({ label, href, current: here === id });
+  const busy = queue ? queue.running + queue.queued : 0;
 
   return (
     <div onClick={follow}>
-      <WorkbenchShell edition={edition}
-        topBar={{
-          breadcrumb: module?.title ?? <span className="ui-crumb-root">B-Studio</span>,
-          queueState: !queue ? null : queue.running + queue.queued === 0 ? "Nothing running" : `${queue.running} running, ${queue.queued} queued`,
-        }}
-        nav={<ShellNav edition={edition} items={items}
-          onEditionChange={(e) => router.history.push(modules.get(e)?.navItems()[0]?.to ?? `/${e}/compare`)} />}>
+      <WorkbenchShell edition={edition} topBar={{ breadcrumb: null, queueState: null }}
+        nav={<TopBar
+          links={[link("Home", "/", "home"), link("My simulations", "/simulations", "simulations"), link("Compare", "/compare", "compare")]}
+          endLinks={[link("Help", "/docs", "help"), link("Preferences", "/settings", "preferences")]}
+          running={queue && busy > 0 ? {
+            text: queue.running > 0 ? `${queue.running} running` : `${queue.queued} waiting`,
+            href: "/simulations?only=running",
+          } : null} />}>
         <Outlet />
       </WorkbenchShell>
     </div>
@@ -96,27 +99,46 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
   const getRoot = () => root;
 
   const home = createRoute({
-    getParentRoute: getRoot, path: "/", validateSearch: parseProjectsSearch,
+    getParentRoute: getRoot, path: "/",
     component: function HomePage() {
-      const navigate = useNavigate();
-      return <Home search={home.useSearch()} modules={modules} onSearch={(search) => void navigate({ to: ".", search, replace: true })}
-        onNavigate={(to) => void navigate({ to })} />;
+      const history = useRouter().history;
+      // A target may carry its own search, so it goes to the history as written.
+      return <Home modules={modules} onNavigate={(to) => history.push(to)} />;
     },
   });
+  const simulations = createRoute({
+    getParentRoute: getRoot, path: "/simulations", validateSearch: parseSimulationsSearch,
+    component: function SimulationsPage() {
+      const navigate = useNavigate();
+      return <Simulations search={simulations.useSearch()} modules={modules}
+        onSearch={(search) => void navigate({ to: ".", search, replace: true })}
+        onNavigate={(to) => void navigate({ to })}
+        onCompare={(edition, runs) => void navigate({ to: `/${edition}/compare`, search: { runs } as never })} />;
+    },
+  });
+  // The former Jobs page is the Runs view of My simulations.
   const jobs = createRoute({
     getParentRoute: getRoot, path: "/jobs", validateSearch: parseJobsSearch,
-    component: function JobsPage() {
-      const navigate = useNavigate();
-      return <Jobs search={jobs.useSearch()} onSearch={(search) => void navigate({ to: ".", search })}
-        onNavigate={(to) => void navigate({ to })} />;
+    beforeLoad: ({ search }) => {
+      throw redirect({ to: "/simulations", search: { view: "runs", ...search }, replace: true });
     },
+  });
+  const compareChoice = createRoute({
+    getParentRoute: getRoot, path: "/compare",
+    component: () => <CompareChoice editions={new Set(modules.keys())} />,
   });
   const plain = [
     createRoute({ getParentRoute: getRoot, path: "/settings", component: Settings }),
-    createRoute({ getParentRoute: getRoot, path: "/docs", component: Docs }),
     createRoute({ getParentRoute: getRoot, path: "/about", component: About }),
   ];
 
+  const help = createRoute({
+    getParentRoute: getRoot, path: "/docs",
+    validateSearch: (q: Record<string, unknown>): { tab?: "reference" } => (q.tab === "reference" ? { tab: "reference" } : {}),
+    component: function HelpRoute() {
+      return help.useSearch().tab === "reference" ? <ReferenceChecks editions={new Set(modules.keys())} /> : <Docs />;
+    },
+  });
   const project = createRoute({
     getParentRoute: getRoot, path: "/$edition/projects/$pid",
     component: function ProjectPage() {
@@ -166,9 +188,9 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
       const { edition, aid } = run.useParams();
       const search = run.useSearch();
       if (!isEdition(edition)) return <NotFoundPage />;
-      return <Run key={aid} edition={edition} attemptId={aid} view={search.view} module={modules.get(edition)}
+      return <Run edition={edition} attemptId={aid} view={search.view} module={modules.get(edition)}
         onView={(view) => void navigate({ to: ".", search: { ...search, view }, replace: true })}
-        onNavigate={(to) => void navigate({ to })}
+        onNavigate={(to, options) => void navigate({ to, ...options })}
         onCompare={() => void navigate({ to: `/${edition}/compare`, search: { runs: [aid] } as never })} />;
     },
   });
@@ -186,7 +208,7 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
   });
 
   return createRouter({
-    routeTree: root.addChildren([home, jobs, ...plain, project, structure, experiment, study, reference, run, compare]),
+    routeTree: root.addChildren([home, simulations, jobs, compareChoice, help, ...plain, project, structure, experiment, study, reference, run, compare]),
     defaultPendingComponent: RoutePending,
     defaultNotFoundComponent: RouteNotFound,
     ...(history ? { history } : {}),

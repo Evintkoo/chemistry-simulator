@@ -3,7 +3,7 @@ import * as fx from "../../../../../tests/web/fixtures.ts";
 import { ProjectView } from "./Project.tsx";
 
 const none = () => {};
-const list = { onOpen: none, onRename: none, onDuplicate: none, onArchive: none, onDelete: none, onRestore: none };
+const list = { onRename: none, onDuplicate: none, onArchive: none, onDelete: none };
 
 const meta: Meta = { title: "DS-P01/Project" };
 export default meta;

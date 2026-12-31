@@ -13,10 +13,12 @@ const StagePreview = lazy(() =>
 // Built once: a new object would make the preview draw again.
 const PREVIEWS = new Map(EXAMPLES.map((e) => [e.id, previewData(e)]));
 
-type Props = {
+export type GalleryProps = {
   readonly examples: readonly Example[];
   readonly offline: string | null;
   readonly busy: boolean;
+  /** Why the last start of an example failed. */
+  readonly failure?: { readonly exampleId: string; readonly reason: string } | null;
   onRun(example: Example): void;
   onSetUp(example: Example): void;
 };
@@ -30,45 +32,77 @@ function Preview({ example }: { readonly example: Example }) {
   const data = recorded ?? PREVIEWS.get(example.id) ?? previewData(example);
   return (
     <Suspense fallback={null}>
-      <StagePreview label={`${example.title}, preview`} data={data} height="200px" />
+      <StagePreview label={`${example.title}, preview`} data={data} height="100%" />
     </Suspense>
   );
 }
 
-/** One card per example: what it looks like in 3D, run it live, or set it up first. */
-export function ExampleGallery(p: Props) {
+const GROUPS = [
+  { edition: "materials", title: "Atoms in a box" },
+  { edition: "quantum", title: "Molecules" },
+] as const;
+
+/** One card per example, by kind: what it looks like in 3D, run it live, or set it up first. */
+export function ExampleGallery(p: GalleryProps) {
   const [pressed, setPressed] = useState<string | null>(null);
+  const [all, setAll] = useState<ReadonlySet<string>>(new Set());
+  const run = (e: Example) => {
+    setPressed(e.id);
+    p.onRun(e);
+  };
   return (
-    <ul className="home-gallery">
-      {p.examples.map((e) => (
-        <li key={e.id} className="home-card" data-edition={e.edition}>
-          <div className="home-preview ui-dark">
-            <Preview example={e} />
-          </div>
-          <div className="home-card-body">
-            <h3>{e.title}</h3>
-            <p>{e.summary}</p>
-            <p className="home-facts">{e.facts}</p>
-            <div className="ui-row">
-              <Button
-                variant="primary"
-                busy={p.busy && pressed === e.id}
-                disabled={p.offline !== null || (p.busy && pressed !== e.id)}
-                disabledReason={p.offline ?? undefined}
-                onPress={() => {
-                  setPressed(e.id);
-                  p.onRun(e);
-                }}
-              >
-                <span aria-hidden="true">▶</span> Run live<span className="sr-only">: {e.title}</span>
-              </Button>
-              <Button variant="ghost" disabled={p.offline !== null || p.busy} disabledReason={p.offline ?? undefined} onPress={() => p.onSetUp(e)}>
-                Set up<span className="sr-only">: {e.title}</span>
-              </Button>
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      {GROUPS.map((group) => {
+        const examples = p.examples.filter((e) => e.edition === group.edition);
+        if (examples.length === 0) return null;
+        return (
+          <section key={group.edition} className="home-section" aria-label={group.title}>
+            <h2>{group.title}</h2>
+            <ul className="home-gallery" data-all={all.has(group.edition) ? "" : undefined}>
+              {examples.map((e) => (
+                <li key={e.id} className="home-card" data-edition={e.edition}>
+                  <div className="home-preview ui-dark">
+                    <Preview example={e} />
+                  </div>
+                  <div className="home-card-body">
+                    <h3>{e.title}</h3>
+                    <p>{e.summary}</p>
+                    <p className="home-facts">{e.facts}</p>
+                    {p.failure?.exampleId === e.id && (
+                      <p className="home-card-error" role="alert">
+                        Could not start this example. {p.failure.reason}{" "}
+                        <button type="button" className="ui-btn" data-variant="secondary" data-size="sm" onClick={() => run(e)}>
+                          Try again
+                        </button>
+                      </p>
+                    )}
+                    <div className="ui-row">
+                      <Button
+                        variant="primary"
+                        busy={p.busy && pressed === e.id}
+                        disabled={p.offline !== null || (p.busy && pressed !== e.id)}
+                        disabledReason={p.offline ?? undefined}
+                        onPress={() => run(e)}
+                      >
+                        {p.busy && pressed === e.id ? "Starting…" : <><span aria-hidden="true">▶</span> Run live</>}
+                        <span className="sr-only">: {e.title}</span>
+                      </Button>
+                      <Button variant="ghost" disabled={p.offline !== null || p.busy} disabledReason={p.offline ?? undefined} onPress={() => p.onSetUp(e)}>
+                        Set up<span className="sr-only">: {e.title}</span>
+                      </Button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {examples.length > 2 && !all.has(group.edition) && (
+              <button type="button" className="ui-btn home-more" data-variant="secondary" onClick={() => setAll(new Set([...all, group.edition]))}>
+                More examples<span className="sr-only">: {group.title}</span>
+              </button>
+            )}
+          </section>
+        );
+      })}
+    </>
   );
 }

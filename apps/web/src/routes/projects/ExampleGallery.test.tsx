@@ -18,7 +18,6 @@ afterEach(async () => {
 
 const example = EXAMPLES[0]!;
 const modules = new Map([["materials" as const, moduleWith({})]]);
-const search = { q: "", archived: false, deleted: false };
 const none = () => {};
 const pid = projectDetail.id;
 // The hidden part of the name may be read with a space before the colon.
@@ -55,11 +54,11 @@ it("blocks both buttons with the reason when the server is gone", async () => {
 it("Run live creates the project, structure and recipe, submits with live: true and opens the run", async () => {
   const visited: string[] = [];
   const app = await renderApp(
-    <HomeRoute search={search} modules={modules} onSearch={none} onNavigate={(to) => visited.push(to)} />, routes);
+    <HomeRoute modules={modules} onNavigate={(to) => visited.push(to)} />, routes);
   await userEvent.click(run());
   await expect.poll(() => visited).toEqual([`/materials/runs/${jobResponse.attempt.id}`]);
   const [project] = await sent(app, "POST", "/api/v1/projects");
-  expect(project).toMatchObject({ body: { edition: "materials", name: expect.stringContaining(`${example.title}, `) } });
+  expect(project).toMatchObject({ body: { edition: "materials", name: expect.stringContaining(example.name) } });
   const [recipe] = await sent(app, "POST", `/api/v1/projects/${pid}/recipes`);
   expect(recipe).toMatchObject({ body: { structureId: structureRevision.id, action: "md" } });
   const [job] = await sent(app, "POST", `/api/v1/projects/${pid}/jobs`);
@@ -67,12 +66,12 @@ it("Run live creates the project, structure and recipe, submits with live: true 
 });
 
 it("a second press while the first is under way creates nothing more", async () => {
-  const app = await renderApp(<HomeRoute search={search} modules={modules} onSearch={none} onNavigate={none} />,
+  const app = await renderApp(<HomeRoute modules={modules} onNavigate={none} />,
     { ...routes, "POST /api/v1/projects": [{ status: 201, hang: true }] });
   await userEvent.click(run());
   await run().click({ force: true });
   await expect.poll(async () => (await sent(app, "POST", "/api/v1/projects")).length).toBe(1);
-  await expect.element(run()).toHaveAttribute("aria-busy", "true");
+  await expect.element(page.getByRole("button", { name: /^Starting/ })).toHaveAttribute("aria-busy", "true");
 });
 
 it("shows why a submit failed and stays on the page", async () => {
@@ -81,10 +80,10 @@ it("shows why a submit failed and stays on the page", async () => {
     recoverable: false, issues: [],
   };
   const visited: string[] = [];
-  await renderApp(<HomeRoute search={search} modules={modules} onSearch={none} onNavigate={(to) => visited.push(to)} />,
+  await renderApp(<HomeRoute modules={modules} onNavigate={(to) => visited.push(to)} />,
     { ...routes, [`POST /api/v1/projects/${pid}/jobs`]: [{ status: 422, json: problem }] });
   await userEvent.click(run());
-  await expect.element(page.getByText("queue_full")).toBeVisible();
-  await expect.element(page.getByText("tr-1")).toBeVisible();
+  await expect.element(page.getByRole("alert")).toHaveTextContent("Could not start this example.");
+  await expect.element(page.getByRole("alert")).toHaveTextContent("queue_full, tr-1");
   expect(visited).toEqual([]);
 });

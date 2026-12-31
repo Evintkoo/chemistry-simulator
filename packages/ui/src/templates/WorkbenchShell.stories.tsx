@@ -5,7 +5,7 @@ const meta = {
   title: "DS-T01/WorkbenchShell",
   component: WorkbenchShell,
   parameters: { layout: "fullscreen" },
-  args: { edition: "materials", topBar: { breadcrumb: "Materials", queueState: "1 running, 0 queued" }, nav: <a href="#projects">Projects</a>, inspector: { title: "Inspector", content: <p>Box length 10.5 sigma</p> }, bottom: { title: "Events", content: <p>Sampling</p> }, children: <h1>Argon melt</h1> },
+  args: { edition: "materials", topBar: { breadcrumb: null, queueState: null }, nav: <nav aria-label="Main"><a href="#home">Home</a></nav>, inspector: { title: "Inspector", content: <p>Box length 10.5 sigma</p> }, bottom: { title: "Events", content: <p>Sampling</p> }, children: <h1>Argon melt</h1> },
 } satisfies Meta<typeof WorkbenchShell>;
 
 export default meta;

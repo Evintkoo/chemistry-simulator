@@ -6,7 +6,7 @@ import { projectDetail, structureRevision } from "../../../../../../tests/web/fi
 import type { Reply } from "../../../app/flow.ts";
 import { err } from "@bstudio/domain-core";
 import { networkError } from "@bstudio/web-client";
-import { EXAMPLES, previewData, projectName, runLiveFlow, setUpFlow } from "./examples.ts";
+import { EXAMPLES, previewData, runLiveFlow, setUpFlow } from "./examples.ts";
 
 const caps = { actions: ["md", "mc", "relax", "analyze", "scf", "field"], basisSets: (catalog as unknown as BasisCatalog).entries };
 const ok = (value: unknown): Reply => ({ ok: true, value });
@@ -46,8 +46,8 @@ it("slows the melting crystal to a quarter speed, so that the crystal is seen be
   }
 });
 
-it("names a project after the example and the time", () => {
-  expect(projectName(EXAMPLES[0]!, new Date(2026, 11, 30, 22, 4))).toMatch(/^Crystal melting into a liquid, 30 Dec.*22:04$/);
+it("gives each example its own name for the simulation", () => {
+  expect(new Set(EXAMPLES.map((e) => e.name)).size).toBe(EXAMPLES.length);
 });
 
 it.each(EXAMPLES)("sets up $id with a draft of its own values", (example) => {

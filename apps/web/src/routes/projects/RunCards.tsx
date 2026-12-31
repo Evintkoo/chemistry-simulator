@@ -33,17 +33,17 @@ export function RunCards(p: Props) {
               </Button>
               {r.canCancel && (
                 <Button variant="danger" size="sm" onPress={() => p.onCancel(r.attemptId)}>
-                  Cancel
+                  Stop
                 </Button>
               )}
               {r.canRetry && (
                 <Button variant="ghost" size="sm" onPress={() => p.onRetry(r.attemptId)}>
-                  Retry
+                  Run again
                 </Button>
               )}
               {r.canResume && (
                 <Button variant="secondary" size="sm" onPress={() => p.onResume(r.attemptId)}>
-                  Resume
+                  Continue
                 </Button>
               )}
             </footer>

@@ -10,6 +10,8 @@ export type Example = {
   readonly id: string;
   readonly edition: Edition;
   readonly title: string;
+  /** What a simulation made from it is called. */
+  readonly name: string;
   /** What you will see, in plain words. */
   readonly summary: string;
   /** Size and method, shown small. */
@@ -108,6 +110,7 @@ function molecule(nuclei: readonly (readonly [number, number, number, number])[]
 export const EXAMPLES: readonly Example[] = [
   {
     id: "lj-liquid",
+    name: "Crystal melting",
     starterId: "lj-256",
     stepsPerSecond: 150,
     edition: "materials",
@@ -121,6 +124,7 @@ export const EXAMPLES: readonly Example[] = [
   },
   {
     id: "lj-gas",
+    name: "Hot gas",
     edition: "materials",
     title: "Hot gas of atoms",
     summary: "A thin, fast gas: watch atoms fly, collide and scatter.",
@@ -132,6 +136,7 @@ export const EXAMPLES: readonly Example[] = [
   },
   {
     id: "lj-mc",
+    name: "Monte Carlo liquid",
     edition: "materials",
     title: "Liquid sampled by Monte Carlo",
     summary: "Random moves, accepted or rejected, settle into a liquid.",
@@ -144,6 +149,7 @@ export const EXAMPLES: readonly Example[] = [
   },
   {
     id: "water",
+    name: "Water",
     edition: "quantum",
     title: "Electrons of a water molecule",
     summary: "The electron cloud reshapes until the energy stops falling.",
@@ -152,6 +158,7 @@ export const EXAMPLES: readonly Example[] = [
   },
   {
     id: "methane",
+    name: "Methane",
     edition: "quantum",
     title: "Electrons of methane",
     summary: "A carbon atom shares its electrons with four hydrogens.",
@@ -163,6 +170,7 @@ export const EXAMPLES: readonly Example[] = [
   },
   {
     id: "h2",
+    name: "Hydrogen molecule",
     edition: "quantum",
     title: "The hydrogen molecule",
     summary: "Two electrons hold two protons together: the simplest covalent bond.",
@@ -171,10 +179,6 @@ export const EXAMPLES: readonly Example[] = [
     ...molecule([[1, 0, 0, -0.6992], [1, 0, 0, 0.6992]]),
   },
 ];
-
-/** A project name that tells runs of the same example apart. */
-export const projectName = (example: Example, at: Date): string =>
-  `${example.title}, ${at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
 
 /** The still picture of a card until its recorded frame has loaded: the structure the run starts with. */
 export const previewData = (example: Example): StageData => structureData(example.structure());

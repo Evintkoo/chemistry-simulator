@@ -1,6 +1,7 @@
+// The page of one simulation: its runs, and behind "History" everything it was made from.
 import { useQuery } from "@tanstack/react-query";
-import type { JobListResponse, ProjectDetail, ProjectListProps } from "@bstudio/contracts";
-import { Button, Link, ProjectList, ProjectTemplate, Spinner } from "@bstudio/ui";
+import type { JobListResponse, ProjectDetail } from "@bstudio/contracts";
+import { Button, Link, Menu, ProjectTemplate, Sheet, Spinner } from "@bstudio/ui";
 import { sendOnce, type ApiError } from "@bstudio/web-client";
 import { useState } from "react";
 import { ActionError } from "../../app/ActionError.tsx";
@@ -15,14 +16,19 @@ import { actionWords, whenWords, type KeyResult } from "../../features/projects/
 import { RunCards } from "./RunCards.tsx";
 import "./projects.css";
 
-export type ProjectViewProps = Omit<ProjectListProps, "items"> & {
+export type ProjectViewProps = {
   readonly project: ProjectDetail;
+  readonly retentionDays: number;
   readonly jobs: JobListResponse | null;
   readonly onOlderRuns?: (() => void) | null;
   readonly hasEditionPages: boolean;
   readonly actionError: ApiError | null;
   readonly results?: ReadonlyMap<string, readonly KeyResult[]>;
   onReload(): void;
+  onRename(id: string, name: string): void;
+  onDuplicate(id: string): void;
+  onArchive(id: string, archived: boolean): void;
+  onDelete(id: string): void;
   onOpenRun(attemptId: string): void;
   onCancelRun(attemptId: string): void;
   onRetryRun(attemptId: string): void;
@@ -43,34 +49,62 @@ function Rows({ title, rows }: { readonly title: string; readonly rows: readonly
 export function ProjectView(p: ProjectViewProps) {
   const { project } = p;
   const base = `/${project.edition}/projects/${project.id}`;
+  const atoms = project.edition === "materials" ? "Atoms" : "Molecule";
+  const [history, setHistory] = useState(false);
+  const [name, setName] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const archived = project.archivedAt !== null;
   return (
-    <ProjectTemplate heading={project.name} actions={p.hasEditionPages ? (
-      <nav aria-label="Project pages" className="ui-row">
-        <a className="ui-btn" data-variant="secondary" href={`${base}/structure`}>Structure</a>
-        <a className="ui-btn" data-variant="primary" href={`${base}/experiments/new`}>New experiment</a>
+    <ProjectTemplate heading={project.name} actions={(
+      <nav aria-label="Simulation pages" className="ui-row">
+        {p.hasEditionPages && <a className="ui-btn" data-variant="secondary" href={`${base}/structure`}>{atoms}</a>}
+        {p.hasEditionPages && <a className="ui-btn" data-variant="primary" href={`${base}/experiments/new`}>Set up a run</a>}
+        <Menu label={`Actions for ${project.name}`} items={[
+          { id: "rename", label: "Rename", onSelect: () => setName(project.name) },
+          { id: "duplicate", label: "Duplicate", onSelect: () => p.onDuplicate(project.id) },
+          { id: "archive", label: archived ? "Unarchive" : "Archive", onSelect: () => p.onArchive(project.id, !archived) },
+          { id: "history", label: history ? "Hide history" : "History", onSelect: () => setHistory(!history) },
+          { id: "delete", label: "Delete", danger: true, onSelect: () => setDeleting(true) },
+        ]} />
       </nav>
-    ) : null}>
+    )}>
       <ActionError error={p.actionError} onReload={p.onReload} />
       <section aria-label="Runs" className="home-section">
         <h2>Runs</h2>
         {p.jobs === null ? <Spinner label="Loading" /> : null}
-        {p.jobs?.items.length === 0 ? <RouteEmpty title="No runs yet" body="Choose New experiment to run this structure." /> : null}
+        {p.jobs?.items.length === 0 ? <RouteEmpty title="Not run yet" body="Choose Set up a run to calculate it." /> : null}
         {p.jobs && p.jobs.items.length > 0 ? (
           <RunCards rows={toQueueRows(p.jobs)} results={p.results ?? new Map()} onOpen={p.onOpenRun} onCancel={p.onCancelRun}
             onRetry={p.onRetryRun} onResume={p.onResumeRun} />
         ) : null}
         {p.onOlderRuns ? <Button variant="secondary" onPress={p.onOlderRuns}>Show older runs</Button> : null}
       </section>
-      <div className="project-parts">
-        <Rows title="Structures" rows={project.structures.map((s) => ({ id: s.id, text: `${s.atomCount} atoms, ${whenWords(s.createdAt)}` }))} />
-        <Rows title="Recipes" rows={project.recipes.map((r) => ({ id: r.id, text: `${actionWords(r.action)}, ${whenWords(r.createdAt)}` }))} />
-        <Rows title="Studies" rows={project.studies.map((s) => ({ id: s.id, text: `${s.kind[0]?.toUpperCase()}${s.kind.slice(1).replace("_", " ")} study, ${whenWords(s.createdAt)}`, href: `/${project.edition}/studies/${s.id}` }))} />
-      </div>
-      <section aria-label="Manage project" className="home-section">
-        <h2>Manage project</h2>
-        <ProjectList items={[project]} retentionDays={p.retentionDays} onOpen={p.onOpen} onRename={p.onRename}
-          onDuplicate={p.onDuplicate} onArchive={p.onArchive} onDelete={p.onDelete} onRestore={p.onRestore} />
-      </section>
+      {history && (
+        <div className="project-parts" aria-label="History" role="group">
+          <Rows title={atoms} rows={project.structures.map((s) => ({ id: s.id, text: `${s.atomCount} atoms, ${whenWords(s.createdAt)}` }))} />
+          <Rows title="Setups" rows={project.recipes.map((r) => ({ id: r.id, text: `${actionWords(r.action)}, ${whenWords(r.createdAt)}` }))} />
+          <Rows title="Studies" rows={project.studies.map((s) => ({ id: s.id, text: `${s.kind[0]?.toUpperCase()}${s.kind.slice(1).replace("_", " ")} study, ${whenWords(s.createdAt)}`, href: `/${project.edition}/studies/${s.id}` }))} />
+        </div>
+      )}
+      <Sheet open={name !== null} side="center" title="Rename" onClose={() => setName(null)}>
+        <form className="ui-row" onSubmit={(e) => {
+          e.preventDefault();
+          if (name?.trim()) {
+            p.onRename(project.id, name.trim());
+            setName(null);
+          }
+        }}>
+          <input className="ui-input" aria-label="Simulation name" autoFocus value={name ?? ""} onChange={(e) => setName(e.target.value)} />
+          <button type="submit" className="ui-btn" data-variant="primary">Save</button>
+        </form>
+      </Sheet>
+      <Sheet open={deleting} side="center" title={`Delete ${project.name}?`} onClose={() => setDeleting(false)}
+        footer={<button type="button" className="ui-btn" data-variant="danger" onClick={() => {
+          setDeleting(false);
+          p.onDelete(project.id);
+        }}>Delete</button>}>
+        <p>It can be restored for {p.retentionDays} days.</p>
+      </Sheet>
     </ProjectTemplate>
   );
 }
@@ -86,19 +120,19 @@ export function ProjectRoute({ projectId, hasEditionPages, onNavigate }: Props) 
   const jobs = useRunPages(api, { projectId });
   const results = useKeyResults(api, (jobs.jobs?.items ?? []).map((j) => j.attempt));
   const error = (project.error ?? capabilities.error) as ApiError | null;
-  if (error) return <PageError heading="Project" error={error} onRetry={action.reload} />;
+  if (error) return <PageError heading="Simulation" error={error} onRetry={action.reload} />;
   if (!project.data || !capabilities.data) return <Spinner label="Loading" />;
   const detail = project.data;
   const watched = (aid: string) => {
     const job = jobs.jobs?.items.find((j) => j.attempt.id === aid);
     return job !== undefined && rerunLive(job.attempt);
   };
+  const { onRename, onDuplicate, onArchive } = projectIntents(api, action, [detail]);
   return (
     <ProjectView project={detail} jobs={jobs.jobs} results={results} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages}
       retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}
-      onOpen={() => onNavigate(`/${detail.edition}/projects/${detail.id}`)}
-      {...projectIntents(api, action, [detail])}
-      onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/"))}
+      onRename={onRename} onDuplicate={onDuplicate} onArchive={onArchive}
+      onDelete={(id) => void action.run(() => api.deleteProject(id), () => onNavigate("/simulations"))}
       onOpenRun={(aid) => onNavigate(`/${detail.edition}/runs/${aid}`)}
       onCancelRun={(aid) => void action.run(() => api.cancelAttempt(aid))}
       onRetryRun={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey, live: watched(aid) })))}

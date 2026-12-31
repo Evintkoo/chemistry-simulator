@@ -9,7 +9,7 @@ const result = { label: "Total energy", value: -1.11676, unit: "hartree" };
 
 it("shows what ran, how it went, its verdict and the key number", () => {
   const text = render(<LastRun attempt={{ ...attemptSucceeded, action: "scf", validity: "partial" }} result={result} />).container.textContent!;
-  for (const part of ["Succeeded", "Electronic structure", "Partial", "Total energy", "-1.1168", "hartree"]) expect(text).toContain(part);
+  for (const part of ["Finished", "Electronic structure", "Partial", "Total energy", "-1.1168", "hartree"]) expect(text).toContain(part);
 });
 
 it("says nothing about a verdict or number that does not exist yet", () => {

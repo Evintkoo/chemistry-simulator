@@ -15,7 +15,7 @@ async function show(width: number) {
     <WorkbenchShell
       edition="materials"
       topBar={{ breadcrumb: "Materials", queueState: "0 running" }}
-      nav={<a href="#projects">Projects</a>}
+      nav={<nav aria-label="Main"><a href="#home">Home</a></nav>}
       inspector={{ title: "Inspector", content: <p>Box</p> }}
       bottom={{ title: "Events", content: <p>Sampling</p> }}
     >
@@ -34,42 +34,34 @@ test.each([360, 768, 1024, 1440])("at %s px: landmarks once and no sideways scro
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
 });
 
-test("at 1440 navigation and inspector are fixed", async () => {
+test("the bar spans the page above the content; at 1440 the inspector stands beside it", async () => {
   const container = await show(1440);
-  expect(one(container, "nav").getBoundingClientRect().width).toBe(224);
-  expect(one(container, "aside").getBoundingClientRect().width).toBe(320);
+  const header = one(container, "header").getBoundingClientRect();
+  expect([header.top, header.width, header.height >= 56]).toEqual([0, document.documentElement.clientWidth, true]);
+  expect(one(container, "main").getBoundingClientRect().left).toBe(0);
+  expect(one(container, "aside").getBoundingClientRect().width).toBe(360);
 });
 
-test("at 1024 the navigation is fixed", async () => {
-  const container = await show(1024);
-  expect(visible(one(container, "nav"))).toBe(true);
-  expect(one(container, "nav").getBoundingClientRect().width).toBe(224);
-  expect(visible(one(container, "aside"))).toBe(false);
-});
-
-test("at 768 both are hidden until opened, and Escape restores focus", async () => {
+test("below 1280 the inspector is hidden until opened, and Escape restores focus", async () => {
   const container = await show(768);
-  expect(visible(one(container, "nav"))).toBe(false);
   expect(visible(one(container, "aside"))).toBe(false);
-  const menu = button(container, "Menu");
-  menu.focus();
+  const open = button(container, "Inspector");
+  open.focus();
   await userEvent.keyboard("{Enter}");
-  await expect.poll(() => visible(one(container, "nav"))).toBe(true);
+  await expect.poll(() => visible(one(container, "aside"))).toBe(true);
   await userEvent.keyboard("{Escape}");
-  await expect.poll(() => visible(one(container, "nav"))).toBe(false);
-  expect(document.activeElement).toBe(menu);
+  await expect.poll(() => visible(one(container, "aside"))).toBe(false);
+  expect(document.activeElement).toBe(open);
 });
 
-test("at 360 the menu and the inspector fill the screen", async () => {
+test("at 360 the inspector fills the screen", async () => {
   const container = await show(360);
-  for (const name of ["Menu", "Inspector"]) {
-    await userEvent.click(button(container, name));
-    const dialog = one(container, "dialog[open]");
-    expect(dialog.getBoundingClientRect().width).toBe(window.innerWidth);
-    expect(dialog.getBoundingClientRect().height).toBe(window.innerHeight);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => container.querySelector("dialog[open]")).toBeNull();
-  }
+  await userEvent.click(button(container, "Inspector"));
+  const dialog = one(container, "dialog[open]");
+  expect(dialog.getBoundingClientRect().width).toBe(window.innerWidth);
+  expect(dialog.getBoundingClientRect().height).toBe(window.innerHeight);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => container.querySelector("dialog[open]")).toBeNull();
 });
 
 test("the first Tab lands on the skip link, which focuses main", async () => {
@@ -102,7 +94,7 @@ test("controls are 44 px high on a coarse pointer", async () => {
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   const container = await show(360);
   expect(matchMedia("(pointer: coarse)").matches).toBe(true);
-  expect(button(container, "Menu").getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  expect(button(container, "Inspector").getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
 
 test("reduced motion removes transitions", async () => {

@@ -16,6 +16,7 @@ import { PATHS, toRecipeInput, type LjRaw } from "../model/ljForm.ts";
 import {
   changesOf, previewSeconds, previewWords, setupFromConfig, structureFor, type BoxSetup as Setup,
 } from "../model/setup.ts";
+import { UnfinishedChanges } from "../../../features/live/ui/UnfinishedChanges.tsx";
 import { rerunFlow } from "../../../features/live/model/rerunFlow.ts";
 import { setupActions, type SetupAction } from "../../../features/live/model/setupActions.ts";
 import { BoxSetup } from "../ui/BoxSetup.tsx";
@@ -100,6 +101,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   return (
     <div ref={panel} tabIndex={-1} className="setup-panel">
       <ActionError error={action.error} onReload={action.reload} />
+      {!changed && <UnfinishedChanges projectId={run.projectId} settings={now.raw} onUse={(raw) => setEdited({ ...now, raw })} />}
       <BoxSetup setup={now} was={was} problems={problems} primary={primary} secondary={secondary} busy={action.busy} blocked={blocked}
         note={now.raw.ensemble === "nve" && Number.isFinite(seconds) ? `About ${previewWords(seconds)} of preview at Normal speed.` : null}
         estimate={estimate && <p className="setup-note">{`Needs about ${estimate.memoryMib} MiB of memory and writes ${(estimate.outputBytes / 1e6).toFixed(1)} MB.`}</p>}

@@ -9,6 +9,7 @@ import type { SetupProps } from "../../../app/editionRegistry.ts";
 import { keeping, perform, runFlow } from "../../../app/flow.ts";
 import { useApi, useCapabilities, useConnectivity } from "../../../app/providers.tsx";
 import { useAction } from "../../../app/useAction.ts";
+import { UnfinishedChanges } from "../../../features/live/ui/UnfinishedChanges.tsx";
 import { rerunFlow } from "../../../features/live/model/rerunFlow.ts";
 import { setupActions, type SetupAction } from "../../../features/live/model/setupActions.ts";
 import { structureData } from "../../../features/projects/model/examples.ts";
@@ -98,6 +99,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
   return (
     <div ref={panel} tabIndex={-1} className="setup-panel">
       <ActionError error={action.error} onReload={action.reload} />
+      {!changed && <UnfinishedChanges projectId={run.projectId} settings={now.raw} onUse={(raw) => setEdited({ ...now, raw })} />}
       <MoleculeSetup setup={now} was={was} problems={problems} primary={run.action === "scf" ? primary : null}
         secondary={secondary} busy={action.busy} blocked={blocked}
         preview={newStructure ? { shown: !showRun, onToggle: () => setShowRun((s) => !s) } : null}

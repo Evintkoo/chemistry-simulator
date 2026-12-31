@@ -31,6 +31,13 @@ const routes = {
   [`POST /api/v1/projects/${project}/jobs`]: [{ status: 202, json: jobResponse }],
 };
 
+it("opens More settings and counts what is to fix in it", async () => {
+  await renderApp(<RunSetup run={run} onPreview={() => {}} onRun={() => {}} />, routes);
+  await page.getByText("More settings").click();
+  await page.getByRole("textbox", { name: "Timestep (τ)" }).fill("x");
+  await expect.element(page.getByText("More settings (1 to fix)")).toBeVisible();
+});
+
 it("fills the setup from the run, marks changes and stops the run for the new one", async () => {
   const went: string[] = [];
   const app = await renderApp(<RunSetup run={run} onPreview={() => {}} onRun={(id) => went.push(id)} />, routes);
@@ -44,6 +51,7 @@ it("fills the setup from the run, marks changes and stops the run for the new on
   await page.getByRole("button", { name: "Stop and run with changes" }).click();
 
   await expect.poll(() => went, { timeout: 8000 }).toEqual([jobResponse.attempt.id]);
+  expect(document.activeElement).not.toBe(document.body);
   const posts = (await sent(app, "POST", `/api/v1/projects/${project}/structures`));
   expect(((posts[0] as unknown as { body: unknown }).body as { structure: { atoms: { ids: number[] } } }).structure.atoms.ids).toHaveLength(500);
   const [recipe] = (await sent(app, "POST", `/api/v1/projects/${project}/recipes`)) as unknown as { body: { parameters: { initial_temperature: number } } }[];

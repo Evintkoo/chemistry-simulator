@@ -52,8 +52,12 @@ const MORE: readonly (readonly [TextKey, string])[] = [
   ["trajectoryStride", "Trajectory stride"], ["skin", "Verlet skin (σ)"], ["memoryMib", "Memory budget (MiB)"],
 ];
 
+const IN_MORE: ReadonlySet<string> = new Set(["cutoffMode", "neighbors", "removeCom", "tuneMoves"]);
+
 export function BoxSetup(p: BoxSetupProps) {
   const { setup, was, problems } = p;
+  // A problem under "More settings" must not sit in a closed box while the button says to fix what is marked.
+  const hidden = Object.keys(problems).filter((key) => MORE.some(([field]) => field === key) || IN_MORE.has(key)).length;
   const raw = setup.raw;
   const shown = visibleFields(raw.ensemble);
   const length = LENGTHS[raw.ensemble];
@@ -116,8 +120,8 @@ export function BoxSetup(p: BoxSetupProps) {
               options={length.values.map((value, i) => ({ value, label: ["Short", "Medium", "Long"][i]! }))}
               onChange={(v) => p.onChange(withLength(setup, v))} />
           </div>
-          <details>
-            <summary>More settings</summary>
+          <details open={hidden > 0 || undefined}>
+            <summary>More settings{hidden > 0 && ` (${hidden} to fix)`}</summary>
             <div>
               {MORE.map(([key, label]) => (key === "skin" && raw.neighbors !== "verlet" ? null : text(key, label)))}
               {choice("cutoffMode", "Cutoff treatment", [

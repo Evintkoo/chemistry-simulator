@@ -29,5 +29,6 @@ describe("quality", () => {
     expect(QUALITY.high.scale(3)).toBe(2);
     expect(QUALITY.balanced.scale(2)).toBe(1.25);
     expect(QUALITY.fast.scale(2)).toBe(1);
+    expect(QUALITY.fast.scale(0.5)).toBe(0.5);
   });
 });

@@ -70,6 +70,7 @@
 .bsim-options label { justify-content: space-between; padding: 0; }
 .bsim-options label:has(input) { justify-content: flex-start; }
 .bsim-options p { margin: 0; color: var(--stage-muted); font-size: 12px; line-height: 1.4; }
+.bsim-scale { margin: 0; color: var(--stage-muted); font-size: 12px; max-width: 150px; line-height: 1.35; }
 .bsim-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bsim-tools :focus-visible { outline: 2px solid var(--stage-accent); outline-offset: 1px; }
 @media (pointer: coarse) { .bsim-tools button, .bsim-tools select { min-height: 44px; } }

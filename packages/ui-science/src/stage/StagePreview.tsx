@@ -31,8 +31,7 @@ export function paintPreview(target: HTMLCanvasElement, model: Model, width: num
   const view = renderer();
   view.setVisible(false);
   view.setSize(width, height, ratio);
-  // A still costs one frame, so it can have the best.
-  view.setOptions({ ...DEFAULT_OPTIONS, quality: "high" });
+  view.setOptions(DEFAULT_OPTIONS);
   // A new key each time: every card is framed for itself.
   view.setModel({ ...model, key: `${model.key}:${Math.random()}` }, model.scalar === null ? "species" : "scalar");
   // A card has no panels over it and does not turn: go closer than the stage does.

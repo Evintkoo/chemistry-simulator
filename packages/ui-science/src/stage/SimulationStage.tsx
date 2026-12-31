@@ -4,7 +4,7 @@ import { material, shownHex } from "./look.ts";
 import { type ColorMode, DEFAULT_OPTIONS, StageEngine, type Surface, type ViewOptions } from "./engine.ts";
 import { FlatView, type StageView } from "./flat.ts";
 import { measure } from "./measure.ts";
-import { type Model, toModel } from "./model.ts";
+import { type Model, toModel, PARTICLE_FILLED, PARTICLE_RADIUS } from "./model.ts";
 import { surfaceLevels } from "./surfaces.ts";
 import type { SimulationStageProps, StageStyle } from "./types.ts";
 import { useStable } from "./useStable.ts";
@@ -297,6 +297,12 @@ export function SimulationStage(p: SimulationStageProps & { flat?: boolean }) {
                   ))}
                 </ul>
               )
+            )}
+            {!flat && model.box !== null && (
+              <p className="bsim-scale">
+                {options.atoms === "small" ? "Atoms drawn small" : "Atoms drawn space filling"}
+                {model.unit === "σ" ? ` (radius ${options.atoms === "small" ? PARTICLE_RADIUS : PARTICLE_FILLED} σ)` : ""}
+              </p>
             )}
             {field !== null && !field.signed && options.cloud === "cloud" && (
               <figure aria-label="Electron density, denser is brighter and more solid">

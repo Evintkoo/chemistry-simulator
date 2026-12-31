@@ -13,7 +13,7 @@ export type Quality = {
 export const QUALITY: Record<Level, Quality> = {
   high: { scale: (r) => Math.min(Math.max(r, 1.5), 2), shadowSize: 2048, aoSamples: 14, cloudSteps: 144, bloom: true, focus: true },
   balanced: { scale: (r) => Math.min(Math.max(r, 1), 1.25), shadowSize: 1024, aoSamples: 9, cloudSteps: 96, bloom: true, focus: false },
-  fast: { scale: () => 1, shadowSize: 0, aoSamples: 6, cloudSteps: 64, bloom: false, focus: false },
+  fast: { scale: (r) => Math.min(r, 1), shadowSize: 0, aoSamples: 6, cloudSteps: 64, bloom: false, focus: false },
 };
 
 const ORDER: readonly Level[] = ["high", "balanced", "fast"];

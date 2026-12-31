@@ -40,6 +40,8 @@ export const DEFAULT_OPTIONS: ViewOptions = { cloud: "cloud", atoms: "filled", f
 const IDLE_AFTER_MS = 6000;
 /** A picture that stands still is gathered from this many frames. */
 const SAMPLES = 96;
+/** A saved picture is not waited for longer than this. */
+const SETTLE_MS = 1500;
 const ORBIT_RADIANS_PER_MS = 0.00005;
 
 export type EngineOptions = {
@@ -127,6 +129,9 @@ export class StageEngine {
   private visible = true;
   private readonly calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  /** Graphics drawn by the processor, as in headless browsers: rays and a turning view cost too much there. */
+  private readonly software: boolean;
+
   /** Throws when WebGL2 with float render targets is not available. */
   constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
     this.canvas = canvas;
@@ -137,6 +142,9 @@ export class StageEngine {
       this.renderer.dispose();
       throw new Error("float render targets are not supported");
     }
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    this.software = info !== null && /swiftshader|llvmpipe|softpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
     this.pipeline = new Pipeline(this.renderer);
     const raw = (vertexShader: string, fragmentShader: string, uniforms = {}) =>
       new RawShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms });
@@ -162,7 +170,8 @@ export class StageEngine {
 
   /** The level of detail now in use. */
   get level(): Level {
-    return this.view.quality === "auto" ? this.governor.level : this.view.quality;
+    if (this.view.quality !== "auto") return this.view.quality;
+    return this.software ? "fast" : this.governor.level;
   }
 
   setOptions(view: ViewOptions): void {
@@ -197,7 +206,8 @@ export class StageEngine {
   private resize(): void {
     const { width, height, ratio } = this.size;
     this.pipeline.level = this.level;
-    this.pipeline.setSize(width, height, ratio);
+    // The processor draws a coarser picture, which is then stretched.
+    this.pipeline.setSize(width, height, this.software && this.view.quality === "auto" ? 0.55 : ratio);
     const scale = this.pipeline.size.value.x / width;
     this.cell.width = 0.6 * scale;
     this.trail.width = 2.2 * scale;
@@ -266,7 +276,7 @@ export class StageEngine {
     if (this.model.box !== null) pad.fill(this.radii.reduce((a, b) => Math.max(a, b), 0) * 0.6);
     this.radius = radius;
     this.center.set(...center);
-    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 0.68);
+    this.camera = fitCamera(center, points, pad, this.size.width / this.size.height, this.model.box === null ? 1.12 : 1.08);
     this.fitted = this.camera.distance;
     this.applyFloor();
     this.invalidate();
@@ -400,7 +410,7 @@ export class StageEngine {
     const moving = this.advance(now);
     const fading = this.cloud.advance(now);
     let again = moving || fading;
-    const orbiting = this.options.idleOrbit !== false && !this.calm && this.selected.size === 0;
+    const orbiting = this.options.idleOrbit !== false && !this.software && !this.calm && this.selected.size === 0;
     if (orbiting) {
       const wait = this.touchedAt + IDLE_AFTER_MS - now;
       clearTimeout(this.idleTimer);
@@ -488,7 +498,17 @@ export class StageEngine {
     if (!this.traced) return;
     this.samples = 0;
     this.pipeline.restart();
-    for (let i = 0; i < frames; i += 1) this.draw(true);
+    const gl = this.renderer.getContext();
+    const pixel = new Uint8Array(4);
+    const start = performance.now();
+    for (let i = 0; i < frames; i += 1) {
+      this.draw(true);
+      // Reading a pixel waits for the graphics, so that slow ones are not asked for more than they can give.
+      if (i % 4 === 3) {
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        if (performance.now() - start > SETTLE_MS) break;
+      }
+    }
   }
 
   /** A PNG of the current view. Drawn and read in one task, so no drawing buffer has to be kept. */

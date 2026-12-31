@@ -1,5 +1,7 @@
 import { afterEach, expect, it } from "vitest";
-import { StageEngine } from "./engine.ts";
+import { FOV } from "./camera.ts";
+import { hexRgb, STOPS } from "./colormap.ts";
+import { DEFAULT_OPTIONS, StageEngine } from "./engine.ts";
 import { toModel } from "./model.ts";
 import { liquidData, waterData } from "./testdata/data.ts";
 
@@ -46,3 +48,37 @@ it("glides between states and draws only on demand", async () => {
     return engine.frames - frames;
   }, { timeout: 30_000 }).toBe(0);
 });
+
+// The legend must say what one sees: the middle of a lit, open atom shows its stop of the ramp.
+it("draws each speed in the color the legend gives it", async () => {
+  const engine = start();
+  const spacing = 2.5;
+  const positions = new Float32Array(3 * STOPS.length);
+  STOPS.forEach((_, i) => positions.set([(i - 2) * spacing, 0, 0], 3 * i));
+  engine.setModel(toModel({ kind: "trajectory", positions, cell: null, scalar: Float32Array.of(0, 1, 2, 3, 4), scalarName: "speed" }), "scalar");
+  engine.range = [0, 4];
+  engine.paint("scalar");
+  engine.camera = { yaw: 0, pitch: 0, distance: 30, target: [0, 0, 0] };
+  const picture = await createImageBitmap(await engine.capture());
+  const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+  context.drawImage(picture, 0, 0);
+  const off = STOPS.map((stop, i) => {
+    const x = 200 + ((((i - 2) * spacing) / 30 / Math.tan((FOV * Math.PI) / 360)) * 300) / 2;
+    const pixel = context.getImageData(Math.round(x), 150, 1, 1).data;
+    return Math.max(...hexRgb(stop).map((c, d) => Math.abs(c * 255 - pixel[d]!)));
+  });
+  expect(Math.max(...off), `off by ${off.map(Math.round).join(", ")} of 255`).toBeLessThanOrEqual(24);
+});
+
+// Automatic quality leaves software graphics with the rasteriser; chosen by hand the rays still run.
+it("traces the light without GL errors when high quality is chosen", async () => {
+  const engine = start();
+  engine.setSize(96, 64, 1);
+  engine.setModel(toModel(waterData), "species");
+  engine.setOptions({ ...DEFAULT_OPTIONS, quality: "high" });
+  expect(engine.level).toBe("high");
+  const picture = await engine.capture();
+  expect(picture.size).toBeGreaterThan(100);
+  const gl = engine.canvas.getContext("webgl2")!;
+  expect(gl.getError()).toBe(gl.NO_ERROR);
+}, 90_000);

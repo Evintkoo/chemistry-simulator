@@ -3,8 +3,10 @@ import { createElement, lazy, Suspense, type ComponentType, type ReactNode } fro
 import type { EditionModule, Starter } from "../../app/editionRegistry.ts";
 import { starterSummary, starterTitle, summary, title } from "./content.ts";
 import { runLine } from "./model/naming.ts";
+import { StudyButton } from "../../features/live/ui/StudyButton.tsx";
 
 const Molecule = lazy(() => import("./pages/Molecule.tsx"));
+const StudySheet = lazy(() => import("./pages/StudySheet.tsx").then((m) => ({ default: m.StudySheet })));
 const RunSetup = lazy(() => import("./pages/RunSetup.tsx").then((m) => ({ default: m.RunSetup })));
 const Designer = lazy(() => import("./pages/Designer.tsx"));
 const ScfRun = lazy(() => import("./pages/ScfRun.tsx"));
@@ -68,6 +70,8 @@ const quantum: EditionModule = {
       { id: "scan", label: "Bond scan", content: show(ScanStart, { run, live }) },
     ];
   },
+  studySheet: (run, props) => (run.action === "scf"
+    ? createElement(StudyButton, { key: run.id, asked: props.asked, children: show(StudySheet, { run, ...props }) }) : null),
   runLine: (config) => runLine(config as unknown as Parameters<typeof runLine>[0]),
   setup: (run, props) => (run.action === "scf" ? show(RunSetup, { key: run.id, run, ...props }) : null),
   replay: (run, props) => (run.action === "scf" || run.action === "field" ? show(Replay, { key: run.id, run, ...props }) : null),

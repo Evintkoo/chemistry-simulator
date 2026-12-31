@@ -1,4 +1,5 @@
 // The study view of a vacancy study: both relaxations, what moved, and the formation energy.
+import { StudyProgress } from "../../../features/live/ui/StudyProgress.tsx";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { RunConfig, StudyResponse } from "@bstudio/contracts";
@@ -107,7 +108,7 @@ export function VacancyStudy({ study }: { readonly study: StudyResponse }) {
   const loading = pristine.isLoading || vacancy.isLoading;
 
   return (
-    <MaterialsStudyView panel={panel} notice={<ActionError error={action.error} onReload={action.reload} />}>
+    <MaterialsStudyView panel={panel} notice={<><ActionError error={action.error} onReload={action.reload} /><StudyProgress points={study.points} /></>}>
       {error ? <ViewError error={error} /> : null}
       {loading ? <Spinner label="Loading" /> : null}
       <VacancyCompare

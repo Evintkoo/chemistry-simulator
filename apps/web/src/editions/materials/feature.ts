@@ -17,6 +17,7 @@ export type Feature = {
   referencePage?: ComponentType; compareContent?: EditionModule["compareContent"]; starters?: readonly Starter[];
   replay?: EditionModule["replay"];
   setup?: EditionModule["setup"];
+  studySheet?: EditionModule["studySheet"];
 };
 
 /** The panels the designer page shows below its form, in order. */
@@ -87,6 +88,7 @@ export function composeFeatures(found: Record<string, { default: Feature }>): { 
       return views.map((v) => ({ ...v, content: pending(v.content) }));
     },
     setup: (run, props) => features.map((f) => f.setup?.(run, props)).find((node) => node !== undefined && node !== null) ?? null,
+    studySheet: (run, props) => features.map((f) => f.studySheet?.(run, props)).find((node) => node !== undefined && node !== null) ?? null,
     replay: (run, props) => {
       const found = features.map((f) => f.replay?.(run, props)).find((node) => node !== undefined && node !== null);
       return found === undefined ? null : pending(found);

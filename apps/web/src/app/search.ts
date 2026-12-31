@@ -70,7 +70,9 @@ type Modules = ReadonlyMap<Edition, EditionModule>;
 // Editions add their own parameters; the shared keys always win.
 export function parseRunRouteSearch(q: Query, modules: Modules): RunSearch & Extras {
   const extras: Extras = Object.assign({}, ...[...modules.values()].map((m) => m.parseRunExtras(q)));
-  return { ...extras, ...parseRunSearch(q) };
+  // `study` asks the run page to open its study sheet, as a question on Home does.
+  const study: Extras = q.study === "temperature" || q.study === "bond" ? { study: q.study } : {};
+  return { ...extras, ...study, ...parseRunSearch(q) };
 }
 
 export function parseCompareRouteSearch(q: Query, modules: Modules): CompareSearch & Extras {

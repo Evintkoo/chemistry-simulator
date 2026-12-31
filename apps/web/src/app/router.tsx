@@ -189,6 +189,7 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
       const search = run.useSearch();
       if (!isEdition(edition)) return <NotFoundPage />;
       return <Run edition={edition} attemptId={aid} view={search.view} module={modules.get(edition)}
+        askStudy={(search as { study?: string }).study !== undefined || search.view === "scan"}
         onView={(view) => void navigate({ to: ".", search: { ...search, view }, replace: true })}
         onNavigate={(to, options) => void navigate({ to, ...options })}
         onCompare={() => void navigate({ to: `/${edition}/compare`, search: { runs: [aid] } as never })} />;

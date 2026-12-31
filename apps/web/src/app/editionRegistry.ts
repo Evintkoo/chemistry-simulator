@@ -16,6 +16,12 @@ export type ReplayProps = {
   show(parts: StageParts): ReactNode;
 };
 /** What the run page hands an edition's setup panel. */
+export type StudyProps = {
+  /** The address asked for a study: the sheet starts open. */
+  readonly asked: boolean;
+  onStarted(to: string): void;
+};
+
 export type SetupProps = {
   /** Shows a start not yet calculated on the stage; null shows the run again. */
   onPreview(data: StageData | null): void;
@@ -35,6 +41,8 @@ export type EditionModule = {
   compareContent(c: ComparisonResponse, names: readonly string[]): ReactNode;
   /** The replay of an ended run, or null for a run with no picture. */
   replay?(run: AttemptSnapshot, props: ReplayProps): ReactNode;
+  /** The "Study" button of a run and its sheet, or null for a run no study starts from. */
+  studySheet?(run: AttemptSnapshot, props: StudyProps): ReactNode;
   /** What a run calculated, in one line under its title, read from its config. */
   runLine?(config: ArtifactListResponse["config"]): string | null;
   /** The settings of a run, editable beside its stage, or null where they are not. */

@@ -7,6 +7,7 @@ import { RouteError } from "../../../app/errors.tsx";
 import type { ViewState } from "../model/result.ts";
 import { scanSeries, type RelativeTo } from "../model/scan.ts";
 import { scanRows, type StudyData } from "../model/scanPage.ts";
+import { StudyProgress } from "../../../features/live/ui/StudyProgress.tsx";
 import { BondScan } from "./BondScan.tsx";
 
 export type StudyViewProps = {
@@ -24,6 +25,7 @@ function Study(p: StudyViewProps & StudyData) {
   const { excluded } = scanSeries(p.study, p.summaries, "none");
   return (
     <>
+      <StudyProgress points={p.study.points} />
       <BondScan study={p.study} summaries={p.summaries} relativeTo={relativeTo} onRelativeTo={setRelativeTo} onDownload={p.onDownload} />
       {/* Open when there is something to do: a point that is left out can be retried here. */}
       <details open={excluded > 0}>

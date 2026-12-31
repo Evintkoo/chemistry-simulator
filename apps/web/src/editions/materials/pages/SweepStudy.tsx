@@ -10,6 +10,7 @@ import { counted, summariesFlow, sweepCells } from "../model/sweep.ts";
 import { MaterialsStudyView } from "../ui/MaterialsStudyView.tsx";
 import { ViewError } from "../ui/ViewError.tsx";
 import { SweepMatrix } from "../ui/SweepMatrix.tsx";
+import { StudyProgress } from "../../../features/live/ui/StudyProgress.tsx";
 import { useStudyPanel } from "./studyPanel.ts";
 
 const QUANTITIES = ["potential_mean", "temperature_mean", "pressure_mean"];
@@ -27,7 +28,7 @@ export function SweepStudy({ study }: { readonly study: StudyResponse }) {
   const excluded = cells ? cells.reduce((n, c) => n + c.excluded.length, 0) : study.points.filter((p) => !counted(p)).length;
   const panel = useStudyPanel(api, action, study, { title: "Sweep", statisticNote: STATISTIC_NOTE, excluded });
   return (
-    <MaterialsStudyView panel={panel} notice={<ActionError error={action.error} onReload={action.reload} />}>
+    <MaterialsStudyView panel={panel} notice={<><ActionError error={action.error} onReload={action.reload} /><StudyProgress points={study.points} /></>}>
       {summaries.state === "error" ? <ViewError error={summaries.error} /> : null}
       {summaries.state === "loading" ? <Spinner label="Loading" /> : null}
       {cells ? (

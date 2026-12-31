@@ -14,7 +14,12 @@ test("T-Q-D08 interpretation", async ({ page }) => {
   await expect(main).toContainText("STO-3G");
   const listed = await api().listArtifacts(first.attemptId);
   if (!listed.ok) throw new Error(listed.error.message);
-  for (const limitation of listed.value.manifest!.limitations) await expect(main).toContainText(limitation);
+  // The page says some of the engine's short phrases as whole sentences instead.
+  const sentences: Record<string, string> = {
+    "gas phase": "Gas-phase", "fixed nuclei": "fixed nuclei", nonrelativistic: "without relativistic effects",
+    "restricted Hartree-Fock without correlation": "electron correlation is not included", "finite basis": "Finite STO-3G or 6-31G basis",
+  };
+  for (const limitation of listed.value.manifest!.limitations) await expect(main).toContainText(sentences[limitation] ?? limitation);
   const summary = await raw.summary(first.attemptId);
   const total = page.locator(`[data-value="${String(summary.e_total.value)}"]`).first();
   await expect(total).toHaveAttribute("data-unit", "hartree");

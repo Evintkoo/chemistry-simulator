@@ -57,7 +57,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(target.path);
         await target.ready(page);
-        await expect(page.getByRole("main").getByRole("status", { name: "Loading" })).toHaveCount(0);
+        await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Loading" })).toHaveCount(0);
         // Every view holds more than its heading.
         expect((await page.getByRole("main").innerText()).split("\n").length, target.name).toBeGreaterThan(3);
         await test.step(`${target.name} at ${width}`, () => expectAccessible(page));

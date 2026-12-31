@@ -13,3 +13,5 @@ export * from "./ReferencePanel.tsx";
 export * from "./ScientificStudyPanel.tsx";
 export * from "./DomainInspector.tsx";
 export * from "./Inspector.tsx";
+export * from "./TopBar.tsx";
+export * from "./SimulationRow.tsx";

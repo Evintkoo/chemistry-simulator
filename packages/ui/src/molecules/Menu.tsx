@@ -10,6 +10,8 @@ export type MenuItem = {
   readonly href?: string;
   readonly danger?: boolean;
   readonly disabled?: boolean;
+  /** The link to the page on screen. */
+  readonly current?: boolean;
 };
 
 export type MenuProps = {
@@ -65,7 +67,7 @@ export function Menu(p: MenuProps) {
           {p.items.map((item) => (
             <li key={item.id}>
               {item.href !== undefined ? (
-                <a href={item.href} onClick={() => setOpen(false)}>
+                <a href={item.href} aria-current={item.current ? "page" : undefined} onClick={() => setOpen(false)}>
                   {item.label}
                 </a>
               ) : (

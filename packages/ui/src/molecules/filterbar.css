@@ -1,0 +1,6 @@
+.ui-filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.ui-filterbar > .ui-input { flex: 1 1 200px; max-width: 320px; min-height: var(--target); }
+.ui-filterbar-pick { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--type-13); }
+.ui-filterbar-pick select { min-height: var(--target); }
+.ui-filterbar-end { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+@media (max-width: 600px) { .ui-filterbar > .ui-input { flex-basis: 100%; max-width: none; } .ui-filterbar-end { margin-left: 0; } }

@@ -25,3 +25,4 @@ export * from "./Stepper.tsx";
 export * from "./StatusChip.tsx";
 export * from "./Sheet.tsx";
 export * from "./Menu.tsx";
+export * from "./FilterBar.tsx";

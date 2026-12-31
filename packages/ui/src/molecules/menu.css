@@ -5,6 +5,7 @@
 .ui-popmenu-list :is(button, a) { display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: var(--target, 32px); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-1);
   background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .ui-popmenu-list :is(button, a):hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ui-popmenu-list a[aria-current="page"] { font-weight: 650; }
 .ui-popmenu-list button[data-danger] { color: var(--danger); }
 .ui-popmenu-list button:disabled { color: var(--ink-muted); cursor: not-allowed; }
 @media (pointer: coarse) { .ui-popmenu-list :is(button, a) { min-height: 44px; } }

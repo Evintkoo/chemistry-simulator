@@ -154,7 +154,7 @@ def test_same_artifacts_as_cli(tmp_path):
     in_dir, out_dir, digest = stage(tmp_path / "w", config)
     spawn_worker(in_dir, out_dir, [run_request(digest)])
     worker = mat_common.read_run(out_dir)
-    assert len(worker.data["artifacts"]) == 7
+    assert len(worker.data["artifacts"]) == 8
     assert worker.data["artifacts"] == cli.data["artifacts"]
     for artifact in worker.data["artifacts"]:
         assert (out_dir / artifact["path"]).read_bytes() == (tmp_path / "cli" / artifact["path"]).read_bytes()

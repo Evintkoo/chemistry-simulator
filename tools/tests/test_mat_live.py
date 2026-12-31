@@ -192,6 +192,10 @@ def test_md_frames_hold_the_engine_state(tmp_path):
     speeds = [f32(math.sqrt(sum(x * x for x in velocities[k : k + 3]))) for k in range(0, len(velocities), 3)]
     assert header["scalar_name"] == "speed"
     assert arrays["scalar"] == pytest.approx(speeds, rel=1e-6)
+    # The stored speeds of the last frame are the live ones: same state, same definition.
+    stored = run.arrays["speeds"]
+    assert (stored.dtype, stored.units, stored.shape) == ("f32", "sigma/tau", (len(run.arrays["steps"].values), 256))
+    assert stored.rows()[-1] == arrays["scalar"]
     assert header["step"] == 100 and header["time"] == pytest.approx(0.2)
     assert arrays["positions"] == pytest.approx([f32(x) for x in run.arrays["positions"].values[-768:]])
     assert sorted(header["values"]) == ["kinetic", "potential", "pressure", "temperature", "total"]

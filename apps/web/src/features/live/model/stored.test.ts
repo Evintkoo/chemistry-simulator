@@ -38,3 +38,14 @@ it("reads the trace of an electronic run", () => {
   if (!("done" in got)) throw new Error("not done");
   expect(got.done.curves!.y.map((c) => c.id)).toEqual(["e_total"]);
 });
+
+it("leaves the fastest and slowest hundredth out of the colour range, so one outlier does not wash it out", () => {
+  const speeds = Float32Array.from({ length: 1000 }, (_, i) => 1 + (i % 100) / 100);
+  speeds[7] = 40;
+  speeds[8] = 0;
+  speeds[9] = Number.NaN;
+  const [low, high] = rangeOf(speeds);
+  expect(low).toBeCloseTo(1, 1);
+  expect(high).toBeCloseTo(1.99, 1);
+  expect(high).toBeLessThan(2);
+});

@@ -12,15 +12,12 @@ export type Stored = {
     readonly atoms: number; readonly range: readonly [number, number] } | null;
 };
 
+/** The 1st to the 99th percentile: the colour range of a whole replay, which a few outliers must not stretch. */
 export function rangeOf(values: ArrayLike<number>): readonly [number, number] {
-  let low = Infinity;
-  let high = -Infinity;
-  for (let i = 0; i < values.length; i += 1) {
-    const v = values[i]!;
-    if (v < low) low = v;
-    if (v > high) high = v;
-  }
-  return low <= high ? [low, high] : [0, 0];
+  const sorted = Float32Array.from(values).filter((v) => Number.isFinite(v)).sort();
+  if (sorted.length === 0) return [0, 0];
+  const last = sorted.length - 1;
+  return [sorted[Math.floor(0.01 * last)]!, sorted[Math.ceil(0.99 * last)]!];
 }
 
 export function storedFlow(list: ArtifactListResponse): Flow<Stored> {

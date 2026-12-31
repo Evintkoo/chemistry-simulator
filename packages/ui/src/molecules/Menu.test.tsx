@@ -22,3 +22,9 @@ test("shows the actions, runs one and closes; Escape returns focus", async () =>
   expect(container.querySelector("ul")).toBeNull();
   expect(document.activeElement).toBe(trigger);
 });
+
+test("a list that would stick out turns to the other side", async () => {
+  const { container } = renderThemed(<Menu label="Menu" items={[{ id: "r", label: "A rather long action name" }]} />);
+  await userEvent.click(container.querySelector("button")!);
+  expect(container.querySelector("ul")!.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+});

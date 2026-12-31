@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "../atoms/atoms.css";
 import "./menu.css";
 
@@ -29,6 +29,17 @@ export function Menu(p: MenuProps) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const list = useRef<HTMLUListElement>(null);
+
+  // The list stays on screen: it turns to the other side of the button when it would stick out.
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!open || !node || !root.current) return;
+    const start = p.align === "start";
+    root.current.dataset.align = start ? "start" : "end";
+    const box = node.getBoundingClientRect();
+    if (start ? box.right > document.documentElement.clientWidth : box.left < 0) root.current.dataset.align = start ? "end" : "start";
+  }, [open, p.align]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +74,7 @@ export function Menu(p: MenuProps) {
         <span aria-hidden="true">{p.trigger ?? "⋯"}</span>
       </button>
       {open && (
-        <ul id={listId} className="ui-popmenu-list">
+        <ul ref={list} id={listId} className="ui-popmenu-list">
           {p.items.map((item) => (
             <li key={item.id}>
               {item.href !== undefined ? (

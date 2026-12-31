@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { jobList, projectDetail, projectList } from "../../../../../tests/web/fixtures.ts";
+import { jobList, jobResponse, projectDetail, projectList, recipeRevision, structureRevision } from "../../../../../tests/web/fixtures.ts";
 import { cleanup, render } from "../../../../../packages/ui/src/testdata/render.tsx";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { moduleWith } from "../../app/testModules.ts";
@@ -85,4 +85,29 @@ it("sets up a simulation under a free name and goes where the flow says", async 
   await userEvent.click(page.getByRole("button", { name: /^Set up ?: Electrons of a water/ }));
   await expect.poll(async () => (await sent(app, "POST", "/api/v1/projects"))[0]).toMatchObject({ body: { name: "Water 2", edition: "quantum" } });
   expect(went).toEqual([]);
+});
+
+const { attempt } = jobResponse;
+const pid = projectDetail.id;
+
+it.each([
+  { question: QUESTIONS[0], action: "md", opens: `/materials/runs/${attempt.id}?study=temperature` },
+  { question: QUESTIONS[1], action: "scf", opens: `/quantum/runs/${attempt.id}?study=bond` },
+])("$question.text runs its example live and opens the study sheet of that run", async ({ question, action, opens }) => {
+  const went: string[] = [];
+  const app = await renderApp(<HomeRoute modules={new Map([[question.edition, moduleWith()]])} onNavigate={(to) => went.push(to)} />, {
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
+    "GET /api/v1/projects": [{ status: 200, json: { items: [], nextCursor: null } }],
+    "POST /api/v1/projects": [{ status: 201, json: projectDetail }],
+    [`POST /api/v1/projects/${pid}/structures`]: [{ status: 201, json: structureRevision }],
+    [`POST /api/v1/projects/${pid}/recipes`]: [{ status: 201, json: recipeRevision }],
+    [`POST /api/v1/projects/${pid}/jobs`]: [{ status: 202, json: jobResponse }],
+    // Only the example that has a speed of its own asks for it.
+    [`PUT /api/v1/attempts/${attempt.id}/live-control`]: [{ status: 200, json: { paused: false, stepsPerSecond: 150 } }],
+  });
+  await userEvent.click(page.getByRole("button", { name: question.text }));
+  await expect.poll(() => went).toEqual([opens]);
+  expect((await sent(app, "POST", "/api/v1/projects"))[0]).toMatchObject({ body: { name: question.name, edition: question.edition } });
+  expect((await sent(app, "POST", `/api/v1/projects/${pid}/recipes`))[0]).toMatchObject({ body: { action } });
+  expect((await sent(app, "POST", `/api/v1/projects/${pid}/jobs`))[0]).toMatchObject({ body: { recipeId: recipeRevision.id, live: true } });
 });

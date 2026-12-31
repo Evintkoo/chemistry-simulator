@@ -146,9 +146,8 @@ export function HomeRoute({ modules, onNavigate }: Props) {
       onQuestion={(q) => {
         setStarted(null);
         const example = EXAMPLES.find((e) => e.id === q.example)!;
-        // The bond scan starts from a finished run of the molecule; the temperature sweep is set up in the designer.
-        if (q.id === "bond") live(example, q.name, (to) => `${to}?view=scan`);
-        else make(q.name, (free) => setUpFlow(example, free));
+        // A study starts from a run: the example runs live and its page opens the study sheet.
+        live(example, q.name, (to) => `${to}?study=${q.id}`);
       }}
     />
   );

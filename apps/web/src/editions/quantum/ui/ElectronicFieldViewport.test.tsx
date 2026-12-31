@@ -44,3 +44,12 @@ it("hands out a slice picture with room for its scale, axes and validity", async
   expect(image.width).toBeGreaterThanOrEqual(480);
   expect(image.height).toBeGreaterThan(image.width);
 });
+
+it("shows its surfaces on the stage, in their colors, and hands out a picture of them", async () => {
+  const figures: [string, Blob][] = [];
+  const { container } = view((figure, data) => { figures.push([figure, data]); });
+  await expect.poll(() => container.querySelector('[aria-label="Surface colors"]')?.textContent ?? "").not.toBe("");
+  await userEvent.click(page.getByRole("button", { name: "Download view PNG" }));
+  await expect.poll(() => figures.map(([name]) => name)).toEqual(["surface.png"]);
+  expect(figures[0]![1].type).toBe("image/png");
+}, 60_000);

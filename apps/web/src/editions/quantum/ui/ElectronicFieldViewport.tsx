@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Atom, ValidityState } from "@bstudio/contracts";
 import { Button, ErrorNotice, Label, Select, Slider, Spinner, Text, ValidityBadge, VALIDITY_WORDS } from "@bstudio/ui";
-import { captionPng, Viewport, type Grid } from "@bstudio/ui-science";
+import { captionPng, GeometryTable, SimulationStage, type Grid, type StageData } from "@bstudio/ui-science";
 import { meshBounds, type SurfaceState } from "../model/meshes.ts";
 import {
   AXIS_NAMES, planeAxes, pointPosition, sliceColors, sliceCsv, sliceIndex, sliceValues, type Axis,
@@ -78,11 +78,10 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
   };
 
   const meshes = p.surfaces.kind === "ready" ? p.surfaces.surfaces : [];
-  // A new scene object redraws, so it changes only with its content.
-  const scene = useMemo(
-    () => ({ atoms: p.atoms, cell: null, unit: "bohr", meshes: meshes.map((m) => ({ ...m })) }),
-    [p.atoms, p.surfaces],
-  );
+  // New objects redraw, so they change only with their content.
+  const data = useMemo<StageData>(() => ({ kind: "structure", atoms: p.atoms, cell: null, unit: "bohr" }), [p.atoms]);
+  const shown = useMemo(() => meshes.map((m) => ({ id: m.id, label: m.label, color: m.color, mesh: m.mesh, opacity: 0.45 })), [p.surfaces]);
+  const [flat] = useState(() => document.createElement("canvas").getContext("webgl2") === null);
   // A picture leaves the page, so it says itself what it shows, on which axes and scale, and how far to trust it.
   const validity = `Validity: ${VALIDITY_WORDS[p.validity]}`;
   const extent = (axis: Axis) => [0, 1]
@@ -116,7 +115,12 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
         {p.surfaces.kind === "ready" && (
           <>
             {meshes.length === 0 && <Text>No surface at this isovalue.</Text>}
-            <Viewport label="Field surfaces" scene={scene} selectedIds={[]} onSelect={() => {}} captureRef={capture} />
+            <SimulationStage label="Field surfaces" data={data} surfaces={shown} height="clamp(320px, 65vh, 720px)" still captureRef={capture} />
+            {/* Without 3D the picture alone does not say where the nuclei are. */}
+            {flat && (
+              <GeometryTable rows={p.atoms.map((a) => ({ id: a.id, species: a.species, raw: a.position.map(String) as [string, string, string] }))}
+                unit="bohr" readOnly errors={{}} selectedIds={[]} onSelect={() => {}} onEdit={() => {}} />
+            )}
             <ul className="ui-plain" aria-label="Surface meshes">
               {meshes.map((m) => (
                 <li key={m.id} data-mesh={m.id} data-triangles={m.mesh.indices.length / 3} data-bounds={JSON.stringify(meshBounds(m.mesh))}>

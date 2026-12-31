@@ -24,7 +24,7 @@ const inState = (world: World, id: string, state: string) =>
 Deno.test("a second scheduler exits 3 and changes nothing", () =>
   withScheduler(async (world, env) => {
     const first = world.runScheduler({ env });
-    await started(world, first.lines);
+    await started(first.lines);
     const id = await queueRun(world, { holdMs: 60_000 });
     await inState(world, id, "running");
     // What a second scheduler could change: it recovers and claims. The first one's run goes on advancing `seq`.
@@ -59,7 +59,7 @@ Deno.test("F6: a scheduler killed mid-run is followed by interrupted scheduler_r
     const second = world.runScheduler({ env });
     await inState(world, id, "interrupted");
     assert.equal((await states(world)).get(id)!.code, "scheduler_restart");
-    await started(world, second.lines);
+    await started(second.lines);
     assertEvent(second.lines, "scheduler_started", { interrupted_count: 1 });
   }));
 

@@ -20,10 +20,11 @@
 .ui-sim-state { display: flex; align-items: center; gap: var(--space-3); }
 @media (max-width: 600px) {
   .ui-sim-main { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "check expand picture text menu" "check expand picture state state"; gap: 0; }
-  .ui-sim-check, .ui-sim-expand.ui-btn, .ui-sim-picture { margin-right: var(--space-2); }
+  .ui-sim-check, .ui-sim-picture { margin-right: var(--space-2); }
+  .ui-sim-main { padding-inline: var(--space-1); }
   .ui-sim-check { grid-area: check; }
   .ui-sim-expand.ui-btn { grid-area: expand; }
-  .ui-sim-picture { grid-area: picture; width: 56px; height: 40px; }
+  .ui-sim-picture { grid-area: picture; width: 48px; height: 36px; }
   .ui-sim-text, .ui-sim-rename { grid-area: text; }
   .ui-sim-name { white-space: normal; }
   .ui-sim-state { grid-area: state; flex-wrap: wrap; gap: var(--space-2); }

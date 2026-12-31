@@ -22,6 +22,9 @@ it("writes the setup in one line from what is known", () => {
   expect(setupLine(detail, { action: "md", initial_temperature: 1.4 })).toBe(`Molecular dynamics · ${atoms} atoms · T 1.4`);
   expect(setupLine(detail, { action: "scf", basis: { name: "sto-3g" } })).toBe(`Electronic structure · ${atoms} atoms · STO-3G`);
   expect(setupLine({ ...detail, recipes: [], structures: [] }, undefined)).toBe("Not run yet");
+  // A run's own configuration needs nothing else.
+  expect(setupLine(undefined, { action: "md", structure: { atoms: { ids: [1, 2] } } })).toBe("Molecular dynamics · 2 atoms");
+  expect(setupLine(undefined, { action: "scf", structure: { atoms: [{}] } })).toBe("Electronic structure · 1 atom");
 });
 
 it("numbers a name that is taken", () => {

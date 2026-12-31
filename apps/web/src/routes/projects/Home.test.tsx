@@ -14,8 +14,10 @@ afterEach(async () => {
 
 const base = jobList.items[0]!;
 const now = Date.parse("2026-12-31T12:00:00Z");
-const job = (n: number, state: "running" | "succeeded", finishedAt: string | null) =>
-  ({ ...base, attempt: { ...base.attempt, id: `0190f000-0000-7000-8000-0000000000a${n}`, projectName: `Melt ${n}`, state, validity: null, finishedAt } });
+const job = (n: number, state: "running" | "succeeded" | "cancelled", finishedAt: string | null) => ({
+  ...base,
+  attempt: { ...base.attempt, id: `0190f000-0000-7000-8000-0000000000a${n}`, projectName: `Melt ${n}`, state, validity: state === "running" ? null : ("partial" as const), finishedAt },
+});
 
 const none = () => {};
 const view = (jobs: typeof jobList.items, o: { offline?: boolean; failure?: string } = {}) => (
@@ -23,13 +25,13 @@ const view = (jobs: typeof jobList.items, o: { offline?: boolean; failure?: stri
     actionError={null} failure={o.failure ? { exampleId: "water", reason: o.failure } : null} onRun={none} onSetUp={none} onQuestion={none} onReload={none} />
 );
 
-it("offers to continue what runs, else what finished within a day", () => {
+it("offers to continue what runs, else what finished within a day with a verdict", () => {
   const old = job(1, "succeeded", "2026-12-29T12:00:00Z");
   const fresh = job(2, "succeeded", "2026-12-31T01:00:00Z");
   const running = job(3, "running", null);
   expect(toContinue([old, fresh, running], now)?.projectName).toBe("Melt 3");
   expect(toContinue([old, fresh], now)?.projectName).toBe("Melt 2");
-  expect(toContinue([old], now)).toBeNull();
+  expect(toContinue([old, job(4, "cancelled", "2026-12-31T01:00:00Z")], now)).toBeNull();
 });
 
 it("shows the two kinds of examples and the questions, and nothing to go back to on the first visit", async () => {

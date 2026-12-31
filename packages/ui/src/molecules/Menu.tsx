@@ -21,6 +21,8 @@ export type MenuProps = {
   readonly trigger?: ReactNode;
   readonly items: readonly MenuItem[];
   readonly align?: "start" | "end";
+  /** "primary" for the main action of a page; quiet by default. */
+  readonly variant?: "primary" | "ghost";
 };
 
 /** A button that shows a short list of actions; Escape or leaving it closes the list. */
@@ -70,7 +72,7 @@ export function Menu(p: MenuProps) {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
       }}
     >
-      <button ref={button} type="button" className="ui-btn" data-variant="ghost" aria-label={p.label} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className="ui-btn" data-variant={p.variant ?? "ghost"} aria-label={p.label} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
         <span aria-hidden="true">{p.trigger ?? "⋯"}</span>
       </button>
       {open && (

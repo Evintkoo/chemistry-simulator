@@ -21,20 +21,30 @@ export const isProblem = (a: AttemptSnapshot | undefined): boolean =>
   (a.state === "failed" || a.state === "interrupted" || a.state === "nonconverged" ||
     a.validity === "partial");
 
-/** "Molecular dynamics · 256 atoms · T 1.4", from what is known so far. */
+type Atoms = { readonly atoms?: readonly unknown[] | { readonly ids?: readonly unknown[] } };
+
+function atomCount(structure: unknown): number | undefined {
+  const atoms = (structure as Atoms | undefined)?.atoms;
+  return atoms === undefined ? undefined : Array.isArray(atoms) ? atoms.length : (atoms as { ids?: readonly unknown[] }).ids?.length;
+}
+
+/** "Molecular dynamics · 256 atoms · T 1.4": from a run's configuration, or from the simulation while it has no run. */
 export function setupLine(detail: ProjectDetail | undefined, config: Readonly<Record<string, unknown>> | undefined): string {
-  if (detail === undefined) return "";
-  const recipe = detail.recipes.at(-1);
-  const atoms = detail.structures.at(-1)?.atomCount;
+  if (detail === undefined && config === undefined) return "";
+  const action = typeof config?.action === "string" ? config.action : detail?.recipes.at(-1)?.action;
+  const atoms = atomCount(config?.structure) ?? detail?.structures.at(-1)?.atomCount;
   const temperature = config?.initial_temperature;
   const basis = (config?.basis as { name?: unknown } | undefined)?.name;
   return [
-    recipe ? actionWords(typeof config?.action === "string" ? config.action : recipe.action) : "Not run yet",
+    action === undefined ? "Not run yet" : actionWords(action),
     atoms === undefined ? null : `${atoms} ${atoms === 1 ? "atom" : "atoms"}`,
     typeof temperature === "number" ? `T ${temperature}` : null,
     typeof basis === "string" ? basis.toUpperCase() : null,
   ].filter(Boolean).join(" · ");
 }
+
+/** The time of day is enough under "Today" and "Yesterday". */
+export const timeWords = (iso: string): string => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /** `base`, or the first of "base 2", "base 3" … that is not taken. */
 export function freeName(base: string, taken: readonly string[]): string {

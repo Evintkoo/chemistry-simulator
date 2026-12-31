@@ -1,5 +1,6 @@
 // The start page: watch something at once, or go back to what was running.
 import { useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import type { AttemptSnapshot, Edition, JobListResponse } from "@bstudio/contracts";
 import { err } from "@bstudio/domain-core";
 import { HomeTemplate, NetworkStatus, StatusChip } from "@bstudio/ui";
@@ -11,17 +12,20 @@ import { useApi, useConnectivity } from "../../app/providers.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
 import { EXAMPLES, runLiveFlow, setUpFlow, type Example } from "../../features/projects/model/examples.ts";
-import { freeName, isRunning } from "../../features/projects/model/simulations.ts";
+import { runFilesQuery } from "../../features/projects/api/queries.ts";
+import { freeName, isRunning, setupLine } from "../../features/projects/model/simulations.ts";
 import { ExampleGallery, type GalleryProps } from "./ExampleGallery.tsx";
 import { RecentRuns } from "./RecentRuns.tsx";
 import "./projects.css";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** What to go back to: something running, or else something that finished within the last day. */
+/** What to go back to: something running, or else a run that finished within the last day and has a verdict. */
 export function toContinue(jobs: JobListResponse["items"], now: number): AttemptSnapshot | null {
   const running = jobs.find((j) => isRunning(j.attempt));
-  const recent = jobs.find((j) => j.attempt.finishedAt !== null && now - Date.parse(j.attempt.finishedAt) < DAY);
+  const recent = jobs.find(
+    ({ attempt: a }) => a.state === "succeeded" && a.validity !== null && a.finishedAt !== null && now - Date.parse(a.finishedAt) < DAY,
+  );
   return (running ?? recent)?.attempt ?? null;
 }
 
@@ -35,6 +39,7 @@ export type Question = (typeof QUESTIONS)[number];
 export type HomeViewProps = Omit<GalleryProps, "offline"> & {
   readonly questions: readonly Question[];
   readonly jobs: JobListResponse["items"];
+  readonly lines?: ReadonlyMap<string, string>;
   readonly network: Connectivity;
   readonly actionError: ApiError | null;
   readonly now: number;
@@ -82,7 +87,7 @@ export function HomeView(p: HomeViewProps) {
       {p.jobs.length > 0 && (
         <section className="home-section" aria-label="Recent">
           <h2>Recent</h2>
-          <RecentRuns jobs={p.jobs.slice(0, 3)} />
+          <RecentRuns jobs={p.jobs.slice(0, 3)} lines={p.lines} />
           <p>
             <a href="/simulations">All my simulations</a>
           </p>
@@ -100,6 +105,9 @@ export function HomeRoute({ modules, onNavigate }: Props) {
   const action = useAction();
   const runs = useRunPages(api, {});
   const [started, setStarted] = useState<string | null>(null);
+  const recent = (runs.jobs?.items ?? []).slice(0, 3);
+  const files = useQueries({ queries: recent.map((j) => runFilesQuery(api, j.attempt)) });
+  const lines = new Map(recent.map((j, i) => [j.attempt.id, setupLine(undefined, files[i]?.data?.config)]));
 
   /** Names the new simulation after what it is, then makes it. */
   const make = (name: string, flow: (free: string) => Flow<{ to: string }>, key?: string, then = (to: string) => to) =>
@@ -120,6 +128,7 @@ export function HomeRoute({ modules, onNavigate }: Props) {
       examples={EXAMPLES.filter((e) => modules.has(e.edition))}
       questions={QUESTIONS.filter((q) => modules.has(q.edition))}
       jobs={runs.jobs?.items ?? []}
+      lines={lines}
       network={network}
       now={Date.now()}
       busy={action.busy}

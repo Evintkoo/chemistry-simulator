@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { jobList, projectDetail, projectList } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
@@ -8,6 +8,8 @@ import { CompareChoice } from "./CompareChoice.tsx";
 import { SimulationsRoute } from "./Simulations.tsx";
 
 afterEach(cleanupApp);
+// The filters stand open from 600 px on.
+beforeEach(() => page.viewport(1280, 800));
 
 const base = projectList.items.find((p) => p.deletedAt === null && p.archivedAt === null)!;
 const id = (n: number) => `0190f000-0000-7000-8000-00000000000${n}`;

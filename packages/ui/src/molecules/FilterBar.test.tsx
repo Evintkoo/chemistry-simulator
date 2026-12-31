@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, renderThemed } from "../testdata/render.tsx";
 import { FilterBar } from "./FilterBar.tsx";
 
 afterEach(cleanup);
 
 test("search, segments and lists report what was chosen", async () => {
+  await page.viewport(1280, 800);
   const seen: string[] = [];
   const options = [{ value: "", label: "All" }, { value: "materials", label: "Box" }];
   const { container } = renderThemed(
@@ -21,4 +22,16 @@ test("search, segments and lists report what was chosen", async () => {
   expect(seen).toEqual(["w", "materials", "materials"]);
   expect(container.querySelector("select")!.labels![0]!.textContent).toBe("Show");
   expect(container.querySelector(".ui-filterbar-end")!.textContent).toBe("Select");
+});
+
+test("on a phone the choices are behind Filter, which counts what is set", async () => {
+  await page.viewport(390, 800);
+  const options = [{ value: "", label: "All" }, { value: "materials", label: "Box" }];
+  const { container } = renderThemed(<FilterBar segments={[{ label: "Kind", value: "materials", options, onChange: () => {} }]} />);
+  const choice = container.querySelector("fieldset")!;
+  expect(choice.checkVisibility()).toBe(false);
+  await userEvent.click(container.querySelector("button")!);
+  expect(container.querySelector("button")!.textContent).toBe("Filter (1)");
+  await expect.poll(() => choice.checkVisibility()).toBe(true);
+  await page.viewport(1280, 800);
 });

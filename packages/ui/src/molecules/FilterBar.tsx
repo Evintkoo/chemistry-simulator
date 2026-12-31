@@ -1,5 +1,5 @@
 import type { Option } from "@bstudio/contracts";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Select } from "../atoms/Select.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import "./filterbar.css";
@@ -32,13 +32,25 @@ function Pick({ choice }: { readonly choice: FilterChoice }) {
 }
 
 export function FilterBar(p: FilterBarProps) {
+  const [open, setOpen] = useState(false);
+  const filtersId = useId();
+  const choices = [...(p.segments ?? []), ...(p.picks ?? [])];
+  // Counted against the first option, so that a closed panel still says that something is filtered.
+  const set = choices.filter((c) => c.value !== (c.options[0]?.value ?? "")).length;
   return (
     <div className="ui-filterbar">
       {p.search && (
         <input type="search" className="ui-input" aria-label={p.search.label} placeholder={`${p.search.label}…`} value={p.search.value} onChange={(e) => p.search!.onChange(e.target.value)} />
       )}
-      {p.segments?.map((s) => <SegmentedControl key={s.label} label={s.label} value={s.value} options={s.options} onChange={s.onChange} />)}
-      {p.picks?.map((c) => <Pick key={c.label} choice={c} />)}
+      {choices.length > 0 && (
+        <button type="button" className="ui-btn ui-filterbar-toggle" data-variant="secondary" aria-expanded={open} aria-controls={filtersId} onClick={() => setOpen(!open)}>
+          {set === 0 ? "Filter" : `Filter (${set})`}
+        </button>
+      )}
+      <div id={filtersId} className="ui-filterbar-filters" data-open={open ? "" : undefined}>
+        {p.segments?.map((s) => <SegmentedControl key={s.label} label={s.label} value={s.value} options={s.options} onChange={s.onChange} />)}
+        {p.picks?.map((c) => <Pick key={c.label} choice={c} />)}
+      </div>
       {p.children && <div className="ui-filterbar-end">{p.children}</div>}
     </div>
   );

@@ -138,7 +138,7 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
     <QueueTemplate heading="My simulations">
       <div className="sim-head">
         {toggle}
-        <Menu label="New simulation" trigger="New simulation ▾"
+        <Menu label="New simulation" trigger="New simulation ▾" variant="primary"
           items={KINDS.filter((k) => modules.has(k.edition)).map((k) => ({ id: k.edition, label: k.label, onSelect: () => create(k), disabled: action.busy }))} />
       </div>
       {network.status === "live" ? null : <NetworkStatus status={network.status} lastConfirmedAt={network.lastConfirmedAt} />}
@@ -194,7 +194,7 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
           <h2>{group.day}</h2>
           <SimulationList label={group.day}>
             {group.rows.map((s) => (
-              <SimulationItem key={s.id} project={s} latest={latest.get(s.id)} menu={menuOf(s)}
+              <SimulationItem key={s.id} project={s} latest={latest.get(s.id)} menu={menuOf(s)} dated={group.day === "Earlier"}
                 {...(selected === null ? {} : {
                   selection: {
                     selected: selected.has(s.id),

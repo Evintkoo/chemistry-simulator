@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AttemptSnapshot, StudyRequest } from "@bstudio/contracts";
-import { Button, FormField, NumericInput } from "@bstudio/ui";
+import { Button, FormField } from "@bstudio/ui";
 import { sendOnce } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import type { StudyProps } from "../../../app/editionRegistry.ts";
@@ -59,7 +59,8 @@ export function StudySheet({ run, onStarted }: StudyProps & { readonly run: Atte
   const count = parsed.ok ? parsed.value.temperatures.length * parsed.value.densities.length * parsed.value.seeds.length : 0;
   const field = (key: keyof SweepRaw, label: string) => (
     <FormField id={`study-${key}`} label={label}>
-      {(props) => <NumericInput {...props} rawValue={raw[key]} onChange={(v) => setEdited({ ...raw, [key]: v })} />}
+      {(props) => <input id={props.id} aria-describedby={props.describedBy} className="ui-input num" inputMode="decimal" value={raw[key]}
+        onChange={(e) => setEdited({ ...raw, [key]: e.target.value })} />}
     </FormField>
   );
   return (

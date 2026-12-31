@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AttemptSnapshot } from "@bstudio/contracts";
-import { Button, FormField, NumericInput } from "@bstudio/ui";
+import { Button, FormField } from "@bstudio/ui";
 import { sendOnce } from "@bstudio/web-client";
 import { ActionError } from "../../../app/ActionError.tsx";
 import type { StudyProps } from "../../../app/editionRegistry.ts";
@@ -36,7 +36,7 @@ export function StudySheet({ run, onStarted }: StudyProps & { readonly run: Atte
       <ActionError error={action.error} onReload={action.reload} />
       <h3>Bond length scan</h3>
       <FormField id="study-distances" label="Bond lengths (Å), separated by commas">
-        {(props) => <NumericInput {...props} rawValue={raw} onChange={setRaw} />}
+        {(props) => <input id={props.id} aria-describedby={props.describedBy} className="ui-input num" inputMode="decimal" value={raw} onChange={(e) => setRaw(e.target.value)} />}
       </FormField>
       {!parsed.ok && parsed.error.map((i) => <p key={i.path} role="alert">{i.message}</p>)}
       <Button variant="primary" busy={action.busy} disabled={!parsed.ok} onPress={start}>

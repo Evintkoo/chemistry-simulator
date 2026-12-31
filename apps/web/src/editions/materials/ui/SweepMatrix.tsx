@@ -44,8 +44,9 @@ export function SweepMatrix(p: SweepMatrixProps) {
     y: lines.map((v) => ({
       id: `${other}-${v}`, label: `${line} ${v}`, unit,
       values: xs.map((x) => p.cells.find((c) => c[along] === x && c[other] === v)?.stat.mean ?? null),
+      ci95: xs.map((x) => p.cells.find((c) => c[along] === x && c[other] === v)?.stat.ci95 ?? null),
     })),
-  }), [JSON.stringify(p.cells.map((c) => [c.temperature, c.density, c.stat.mean])), unit]);
+  }), [JSON.stringify(p.cells.map((c) => [c.temperature, c.density, c.stat.mean, c.stat.ci95])), unit]);
   return (
     <div className="ui-stack">
       <label>
@@ -57,6 +58,7 @@ export function SweepMatrix(p: SweepMatrixProps) {
           <ScientificChart title={`${name} against ${along}`} table={table} validity={p.cells.some((c) => c.excluded.length > 0) ? "partial" : "accepted"}
             limitations={limits} onDownloadCsv={(csv) => download(new Blob([csv], { type: "text/csv" }), "sweep.csv")}
             onDownloadPng={(png) => download(png, "sweep.png")} />
+          {p.cells.some((c) => c.stat.ci95) && <p>The bars are 95% intervals over the seeds.</p>}
         </Panel>
       )}
       <table className="num" aria-label="Sweep matrix">

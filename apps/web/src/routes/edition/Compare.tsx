@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import type { Edition } from "@bstudio/contracts";
 import { CompareTemplate } from "@bstudio/ui";
 import type { EditionModule } from "../../app/editionRegistry.ts";
 import { RouteError } from "../../app/errors.tsx";
 import { useApi } from "../../app/providers.tsx";
 import { useComparison } from "../../features/comparison/api/queries.ts";
-import { runNames } from "../../features/comparison/model/names.ts";
+import { allDifferences, runNames } from "../../features/comparison/model/names.ts";
 import { canCompare, toggleRun } from "../../features/comparison/model/viewModels.ts";
 import { CompareBoard } from "../../features/comparison/ui/CompareBoard.tsx";
+import { SetupOfRun } from "../../features/comparison/ui/SetupOfRun.tsx";
 import { useExport } from "../../features/export/api/queries.ts";
 import { useRunPages } from "../../features/jobs/api/queries.ts";
-import { actionWords, whenWords } from "../../features/projects/model/runWords.ts";
+import { runFilesQuery } from "../../features/projects/api/queries.ts";
+import { whenWords } from "../../features/projects/model/runWords.ts";
 import "./run.css";
 
 type Props = {
@@ -39,7 +42,7 @@ export function CompareRoute({ edition, runs, module, onRuns }: Props) {
   }, [chosen, allow]);
 
   const candidates = jobs.jobs?.items.filter(({ attempt: a }) => a.state === "succeeded" || runs.includes(a.id)).map(({ attempt: a }) => ({
-    id: a.id, simulation: a.projectName, line: `${actionWords(a.action)}, ${whenWords(a.createdAt)}`,
+    id: a.id, simulation: a.projectName, line: whenWords(a.createdAt),
   })) ?? null;
   // A reply for another selection is not this one's.
   const result = comparison.result && comparison.result.series.map((s) => s.attemptId).sort().join(",") === [...runs].sort().join(",")
@@ -47,15 +50,19 @@ export function CompareRoute({ edition, runs, module, onRuns }: Props) {
   const refused = comparison.error?.issues.map((i) => i.message) ?? [];
   const error = jobs.error ?? (refused.length === 0 ? comparison.error : null);
   const ordered = result ? result.series.map((s) => s.attemptId) : runs;
-  const names = runNames(ordered.length, result?.differences ?? []);
+  const files = useQueries({ queries: ordered.map((id) => runFilesQuery(api, { id, edition })) });
+  const differences = result ? allDifferences(result.differences, files.map((f) => f.data?.config)) : [];
+  const names = runNames(ordered.length, differences);
   return (
     <CompareTemplate heading="Compare">
       {error && <RouteError error={error} />}
       {exporter.error && <RouteError error={exporter.error} />}
       <CompareBoard candidates={candidates} chosen={ordered} names={names} result={result} refused={refused}
+        differences={differences} setupOf={(id) => <SetupOfRun id={id} edition={edition} />}
         extra={result ? module?.compareContent(result, names) : null}
         exportLink={exporter.href ? <a href={exporter.href}>Download the export</a>
-          : exporter.status ? <span role="status">Preparing the export</span> : null}
+          : exporter.status === "failed" ? <span role="alert">The export failed. Try again.</span>
+          : exporter.status !== "idle" ? <span role="status">Preparing the export</span> : null}
         onOlder={jobs.older} onToggle={(id) => { setAllow(false); onRuns(toggleRun(runs, id)); }}
         onAnyway={() => setAllow(true)} onExport={() => void exporter.start([...runs])} />
     </CompareTemplate>

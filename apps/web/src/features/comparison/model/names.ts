@@ -7,7 +7,7 @@ export const letterOf = (index: number): string => String.fromCharCode(65 + inde
 
 const WORDS: Record<string, string> = {
   "/initial_temperature": "Temperature", "/sampler/temperature": "Target temperature", "/sampler/dt": "Time step",
-  "/sampler/steps": "Steps", "/sampler/kind": "Method", "/seed": "Seed", "/basis/name": "Detail", "/structure": "Start arrangement",
+  "/sampler/steps": "Steps", "/sampler/kind": "Method", "/seed": "Seed", "/basis/name": "Detail", atoms: "Atoms",
 };
 
 export function settingWords(path: string): string {
@@ -27,6 +27,27 @@ export function runNames(count: number, differences: ComparisonResponse["differe
   const plain = differences.filter((d) => d.path !== "/seed" && d.values.every((v) => typeof v !== "object"));
   return Array.from({ length: count }, (_, i) =>
     [letterOf(i), ...plain.slice(0, 2).map((d) => `${settingWords(d.path).toLowerCase()} ${shownValue(d.values[i])}`)].join(" · "));
+}
+
+type Config = { readonly structure?: unknown; readonly basis?: unknown };
+
+function atomsOf(config: Config): number | undefined {
+  const atoms = (config.structure as { atoms?: unknown } | undefined)?.atoms;
+  return Array.isArray(atoms) ? atoms.length : (atoms as { ids?: readonly unknown[] } | undefined)?.ids?.length;
+}
+
+/** The server's differences, with what it does not compare read from the runs' configs: atoms, and the basis by name. */
+export function allDifferences(server: ComparisonResponse["differences"],
+  configs: readonly (Config | undefined)[]): ComparisonResponse["differences"] {
+  const read = (path: string, of: (c: Config) => unknown): ComparisonResponse["differences"] => {
+    const values = configs.map((c) => (c ? of(c) : undefined));
+    return values.every((v) => v !== undefined) && new Set(values).size > 1 ? [{ path, values }] : [];
+  };
+  return [
+    ...read("atoms", atomsOf),
+    ...read("/basis/name", (c) => (c.basis as { name?: string } | undefined)?.name?.toUpperCase()),
+    ...server.filter((d) => d.path !== "/basis/sha256"),
+  ];
 }
 
 export type ResultRow = {

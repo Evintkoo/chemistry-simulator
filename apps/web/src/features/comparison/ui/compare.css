@@ -7,3 +7,6 @@
 .compare-group legend { font-weight: 600; }
 .compare-group label { display: flex; gap: 8px; align-items: center; min-height: var(--target, 32px); }
 .compare-table th:first-child { position: sticky; left: 0; background: var(--surface, Canvas); text-align: left; }
+.compare-group label > span { display: grid; }
+.compare-group label > span { color: var(--ink-muted, inherit); }
+.compare-setup { color: var(--ink, inherit); }

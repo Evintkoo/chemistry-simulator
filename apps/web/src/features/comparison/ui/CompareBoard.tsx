@@ -6,6 +6,7 @@ import { keyRows, letterOf, settingWords, shownValue } from "../model/names.ts";
 import "./compare.css";
 
 export type Candidate = { readonly id: string; readonly simulation: string; readonly line: string };
+type Differences = ComparisonResponse["differences"];
 
 export type CompareBoardProps = {
   /** Finished runs of this kind; null while they are read. */
@@ -13,6 +14,9 @@ export type CompareBoardProps = {
   readonly chosen: readonly string[];
   readonly names: readonly string[];
   readonly result: ComparisonResponse | null;
+  readonly differences: Differences;
+  /** The setup of one run, read when its row is seen. */
+  readonly setupOf: (id: string) => ReactNode;
   /** Why the server will not compare these runs; empty when it will. */
   readonly refused: readonly string[];
   readonly extra: ReactNode;
@@ -43,7 +47,7 @@ function AddRuns(p: CompareBoardProps & { readonly open: boolean; onClose(): voi
           {found.filter((c) => c.simulation === simulation).map((c) => (
             <label key={c.id}>
               <input type="checkbox" checked={p.chosen.includes(c.id)} disabled={!p.chosen.includes(c.id) && p.chosen.length >= MOST}
-                onChange={() => p.onToggle(c.id)} /> {c.line}
+                onChange={() => p.onToggle(c.id)} /> <span>{p.setupOf(c.id)}{c.line}</span>
             </label>
           ))}
         </fieldset>
@@ -53,7 +57,9 @@ function AddRuns(p: CompareBoardProps & { readonly open: boolean; onClose(): voi
   );
 }
 
-function Tables({ result, names }: { readonly result: ComparisonResponse; readonly names: readonly string[] }) {
+function Tables({ result, names, differences }: {
+  readonly result: ComparisonResponse; readonly names: readonly string[]; readonly differences: Differences;
+}) {
   const format = useNumberFormat();
   const [all, setAll] = useState(false);
   const rows = keyRows(result);
@@ -64,12 +70,12 @@ function Tables({ result, names }: { readonly result: ComparisonResponse; readon
   return (
     <>
       <h2>What differs</h2>
-      {result.differences.length === 0 ? <p>The settings are identical.</p> : (
+      {differences.length === 0 ? <p>The settings are identical.</p> : (
         <div className="ui-table-wrap" tabIndex={0}>
           <table className="ui-table compare-table" aria-label="What differs">
             {head("Setting")}
             <tbody>
-              {result.differences.map((d) => (
+              {differences.map((d) => (
                 <tr key={d.path}>
                   <th scope="row" title={d.path}>{settingWords(d.path)}</th>
                   {d.values.map((v, i) => <td key={names[i]}>{shownValue(v)}</td>)}
@@ -129,7 +135,7 @@ export function CompareBoard(p: CompareBoardProps) {
       {p.chosen.length >= 2 && !p.result && p.refused.length === 0 && <Spinner label="Comparing" />}
       {p.result && (
         <>
-          <Tables result={p.result} names={p.names} />
+          <Tables result={p.result} names={p.names} differences={p.differences} />
           {p.extra}
           <div className="ui-row">
             <Button variant="secondary" onPress={p.onExport}>Export comparison</Button>

@@ -1,3 +1,4 @@
+import { summaryLabel } from "../../../features/results/model/summary.ts";
 import type { ComparisonResponse, SeriesTable, ValidityState } from "@bstudio/contracts";
 import { worstValidity } from "../../../features/results/model/viewModels.ts";
 
@@ -51,11 +52,11 @@ function thermoCharts(runs: readonly string[], thermo: ReadonlyMap<string, Serie
   return QUANTITIES.flatMap((q) => {
     const curves = read.flatMap(({ id, table }) => {
       const column = table.y.find((c) => c.id === q);
-      return column ? [{ id, x: table.x, column: { ...column, id: `${q} ${id}`, label: `${column.label}, run ${name(id)}` } }] : [];
+      return column ? [{ id, x: table.x, column: { ...column, id: `${q} ${id}`, label: `${summaryLabel(q)}, run ${name(id)}` } }] : [];
     });
     const first = curves[0];
     if (first === undefined) return [];
-    const title = first.column.label.split(",")[0]!;
+    const title = summaryLabel(q);
     return curves.every((c) => c.x.id === first.x.id && same(c.x.values, first.x.values))
       ? [{ id: q, title, table: { x: first.x, y: curves.map((c) => c.column) } }]
       : curves.map((c) => ({ id: c.column.id, title: `${title}, run ${name(c.id)}`, table: { x: c.x, y: [c.column] } }));

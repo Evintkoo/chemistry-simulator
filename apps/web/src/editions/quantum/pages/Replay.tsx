@@ -52,7 +52,11 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
   const got = field.data?.ok ? field.data.value : null;
   const data = got?.data ?? null;
   const gate = fieldGate(run, caps.data, net);
+  // A watched run ends on its last live density, which stays selected until the viewer picks something else.
+  const [picked, setPicked] = useState(false);
+  const lastCloud = !picked && fieldId === null && last?.header.kind === "density" ? last : null;
   const choose = (shown: Shown) => {
+    setPicked(true);
     const set = (id: string | undefined) => void navigate({ to: ".", replace: true, search: { ...search, field: id, iso: undefined, slice: undefined } as never });
     if (shown === "molecule") return set(undefined);
     const known = asked.get(shown);
@@ -68,7 +72,7 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
 
   const computing = fieldId !== null && !data && (!got || fieldPoll({ ok: true, value: got }) !== false);
   const failedField = got && !data && fieldPoll({ ok: true, value: got }) === false;
-  const current: Shown | "" = fieldId === null ? "molecule" : data ? shownOf(data, orbitals) ?? "" : "";
+  const current: Shown | "" = lastCloud ? "density" : fieldId === null ? "molecule" : data ? shownOf(data, orbitals) ?? "" : "";
   // A picture of a field is no better than the worse of the SCF run and the field run.
   const trust = worstValidity([
     { name: "The SCF run", validity: validityOf(run) },
@@ -89,14 +93,14 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
 
   return show({
     data: data && view ? { kind: "density", atoms: data.nuclei, grid: data.grid, field: data.values, signed: data.quantity === "orbital", iso: view.iso }
-      : last && fieldId === null ? { kind: "frame", frame: last }
+      : lastCloud ? { kind: "frame", frame: lastCloud }
       : atoms ? { kind: "molecule", atoms: atoms.map((a) => ({ z: a.z, position: a.xyz_bohr })), unit: "bohr" }
       : null,
     empty: list.error ? "The molecule of this run could not be read." : "Reading the molecule…",
     captureRef: capture,
     readouts: (
       <div className="live-readouts">
-        <StatTile size="sm" label="Showing" value={computing ? "Computing…" : failedField ? "No field" : last && !data && fieldId === null ? "Last iteration" : caption.split(",")[0]!} />
+        <StatTile size="sm" label="Showing" value={computing ? "Computing…" : failedField ? "No field" : lastCloud ? "Electron density" : caption.split(",")[0]!} />
         {data && <StatTile size="sm" label="Surface at" value={view!.iso} unit={data.units} />}
         {data && trust.validity !== "accepted" && <ValidityBadge status={trust.validity} />}
       </div>

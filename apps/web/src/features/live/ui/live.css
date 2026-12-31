@@ -39,3 +39,5 @@
 @media (max-width: 600px) {
   .live-readouts > [data-tile]:not([data-tile="step"], [data-tile="temperature"], [data-tile="e_total"]) { display: none; }
 }
+.live-playhead { stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.live-plot svg[data-seek] { cursor: pointer; }

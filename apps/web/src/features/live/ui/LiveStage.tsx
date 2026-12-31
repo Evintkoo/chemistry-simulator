@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from "react";
 import { Button, Panel, StatTile, TransportBar } from "@bstudio/ui";
 import type { StageData } from "@bstudio/ui-science";
 import type { AttemptSnapshot } from "@bstudio/contracts";
-import type { Scale } from "../model/charts.ts";
+import { CHARTS } from "../model/chartSpecs.ts";
 import { driftWords, seeing } from "../model/explain.ts";
 import type { MonitorProps } from "../../results/model/viewModels.ts";
 import type { LiveRun } from "../application/useLiveRun.ts";
@@ -15,18 +15,6 @@ import { LiveChart } from "./LiveChart.tsx";
 import { RunStage, type StageParts } from "./RunStage.tsx";
 import { WaitingPanel } from "./WaitingPanel.tsx";
 import "./live.css";
-
-type Chart = { readonly title: string; readonly unit: string; readonly ids: readonly string[]; readonly scale: Scale };
-const chart = (title: string, unit: string, scale: Scale, ...ids: string[]): Chart => ({ title, unit, ids, scale });
-
-// The energies of one run share an axis, so that a level total is seen as level while its parts move.
-const CHARTS: Record<string, readonly Chart[]> = {
-  md: [chart("Energy", "ε", "shared", "total", "potential", "kinetic"), chart("Temperature", "ε/kB", "around", "temperature")],
-  mc: [chart("Potential energy", "ε", "shared", "potential"), chart("Temperature", "ε/kB", "around", "temperature"),
-    chart("Share of moves accepted", "", "zero", "acceptance")],
-  relax: [chart("Potential energy", "ε", "shared", "potential"), chart("Largest force", "ε/σ", "log", "max_force")],
-  scf: [chart("Total energy", "hartree", "shared", "e_total"), chart("Distance from a settled answer", "", "log", "delta_e", "residual")],
-};
 
 const BADGE: Record<StagePhase, string> = {
   queued: "Queued", starting: "Starting", working: "Running", live: "Live preview", paused: "Live preview, paused", ending: "Storing the results",

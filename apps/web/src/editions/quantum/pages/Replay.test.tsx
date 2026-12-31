@@ -27,3 +27,14 @@ it("says why fields cannot be computed for a run that did not converge", async (
   await expect.element(page.getByText("Fields need a converged, accepted SCF run")).toBeVisible();
   await expect.element(page.getByRole("radio", { name: "Electron density" })).toBeDisabled();
 });
+
+it("keeps the last density selected at the end of a watched run, until another picture is picked", async () => {
+  const last = { header: { kind: "density" }, arrays: {} } as never;
+  await renderPage(<Replay run={run} autoPlay={false} last={last} show={show} />,
+    { [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: list }] });
+  await expect.element(page.getByRole("radio", { name: "Electron density" })).toBeChecked();
+  await expect.element(page.getByText("frame", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Molecule" }).click({ force: true });
+  await expect.element(page.getByRole("radio", { name: "Molecule" })).toBeChecked();
+  await expect.element(page.getByText("molecule", { exact: true })).toBeVisible();
+});

@@ -1,7 +1,7 @@
 // The ended run on the stage: the stored frames of md and mc with a scrubber, the final geometry of a relaxation.
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { AttemptSnapshot, RunConfig, ValidityState } from "@bstudio/contracts";
+import type { ArtifactListResponse, AttemptSnapshot, RunConfig, ValidityState } from "@bstudio/contracts";
 import { Button, ErrorNotice, StatTile, TransportBar, VALIDITY_WORDS } from "@bstudio/ui";
 import { captionPng } from "@bstudio/ui-science";
 import { keys, type ApiError } from "@bstudio/web-client";
@@ -11,14 +11,28 @@ import { useApi, useArtifactClient } from "../../../app/providers.tsx";
 import { unwrap as unwrapResult } from "../../../app/query.ts";
 import { artifactsQuery } from "../../../features/results/api/queries.ts";
 import { validityOf } from "../../../features/results/model/viewModels.ts";
+import { storedFlow, type Stored } from "../model/replay.ts";
 import { frameLabel } from "../model/trajectory.ts";
+import { StoredCharts } from "../../../features/live/ui/StoredCharts.tsx";
 import { saveFigure } from "./figures.ts";
 import { cellOf, relaxFlow } from "./relax.ts";
 import { frameArtifacts, useFrames, usePlayback } from "./TrajectoryView.tsx";
 
+/** The curves and speeds; a run whose files cannot be read simply shows none, the frames say why. */
+function useStored(run: AttemptSnapshot, list: ArtifactListResponse | undefined): Stored | null {
+  const api = useApi();
+  const client = useArtifactClient();
+  const read = useQuery({
+    queryKey: keys.item("materials", "stored", run.id, run.state),
+    queryFn: ({ signal }) => unwrapResult(runFlow((e) => perform(api, client, e, signal), storedFlow(list!))),
+    enabled: list !== undefined,
+  });
+  return read.data ?? null;
+}
+
 type Props = ReplayProps & { readonly run: AttemptSnapshot };
 
-const SPEEDS = [{ value: "200", label: "½×" }, { value: "100", label: "1×" }, { value: "50", label: "2×" }];
+const SPEEDS = [{ value: "200", label: "Slow" }, { value: "100", label: "Normal" }, { value: "50", label: "Fast" }];
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** A PNG of what is on the stage, saying what it shows and how far to trust it. */
@@ -53,6 +67,14 @@ export function FramesReplay({ run, autoPlay, last, show }: Props) {
   if (current) kept.current = current;
   const shown = kept.current;
 
+  const stored = useStored(run, list.data);
+  const speeds = stored?.speeds ?? null;
+  const scalar = useMemo(() => (speeds ? speeds.values.subarray(index * speeds.atoms, (index + 1) * speeds.atoms) : null), [speeds, index]);
+  const seek = (step: number) => {
+    const at = stored?.steps ? Array.from(stored.steps).findLastIndex((s) => s <= step) : -1;
+    if (at >= 0) { setPlaying(false); setChosen(at); }
+  };
+
   const failed = (list.error as unknown as ApiError | null) ?? error;
   const summary = list.data?.manifest?.summary as Record<string, { value: number } | undefined> | undefined;
   const cell = [summary?.cell_x?.value ?? 0, summary?.cell_y?.value ?? 0, summary?.cell_z?.value ?? 0] as const;
@@ -63,7 +85,8 @@ export function FramesReplay({ run, autoPlay, last, show }: Props) {
   const validity = validityOf(run);
 
   return show({
-    data: shown ? { kind: "trajectory", positions: shown.positions, cell } : last ? { kind: "frame", frame: last } : null,
+    data: shown ? { kind: "trajectory", positions: shown.positions, cell, ...(scalar && speeds ? { scalar, scalarName: "speed" as const, scalarRange: speeds.range } : {}) }
+      : last ? { kind: "frame", frame: last } : null,
     empty: failed ? "The stored frames could not be read."
       : list.data && !artifacts ? "This run stored no frames." : "Reading the stored frames…",
     captureRef: capture,
@@ -88,8 +111,14 @@ export function FramesReplay({ run, autoPlay, last, show }: Props) {
         </TransportBar>
       ),
     } : {}),
-    ...(failed ? { panel: <ErrorNotice title="The stored frames could not be read" code={failed.code} traceId={failed.traceId}
-      onRetry={() => { void list.refetch(); retry(); }} /> } : {}),
+    panel: (
+      <>
+        {failed && <ErrorNotice title="The stored frames could not be read" code={failed.code} traceId={failed.traceId}
+          onRetry={() => { void list.refetch(); retry(); }} />}
+        {run.action === "md" && stored && !speeds && <p className="live-note">Stored frames have no speeds.</p>}
+        {stored?.curves && <StoredCharts action={run.action} table={stored.curves} step={shown?.step} onSeek={seek} />}
+      </>
+    ),
   });
 }
 
@@ -104,6 +133,7 @@ export function RelaxReplay({ run, last, show }: Props) {
   const frame = read.data?.frame;
   const box = read.data ? cellOf(read.data.list.config as unknown as RunConfig) : null;
   const failed = read.error as ApiError | null;
+  const stored = useStored(run, read.data?.list);
   return show({
     data: frame && box ? { kind: "trajectory", positions: frame.positions, cell: [box.x, box.y, box.z] }
       : last ? { kind: "frame", frame: last } : null,
@@ -117,7 +147,12 @@ export function RelaxReplay({ run, last, show }: Props) {
         </div>
       ),
     } : {}),
-    ...(failed ? { panel: <ErrorNotice title="The final geometry could not be read" code={failed.code} traceId={failed.traceId}
-      onRetry={() => void read.refetch()} /> } : {}),
+    panel: (
+      <>
+        {failed && <ErrorNotice title="The final geometry could not be read" code={failed.code} traceId={failed.traceId}
+          onRetry={() => void read.refetch()} />}
+        {stored?.curves && <StoredCharts action={run.action} table={stored.curves} />}
+      </>
+    ),
   });
 }

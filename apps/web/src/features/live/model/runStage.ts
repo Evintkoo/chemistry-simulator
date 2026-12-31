@@ -33,20 +33,31 @@ export function replayStartsItself(seen: { readonly firstFrameAt: number | null;
   return seen.lastFrameAt - seen.firstFrameAt < WORTH_WATCHING_MS;
 }
 
-export type Verdict = { readonly validity: ValidityState; readonly title: string; readonly next: string };
+export type Verdict = { readonly validity: ValidityState; readonly title: string; readonly next: string; readonly code?: string };
 
 const verdict = (validity: ValidityState, title: string, next: string): Verdict => ({ validity, title, next });
 
-export function verdictOf(state: AttemptState, validity: Validity | null, errorCode: string | null): Verdict {
+const REASONS: Record<string, string> = {
+  resource_limit: "it needed more memory or time than allowed",
+  worker_crashed: "the calculation stopped unexpectedly",
+  integrity: "a stored file did not match what was written",
+  unsupported: "this setup is not supported",
+  scientific_validation: "this setup cannot be calculated",
+};
+
+export function verdictOf(state: AttemptState, validity: Validity | null, errorCode: string | null, action = "md"): Verdict {
   if (state === "failed") {
-    return verdict("unavailable", "The run failed", `Error ${errorCode ?? "unknown"}. See Details, then run it again.`);
+    const reason = REASONS[errorCode ?? ""] ?? "something went wrong while calculating";
+    return { ...verdict("unavailable", `The run failed: ${reason}`, ""), code: errorCode ?? "unknown" };
   }
-  if (state === "interrupted") return verdict("unavailable", "Interrupted", "Resume it to carry on from its last checkpoint.");
+  if (state === "interrupted") return verdict("unavailable", "Stopped early", "Continue carries on from the last checkpoint.");
   if (state === "nonconverged") {
-    return verdict("nonconverged", "Did not converge", "The numbers are not a result. Allow more steps or loosen a tolerance, then run again.");
+    return action === "scf" || action === "field"
+      ? verdict("nonconverged", "The electrons did not settle", "Try more iterations or damping.")
+      : verdict("nonconverged", "The atoms did not settle", "Try more steps or a looser tolerance.");
   }
   if (state === "cancelled") return verdict(validity ?? "unavailable", "Stopped early", "Only what was stored before the stop is shown.");
   if (state !== "succeeded" || validity === null) return verdict("unavailable", "No verdict until the run ends", "The live preview is not a result.");
-  if (validity === "accepted") return verdict("accepted", "Passed every check", "You can compare it, export it or analyse it.");
-  return verdict(validity, validity === "invalid" ? "Do not use" : "Use with care", "See Details for the warnings of this run.");
+  if (validity === "accepted") return verdict("accepted", "Passed every check", "");
+  return verdict(validity, validity === "invalid" ? "Do not use" : "Use with care", "The warnings of this run say why.");
 }

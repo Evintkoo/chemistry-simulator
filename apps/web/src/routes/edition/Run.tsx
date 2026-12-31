@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Result } from "@bstudio/domain-core";
 import type { ArtifactListResponse, AttemptSnapshot, AttemptState, Edition, JobResponse, MetricValueProps, ResultManifest, RunTemplateProps } from "@bstudio/contracts";
-import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, Spinner, StatusChip, statusWord, Menu } from "@bstudio/ui";
+import { Button, DiagnosticsPanel, ExportDialog, Heading, MetricValue, NetworkStatus, ProvenancePanel, Spinner, StatusChip, statusWord, Menu, Panel } from "@bstudio/ui";
 import { Tabs } from "radix-ui";
 import { ResultsTable, ScientificChart, type StageData } from "@bstudio/ui-science";
 import { sendOnce, type ApiError, type StreamView } from "@bstudio/web-client";
@@ -22,6 +22,7 @@ import { useStartStructure } from "../../features/live/application/useStartStruc
 import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
 import { replayStartsItself, stagePhase } from "../../features/live/model/runStage.ts";
 import { reducedUnits } from "../../features/live/model/units.ts";
+import { seeing } from "../../features/live/model/explain.ts";
 import { LiveStage } from "../../features/live/ui/LiveStage.tsx";
 import { type StageParts } from "../../features/live/ui/RunStage.tsx";
 import { useStageHost } from "../../features/live/ui/StageHost.tsx";
@@ -252,6 +253,7 @@ export function RunRoute({ edition, attemptId: asked, view, module, onView, onNa
           onSettings={() => onNavigate(`/${edition}/projects/${snapshot.projectId}/experiments/new`)} />
         <KeyNumbers rows={toMetricRows(snapshot, manifest)} />
         {parts.panel}
+        {live.history.frames.length > 0 && <Panel title="What you are seeing"><p>{seeing(snapshot.action, live.history)}</p></Panel>}
         {edition === "materials" && <p className="live-note">{reducedUnits(snapshot.action)}</p>}
       </>
     ) })

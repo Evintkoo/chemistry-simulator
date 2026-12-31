@@ -5,7 +5,7 @@ import { arrangeSummary, withErrors } from "../../results/model/summary.ts";
 import type { MonitorProps } from "../../results/model/viewModels.ts";
 import { verdictOf } from "../model/runStage.ts";
 
-const MOST = 6;
+const MOST = 4;
 
 export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, onSettings, onCompare, withSetup = false }: {
   readonly snapshot: AttemptSnapshot; readonly monitor: MonitorProps; onRetry(): void;
@@ -16,11 +16,12 @@ export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, on
   /** Absent where there is nothing to compare from. */
   onCompare?: (() => void) | undefined;
 }) {
-  const verdict = verdictOf(snapshot.state, snapshot.validity, snapshot.errorCode);
+  const verdict = verdictOf(snapshot.state, snapshot.validity, snapshot.errorCode, snapshot.action);
   return (
     <Panel title="Result">
       <ValidityBadge status={verdict.validity} />
       <p role="status"><strong>{verdict.title}.</strong> {verdict.next}</p>
+      {verdict.code && <details><summary>Technical details</summary><p className="num">{verdict.code}</p></details>}
       <div className="ui-row">
         {monitor.canResume && <Button variant="primary" onPress={onResume}>Continue</Button>}
         {!withSetup && monitor.canRetry && <Button variant={monitor.canResume ? "secondary" : "primary"} onPress={onRetry}>Retry</Button>}
@@ -33,7 +34,9 @@ export function VerdictPanel({ snapshot, monitor, onRetry, onAgain, onResume, on
 }
 
 export function KeyNumbers({ rows }: { readonly rows: readonly MetricValueProps[] }) {
-  const main = withErrors(arrangeSummary(rows).main).slice(0, MOST);
+  const all = withErrors(arrangeSummary(rows).main);
+  const main = all.slice(0, MOST);
+  const rest = all.slice(MOST);
   if (main.length === 0) return null;
   return (
     <Panel title="Key numbers">
@@ -42,6 +45,14 @@ export function KeyNumbers({ rows }: { readonly rows: readonly MetricValueProps[
           <StatTile key={r.name} size="sm" label={r.label} value={r.value} unit={r.unit} {...(r.hint ? { hint: r.hint } : {})} />
         ))}
       </div>
+      {rest.length > 0 && (
+        <details>
+          <summary>All numbers</summary>
+          <div className="live-numbers">
+            {rest.map((r) => <StatTile key={r.name} size="sm" label={r.label} value={r.value} unit={r.unit} />)}
+          </div>
+        </details>
+      )}
     </Panel>
   );
 }

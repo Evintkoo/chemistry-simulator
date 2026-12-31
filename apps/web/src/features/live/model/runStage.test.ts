@@ -37,13 +37,20 @@ it("starts a replay by itself only when there was nothing worth watching live", 
 });
 
 describe("verdictOf", () => {
-  it("answers whether the result is good in plain words", () => {
-    expect(verdictOf("succeeded", "accepted", null)).toMatchObject({ validity: "accepted", title: "Passed every check" });
+  it("answers whether the result is good in the words of the specification", () => {
+    expect(verdictOf("succeeded", "accepted", null)).toEqual({ validity: "accepted", title: "Passed every check", next: "" });
+    expect(verdictOf("cancelled", "partial", null))
+      .toEqual({ validity: "partial", title: "Stopped early", next: "Only what was stored before the stop is shown." });
+    expect(verdictOf("nonconverged", "partial", null, "scf"))
+      .toMatchObject({ validity: "nonconverged", title: "The electrons did not settle", next: "Try more iterations or damping." });
+    expect(verdictOf("nonconverged", "partial", null, "relax").title).toBe("The atoms did not settle");
     expect(verdictOf("succeeded", "partial", null).title).toBe("Use with care");
-    expect(verdictOf("nonconverged", "partial", null)).toMatchObject({ validity: "nonconverged", title: "Did not converge" });
-    expect(verdictOf("cancelled", "partial", null).title).toBe("Stopped early");
-    expect(verdictOf("failed", null, "worker_crashed")).toMatchObject({ validity: "unavailable", title: "The run failed" });
-    expect(verdictOf("failed", null, "worker_crashed").next).toContain("worker_crashed");
+  });
+
+  it("gives a failure in plain words and keeps the code apart", () => {
+    expect(verdictOf("failed", null, "resource_limit"))
+      .toEqual({ validity: "unavailable", title: "The run failed: it needed more memory or time than allowed", next: "", code: "resource_limit" });
+    expect(verdictOf("failed", null, "something_new").title).toBe("The run failed: something went wrong while calculating");
   });
 
   it("gives no verdict to a run that has not ended", () => {

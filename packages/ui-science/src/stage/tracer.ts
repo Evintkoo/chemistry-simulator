@@ -26,6 +26,22 @@ export type Spheres = {
 
 const u = <T>(value: T) => ({ value });
 
+/** The atoms as the shader reads them: four numbers per texel, and the grid over them. */
+export function packScene(s: Pick<Spheres, "positions" | "radius" | "albedo" | "open">) {
+  const count = s.radius.length;
+  const spheres = new Float32Array(4 * count);
+  const surfaces = new Float32Array(4 * count);
+  for (let i = 0; i < count; i += 1) {
+    for (let d = 0; d < 3; d += 1) {
+      spheres[4 * i + d] = s.positions[3 * i + d]!;
+      surfaces[4 * i + d] = s.albedo[3 * i + d]!;
+    }
+    spheres[4 * i + 3] = s.radius[i]!;
+    surfaces[4 * i + 3] = s.open === null ? 1 : s.open[4 * i + 3]!;
+  }
+  return { spheres, surfaces, grid: buildGrid(s.positions, s.radius) };
+}
+
 /** `values` in a texture: the old one is filled again when it is large enough, as this runs every picture. */
 function data(values: Float32Array, old: DataTexture | undefined): DataTexture {
   const rows = Math.max(1, Math.ceil(values.length / 4 / WIDTH));
@@ -99,18 +115,7 @@ export class Tracer {
 
   /** The atoms as they are now. */
   setScene(s: Spheres): void {
-    const count = s.radius.length;
-    const spheres = new Float32Array(4 * count);
-    const surfaces = new Float32Array(4 * count);
-    for (let i = 0; i < count; i += 1) {
-      for (let d = 0; d < 3; d += 1) {
-        spheres[4 * i + d] = s.positions[3 * i + d]!;
-        surfaces[4 * i + d] = s.albedo[3 * i + d]!;
-      }
-      spheres[4 * i + 3] = s.radius[i]!;
-      surfaces[4 * i + 3] = s.open === null ? 1 : s.open[4 * i + 3]!;
-    }
-    const grid = buildGrid(s.positions, s.radius);
+    const { spheres, surfaces, grid } = packScene(s);
     this.textures = [spheres, surfaces, grid.cells, grid.items].map((values, i) => data(values, this.textures[i]));
     const to = this.trace.uniforms;
     ["uSpheres", "uSurfaces", "uCells", "uItems"].forEach((name, i) => (to[name]!.value = this.textures[i]));

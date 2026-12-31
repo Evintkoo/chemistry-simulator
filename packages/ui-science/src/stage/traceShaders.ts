@@ -4,6 +4,7 @@
  * color of the neighbor it hits. Frames are gathered over time and smoothed where they are still grainy.
  */
 import { LIGHT_GLSL } from "./look.ts";
+import { MAX_PER_CELL, MAX_STEPS } from "./rtgrid.ts";
 
 const HEAD = `precision highp float;
 precision highp int;
@@ -81,12 +82,12 @@ bool trace(vec3 o, vec3 d, float reach, bool any_, out Hit hit) {
   ivec3 step_ = ivec3(sign(inv));
   vec3 delta = abs(uCell * inv);
   vec3 next = (uGridOrigin + (vec3(cell) + max(vec3(step_), 0.0)) * uCell - o) * inv;
-  for (int i = 0; i < 100; i++) {
+  for (int i = 0; i < ${MAX_STEPS}; i++) {
     int index = (cell.z * uDims.y + cell.y) * uDims.x + cell.x;
     vec2 range = texelFetch(uCells, texel(index), 0).xy;
     int start = int(range.x);
     int count = int(range.y);
-    for (int k = 0; k < 24; k++) {
+    for (int k = 0; k < ${MAX_PER_CELL}; k++) {
       if (k >= count) break;
       int id = int(texelFetch(uItems, texel(start + k), 0).x);
       vec4 s = texelFetch(uSpheres, texel(id), 0);

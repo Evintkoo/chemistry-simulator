@@ -10,6 +10,10 @@ export type Grid = {
 };
 
 const MAX_DIM = 40;
+/** How far the shader walks: a diagonal through the largest grid crosses up to three times its side. */
+export const MAX_STEPS = 3 * MAX_DIM + 4;
+/** How many spheres of one cell the shader looks at. */
+export const MAX_PER_CELL = 64;
 
 export function buildGrid(positions: Float32Array, radius: Float32Array): Grid {
   const count = radius.length;

@@ -44,6 +44,11 @@ function Editor(p: MoleculeSheetProps) {
   const shown = (id: number, field: "x" | "y" | "z", bohr: number) =>
     typed[`${id}.${field}`] ?? String(Number(toDisplay(bohr, unit).toPrecision(6)));
   const issues = formIssues(structure);
+  // A field that reads as no number still shows its text, so the molecule must not be used with the old value.
+  const unread = structure.atoms.flatMap((a, row) => (["x", "y", "z"] as const).flatMap((axis) => {
+    const text = typed[`${a.id}.${axis}`];
+    return text === undefined || (text.trim() !== "" && Number.isFinite(Number(text))) ? [] : [{ id: a.id, axis, row: row + 1 }];
+  }));
 
   return (
     <div className="setup-fields">
@@ -67,6 +72,7 @@ function Editor(p: MoleculeSheetProps) {
               {(["x", "y", "z"] as const).map((axis, i) => (
                 <td key={axis}>
                   <input className="ui-input num" inputMode="decimal" aria-label={`${axis} of atom ${row + 1}`}
+                    aria-invalid={unread.some((u) => u.id === a.id && u.axis === axis) || undefined}
                     value={shown(a.id, axis, a.xyz_bohr[i]!)} onChange={(e) => type(a.id, axis, e.target.value)} />
                 </td>
               ))}
@@ -93,8 +99,9 @@ function Editor(p: MoleculeSheetProps) {
           }} />
         </label>
       )}
+      {unread.map((u) => <p key={`${u.id}.${u.axis}`} className="ui-error" role="alert">{u.axis} of atom {u.row} is not a number</p>)}
       {issues.map((i) => <p key={`${i.path} ${i.message}`} role="alert">{i.message}</p>)}
-      <Button variant="primary" disabled={issues.length > 0} onPress={() => p.onUse(structure)}>Use this molecule</Button>
+      <Button variant="primary" disabled={issues.length > 0 || unread.length > 0} onPress={() => p.onUse(structure)}>Use this molecule</Button>
     </div>
   );
 }

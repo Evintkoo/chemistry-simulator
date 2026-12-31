@@ -123,3 +123,14 @@ it("puts an old simulation that just ran first", async () => {
   const all = await renderApp(element({}, []), paged);
   await expect.poll(() => names(all.container)[0]).toBe("Old melt");
 });
+
+it("can compare a simulation whose newest run is far down the list, and says why it cannot compare", async () => {
+  const seen: unknown[] = [];
+  await renderApp(element({}, seen), paged);
+  await click("Select");
+  await expect.element(page.getByText("Choose two or more to compare.")).toBeVisible();
+  await userEvent.click(page.getByRole("checkbox", { name: "Select Old melt" }));
+  await userEvent.click(page.getByRole("checkbox", { name: "Select Melt 1" }));
+  await click("Compare");
+  await expect.poll(() => seen).toEqual([["materials", expect.arrayContaining([id(9), id(5)])]]);
+});

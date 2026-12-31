@@ -57,3 +57,4 @@
   .home-more { display: inline-flex; }
 }
 .ui-main > :has(> .sim-head), .ui-main > :has(> .home-lead) { box-sizing: border-box; width: 100%; max-width: 1120px; margin-inline: auto; }
+.sim-why { color: var(--ink-muted); font-size: var(--type-13); }

@@ -133,7 +133,11 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
       return runFlow((e) => perform(api, null, e), setUpFlow(example, freeName(kind.label, found.value.items.map((i) => i.name))));
     }, ({ to }) => onNavigate(to));
 
-  const comparable = chosen.length >= 2 && new Set(chosen.map((s) => s.edition)).size === 1 && chosen.every((s) => latest.has(s.id));
+  const unrun = chosen.find((s) => !latest.has(s.id));
+  const incomparable = chosen.length < 2 ? "Choose two or more to compare."
+    : new Set(chosen.map((s) => s.edition)).size > 1 ? "Choose simulations of one kind to compare."
+    : unrun ? `${unrun.name} has not run, so there is nothing to compare.`
+    : null;
   const empty = search.q ? `Nothing matches “${search.q}”.`
     : search.show === "deleted" ? "Nothing to restore."
     : search.show === "archived" ? "Nothing is archived."
@@ -184,10 +188,11 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
               <button type="button" className="ui-btn" data-variant="danger" disabled={chosen.length === 0} onClick={() => setDeleting(chosen)}>
                 Delete
               </button>
-              <button type="button" className="ui-btn" data-variant="secondary" disabled={!comparable}
+              <button type="button" className="ui-btn" data-variant="secondary" disabled={incomparable !== null} aria-describedby={incomparable === null ? undefined : "compare-why"}
                 onClick={() => onCompare(chosen[0]!.edition, chosen.map((s) => latest.get(s.id)!.id))}>
                 Compare
               </button>
+              {incomparable === null ? null : <span id="compare-why" className="sim-why">{incomparable}</span>}
             </>
           )}
         </div>

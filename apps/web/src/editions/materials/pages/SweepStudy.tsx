@@ -14,7 +14,7 @@ import { StudyProgress } from "../../../features/live/ui/StudyProgress.tsx";
 import { useStudyPanel } from "./studyPanel.ts";
 
 const QUANTITIES = ["potential_mean", "temperature_mean", "pressure_mean"];
-export const STATISTIC_NOTE = "Platform statistic over independent seeds; not an engine artifact. N is the number of accepted runs in a cell.";
+export const STATISTIC_NOTE = "Platform statistic over independent seeds; not an engine artifact. Each cell counts its accepted runs.";
 
 export function SweepStudy({ study }: { readonly study: StudyResponse }) {
   const api = useApi();
@@ -38,7 +38,7 @@ export function SweepStudy({ study }: { readonly study: StudyResponse }) {
         <SweepMatrix settled={settled} quantity={quantity} quantities={QUANTITIES} cells={cells} onQuantity={setQuantity}
           links={study.points.map((p) => ({
             index: p.index, temperature: p.label.temperature!, density: p.label.density!,
-            label: `seed ${p.label.seed}`, href: `/materials/runs/${p.attempt.id}`,
+            label: `Open the run with seed ${p.label.seed}`, href: `/materials/runs/${p.attempt.id}`,
           }))} />
       ) : null}
     </MaterialsStudyView>

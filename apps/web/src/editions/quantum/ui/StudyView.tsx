@@ -7,6 +7,7 @@ import { RouteError } from "../../../app/errors.tsx";
 import type { ViewState } from "../model/result.ts";
 import { scanSeries, type RelativeTo } from "../model/scan.ts";
 import { scanRows, type StudyData } from "../model/scanPage.ts";
+import { studyTitle } from "../../../features/live/model/study.ts";
 import { StudyProgress } from "../../../features/live/ui/StudyProgress.tsx";
 import { BondScan } from "./BondScan.tsx";
 
@@ -43,7 +44,7 @@ function Study(p: StudyViewProps & StudyData) {
 export function StudyView(p: StudyViewProps) {
   return (
     <div className="ui-stack">
-      <Heading level={1}>Bond scan study</Heading>
+      <Heading level={1}>{p.data.state === "ready" ? studyTitle(p.data.value.study) : "Bond scan study"}</Heading>
       <ActionError error={p.actionError} onReload={p.onReload} />
       {p.data.state === "loading" && <Spinner label="Loading" />}
       {p.data.state === "error" && <RouteError error={p.data.error} onRetry={p.onReload} />}

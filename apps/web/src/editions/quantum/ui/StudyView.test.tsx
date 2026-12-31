@@ -17,6 +17,7 @@ it("retries the attempt of the chosen point", async () => {
   const retried: string[] = [];
   render(<StudyView {...props} data={{ state: "ready", value: scan }} onRetry={(id) => { retried.push(id); }} />);
   await expect.element(page.getByText("Excluded points: 1")).toBeVisible();
+  await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("How does energy change with bond length?");
   await userEvent.click(page.getByRole("button", { name: "Retry" }));
   expect(retried).toContain("a4");
 });

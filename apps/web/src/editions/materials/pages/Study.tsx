@@ -8,6 +8,7 @@ import { keys, type ApiError } from "@bstudio/web-client";
 import { RouteEmpty, PageError } from "../../../app/errors.tsx";
 import { useApi } from "../../../app/providers.tsx";
 import { unwrap } from "../../../app/query.ts";
+import { studyTitle } from "../../../features/live/model/study.ts";
 
 export type StudyKinds = Partial<Record<StudyKind, ComponentType<{ study: StudyResponse }>>>;
 
@@ -23,7 +24,7 @@ export function Study({ studyId, kinds }: { readonly studyId: string; readonly k
   if (!study.data) return <Spinner label="Loading" />;
   const View = kinds[study.data.kind];
   return (
-    <StudyTemplate heading="Study">
+    <StudyTemplate heading={studyTitle(study.data)}>
       {View ? <View study={study.data} /> : <RouteEmpty title="Not available" body="This kind of study has no view here." />}
     </StudyTemplate>
   );

@@ -73,7 +73,7 @@ export function SweepMatrix(p: SweepMatrixProps) {
                 if (!cell) return <td key={d} />;
                 return (
                   <td key={d} data-testid={`cell-${t}-${d}`}>
-                    <span data-testid="used" data-value={cell.used}>n={cell.used}</span>
+                    <span data-testid="used" data-value={cell.used}>{cell.used === 1 ? "1 run" : `${cell.used} runs`}</span>
                     {cell.stat.mean === null ? <p>Not available: no accepted run</p> : (
                       <>
                         <Scalar name={`mean-${t}-${d}`} label={name} value={cell.stat.mean} unit={unit} status="accepted" />

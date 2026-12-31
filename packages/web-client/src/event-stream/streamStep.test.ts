@@ -147,8 +147,18 @@ describe("streamStep", () => {
     expect(m.send({ type: "snapshot", snapshot: snapshot(8, { state: "succeeded" }) })).toEqual([close, clear]);
     expect(m.send(silence)).toEqual([]);
     const p = polling();
-    expect(p.send({ type: "snapshot", snapshot: snapshot(4, { state: "failed" }) })).toEqual([close, clear]);
+    expect(p.send({ type: "snapshot", snapshot: snapshot(0, { state: "failed" }) })).toEqual([close, clear]);
     expect(p.send({ type: "timer", id: "poll" })).toEqual([]);
+  });
+
+  it("reads the events it missed when the run ended while it only polled", () => {
+    const p = polling();
+    expect(p.send({ type: "snapshot", snapshot: snapshot(2, { state: "succeeded" }) })).toEqual([clear, open(0), sil]);
+    expect(p.view().snapshot.state).toBe("succeeded");
+    expect(p.send(ev(metrics(1)))).toEqual([sil]);
+    expect(p.send(ev(terminal(2)))).toEqual([close, clear]);
+    expect(p.view().series).toHaveLength(1);
+    expect(p.view().connectivity.status).toBe("live");
   });
 
   it("keeps polling when the stream fails while it polls, or a resync was pending", () => {

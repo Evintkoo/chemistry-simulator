@@ -137,6 +137,13 @@ function applySnapshot(s: StreamState, snapshot: AttemptSnapshot, at: number): S
   }
   if (state.polling) {
     const polled = connect(state, { type: "polling" });
+    // The run ended while the stream was down: a poll carries no events, so the rest are still to be read.
+    if (isTerminal(snapshot.state) && state.hasEventSource && snapshot.seq > state.cursor.seq) {
+      return {
+        state: { ...polled, polling: false, streamErrors: 0 },
+        effects: [{ type: "clearTimers" }, { type: "open", after: state.cursor.seq }, silence],
+      };
+    }
     if (isTerminal(snapshot.state)) return { state: { ...polled, done: true }, effects: stop };
     return { state: polled, effects: [{ type: "timer", id: "poll", ms: POLL_MS }] };
   }

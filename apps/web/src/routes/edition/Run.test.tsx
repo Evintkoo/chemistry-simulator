@@ -27,10 +27,14 @@ it("shows the summary values and a module's view, and closes the stream on unmou
   );
   const summary = Object.keys(artifactListMd.manifest?.summary ?? {}).filter((k) => !k.endsWith("_columns"));
   expect(summary.length).toBeGreaterThan(0);
-  // The key numbers beside the stage repeat some of them, so each is looked for in Details.
-  const details = page.getByRole("region", { name: "Details" });
+  // The key numbers beside the stage repeat some of them, so each is looked for in Analysis.
+  const details = page.getByRole("region", { name: "Analysis" });
   for (const name of summary) await expect.element(details.getByRole("group", { name: summaryLabel(name), includeHidden: true, exact: true })).toBeInTheDocument();
+  // Analysis is closed until asked for.
+  await expect.element(page.getByText("Bookkeeping values")).not.toBeVisible();
+  await page.getByRole("heading", { name: "Analysis" }).click();
   await expect.element(page.getByText("Bookkeeping values")).toBeVisible();
+  for (const name of ["Measurements", "Data", "Record"]) await expect.element(page.getByRole("tab", { name })).toBeVisible();
   const hidden = details.getByRole("group", { name: "Potential energy blocks", includeHidden: true });
   await expect.element(hidden).not.toBeVisible();
   await userEvent.click(page.getByText("Bookkeeping values"));

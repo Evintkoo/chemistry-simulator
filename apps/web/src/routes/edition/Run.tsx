@@ -16,7 +16,7 @@ import { useAction } from "../../app/useAction.ts";
 import { useExport } from "../../features/export/api/queries.ts";
 import { artifactsQuery, attemptQuery, runsQuery, useAttemptStream } from "../../features/results/api/queries.ts";
 import { artifactWindows } from "../../features/results/model/artifactDownload.ts";
-import { arrangeSummary } from "../../features/results/model/summary.ts";
+import { arrangeSummary, summaryLabel } from "../../features/results/model/summary.ts";
 import { LargeArtifacts } from "../../features/results/ui/LargeArtifacts.tsx";
 import { useStartStructure } from "../../features/live/application/useStartStructure.ts";
 import { useLiveRun } from "../../features/live/application/useLiveRun.ts";
@@ -103,54 +103,56 @@ export function RunView(p: RunViewProps) {
       <h3>Results</h3>
       {rows.length === 0 ? <RouteEmpty title="No values yet" body="Values appear when the run has stored them." />
         : <SummaryValues rows={rows} />}
-      <Button variant="secondary" onPress={() => setExportOpen(true)}>Export</Button>
-      <ExportDialog open={exportOpen} attempts={[{ id: snapshot.id, label: `${snapshot.projectName} ${snapshot.action}`, selected }]}
-        status={p.exportState.status} sha256={p.exportState.sha256} href={p.exportState.href} onToggle={() => setSelected((s) => !s)}
-        onStart={() => { if (selected) p.onExport(); }} onClose={() => setExportOpen(false)} />
-      <ActionError error={p.exportState.error} onReload={p.onReload} />
-      {events.length > 0 && (
-        <details>
-          <summary>Events</summary>
-          <ol className="ui-plain" aria-label="Events">{events.map((e) => <li key={e.seq}>{e.text}</li>)}</ol>
-        </details>
-      )}
     </>
   );
-  const data = series.length === 0 ? <RouteEmpty title="No live metrics" body="This run has sent no metrics." /> : (
+  const named = { ...table, y: table.y.map((c) => ({ ...c, label: summaryLabel(c.id) })) };
+  const data = series.length === 0 ? <RouteEmpty title="No stored metrics" body="This run has sent no metrics." /> : (
     <>
-      <ScientificChart title="Live metrics" table={table} validity={validity} limitations={limitations} onDownloadCsv={csv("metrics")}
+      <ScientificChart title="Metrics" table={named} validity={validity} limitations={limitations} onDownloadCsv={csv("metrics")}
         onDownloadPng={(png) => download(png, figureName(snapshot.id, "metrics", "png"))} />
-      <ResultsTable caption="Live metrics" table={table} validity={validity} onDownloadCsv={csv("metrics")} />
+      <ResultsTable caption="Metrics" table={named} validity={validity} onDownloadCsv={csv("metrics")} />
     </>
   );
-  const views: RunTemplateProps["views"] = [
-    { id: "status", label: "Summary", content: summary },
-    { id: "data", label: "Data", content: data },
-    ...p.extraViews,
-    { id: "diagnostics", label: "Diagnostics", content: (
+  const record = (
+    <>
+      <h3>Diagnostics</h3>
       <DiagnosticsPanel warnings={warnings.map((code) => ({ code, message: code }))} errorCode={snapshot.errorCode} limitations={limitations} />
-    ) },
-    { id: "provenance", label: "Provenance", content: (
-      <>
-        <ProvenancePanel entries={provenance(snapshot, manifest)}
-          artifacts={files.filter((f) => f.windows.length === 1).map(({ info: a, windows }) => ({
-            name: a.name, bytes: a.bytes, sha256: a.sha256, href: p.artifactHref(a.id, 0, windows[0]!.count),
-          }))} />
-        <LargeArtifacts artifacts={files.filter((f) => f.windows.length > 1).map((f) => f.info)}
-          url={(id, w) => p.artifactHref(id, w.offset, w.count)} />
-      </>
-    ) },
-  ];
-  const shown = views.some((v) => v.id === p.view) ? p.view : "status";
-  const running = RUNNING.has(snapshot.state);
-  // Nothing is stored while a run is on, so the details stay folded until it ends or the reader opens them.
-  const open = chosen ?? !running;
+      {events.length > 0 && (
+        <>
+          <h3>Events</h3>
+          <ol className="ui-plain" aria-label="Events">{events.map((e) => <li key={e.seq}>{e.text}</li>)}</ol>
+        </>
+      )}
+      <h3>Provenance and files</h3>
+      <ProvenancePanel entries={provenance(snapshot, manifest)}
+        artifacts={files.filter((f) => f.windows.length === 1).map(({ info: a, windows }) => ({
+          name: a.name, bytes: a.bytes, sha256: a.sha256, href: p.artifactHref(a.id, 0, windows[0]!.count),
+        }))} />
+      <LargeArtifacts artifacts={files.filter((f) => f.windows.length > 1).map((f) => f.info)}
+        url={(id, w) => p.artifactHref(id, w.offset, w.count)} />
+    </>
+  );
+  // One address parameter names the view: a measurement by its id, or one of the two other tabs.
+  const measurements = [{ id: "status", label: "Summary", content: summary }, ...p.extraViews];
+  const tab = p.view === "data" ? "data" : p.view === "record" || p.view === "diagnostics" || p.view === "provenance" ? "record" : "measurements";
+  const shown = measurements.some((v) => v.id === p.view) ? p.view : "status";
+  const tabs = (value: string, label: string, views: readonly { id: string; label: string; content: React.ReactNode }[]) => (
+    <Tabs.Root value={value} onValueChange={(id) => p.onView(id === "measurements" ? "status" : id)}>
+      <Tabs.List className="ui-tabs" aria-label={label}>
+        {views.map((v) => <Tabs.Trigger key={v.id} value={v.id} className="ui-tab">{v.label}</Tabs.Trigger>)}
+      </Tabs.List>
+      {views.map((v) => <Tabs.Content key={v.id} value={v.id} className="ui-tab-content">{v.content}</Tabs.Content>)}
+    </Tabs.Root>
+  );
+  // Closed until asked for, by the reader or by an address that names a view.
+  const open = chosen ?? p.view !== "status";
   return (
     <div className="ui-page">
       <div className="ui-page-head">
         <Heading level={1}>{snapshot.projectName}</Heading>
         <div className="ui-row">
           {p.study}
+          <Button variant="secondary" onPress={() => setExportOpen(true)}>Export</Button>
           {p.runs && p.runs.length > 1 && <Menu label={`Run ${(p.current ?? 0) + 1} of ${p.runs.length}`} items={p.runs} />}
           <span data-state={snapshot.state}><StatusChip state={snapshot.state} validity={snapshot.validity} /></span>
           {/* "Live" says nothing next to a run's own state; a lost or stale connection does. */}
@@ -160,17 +162,20 @@ export function RunView(p: RunViewProps) {
       {p.line && <p className="run-line">{p.line}</p>}
       <ActionError error={p.actionError} onReload={p.onReload} />
       {p.stage}
-      <section className="run-details" aria-label="Details">
+      <section className="run-details" aria-label="Analysis">
         <details open={open}>
-          <summary onClick={(e) => { e.preventDefault(); setChosen(!open); }}><h2>Details</h2></summary>
-          <Tabs.Root value={shown} onValueChange={p.onView}>
-            <Tabs.List className="ui-tabs" aria-label="Views">
-              {views.map((v) => <Tabs.Trigger key={v.id} value={v.id} className="ui-tab">{v.label}</Tabs.Trigger>)}
-            </Tabs.List>
-            {views.map((v) => <Tabs.Content key={v.id} value={v.id} className="ui-tab-content">{v.content}</Tabs.Content>)}
-          </Tabs.Root>
+          <summary onClick={(e) => { e.preventDefault(); setChosen(!open); }}><h2>Analysis</h2></summary>
+          {tabs(tab, "Analysis", [
+            { id: "measurements", label: "Measurements", content: tabs(shown, "Measurements", measurements) },
+            { id: "data", label: "Data", content: data },
+            { id: "record", label: "Record", content: record },
+          ])}
         </details>
       </section>
+      <ExportDialog open={exportOpen} attempts={[{ id: snapshot.id, label: `${snapshot.projectName} ${snapshot.action}`, selected }]}
+        status={p.exportState.status} sha256={p.exportState.sha256} href={p.exportState.href} onToggle={() => setSelected((s) => !s)}
+        onStart={() => { if (selected) p.onExport(); }} onClose={() => setExportOpen(false)} />
+      <ActionError error={p.exportState.error} onReload={p.onReload} />
     </div>
   );
 }

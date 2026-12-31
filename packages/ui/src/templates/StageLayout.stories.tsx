@@ -12,3 +12,4 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Narrow: Story = { globals: { viewport: { value: "w360" } } };
+export const WithResultAndCharts: Story = { args: { summary: <p>Result</p>, below: <p>Charts</p>, panelLabel: "Setup" } };

@@ -60,8 +60,15 @@ aside.ui-side { width: var(--inspector-width); border-left: 1px solid var(--bord
 .ui-overlay[data-corner="bottomLeft"] { bottom: var(--space-3); left: var(--space-3); }
 .ui-overlay[data-corner="bottomRight"] { bottom: var(--space-3); right: var(--space-3); }
 .ui-stage .ui-transport { border-top: 1px solid var(--border); background: var(--raised); }
-.ui-stage-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-@media (min-width: 1100px) { .ui-stage-layout[data-panel] { grid-template-columns: minmax(0, 1fr) 320px; } }
+.ui-stage-panel, .ui-stage-summary, .ui-stage-below { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+/* Room for the verdict and the numbers before they are there, so that what is under them does not move. */
+.ui-stage-summary { min-height: 13.5rem; }
+@media (min-width: 1100px) {
+  .ui-stage-layout[data-panel] { grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto 1fr; }
+  /* The last row takes what a tall panel adds, so nothing under the stage drifts apart. */
+  .ui-stage-layout[data-panel] > .ui-stage-panel { grid-column: 2; grid-row: 1 / span 3; }
+  .ui-stage-layout[data-panel] > :not(.ui-stage-panel) { grid-column: 1; }
+}
 @media (max-width: 767px) { .ui-stage-view { height: 60vh; } }
 /* Controls placed straight on a page keep their own width, close to their label. */
 .ui-page > label, .ui-page > .ui-input, .ui-page > .ui-btn, .ui-page > .ui-badge, .ui-page > .ui-check { align-self: flex-start; }

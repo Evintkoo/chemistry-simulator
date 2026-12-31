@@ -1,0 +1,85 @@
+// One simulation of the list. What the list does not carry (setup, runs) is read only when the row is on screen.
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { AttemptSnapshot, ProjectSummary } from "@bstudio/contracts";
+import { SimulationRow, StatusChip, type MenuItem, type SimulationRowProps, type SimulationRun } from "@bstudio/ui";
+import { allowedActions, canResume } from "../../app/attemptActions.ts";
+import { useApi } from "../../app/providers.tsx";
+import { jobsQuery } from "../../features/jobs/api/queries.ts";
+import { projectQuery, runFilesQuery } from "../../features/projects/api/queries.ts";
+import { actionWords, whenWords } from "../../features/projects/model/runWords.ts";
+import { setupLine } from "../../features/projects/model/simulations.ts";
+import { KindPicture } from "./KindPicture.tsx";
+
+export type SimulationItemProps = {
+  readonly project: ProjectSummary;
+  readonly latest: AttemptSnapshot | undefined;
+  readonly menu: readonly MenuItem[];
+  readonly selection?: SimulationRowProps["selection"];
+  readonly rename?: SimulationRowProps["rename"];
+  onStop(aid: string): void;
+  onRunAgain(a: AttemptSnapshot): void;
+  onContinue(a: AttemptSnapshot): void;
+};
+
+/** True once the element has been on screen. */
+function useSeen<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || seen) return;
+    const watch = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: "200px" });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, [seen]);
+  return { ref, seen };
+}
+
+const chip = (a: AttemptSnapshot) => <StatusChip state={a.state} validity={a.validity} />;
+
+export function SimulationItem(p: SimulationItemProps) {
+  const api = useApi();
+  const { project, latest } = p;
+  const [open, setOpen] = useState(false);
+  const { ref, seen } = useSeen<HTMLDivElement>();
+  const deleted = project.deletedAt !== null;
+  const detail = useQuery({ ...projectQuery(api, project.id), enabled: seen && !deleted });
+  const files = useQuery({ ...runFilesQuery(api, latest ?? { id: "", edition: project.edition }), enabled: seen && latest !== undefined });
+  const runs = useQuery({ ...jobsQuery(api, { projectId: project.id }), enabled: open });
+  const items = runs.data?.items;
+  const rows: SimulationRun[] | null = items
+    ? items.map(({ attempt: a }, i) => {
+        const allowed = allowedActions(a.state);
+        return {
+          id: a.id,
+          title: `Run ${items.length - i}`,
+          setupLine: actionWords(a.action),
+          chip: chip(a),
+          when: { iso: a.createdAt, text: whenWords(a.createdAt) },
+          href: `/${a.edition}/runs/${a.id}`,
+          ...(canResume(a) ? { onContinue: () => p.onContinue(a) } : {}),
+          ...(allowed.retry ? { onRunAgain: () => p.onRunAgain(a) } : {}),
+          ...(allowed.cancel ? { onStop: () => p.onStop(a.id) } : {}),
+        };
+      })
+    : null;
+  const at = latest?.createdAt ?? project.createdAt;
+  return (
+    <SimulationRow
+      name={project.name}
+      {...(deleted ? {} : { href: `/${project.edition}/projects/${project.id}`, expand: { open, runs: rows, onToggle: setOpen } })}
+      picture={
+        <div ref={ref}>
+          <KindPicture edition={project.edition} />
+        </div>
+      }
+      setupLine={project.purgeAt !== null && deleted ? `Removed for good on ${whenWords(project.purgeAt)}` : setupLine(detail.data, files.data?.config)}
+      {...(latest ? { chip: chip(latest) } : {})}
+      when={{ iso: at, text: whenWords(at) }}
+      menu={p.menu}
+      {...(p.selection ? { selection: p.selection } : {})}
+      {...(p.rename ? { rename: p.rename } : {})}
+    />
+  );
+}

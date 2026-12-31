@@ -8,6 +8,14 @@ export type RunSearch = { view: string; frame: number };
 export type JobsSearch = { state?: AttemptState; edition?: Edition; cursor?: string };
 export type ProjectsSearch = { q: string; archived: boolean; deleted: boolean; cursor?: string };
 export type CompareSearch = { runs: string[] };
+/** My simulations: the list of simulations, or with `view: "runs"` the list of runs and its filters. */
+export type SimulationsSearch = JobsSearch & {
+  view?: "runs";
+  q?: string;
+  show?: "archived" | "deleted";
+  kind?: Edition;
+  only?: "running" | "problems";
+};
 
 export const ATTEMPT_STATES: readonly AttemptState[] = ["queued", "starting", "running", "cancelling", "finalizing",
   "succeeded", "failed", "cancelled", "interrupted", "nonconverged"];
@@ -34,6 +42,18 @@ export function parseJobsSearch(q: Query): JobsSearch {
 
 export function parseProjectsSearch(q: Query): ProjectsSearch {
   const out: ProjectsSearch = { q: typeof q.q === "string" ? q.q : "", archived: flag(q.archived), deleted: flag(q.deleted) };
+  const cursor = text(q.cursor);
+  if (cursor !== null) out.cursor = cursor;
+  return out;
+}
+
+export function parseSimulationsSearch(q: Query): SimulationsSearch {
+  if (q.view === "runs") return { view: "runs", ...parseJobsSearch(q) };
+  const out: SimulationsSearch = {};
+  if (typeof q.q === "string" && q.q !== "") out.q = q.q;
+  if (q.show === "archived" || q.show === "deleted") out.show = q.show;
+  if (q.kind === "materials" || q.kind === "quantum") out.kind = q.kind;
+  if (q.only === "running" || q.only === "problems") out.only = q.only;
   const cursor = text(q.cursor);
   if (cursor !== null) out.cursor = cursor;
   return out;

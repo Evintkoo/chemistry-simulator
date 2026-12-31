@@ -3,7 +3,7 @@ import type { AttemptSnapshot, ProjectSummary, ProjectsQuery } from "@bstudio/co
 import { keys, type Api } from "@bstudio/web-client";
 import type { Action } from "../../../app/useAction.ts";
 import { unwrap } from "../../../app/query.ts";
-import type { ProjectsSearch } from "../../../app/search.ts";
+import type { ProjectsSearch, SimulationsSearch } from "../../../app/search.ts";
 import { keyResults, type KeyResult } from "../model/runWords.ts";
 
 export function projectsQuery(api: Api, search: ProjectsSearch) {
@@ -11,6 +11,21 @@ export function projectsQuery(api: Api, search: ProjectsSearch) {
     ...(search.q ? { q: search.q } : {}),
     ...(search.archived ? { archived: true } : {}),
     ...(search.deleted ? { deleted: true } : {}),
+    ...(search.cursor ? { cursor: search.cursor } : {}),
+  };
+  return queryOptions({
+    queryKey: keys.item("all", "projects", JSON.stringify(query), 0),
+    queryFn: ({ signal }) => unwrap(api.listProjects(query, { signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** My simulations: unlike the start page, "Active" leaves the archived ones out. */
+export function simulationsQuery(api: Api, search: SimulationsSearch) {
+  const query: ProjectsQuery = {
+    ...(search.q ? { q: search.q } : {}),
+    ...(search.kind ? { edition: search.kind } : {}),
+    ...(search.show === "deleted" ? { deleted: true } : { archived: search.show === "archived" }),
     ...(search.cursor ? { cursor: search.cursor } : {}),
   };
   return queryOptions({
@@ -41,6 +56,13 @@ export function projectIntents(api: Api, action: Action, items: readonly Project
     onRestore: (id: string) => void action.run(() => api.restoreProject(id)),
   };
 }
+
+/** The configuration and results of one run. */
+export const runFilesQuery = (api: Api, attempt: Pick<AttemptSnapshot, "id" | "edition">) =>
+  queryOptions({
+    queryKey: keys.item(attempt.edition, "keyResults", attempt.id, 0),
+    queryFn: ({ signal }) => unwrap(api.listArtifacts(attempt.id, { signal })),
+  });
 
 /** The key numbers of finished runs, by attempt id. A finished run never changes. */
 export function useKeyResults(api: Api, attempts: readonly AttemptSnapshot[]): ReadonlyMap<string, readonly KeyResult[]> {

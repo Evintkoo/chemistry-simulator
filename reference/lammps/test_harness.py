@@ -110,6 +110,21 @@ def test_fetch_reproduces_committed_json(tmp_path):
         assert (tmp_path / path).read_bytes() == (NIST / path).read_bytes(), str(path)
 
 
+def test_saved_pages_carry_no_access_token(tmp_path):
+    source = NIST / "source"
+    pages = {}
+    for name in ("cuboid.html", "eos.html"):
+        text = (source / name).read_bytes()
+        assert b'_access_token":"REDACTED"' in text, name
+        pages[name] = tmp_path / name
+        pages[name].write_bytes(text.replace(b'_access_token":"REDACTED"', b'_access_token":"pk.made-up"'))
+    out = tmp_path / "out"
+    assert fetch_nist.main(["--cuboid-url", pages["cuboid.html"].as_uri(), "--eos-url", pages["eos.html"].as_uri(),
+                            "--tarball-url", (source / "ljsampleconfigurations.tar.gz").as_uri(), "--out", str(out)]) == 0
+    for name in pages:
+        assert (out / "source" / name).read_bytes() == (source / name).read_bytes(), name
+
+
 def test_fetch_refuses_an_altered_tarball(tmp_path):
     altered = tmp_path / "altered.tar.gz"
     altered.write_bytes((NIST / "source" / "ljsampleconfigurations.tar.gz").read_bytes() + b"x")

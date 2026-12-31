@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import sys
 import tarfile
 import urllib.request
@@ -20,6 +21,8 @@ CUBOID_URL = ("https://www.nist.gov/mml/csd/chemical-informatics-group/"
 EOS_URL = ("https://www.nist.gov/mml/csd-mml/informatics/"
            "lammps-md-equation-state-pressure-vs-density-linear-force-shifted-potential")
 TARBALL_URL = "https://www.nist.gov/document/ljsampleconfigurations-targz"
+# The pages carry the site's own map key, which secret scanners refuse.
+ACCESS_TOKEN = re.compile(rb'(_access_token"\s*:\s*")[^"]*')
 TARBALL_SHA256 = "3082426689d384196295709961056c7b833c6e525fd890b8eb3933cb1ea100ba"
 CONFIGURATIONS = ("1", "2", "3", "4")
 # Column groups of the cuboid table, in page order.
@@ -148,6 +151,10 @@ def fetch(url: str) -> bytes:
         return response.read()
 
 
+def without_tokens(page: bytes) -> bytes:
+    return ACCESS_TOKEN.sub(rb"\1REDACTED", page)
+
+
 def write_json(path: Path, value: dict) -> None:
     path.write_text(json.dumps(value, separators=(",", ":")) + "\n", encoding="ascii")
 
@@ -160,8 +167,8 @@ def build(cuboid: bytes, eos: bytes, tarball: bytes, out: Path) -> None:
 
     (out / "configs").mkdir(parents=True, exist_ok=True)
     (out / "source").mkdir(exist_ok=True)
-    (out / "source" / "cuboid.html").write_bytes(cuboid)
-    (out / "source" / "eos.html").write_bytes(eos)
+    (out / "source" / "cuboid.html").write_bytes(without_tokens(cuboid))
+    (out / "source" / "eos.html").write_bytes(without_tokens(eos))
     (out / "source" / "ljsampleconfigurations.tar.gz").write_bytes(tarball)
     for name, (cell, positions) in configurations.items():
         write_json(out / "configs" / f"{name}.json",

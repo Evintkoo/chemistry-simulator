@@ -30,7 +30,7 @@ data:
     source_url: "https://www.nist.gov/mml/csd/chemical-informatics-group/lennard-jones-fluid-reference-calculations-cuboid-cell"
     license: ""
     redistributed: true
-    rights_note: "Unmodified downloads; same note as the parent directory."
+    rights_note: "Downloads, unmodified but for the site's map access key, which is replaced by REDACTED; same note as the parent directory."
   - path: fixtures/reference/materials/lammps
     source_url: "reference/lammps (outputs of LAMMPS run by the project)"
     license: "project work; the project has no licence yet"

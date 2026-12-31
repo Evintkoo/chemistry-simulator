@@ -45,15 +45,15 @@ export function TopBar(p: TopBarProps) {
       <nav aria-label="Main">
         <Links links={p.links} />
         <div className="ui-topbar-end">
+          {p.running && (
+            <a className="ui-topbar-running" href={p.running.href}>
+              <span aria-hidden="true">●</span>
+              {p.running.text}
+            </a>
+          )}
           <Links links={p.endLinks} />
         </div>
       </nav>
-      {p.running && (
-        <a className="ui-topbar-running" href={p.running.href}>
-          <span aria-hidden="true">●</span>
-          {p.running.text}
-        </a>
-      )}
     </div>
   );
 }

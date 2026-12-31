@@ -23,7 +23,8 @@ test("wide: the links are in the Main navigation and the page on screen is marke
   await page.viewport(1280, 800);
   const { container } = renderThemed(bar);
   const nav = container.querySelector('nav[aria-label="Main"]')!;
-  expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Home", "Compare", "Help"]);
+  // What runs stands at the right, before Help.
+  expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Home", "Compare", "●1 running", "Help"]);
   expect(nav.querySelector('[aria-current="page"]')!.textContent).toBe("Home");
   expect(container.querySelector(".ui-topbar-running")!.getAttribute("href")).toBe("/simulations?state=running");
   expect(getComputedStyle(container.querySelector(".ui-topbar-menu")!).display).toBe("none");
@@ -32,7 +33,8 @@ test("wide: the links are in the Main navigation and the page on screen is marke
 test("phone: the links are behind Menu", async () => {
   await page.viewport(390, 800);
   const { container } = renderThemed(bar);
-  expect(getComputedStyle(container.querySelector("nav")!).display).toBe("none");
+  expect([...container.querySelectorAll("nav ul")].map((ul) => getComputedStyle(ul).display)).toEqual(["none", "none"]);
+  expect(container.querySelector(".ui-topbar-running")!.checkVisibility()).toBe(true);
   await userEvent.click(container.querySelector('button[aria-label="Menu"]')!);
   expect([...container.querySelectorAll(".ui-popmenu-list a")].map((a) => a.textContent)).toEqual(["Home", "Compare", "Help"]);
 });

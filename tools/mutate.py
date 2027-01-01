@@ -18,6 +18,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -214,7 +215,12 @@ class Mutator:
         self.tree = tree
         self.check = check
         self.test = test
-        self.passed: set[tuple[str, ...]] = set()
+        self.took: dict[tuple[str, ...], float] = {}  # seconds of each command on unchanged code
+
+    def limit(self, argv: list[str]) -> float:
+        """T_MUT_ONE, or three times what the command takes unchanged: a suite slower than the
+        limit would otherwise record every change it misses as a timeout, which passes."""
+        return max(T_MUT_ONE, 3 * self.took.get(tuple(argv), 0.0))
 
     def commands(self, path: str) -> Commands:
         found = commands_for(self.tree, path)
@@ -226,12 +232,13 @@ class Mutator:
 
     def baseline(self, commands: Commands) -> None:
         for argv in commands.check + commands.near + commands.rest:
-            if tuple(argv) in self.passed:
+            if tuple(argv) in self.took:
                 continue
+            began = time.monotonic()
             state, output = run_command(argv, self.tree, max(T_MUT_ONE, 1200))
             if state in ("fail", "timeout"):
                 raise Stop(f"tests fail without a change: {shlex.join(argv)}\n{output[-3000:]}")
-            self.passed.add(tuple(argv))
+            self.took[tuple(argv)] = time.monotonic() - began
 
     def judge(self, commands: Commands) -> tuple[str, str]:
         """(killed | survived | invalid | timeout, what failed)."""
@@ -240,9 +247,9 @@ class Mutator:
             if state != "pass":
                 return "invalid", shlex.join(argv)
         for argv in commands.near + commands.rest:
-            state, output = run_command(argv, self.tree, T_MUT_ONE)
+            state, output = run_command(argv, self.tree, self.limit(argv))
             if state == "timeout":
-                state, output = run_command(argv, self.tree, T_MUT_ONE)
+                state, output = run_command(argv, self.tree, self.limit(argv))
                 if state == "timeout":
                     return "timeout", shlex.join(argv)
             if state == "fail":
@@ -265,6 +272,15 @@ def _git(root: Path, *args: str) -> str:
                           encoding="utf-8").stdout.strip()
 
 
+def needs_backend(tree: Path, files: list[str]) -> bool:
+    return (tree / "tests" / "backend" / "run.py").is_file() and any(f.startswith(_DENO[:3]) for f in files)
+
+
+def reset_stack() -> list[str]:
+    """The test database of the backend: its password lives in the tree that made it."""
+    return [sys.executable, "tools/devstack.py", "--plan", "04", "reset"]
+
+
 def install(tree: Path, files: list[str]) -> None:
     """The locked dependencies of the languages that are about to be tested."""
     steps = []
@@ -274,6 +290,9 @@ def install(tree: Path, files: list[str]) -> None:
         steps.append(["uv", "sync", "--locked"])
     if any(f.endswith(".blood") for f in files) and (tree / "tools" / "build.py").is_file():
         steps.append([sys.executable, "tools/build.py", "--info-only"])
+    if needs_backend(tree, files):
+        # The scheduler tests start the probe worker, and a fresh worktree has no binary.
+        steps += [reset_stack(), [sys.executable, "tests/backend/run.py", "build"]]
     for argv in steps:
         if subprocess.run(argv, cwd=tree).returncode != 0:
             raise Stop(f"cannot install the dependencies: {shlex.join(argv)}")
@@ -364,6 +383,7 @@ def main(argv: list[str] | None = None, root: Path = REPO) -> int:
 
     signal.signal(signal.SIGTERM, _interrupt)
     tree = root / ".claude" / "worktrees" / f"mutate-{os.getpid()}"
+    backend = False
     try:
         _git(root, "worktree", "add", "--detach", str(tree), "HEAD")
         files = [f for f in cov_gate.tracked_files(tree)
@@ -373,6 +393,7 @@ def main(argv: list[str] | None = None, root: Path = REPO) -> int:
         if not chosen:
             raise Stop("no file to change")
         equivalents = load_equivalents(root)
+        backend = needs_backend(tree, [p for p, _ in chosen])
         install(tree, sorted({p for p, _ in chosen}))
         mutator = Mutator(tree, args.check, args.test)
         for path in sorted({p for p, _ in chosen}):
@@ -395,6 +416,8 @@ def main(argv: list[str] | None = None, root: Path = REPO) -> int:
         print(f"mutate: {error}", file=sys.stderr)
         return 1
     finally:
+        if backend and tree.exists():
+            subprocess.run(reset_stack(), cwd=tree, check=False)
         if tree.exists():
             _git(root, "worktree", "remove", "--force", str(tree))
         _git(root, "worktree", "prune")

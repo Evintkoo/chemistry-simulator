@@ -215,3 +215,19 @@ def test_bad_arguments_exit_2(args, tmp_path):
     with pytest.raises(SystemExit) as error:
         mutate.main([*args, "--out", str(tmp_path / "o.json")], tmp_path)
     assert error.value.code == 2
+
+
+def test_a_suite_slower_than_the_limit_gets_three_times_its_own_run(tmp_path):
+    mutator = mutate.Mutator(tmp_path, None, None)
+    quick = [sys.executable, "-c", "pass"]
+    mutator.baseline(mutate.Commands([quick], [], []))
+    assert mutator.took[tuple(quick)] > 0
+    assert mutator.limit(quick) == mutate.T_MUT_ONE
+    mutator.took[("slow",)] = 100.0
+    assert mutator.limit(["slow"]) == 300.0
+
+
+def test_only_backend_files_need_the_backend(tmp_path):
+    assert not mutate.needs_backend(REPO, ["packages/domain-core/src/base/bsar.ts"])
+    assert mutate.needs_backend(REPO, ["apps/scheduler/src/lock.ts"])
+    assert not mutate.needs_backend(tmp_path, ["apps/scheduler/src/lock.ts"])

@@ -6,6 +6,7 @@ import {
   liveFrameSeq,
   parseControl,
   removeLive,
+  replaceFile,
   writeLiveControl,
 } from "./live.ts";
 
@@ -37,6 +38,7 @@ Deno.test("a whole frame has its seq; each defect refuses it", () => {
     ["one float too many", frame(header, 9)],
     ["no seq", frame({ ...header, seq: undefined }, 8)],
     ["kind", frame({ ...header, kind: "other" }, 8)],
+    ["arrays not a list", frame({ ...header, arrays: 8 }, 8)],
     ["negative shape", frame({ ...header, arrays: [{ name: "positions", shape: [-2, -4] }] }, 8)],
     ["not json", frame(header, 8, (b) => b[12] = 0x78)],
     ["over 2 MiB", frame({ ...header, arrays: [{ name: "density", shape: [524288] }] }, 524288)],
@@ -64,6 +66,19 @@ Deno.test("control files are replaced whole and removed with the frame", async (
     await removeLive(dir, "a");
     await removeLive(dir, "a");
     assert.deepEqual([...Deno.readDirSync(`${dir}/live`)], []);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("a replace that fails leaves no temporary file, and a remove that fails says so", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(`${dir}/target`);
+    await assert.rejects(replaceFile(`${dir}/target`, "text", 0o640));
+    assert.deepEqual([...Deno.readDirSync(dir)].map((e) => e.name), ["target"]);
+    await Deno.mkdir(`${liveFramePath(dir, "a")}/inside`, { recursive: true });
+    await assert.rejects(removeLive(dir, "a"), (e) => !(e instanceof Deno.errors.NotFound));
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

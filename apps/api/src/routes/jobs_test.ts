@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { startApi } from "../../../../tests/backend/helpers/api.ts";
 import { assertEvent } from "../../../../tests/backend/helpers/logs.ts";
 import { makeWorld, type Seeded } from "../../../../tests/backend/helpers/world.ts";
-import { jobs } from "./jobs.ts";
+import { jobs, latestSnapshot } from "./jobs.ts";
 
 Deno.test("submit, retry, resume and cancel", async () => {
   const world = await makeWorld(import.meta.url);
@@ -161,6 +161,29 @@ Deno.test("progress, lists with filters and pages, and what is not there", async
 
     await Deno.remove(`${world.dataDir}/engines.json`);
     assert.equal((await submit(missing)).status, 503);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});
+
+Deno.test("a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [jobs]);
+  try {
+    await assert.rejects(latestSnapshot(world.sql, crypto.randomUUID()), /job not found/);
+    await world.writeEngines(world.engines.map((e) => ({ ...e, features: [...e.features, "live"] })));
+    // A file where the folder belongs: the control file cannot be written.
+    await Deno.writeTextFile(`${world.dataDir}/live`, "");
+    const { projectId, recipeId } = await world.seedProbeRecipe({ action: "md" });
+    const response = await api.request(`/api/v1/projects/${projectId}/jobs`, {
+      method: "POST",
+      key: crypto.randomUUID(),
+      json: { recipeId, live: true },
+    });
+    assert.equal(response.status, 202);
+    assert.equal((await response.json()).attempt.state, "queued");
+    assertEvent(world.lines, "internal_error");
   } finally {
     await api.stop();
     await world.close();

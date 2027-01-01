@@ -10,7 +10,7 @@ import {
 import { createHash } from "node:crypto";
 import { canonicalize, type Json, sha256Hex } from "@bstudio/domain-core/base";
 import { MAX_FILE_BYTES, parseStructure, validateStructure } from "@bstudio/domain-core/structure";
-import { lockStoreShared, makeStoreDir, placeFile, Refusal, refuse } from "@bstudio/server-kit";
+import { lockStoreShared, makeStoreDir, must, placeFile, Refusal, refuse } from "@bstudio/server-kit";
 import { isUuid, MAX_IMPORT_BYTES, type Mount, uuidParam } from "../app.ts";
 import { check, jsonBody, multipartParts, parseJson, readLimited, release } from "../body.ts";
 import { lockProject } from "./projects.ts";
@@ -105,16 +105,12 @@ export const structures: Mount = (app, deps) => {
         const issues = validateStructure(structure);
         if (issues.length > 0) refuse("scientific_validation", "the structure is not valid", issues);
       }
-      const text = canonicalize(structure as unknown as Json);
-      if (!text.ok) throw new Refusal(text.error);
-      const canonical = new TextEncoder().encode(text.value);
+      const canonical = new TextEncoder().encode(must(canonicalize(structure as unknown as Json)));
       const sha256 = await sha256Hex(canonical);
       let originalSha256: string | null = null;
       if (original !== null) {
         await lockStoreShared(tx);
-        const placed = await placeFile(tx, config.dataDir, ReadableStream.from([original.bytes]));
-        if (!placed.ok) throw new Refusal(placed.error);
-        originalSha256 = placed.value.sha256;
+        originalSha256 = must(await placeFile(tx, config.dataDir, ReadableStream.from([original.bytes]))).sha256;
       }
       const units = structureUnits(edition);
       const count = atomCount(structure);

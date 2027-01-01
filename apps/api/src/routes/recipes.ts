@@ -10,7 +10,7 @@ import {
 } from "@bstudio/contracts";
 import type { Json } from "@bstudio/domain-core/base";
 import { composeRunConfig, encodeRunConfig, estimateResources, validateRecipe } from "@bstudio/domain-core/recipe";
-import { Refusal, refuse, type Tx } from "@bstudio/server-kit";
+import { must, Refusal, refuse, type Tx } from "@bstudio/server-kit";
 import { isUuid, type Mount, uuidParam } from "../app.ts";
 import { jsonBody } from "../body.ts";
 import { editionCapabilities, readEngines } from "../capabilities.ts";
@@ -115,13 +115,12 @@ export async function buildRecipe(
   if (!validated.ok) throw new Refusal(validated.error);
   const config = composeRunConfig(validated.value) as Record<string, unknown>;
   const memoryBudgetMib = (config.execution as { memory_budget_mib: number }).memory_budget_mib;
-  const encoded = await encodeRunConfig(composeRunConfig(validated.value));
-  if (!encoded.ok) throw new Refusal(encoded.error);
+  const encoded = must(await encodeRunConfig(composeRunConfig(validated.value)));
   return {
     structureId,
     config,
-    bytes: encoded.value.bytes,
-    sha256: encoded.value.sha256,
+    bytes: encoded.bytes,
+    sha256: encoded.sha256,
     estimate: estimateResources(validated.value),
     memoryBudgetMib,
   };

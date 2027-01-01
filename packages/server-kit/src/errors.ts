@@ -1,4 +1,4 @@
-import { type DomainError, type ErrorCode, httpStatus, type Issue } from "@bstudio/domain-core/base";
+import { type DomainError, type ErrorCode, httpStatus, type Issue, type Result } from "@bstudio/domain-core/base";
 
 const TITLE: Record<ErrorCode, string> = {
   validation: "Invalid request",
@@ -40,4 +40,10 @@ export class Refusal extends Error {
 
 export function refuse(code: ErrorCode, message: string, issues?: readonly Issue[]): never {
   throw new Refusal(issues === undefined ? { code, message } : { code, message, issues });
+}
+
+/** The value of a result, or the refusal it holds. */
+export function must<T>(result: Result<T, DomainError>): T {
+  if (!result.ok) throw new Refusal(result.error);
+  return result.value;
 }

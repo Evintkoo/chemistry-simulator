@@ -13,7 +13,7 @@ import {
 } from "@bstudio/contracts";
 import { canonicalize, type Json, sha256Hex } from "@bstudio/domain-core/base";
 import { checkComparable, planStudy, type StudyPoint } from "@bstudio/domain-core/study";
-import { Refusal, refuse, type Sql, type Tx } from "@bstudio/server-kit";
+import { must, Refusal, refuse, type Sql, type Tx } from "@bstudio/server-kit";
 import { type Ctx, type Deps, idempotencyKey, isUuid, type Mount, uuidParam } from "../app.ts";
 import { jsonBody } from "../body.ts";
 import { type ArtifactRow, readRange } from "./artifacts.ts";
@@ -95,9 +95,7 @@ async function storePoint(
   base: { id: string; sha256: string },
   point: StudyPoint,
 ): Promise<{ recipeId: string; built: BuiltRecipe }> {
-  const text = canonicalize(point.structure as unknown as Json);
-  if (!text.ok) throw new Refusal(text.error);
-  const canonical = new TextEncoder().encode(text.value);
+  const canonical = new TextEncoder().encode(must(canonicalize(point.structure as unknown as Json)));
   const sha256 = await sha256Hex(canonical);
   let structureId = base.id;
   if (sha256 !== base.sha256) {
@@ -120,9 +118,7 @@ export const studies: Mount = (app, deps) => {
     const request = await jsonBody<StudyRequest>(c, "study-request");
     const { projectId, recipeId } = request;
     if (!isUuid(projectId) || !isUuid(recipeId)) refuse("not_found", "recipe not found");
-    const text = canonicalize(request as unknown as Json);
-    if (!text.ok) throw new Refusal(text.error);
-    const requestSha256 = await sha256Hex(text.value);
+    const requestSha256 = await sha256Hex(must(canonicalize(request as unknown as Json)));
     const about = { edition: "", action: "" };
 
     let result: { response: StudyResponse; created: boolean };

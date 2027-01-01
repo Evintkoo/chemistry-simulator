@@ -1,6 +1,6 @@
 /// <reference lib="deno.ns" />
 import assert from "node:assert/strict";
-import { problem, Refusal, refuse } from "./errors.ts";
+import { must, problem, Refusal, refuse } from "./errors.ts";
 
 Deno.test("each error code has its HTTP status and a problem body", async () => {
   const table = [
@@ -32,4 +32,10 @@ Deno.test("refuse throws the domain error, with issues only when given", () => {
   const issues = [{ path: "/a", code: "c", message: "m" }];
   assert.throws(() => refuse("conflict", "no"), (e: Refusal) => e.message === "no" && !("issues" in e.error));
   assert.throws(() => refuse("conflict", "no", issues), (e: Refusal) => e.error.issues === issues);
+});
+
+Deno.test("must gives the value of a result or throws its error as a refusal", () => {
+  assert.equal(must({ ok: true, value: 7 }), 7);
+  const error = { code: "validation", message: "no" } as const;
+  assert.throws(() => must({ ok: false, error }), (e: Refusal) => e.error === error);
 });

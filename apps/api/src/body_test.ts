@@ -68,6 +68,8 @@ Deno.test("multipart parts are views of the body with their exact bytes", async 
   refused(new TextEncoder().encode("nothing here"));
   const many = Array.from({ length: 1000 }, (_, i) => `--b\r\nContent-Disposition: form-data; name="p${i}"\r\n\r\nx\r\n`);
   refused(new TextEncoder().encode(many.join("") + "--b--\r\n"), "multipart/form-data; boundary=b");
+  // A part that does not say what it is, and one that never ends.
+  refused(new TextEncoder().encode("--b\r\nContent-Type: text/plain\r\n\r\nx\r\n--b--\r\n"), "multipart/form-data; boundary=b");
 });
 
 Deno.test("a gate lets one in, keeps the others briefly, then answers busy", async () => {

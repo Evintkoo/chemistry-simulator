@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button, FormField, Select, Sheet } from "@bstudio/ui";
 import type { QuantumStructure } from "@bstudio/contracts";
 import { BOHR_IN_ANGSTROM, elements, toDisplay, type LengthUnit } from "../model/elements.ts";
-import { addAtom, editAtom, formIssues, nextAtomId, removeAtoms, type AtomField } from "../model/moleculeForm.ts";
+import { symbolOf, addAtom, editAtom, formIssues, nextAtomId, removeAtoms, type AtomField } from "../model/moleculeForm.ts";
 
 export type MoleculeSheetProps = {
   readonly open: boolean;
@@ -69,7 +69,7 @@ function Editor(p: MoleculeSheetProps) {
               <td>
                 <label className="sr-only" htmlFor={`atom-${a.id}-element`}>Element of atom {row + 1}</label>
                 <Select id={`atom-${a.id}-element`}
-                  value={elements.find((e) => e.z === a.z)?.symbol ?? "H"} options={ELEMENTS} onChange={(v) => type(a.id, "species", v)} />
+                  value={symbolOf(a.z)} options={ELEMENTS} onChange={(v) => type(a.id, "species", v)} />
               </td>
               {(["x", "y", "z"] as const).map((axis, i) => (
                 <td key={axis}>

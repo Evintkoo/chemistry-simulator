@@ -75,8 +75,8 @@ export default function Replay({ run, last, show }: ReplayProps & { readonly run
     if (shown === "molecule") return set(undefined);
     const known = asked.get(shown);
     if (known !== undefined) return set(known);
-    const options = autoField(shown, atoms!.map((a) => a.xyz_bohr), orbitals);
-    if (options === null) return;
+    // A picture that cannot be asked for is disabled, so there are options for this one.
+    const options = autoField(shown, atoms!.map((a) => a.xyz_bohr), orbitals)!;
     void action.run(
       () => sendOnce(intents, `field:${run.id}:${shown}`, (key) =>
         runFlow(keeping(key, (e) => perform(api, client, e)), submitFieldFlow(base, options, key))),

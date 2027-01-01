@@ -27,6 +27,9 @@ export function currentTheme(): "light" | "dark" {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+/** For a handler a control must have although it cannot change anything. */
+export const ignore = () => {};
+
 export type ElectronicFieldViewportProps = {
   readonly atoms: readonly Atom[];
   readonly surfaces: SurfaceState;
@@ -55,8 +58,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
   const plane = useMemo(() => sliceValues(p.field, p.grid.shape, p.axis, p.slice), [p.field, p.grid, p.axis, p.slice]);
 
   useEffect(() => {
-    if (canvas.current === null) return;
-    setPainted(paint(canvas.current, plane.width, plane.height, sliceColors(plane.values, p.signed, largest, p.theme)));
+    setPainted(paint(canvas.current!, plane.width, plane.height, sliceColors(plane.values, p.signed, largest, p.theme)));
   }, [plane, p.signed, p.theme, largest, paint]);
 
   const row = Math.min(cursor[0], plane.height - 1);
@@ -91,8 +93,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
     .map((end) => pointPosition(p.grid, sliceIndex(p.axis, p.slice, end * (plane.height - 1), end * (plane.width - 1)))[axis].toFixed(3))
     .join(" to ");
   const slicePng = async () => {
-    if (canvas.current === null) return;
-    p.onFigure("slice.png", await captionPng(canvas.current, [
+    p.onFigure("slice.png", await captionPng(canvas.current!, [
       `Field slice normal to ${AXIS_NAMES[p.axis]}, ${p.slice + 1} of ${p.grid.shape[p.axis]}`,
       `Columns: ${AXIS_NAMES[columns]} from ${extent(columns)} bohr`,
       `Rows, from the top: ${AXIS_NAMES[rows]} from ${extent(rows)} bohr`,
@@ -101,9 +102,8 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
     ]));
   };
   const surfacePng = async () => {
-    const view = await capture.current?.();
-    if (!view) return;
-    p.onFigure("surface.png", await captionPng(view, [
+    // The button stands beside the stage, which has set the capture by the time anything can be pressed.
+    p.onFigure("surface.png", await captionPng(await capture.current!(), [
       ...meshes.map((m) => `Surface: ${m.label} (${p.units})`), "Lengths in bohr", validity,
     ]));
   };
@@ -122,7 +122,7 @@ export function ElectronicFieldViewport(p: ElectronicFieldViewportProps) {
             {/* Without 3D the picture alone does not say where the nuclei are. */}
             {flat && (
               <GeometryTable rows={p.atoms.map((a) => ({ id: a.id, species: a.species, raw: a.position.map(String) as [string, string, string] }))}
-                unit="bohr" readOnly errors={{}} selectedIds={[]} onSelect={() => {}} onEdit={() => {}} />
+                unit="bohr" readOnly errors={{}} selectedIds={[]} onSelect={ignore} onEdit={ignore} />
             )}
             {/* The text form of the surfaces; the picture and its legend show them. */}
             <ul className="sr-only" aria-label="Surface meshes">

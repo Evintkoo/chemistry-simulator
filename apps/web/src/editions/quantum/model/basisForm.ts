@@ -84,7 +84,8 @@ export function recipeIssues(
 ): readonly Issue[] {
   const r = validateRecipe(structure, input, caps, []);
   if (r.ok) return [];
-  return r.error.issues ?? [issue("/", r.error.code, r.error.message)];
+  // A refused recipe always says what it refuses.
+  return r.error.issues!;
 }
 
 /** Memory the run would need with each integral provider, or null while the request is invalid. */

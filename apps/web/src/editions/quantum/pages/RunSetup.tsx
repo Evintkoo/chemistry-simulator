@@ -68,9 +68,9 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
 
   const act = (chosen: SetupAction) => {
     if (chosen === "keep") return setEdited(null);
+    // Only a changed setup is parsed, and the button is blocked unless it reads as a recipe.
     let input = null;
-    if (changed) {
-      if (!parsed?.ok) return;
+    if (parsed?.ok) {
       const { structureId: _, ...rest } = parsed.value;
       input = rest;
     }
@@ -100,7 +100,7 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
     <div ref={panel} tabIndex={-1} className="setup-panel">
       <ActionError error={action.error} onReload={action.reload} />
       {!changed && <UnfinishedChanges projectId={run.projectId} settings={now.raw} onUse={(raw) => setEdited({ ...now, raw })} />}
-      <MoleculeSetup setup={now} was={was} problems={problems} primary={run.action === "scf" ? primary : null}
+      <MoleculeSetup setup={now} was={was} problems={problems} primary={primary}
         secondary={secondary} busy={action.busy} blocked={blocked}
         preview={newStructure ? { shown: !showRun, onToggle: () => setShowRun((s) => !s) } : null}
         running={run.state === "running" || run.state === "starting" || run.state === "queued"}

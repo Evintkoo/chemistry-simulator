@@ -23,9 +23,9 @@ export function StudySheet({ run, onStarted }: StudyProps & { readonly run: Atte
     return <p>A bond length scan is offered for the hydrogen molecule (H₂) only.</p>;
   }
   const parsed = parseDistances(raw, "angstrom");
+  const distances = parsed.ok ? parsed.value : [];
   const start = () => {
-    if (!parsed.ok) return;
-    const body = { projectId: run.projectId, recipeId: run.recipeId, kind: "bond_scan" as const, distancesBohr: parsed.value };
+    const body = { projectId: run.projectId, recipeId: run.recipeId, kind: "bond_scan" as const, distancesBohr: distances };
     void action.run(
       () => sendOnce(intents, JSON.stringify(body), (idempotencyKey) => api.createStudy(body, { idempotencyKey })),
       (study) => onStarted(`/quantum/studies/${study.id}`),
@@ -40,7 +40,7 @@ export function StudySheet({ run, onStarted }: StudyProps & { readonly run: Atte
       </FormField>
       {!parsed.ok && parsed.error.map((i) => <p key={i.path} role="alert">{i.message}</p>)}
       <Button variant="primary" busy={action.busy} disabled={!parsed.ok} onPress={start}>
-        {`Start ${parsed.ok ? parsed.value.length : 0} runs`}
+        {`Start ${distances.length} runs`}
       </Button>
     </div>
   );

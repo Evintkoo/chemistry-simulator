@@ -17,7 +17,7 @@ import type { SurfaceState } from "../model/meshes.ts";
 import type { ViewState } from "../model/result.ts";
 import type { Axis } from "../model/slices.ts";
 import { unitText } from "../../../app/units.ts";
-import { ElectronicFieldViewport, type ElectronicFieldViewportProps } from "./ElectronicFieldViewport.tsx";
+import { ElectronicFieldViewport, ignore, type ElectronicFieldViewportProps } from "./ElectronicFieldViewport.tsx";
 import { IsovalueField } from "./IsovalueField.tsx";
 import { OrbitalSelector } from "./OrbitalSelector.tsx";
 
@@ -146,7 +146,7 @@ function Result(p: FieldRunViewProps & { readonly result: FieldResult }) {
         sections={[{ id: "model", title: "How to read this", rows: [
           { label: "Method", value: data.method.toUpperCase() },
           { label: "Basis", value: `${data.basis.name} version ${data.basis.version}` },
-          ...interpretation.map((text, i) => ({ label: NOTES[i] ?? "Also", value: text })),
+          ...interpretation.map((text, i) => ({ label: NOTES[i]!, value: text })),
         ] }]} />
     </>
   );
@@ -159,7 +159,7 @@ export function FieldRunView(p: FieldRunViewProps) {
       {p.error && <RouteError error={p.error} onRetry={p.onReload} />}
       {p.blocked && (
         <section className="ui-panel" aria-label="New field">
-          <Button variant="primary" disabled disabledReason={p.blocked} onPress={() => {}}>Compute field</Button>
+          <Button variant="primary" disabled disabledReason={p.blocked} onPress={ignore}>Compute field</Button>
         </section>
       )}
       {p.form && (

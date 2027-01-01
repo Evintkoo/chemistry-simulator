@@ -98,9 +98,10 @@ function Editor({ data, draft, action, intents }: Omit<MoleculeViewProps, "data"
   const issues = [...formIssues(structure).filter((i) => i.path !== "/charge" && i.path !== "/multiplicity"), ...textIssues];
 
   const apply = (a: DraftAction<QuantumStructure>) => {
+    // Undo and redo are offered only when there is a step to take, so each action changes the molecule.
     const next = draftReducer(history, a);
     dispatch(a);
-    if (next.present !== history.present) draft.edit("structure", { baseRevisionId: parentId, value: next.present });
+    draft.edit("structure", { baseRevisionId: parentId, value: next.present });
   };
   const change = (next: QuantumStructure) => apply({ type: "edit", next });
   const clearText = () => {

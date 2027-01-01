@@ -54,6 +54,7 @@ function Form(p: FormProps) {
   const set = sets.find((s) => s.name === raw.basis) ?? null;
   const zs = structure.atoms.map((a) => a.z);
   const input = toRecipeInput(raw, p.revision.id, sets, zs);
+  const recipe = input.ok ? input.value : null;
   const caps = { actions: worker?.actions ?? [], basisSets: sets };
   const issues = input.ok ? recipeIssues(structure, input.value, caps) : input.error;
   const count = set ? zs.reduce((n, z) => n + set.shells.filter((s) => s.z === z).reduce((m, s) => m + (s.l === 0 ? 1 : 3), 0), 0) : null;
@@ -95,8 +96,9 @@ function Form(p: FormProps) {
           ? "The server accepts this recipe."
           : `The server refuses this recipe: ${p.validation.issues.map((i) => i.message).join("; ")}`}
         onChange={change}
-        onValidate={() => { if (input.ok) void p.intents.validate(input.value); }}
-        onSubmit={() => { if (input.ok) void p.intents.submit(input.value); }}
+        onValidate={() => { if (recipe) void p.intents.validate(recipe); }}
+        // Blocked unless the settings read as a recipe.
+        onSubmit={() => void p.intents.submit(recipe!)}
       />
     </>
   );

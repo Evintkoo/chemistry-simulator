@@ -55,7 +55,7 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
         stage={p.stage}
         panelLabel="Settings"
         panel={(
-          <Panel title="Settings"><form className="ui-stack" noValidate onSubmit={(e) => e.preventDefault()}>
+          <Panel title="Settings"><div className="ui-stack">
       <FormField id="/basis" label="Basis" help="How finely the electrons are described. A finer description is slower." {...withError("/basis")}>
         {(a) => <Select {...a} value={p.raw.basis} onChange={(basis) => set({ basis })} options={p.basisNames.map((n) => ({ value: n, label: BASIS_WORDS[n] ?? n }))} />}
       </FormField>
@@ -87,7 +87,7 @@ export function BasisMethodForm(p: BasisMethodFormProps) {
         </Button>
         <Button variant="secondary" busy={p.busy} onPress={p.onValidate}>Validate</Button>
       </div>
-          </form></Panel>
+          </div></Panel>
         )}
       />
       <details className="ui-details">

@@ -138,9 +138,11 @@ export function submitFieldFlow(run: AttemptSnapshot, options: FieldOptions, ide
   };
 }
 
+const NOT_ACCEPTED = "Fields need a converged, accepted SCF run";
+
 export function fieldGate(run: AttemptSnapshot, caps: CapabilitiesResponse | undefined, net: Connectivity): Gate {
   if (run.state !== "succeeded" || run.validity !== "accepted") {
-    return { enabled: false, reason: "Fields need a converged, accepted SCF run" };
+    return { enabled: false, reason: NOT_ACCEPTED };
   }
   return caps ? gateAction(caps, "quantum", "field", net) : { enabled: false, reason: "Server not reachable" };
 }
@@ -201,9 +203,7 @@ export function sourcePanel(
 ) {
   if (run.action !== "scf") return { error: null, form: null, blocked: null };
   const gate = fieldGate(run, caps, net);
-  if (run.state !== "succeeded" || run.validity !== "accepted") {
-    return { error: null, form: null, blocked: gate.enabled ? null : gate.reason };
-  }
+  if (run.state !== "succeeded" || run.validity !== "accepted") return { error: null, form: null, blocked: NOT_ACCEPTED };
   if (source.state === "error") return { error: source.error, form: null, blocked: null };
   if (source.state === "loading" || source.value === null) return { error: null, form: null, blocked: null };
   return { error: null, form: { ...source.value, orbital: search.orbital, gate, ...actions }, blocked: null };

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { FlatView } from "./flat.ts";
 import { toModel } from "./model.ts";
-import { waterData } from "./testdata/data.ts";
+import { liquidData, waterData } from "./testdata/data.ts";
 
 it("draws on a 2D canvas and picks with the same camera", () => {
   const canvas = document.createElement("canvas");
@@ -16,4 +16,45 @@ it("draws on a 2D canvas and picks with the same camera", () => {
   expect(middle[0]).toBeGreaterThan(middle[2]!);
   expect(view.pick(200, 150)).toBe(0);
   view.dispose();
+});
+
+it("draws nothing without a model or a size, and moves its camera", async () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  let drawn = 0;
+  const view = new FlatView(canvas, () => { drawn += 1; });
+  view.setSize(0, 10, 1);
+  view.fit();
+  view.paint("species");
+  view.draw();
+  expect([drawn, view.pick(1, 1)]).toEqual([0, -1]);
+  view.setSize(200, 100, 2);
+  expect([canvas.width, canvas.height]).toEqual([400, 200]);
+  view.setModel(toModel(liquidData(0)), "scalar");
+  view.setInsets({ bottom: 20, side: 0 });
+  view.setInsets({ bottom: 20, side: 0 });
+  view.setInsets({ bottom: 20, side: 30 });
+  const before = { ...view.camera, target: [...view.camera.target] };
+  view.orbit(0.2, 0.1);
+  view.dolly(1.5);
+  view.slide(10, 5);
+  view.touch();
+  view.setSurfaces();
+  view.setGivenSurfaces();
+  view.setOptions();
+  view.settle();
+  expect(view.camera).not.toEqual(before);
+  expect(view.level).toBe("fast");
+  view.mark([0, 1, 2], [0, 1, 2]);
+  expect((await view.capture()).type).toBe("image/png");
+  view.mark([0, 1], [0, 1]);
+  view.draw();
+  view.setVisible(false);
+  const count = view.frames;
+  view.invalidate();
+  view.setVisible(true);
+  view.invalidate();
+  await expect.poll(() => view.frames).toBeGreaterThan(count);
+  view.invalidate();
+  view.dispose();
+  canvas.remove();
 });

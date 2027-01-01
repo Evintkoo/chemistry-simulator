@@ -75,3 +75,29 @@ it("takes unwrapped positions as they are and straight distances on request", ()
   expect([toModel(data).free, toModel(data).straight]).toEqual([false, false]);
   expect([toModel({ ...data, wrapped: false }).free, toModel({ ...data, minimumImage: false }).straight]).toEqual([true, true]);
 });
+
+it("colors the species of a stored frame by element, else by their order, else as particles", () => {
+  const frame = (species: string[]) => toModel({ kind: "trajectory", positions: Float64Array.of(0, 0, 0, 1, 0, 0), cell: [4, 4, 4], species });
+  const colors = (m: ReturnType<typeof toModel>) => [Array.from(m.colors.slice(0, 3)), Array.from(m.colors.slice(3))];
+  const elements = colors(frame(["O", "H"]));
+  expect(elements[0]).not.toEqual(elements[1]);
+  const named = colors(frame(["A", "B"]));
+  expect(named[0]).not.toEqual(named[1]);
+  const plain = colors(frame(["A", "A"]));
+  expect(plain[0]).toEqual(plain[1]);
+  expect(frame(["A", "B"]).labels).toEqual(["A", "B"]);
+});
+
+it("reads a density frame without its array, and a structure whose cell is not a box", () => {
+  const header = { seq: 0, kind: "density" as const, step: 0, total: null, arrays: [] };
+  const empty = toModel({ kind: "frame", frame: { header, arrays: {} } });
+  expect([empty.count, empty.field]).toEqual([0, null]);
+  const full = toModel({ kind: "frame", frame: {
+    header: { ...header, origin: [0, 0, 0], spacing: [1, 2, 3], atoms: [{ z: 1, xyz_bohr: [0, 0, 0] }], arrays: [{ name: "density", shape: [1, 1, 1] }] },
+    arrays: { density: new Float32Array(1) },
+  } });
+  expect(full.field?.grid.axes).toEqual([[1, 0, 0], [0, 2, 0], [0, 0, 3]]);
+  const skew = toModel({ kind: "structure", unit: "sigma", cell: [[4, 1, 0], [0, 4, 0], [0, 0, 4]], atoms: [] });
+  expect(skew.box).toBeNull();
+  expect(toModel({ kind: "frame", frame: { header: { ...header, kind: "atoms" }, arrays: {} } }).count).toBe(0);
+});

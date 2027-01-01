@@ -5,7 +5,11 @@ import subprocess
 
 import pytest
 
+import build
 import release_gates as gates
+
+# The image is built for this processor: a CI runner cannot run the other one's binaries.
+ARCH = build.host_target().split("-")[1]
 
 DIGESTS = {"bmat": "sha256:aa", "bqchem": "sha256:bb"}
 STAGE_INPUTS = (
@@ -81,10 +85,10 @@ def test_the_stage_runs_without_a_network(tmp_path):
 @pytest.fixture(scope="module")
 def stage(tmp_path_factory):
     clone = tmp_path_factory.mktemp("gates") / "clone"
-    found = gates.commands("arm64", clone, clone.parent / "out")
+    found = gates.commands(ARCH, clone, clone.parent / "out")
     for argv in found[:2]:
         subprocess.run(argv, check=True)
-    return "bstudio-gates:arm64"
+    return f"bstudio-gates:{ARCH}"
 
 
 def in_stage(image, *argv):

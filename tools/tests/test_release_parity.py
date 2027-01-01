@@ -7,6 +7,7 @@ import os
 
 import pytest
 
+import build
 import release_parity as parity
 
 
@@ -97,7 +98,7 @@ def test_every_case_has_a_limit():
 
 @pytest.mark.heavy
 def test_record_on_the_host_build(tmp_path):
-    bin_dir = parity.Path(os.environ.get("BSTUDIO_BIN_DIR") or parity.REPO / "dist" / "bin" / "macos-arm64")
+    bin_dir = parity.Path(os.environ.get("BSTUDIO_BIN_DIR") or parity.REPO / "dist" / "bin" / build.host_target())
     document = parity.record(bin_dir, tmp_path)
     cases = document["cases"]
     assert len(cases) == 16

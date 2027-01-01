@@ -10,7 +10,8 @@ import { AppProviders } from "../providers.tsx";
 const servers: number[] = [];
 
 export const baseRoutes = (): Routes => ({
-  "GET /api/v1/health/live": [{ status: 200, json: health }],
+  // The contract sample has the engine down; a page test starts with everything running.
+  "GET /api/v1/health/live": [{ status: 200, json: { ...health, checks: { ...health.checks, engine: true } } }],
   "GET /api/v1/preferences": [{ status: 200, json: preferences }],
   "GET /api/v1/capabilities": [{ status: 200, json: capabilities }],
 });

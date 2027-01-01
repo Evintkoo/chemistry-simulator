@@ -227,11 +227,19 @@ priv fn benchmark(path: str, repeats: u64) -> u8 needs { std.sys.Fs, std.sys.Std
         let (c, _) = load(path)?
         if action_name(c.action) != "scf" { fail core.errors.SimError.UnsupportedModel { at: "action" } }
         let (_, n_occ) = check(c)?
-        let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
-        // The first pass is the warm-up and is not printed.
-        for i in 0..(repeats + 1) {
+        // The first pass is the warm-up and is not printed. Counting down cannot overflow.
+        let left = repeats
+        let warm_up = true
+        while warm_up || left > 0 {
+            // A context of its own, so that the diagnostics of the passes do not pile up.
+            let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
             let timed = sample(c, n_occ, mut ctx)?
-            if i > 0 { print(std.json.encode(timed))? }
+            if warm_up {
+                warm_up = false
+            } else {
+                print(std.json.encode(timed))?
+                left = left - 1
+            }
         }
         0u8
     } catch {

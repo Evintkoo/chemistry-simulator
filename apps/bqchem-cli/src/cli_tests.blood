@@ -275,6 +275,7 @@ test "a_benchmark_pass_stops_at_each_thing_that_can_go_wrong" {
         dependent.options.overlap_threshold = 10.0
         assert pass(dependent, std.u64.MAX) == "singular_overlap"
         let far = app.bqchem.config.decode(std.bytes.of_str(h2()?.replace("[0,0,1.4]", "[0,0,1e200]")))?
+        // A pass is given an admitted config; without that check its first diagonalization refuses.
         assert pass(far, std.u64.MAX) == "non_finite"
         let damped = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
         damped.options.damping = 2.0
@@ -338,5 +339,17 @@ test "an_estimate_beyond_u64_bytes_is_over_budget" {
         let path = std.path.join(dir.path(), "neon.json")
         std.sys.write_text(path, app.bqchem.config.sample(atoms, 0, "6-31g", [10])?)?
         assert has_code(cli(["estimate", "--config", path.clone()])?, "budget_exceeded")
+    }
+}
+
+test "a_benchmark_of_the_most_repeats_there_are_still_runs_its_warm_up" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
+        let short = std.path.join(dir.path(), "short.json")
+        std.sys.write_text(short, app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?.replace("\"max_iterations\":100", "\"max_iterations\":1"))?
+        let r = cli(["benchmark", "--config", short.clone(), "--repeats", "18446744073709551615"])?
+        assert has_code(r, "unsupported_model") && r.out.is_empty()
     }
 }

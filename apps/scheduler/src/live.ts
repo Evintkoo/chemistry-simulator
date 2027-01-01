@@ -62,14 +62,9 @@ export async function readFrame(path: string, uid: number): Promise<Uint8Array |
   try {
     const info = await file.stat();
     if (!info.isFile() || info.uid !== uid || info.size > LIVE_MAX_FRAME_BYTES) return null;
-    const buffer = new Uint8Array(info.size);
-    let size = 0;
-    while (size < buffer.length) {
-      const { bytesRead } = await file.read(buffer, size, buffer.length - size, size);
-      if (bytesRead === 0) break;
-      size += bytesRead;
-    }
-    return buffer.subarray(0, size);
+    // One read takes a whole local file this small; it is shorter only if the file shrank, and such a frame is refused.
+    const { bytesRead, buffer } = await file.read(new Uint8Array(info.size), 0, info.size, 0);
+    return buffer.subarray(0, bytesRead);
   } finally {
     await file.close();
   }
@@ -105,10 +100,10 @@ export async function startLive(run: LiveRun): Promise<Live> {
 
   const control = async () => {
     const path = liveControlPath(run.dataDir, run.attemptId);
-    const changedAt = (await Deno.stat(path)).mtime?.getTime() ?? 0;
+    const changedAt = (await Deno.stat(path)).mtime!.getTime(); // Linux always has one
     const wish = parseControl(await Deno.readTextFile(path));
     const watched = await Deno.stat(liveWatchedPath(run.dataDir, run.attemptId)).then(
-      (info) => info.mtime?.getTime() ?? 0,
+      (info) => info.mtime!.getTime(),
       () => 0,
     );
     // A run starts with its grace: a viewer has that long to arrive.
@@ -176,7 +171,7 @@ export async function cleanLive(sql: Sql, dataDir: string, now = new Date()): Pr
       names.push(entry.name);
       const id = entry.name.split(".")[0];
       const info = await Deno.stat(`${liveDir(dataDir)}/${entry.name}`).catch(() => null);
-      files.set(id, Math.max(files.get(id) ?? 0, info?.mtime?.getTime() ?? 0));
+      files.set(id, Math.max(files.get(id) ?? 0, info === null ? 0 : info.mtime!.getTime()));
     }
   } catch (e) {
     if (e instanceof Deno.errors.NotFound) return;

@@ -155,6 +155,51 @@ Deno.test("startLive passes the control in, copies good frames out and says when
   }
 });
 
+Deno.test("a viewer who is there when the run starts is obeyed at once", async () => {
+  const root = await Deno.makeTempDir();
+  const [dataDir, workerDir, inDir] = [`${root}/data`, `${root}/live`, `${root}/in`];
+  for (const dir of [dataDir, workerDir, inDir]) await Deno.mkdir(dir);
+  const uid = (await Deno.stat(root)).uid!;
+  try {
+    await writeLiveControl(dataDir, "a", { paused: true, stepsPerSecond: 30 });
+    await Deno.writeTextFile(liveWatchedPath(dataDir, "a"), "");
+    const live = await startLive({ dataDir, attemptId: "a", uid, liveDir: workerDir, inDir });
+    assert.equal(await Deno.readTextFile(`${inDir}/live.json`), '{"v":1,"paused":true,"steps_per_second":30}');
+    assert.equal(live.held(), true);
+    await live.stop();
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("cleanLive says when the live folder cannot be read or emptied, and copes with what vanishes", async () => {
+  const world = await makeWorld(import.meta.url);
+  const folder = liveDir(world.dataDir);
+  try {
+    await cleanLive(world.sql, world.dataDir); // no live run yet: no folder
+
+    await Deno.writeTextFile(folder, "");
+    await assert.rejects(cleanLive(world.sql, world.dataDir), Deno.errors.NotADirectory);
+    await Deno.remove(folder);
+
+    await Deno.mkdir(folder);
+    const later = () => new Date(Date.now() + 61_000);
+    await Deno.symlink(`${world.root}/nowhere`, `${folder}/${crypto.randomUUID()}.json`);
+    await cleanLive(world.sql, world.dataDir);
+    assert.deepEqual([...Deno.readDirSync(folder)], []);
+
+    // Two cleaners at once remove the same names; the one that comes second finds them gone.
+    for (let i = 0; i < 200; i++) await writeLiveControl(world.dataDir, crypto.randomUUID(), full);
+    await Promise.all([cleanLive(world.sql, world.dataDir, later()), cleanLive(world.sql, world.dataDir, later())]);
+    assert.deepEqual([...Deno.readDirSync(folder)], []);
+
+    await Deno.mkdir(`${folder}/${crypto.randomUUID()}.json/inside`, { recursive: true });
+    await assert.rejects(cleanLive(world.sql, world.dataDir, later()), /os error 39/);
+  } finally {
+    await world.close();
+  }
+});
+
 Deno.test("cleanLive keeps the files of runs that are queued or going, and removes the rest", async () => {
   const world = await makeWorld(import.meta.url);
   try {

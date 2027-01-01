@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { jobList, jobResponse, projectDetail, projectList, recipeRevision, structureRevision } from "../../../../../tests/web/fixtures.ts";
+import { artifactListMd, jobList, jobResponse, projectDetail, projectList, recipeRevision, structureRevision } from "../../../../../tests/web/fixtures.ts";
 import { cleanup, render } from "../../../../../packages/ui/src/testdata/render.tsx";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { moduleWith } from "../../app/testModules.ts";
@@ -110,4 +110,21 @@ it.each([
   expect((await sent(app, "POST", "/api/v1/projects"))[0]).toMatchObject({ body: { name: question.name, edition: question.edition } });
   expect((await sent(app, "POST", `/api/v1/projects/${pid}/recipes`))[0]).toMatchObject({ body: { action } });
   expect((await sent(app, "POST", `/api/v1/projects/${pid}/jobs`))[0]).toMatchObject({ body: { recipeId: recipeRevision.id, live: true } });
+});
+
+it("describes the recent runs from their files and says why an example could not be named", async () => {
+  const recent = job(1, "succeeded", "2026-12-31T01:00:00Z");
+  const went: string[] = [];
+  const refused = { status: 422, json: { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] } };
+  const app = await renderApp(<HomeRoute modules={new Map([["materials", moduleWith()]])} onNavigate={(to) => went.push(to)} />, {
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [recent], nextCursor: null } }],
+    [`GET /api/v1/attempts/${recent.attempt.id}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config: { action: "md", initial_temperature: 1.4, structure: { atoms: { ids: [1, 2] } } } } }],
+    "GET /api/v1/projects": [refused],
+  });
+  await expect.element(page.getByText(/2 atoms/).first()).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`^Run live ?: ${EXAMPLES[0]!.title}$`) }).click();
+  await expect.element(page.getByText(/Could not start this example/)).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(async () => (await sent(app, "GET", "/api/v1/projects")).length).toBe(2);
+  expect(went).toEqual([]);
 });

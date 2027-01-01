@@ -50,7 +50,8 @@ export function JobsView(p: JobsViewProps) {
       ) : null}
       <Pagination hasPrevious={p.search.cursor !== undefined} hasNext={p.nextCursor !== null}
         onPrevious={() => p.onSearch(parseJobsSearch({ state: p.search.state, edition: p.search.edition }))}
-        onNext={() => { if (p.nextCursor !== null) p.onSearch({ ...p.search, cursor: p.nextCursor }); }} />
+        // Pagination offers Next only where there is a next page.
+        onNext={() => p.onSearch({ ...p.search, cursor: p.nextCursor! })} />
     </QueueTemplate>
   );
 }
@@ -74,8 +75,8 @@ export function JobsRoute({ search, toolbar, onSearch, onNavigate }: Props) {
       network={network} toolbar={toolbar} loadError={list.error as ApiError | null} actionError={action.error}
       nextCursor={list.data?.nextCursor ?? null} onSearch={onSearch} onReload={action.reload}
       onOpen={(aid) => {
-        const job = list.data?.items.find((j) => j.attempt.id === aid);
-        if (job) openRun(aid, job.attempt.edition);
+        // A row is opened from this list.
+        openRun(aid, list.data!.items.find((j) => j.attempt.id === aid)!.attempt.edition);
       }}
       onCancel={(aid) => void action.run(() => api.cancelAttempt(aid))}
       onRetry={(aid) => void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey, live: watched(aid) })))}

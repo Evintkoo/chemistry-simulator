@@ -1,9 +1,11 @@
+import { Component, type ReactNode } from "react";
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { UnitText } from "@bstudio/ui";
 import type { Api } from "@bstudio/web-client";
 import { artifactListMd, capabilities, preferences } from "../../../../tests/web/fixtures.ts";
-import { useApi, useArtifactClient, useCapabilities } from "./providers.tsx";
+import { useApi, useArtifactClient, useCapabilities, useConnectivity } from "./providers.tsx";
+import { render } from "../../../../packages/ui/src/testdata/render.tsx";
 import { cleanupApp, renderApp } from "./testdata/app.tsx";
 
 afterEach(cleanupApp);
@@ -14,6 +16,20 @@ function Probe() {
   api = useApi();
   client = useArtifactClient();
   return <UnitText value={1234567} unit="eV" />;
+}
+
+class Caught extends Component<{ readonly children: ReactNode }, { readonly message: string }> {
+  override state = { message: "" };
+  static getDerivedStateFromError(error: Error) {
+    return { message: error.message };
+  }
+  override render() {
+    return this.state.message || this.props.children;
+  }
+}
+
+function Status() {
+  return <p>{useConnectivity().status}</p>;
 }
 
 it("applies the number format preference", async () => {
@@ -63,4 +79,26 @@ it("reads the queue again until it is empty", async () => {
   const reads = (await app.requests()).filter((r) => r.path === "/api/v1/capabilities").length;
   await new Promise((resolve) => setTimeout(resolve, 2500));
   expect((await app.requests()).filter((r) => r.path === "/api/v1/capabilities")).toHaveLength(reads);
+});
+
+it("goes offline with the browser and asks again when it is back", async () => {
+  const app = await renderApp(<Status />);
+  await expect.element(page.getByText("live")).toBeVisible();
+  window.dispatchEvent(new Event("offline"));
+  await expect.element(page.getByText("offline")).toBeVisible();
+  const before = (await app.requests()).filter((r) => r.path === "/api/v1/health/live").length;
+  window.dispatchEvent(new Event("online"));
+  await expect.poll(async () => (await app.requests()).filter((r) => r.path === "/api/v1/health/live").length).toBeGreaterThan(before);
+});
+
+it("counts a heartbeat that gets no answer as a failure", async () => {
+  await renderApp(<Status />, { "GET /api/v1/health/live": [{ status: 200, hang: true }] });
+  // The request is given up after five seconds, and nothing ever confirmed the server.
+  await new Promise((resolve) => setTimeout(resolve, 5500));
+  expect(page.getByText("live", { exact: true }).query()).toBeNull();
+}, 30_000);
+
+it("refuses to give services outside the app", async () => {
+  render(<Caught><Probe /></Caught>);
+  await expect.element(page.getByText("AppProviders is missing")).toBeVisible();
 });

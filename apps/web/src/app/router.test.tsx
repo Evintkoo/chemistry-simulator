@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import type { EditionModule } from "./editionRegistry.ts";
-import { artifactListMd, attemptSucceeded, capabilities, comparison, jobList, projectDetail, projectList } from "../../../../tests/web/fixtures.ts";
+import { artifactListMd, attemptSucceeded, capabilities, comparison, jobList, projectDetail, projectDraft, projectList, structureRevision } from "../../../../tests/web/fixtures.ts";
 import { StudyButton } from "../features/live/ui/StudyButton.tsx";
 import { createAppRouter } from "./router.tsx";
 import { cleanupApp, renderApp } from "./testdata/app.tsx";
@@ -151,4 +151,42 @@ it("keeps the choices of My simulations and of a comparison in the address", asy
   await page.getByRole("button", { name: /^Remove A/ }).click();
   await expect.poll(() => router.state.location.search).toEqual({ runs: [] });
   expect(path()).toBe("/materials/compare");
+});
+
+it("goes where Home, My simulations and a run page ask", async () => {
+  await page.viewport(1280, 800);
+  const ids = comparison.series.map((s) => s.attemptId);
+  const done = ids.map((id, i) => ({ ...jobList.items[0]!, jobId: id, attempt: { ...jobList.items[0]!.attempt, id, projectId: `0190f000-0000-7000-8000-00000000000${i + 1}`,
+    edition: "materials" as const, state: "succeeded" as const, validity: "accepted" as const } }));
+  const boxes = done.map((d, i) => ({ ...projectList.items[0]!, id: d.attempt.projectId, name: `Box ${i}`, edition: "materials" as const }));
+  const run = { ...attemptSucceeded, id: ids[0]!, edition: "materials" as const };
+  const module = moduleWith({ views: () => [{ id: "probe", label: "Probe view", content: null }], studySheet: (_, p) => <button onClick={() => p.onStarted("/settings")}>Leave</button> });
+  const { router, path } = await routed("/simulations", new Map([["materials", module]]), {
+    "GET /api/v1/projects": json({ items: boxes, nextCursor: null }),
+    "GET /api/v1/jobs": json({ items: done, nextCursor: null }),
+    [`GET /api/v1/attempts/${run.id}`]: json(run),
+    [`GET /api/v1/attempts/${run.id}/events`]: [{ status: 200, sse: [] }],
+    [`GET /api/v1/attempts/${run.id}/artifacts`]: json(artifactListMd),
+    "POST /api/v1/projects": [{ status: 201, json: projectDetail }],
+    [`POST /api/v1/projects/${projectDetail.id}/structures`]: [{ status: 201, json: structureRevision }],
+    [`PUT /api/v1/projects/${projectDetail.id}/draft`]: [{ status: 200, json: projectDraft }],
+  });
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect.poll(path).toBe("/materials/compare");
+  router.history.push("/simulations?view=runs");
+  await page.getByRole("button", { name: "Open" }).first().click();
+  await expect.poll(path).toBe(`/materials/runs/${run.id}`);
+  await page.getByRole("heading", { name: "Analysis" }).click();
+  await page.getByRole("tab", { name: "Probe view" }).click();
+  await expect.poll(() => router.state.location.search).toMatchObject({ view: "probe" });
+  await page.getByRole("button", { name: /^Compare/ }).last().click();
+  await expect.poll(path).toBe("/materials/compare");
+  router.history.push(`/materials/runs/${run.id}`);
+  await page.getByRole("button", { name: "Leave" }).click();
+  await expect.poll(path).toBe("/settings");
+  router.history.push("/");
+  await page.getByRole("button", { name: /^Set up ?: / }).first().click();
+  await expect.poll(path).toBe(`/materials/projects/${projectDetail.id}/experiments/new`);
 });

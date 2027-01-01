@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { attemptCancelled, jobResponse } from "../../../../../tests/web/fixtures.ts";
+import { attemptCancelled, capabilities, jobResponse } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { JobsRoute } from "./Jobs.tsx";
 
@@ -73,4 +73,12 @@ it("says that there are no runs, and that the list could not be read", async () 
     "GET /api/v1/jobs": [{ status: 422, json: problem(422, "unsupported") }],
   });
   await expect.element(page.getByText("Request failed")).toBeVisible();
+});
+
+it("says how many runs go at a time", async () => {
+  await renderApp(<JobsRoute search={{}} onSearch={() => {}} onNavigate={() => {}} />, {
+    "GET /api/v1/jobs": [{ status: 200, json: list }],
+    "GET /api/v1/capabilities": [{ status: 200, json: { ...capabilities, queue: { ...capabilities.queue, slots: 2 } } }],
+  });
+  await expect.element(page.getByText(/^2 runs at a time\./)).toBeVisible();
 });

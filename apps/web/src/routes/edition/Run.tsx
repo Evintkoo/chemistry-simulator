@@ -179,7 +179,7 @@ export function RunView(p: RunViewProps) {
       </section>
       <ExportDialog open={exportOpen} attempts={[{ id: snapshot.id, label: `${snapshot.projectName} ${snapshot.action}`, selected }]}
         status={p.exportState.status} sha256={p.exportState.sha256} href={p.exportState.href} onToggle={() => setSelected((s) => !s)}
-        onStart={() => { if (selected) p.onExport(); }} onClose={() => setExportOpen(false)} />
+        onStart={p.onExport} onClose={() => setExportOpen(false)} />
       <ActionError error={p.exportState.error} onReload={p.onReload} />
     </div>
   );

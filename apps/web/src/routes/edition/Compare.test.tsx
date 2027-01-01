@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { artifactListMd, comparison, jobList, problemComparison } from "../../../../../tests/web/fixtures.ts";
+import { artifactListMd, comparison, exportResponse, jobList, problemComparison } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { CompareRoute } from "./Compare.tsx";
 
@@ -85,4 +85,36 @@ it("offers only runs that passed every check, and any other refusal is shown as 
   await renderApp(<Page start={ids} />, { ...jobs(), "POST /api/v1/comparisons": [{ status: 422, json: refusal }] });
   await expect.element(page.getByText("the runs use different units")).toBeVisible();
   expect(page.getByRole("button", { name: "Compare anyway" }).query()).toBeNull();
+});
+
+it("exports what is compared and says while it is prepared, when it is ready and when it failed", async () => {
+  const made = (state: string) => ({ ...exportResponse, state });
+  for (const [state, words] of [["running", "Preparing the export"], ["failed", "The export failed. Try again."], ["succeeded", "Download the export"]] as const) {
+    await renderApp(<Page start={ids} />, {
+      ...jobs(), "POST /api/v1/comparisons": [{ status: 200, json: comparison }],
+      "POST /api/v1/exports": [{ status: 202, json: made(state) }],
+      [`GET /api/v1/exports/${exportResponse.id}`]: [{ status: 200, json: made(state) }],
+    });
+    await page.getByRole("button", { name: "Export comparison" }).click();
+    await expect.element(page.getByText(words)).toBeVisible();
+    await cleanupApp();
+  }
+  await renderApp(<Page start={ids} />, {
+    "GET /api/v1/jobs": [{ status: 503, json: problemComparison }],
+    "POST /api/v1/exports": [{ status: 503, json: problemComparison }],
+    [`GET /api/v1/attempts/${ids[0]}/artifacts`]: [{ status: 200, json: artifactListMd }],
+    [`GET /api/v1/attempts/${ids[1]}/artifacts`]: [{ status: 200, json: artifactListMd }],
+  });
+  await expect.element(page.getByRole("alert").first()).toBeVisible();
+});
+
+it("reads older pages until a run named by the link is listed", async () => {
+  const [first, second] = jobs()["GET /api/v1/jobs"][0]!.json.items;
+  const app = await renderApp(<Page start={ids} />, {
+    ...jobs(), "POST /api/v1/comparisons": [{ status: 200, json: comparison }],
+    "GET /api/v1/jobs?cursor=": [{ status: 200, json: { items: [first], nextCursor: "c2" } }],
+    "GET /api/v1/jobs?cursor=c2": [{ status: 200, json: { items: [second], nextCursor: null } }],
+  });
+  await expect.element(page.getByRole("table", { name: "Results" })).toBeVisible();
+  expect((await sent(app, "GET", "/api/v1/jobs")).length).toBeGreaterThanOrEqual(2);
 });

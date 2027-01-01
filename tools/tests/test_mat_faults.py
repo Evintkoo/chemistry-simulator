@@ -58,9 +58,15 @@ def fail_each_line(tmp_path: Path, argv, stdin: str = "") -> int:
     picked = sorted({*range(min(FIRST, len(lines))), *range(max(0, len(lines) - LAST), len(lines))})
     for index in picked:
         room = sum(len(line) for line in lines[:index])
-        code, printed = attempt(f"line{index}", room)
+        for again in range(3):
+            code, printed = attempt(f"line{index}-{again}", room)
+            # Progress lines are timed, so a loaded machine prints fewer of them and all can fit:
+            # no write failed then. Fail the last line of what this attempt did print instead.
+            if code != 0 or len(printed) > room or not printed.endswith(b"\n"):
+                break
+            room = len(printed) - len(printed.splitlines(keepends=True)[-1])
         assert code == 1, (index, code, printed)
-        assert len(printed) <= room + len(lines[index]) - 1, (index, printed)
+        assert len(printed) <= room, (index, printed)
     return len(picked)
 
 

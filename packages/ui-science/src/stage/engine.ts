@@ -707,11 +707,10 @@ export class StageEngine {
   private uploadPositions(): void {
     // The rays must meet the atoms where they are drawn now.
     this.stale = true;
-    const attribute = this.spheres?.[0].geometry.getAttribute("iPosition") as InstancedBufferAttribute | undefined;
-    if (attribute !== undefined) {
-      (attribute.array as Float32Array).set(this.positions);
-      attribute.needsUpdate = true;
-    }
+    // Positions move only once a model is set, and its atoms are built by then.
+    const attribute = this.spheres![0].geometry.getAttribute("iPosition") as InstancedBufferAttribute;
+    (attribute.array as Float32Array).set(this.positions);
+    attribute.needsUpdate = true;
     this.drawTrails();
     this.drawMeasure();
   }

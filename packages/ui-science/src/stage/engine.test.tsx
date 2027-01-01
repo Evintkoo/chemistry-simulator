@@ -159,6 +159,10 @@ it("traces a molecule in angstrom with its bonds and a box of atoms, and fewer a
     engine.setModel(toModel(ring(count)), "species");
     engine.settle(4);
   }
+  // Graphics that cannot gather every picture in time show what they have.
+  engine.settle(Number.MAX_SAFE_INTEGER);
+  engine.canvas.toBlob = (done) => done(null);
+  await expect(engine.capture()).rejects.toThrow("capture failed");
   expect(engine.canvas.getContext("webgl2")!.getError()).toBe(0);
 }, 120_000);
 
@@ -200,6 +204,8 @@ it("turns on its own on a graphics card after a rest, and lowers its quality whe
     engine.setModel(toModel(waterData), "species");
     expect(engine.level).not.toBe(undefined);
     const yaw = engine.camera.yaw;
+    // Without rays nothing is gathered, so the drawing rests until the turn is due.
+    engine.setOptions({ ...DEFAULT_OPTIONS, quality: "fast" });
     engine.touch();
     await expect.poll(() => engine.camera.yaw, { timeout: 30_000, interval: 200 }).toBeGreaterThan(yaw);
     engine.mark([0], [0]);

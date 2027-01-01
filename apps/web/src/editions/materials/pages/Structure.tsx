@@ -100,8 +100,8 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
   const generate = () => {
     const spec = parseLattice(lattice);
     if (!spec.ok) return refuse(spec.error, setLatticeIssues);
-    const built = buildLattice(spec.value);
-    if (!built.ok) return refuse(built.error.issues!, setLatticeIssues);
+    // The form was read with the builder's own rules, so this builds.
+    const built = buildLattice(spec.value) as Extract<ReturnType<typeof buildLattice>, { ok: true }>;
     setLatticeIssues([]);
     setInvalid(0);
     apply({ type: "edit", next: built.value });

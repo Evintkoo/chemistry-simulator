@@ -116,3 +116,39 @@ it("retries a point that did not succeed", async () => {
   await page.getByRole("button", { name: /^Retry/ }).first().click({ timeout: 30_000 });
   await expect.poll(async () => (await sent(app, "POST", "/api/v1/attempts/a0/retry")).length, { timeout: 30_000 }).toBe(1);
 }, 90_000);
+
+it("waits for an analysis under way, and shows runs that state no validity", async () => {
+  const unstated = { ...done, points: done.points.map((p) => ({ ...p, attempt: { ...p.attempt, validity: null } })) };
+  const running = { ...attemptSucceeded, id: "an", action: "analyze" as const, state: "running" as const, validity: null };
+  const found = {
+    ...artifactListRelax, artifacts: [], manifest: null,
+    config: { ...artifactListRelax.config, action: "analyze", definition: { kind: "vacancy_formation" },
+      inputs: [{ name: "pristine", sha256: "1".repeat(64) }, { name: "vacancy", sha256: "2".repeat(64) }] },
+  };
+  await renderApp(<div style={{ width: 1000 }}><VacancyStudy study={done} /></div>, {
+    ...routes,
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [{ ...jobResponse, attempt: running }], nextCursor: null } }],
+    "GET /api/v1/attempts/an/artifacts": [{ status: 200, json: found }],
+  });
+  await expect.element(page.getByText("The analysis is already running").first(), { timeout: 30_000 }).toBeInTheDocument();
+  await cleanupApp();
+  await renderApp(<div style={{ width: 1000 }}><VacancyStudy study={unstated} /></div>, routes);
+  await expect.element(page.getByRole("region", { name: "Vacancy final geometry" }), { timeout: 30_000 }).toBeVisible();
+  await cleanupApp();
+  await renderApp(<VacancyStudy study={{ ...done, points: [] }} />, {});
+  await expect.element(page.getByRole("region", { name: "Formation energy" })).toBeVisible();
+}, 90_000);
+
+it("asks for the formation energy even when the project no longer lists the recipe", async () => {
+  const app = await renderApp(<div style={{ width: 1000 }}><VacancyStudy study={done} /></div>, {
+    ...routes,
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
+    [`GET /api/v1/projects/${done.projectId}`]: [{ status: 200, json: { ...project, recipes: [] } }],
+    [`POST /api/v1/projects/${done.projectId}/recipes`]: [{ status: 201, json: recipeRevision }],
+    [`POST /api/v1/projects/${done.projectId}/jobs`]: [{ status: 202, json: jobResponse }],
+  });
+  const compute = page.getByRole("button", { name: "Compute formation energy" });
+  await expect.element(compute, { timeout: 30_000 }).not.toHaveAttribute("aria-disabled", "true");
+  await compute.click();
+  await expect.poll(async () => (await sent(app, "POST", `/api/v1/projects/${done.projectId}/recipes`)).length, { timeout: 30_000 }).toBe(1);
+}, 90_000);

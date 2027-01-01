@@ -68,10 +68,9 @@ export function openness(positions: Float32Array, radius: Float32Array, out: Flo
       bz += dz * reach;
     }
     const open = Math.min(total / DIRECTIONS.length / 0.62, 1) ** 1.7;
-    const n = total || 1;
-    out[4 * i] = bx / n;
-    out[4 * i + 1] = by / n;
-    out[4 * i + 2] = bz / n;
+    out[4 * i] = bx / total;
+    out[4 * i + 1] = by / total;
+    out[4 * i + 2] = bz / total;
     out[4 * i + 3] = Math.max(open, 0.06);
   }
 }

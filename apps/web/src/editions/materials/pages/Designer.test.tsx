@@ -222,5 +222,5 @@ it("hands the study panels the settings, parsed or not", async () => {
 
 it("says why nothing can be submitted to a worker that does not offer it", async () => {
   await designer({ "GET /api/v1/capabilities": [{ status: 200, json: { ...capabilities, editions: capabilities.editions.map((e) => ({ ...e, actions: ["analyze"] })) } }] });
-  await expect.element(page.getByRole("button", { name: "Run live" }), { timeout: 30_000 }).toHaveAttribute("aria-disabled", "true");
+  await expect.element(page.getByText("Not supported by this worker").first(), { timeout: 30_000 }).toBeInTheDocument();
 }, 60_000);

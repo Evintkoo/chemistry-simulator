@@ -155,3 +155,16 @@ it("reads a failed artifact list again", async () => {
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(async () => (await app.requests()).filter((r) => r.path.endsWith("/artifacts")).length).toBeGreaterThan(1);
 });
+
+it("pauses a playing run where it is", async () => {
+  const { element } = inRouter(<div style={{ width: 1000 }}><TrajectoryView run={stored.run} /></div>);
+  const app = await renderApp(element, {
+    [stored.artifacts]: [{ status: 200, json: stored.list }], ...stored.frames,
+    [`GET /api/v1/artifacts/${stored.files.positions.id}/data`]: [
+      stored.frames[`GET /api/v1/artifacts/${stored.files.positions.id}/data`]![0]!, { status: 200, hang: true }],
+  });
+  await expect.poll(() => app.container.querySelector('[data-testid="frame_step"]'), { timeout: 30_000 }).not.toBeNull();
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect.element(page.getByRole("button", { name: "Play" })).toBeVisible();
+}, 60_000);

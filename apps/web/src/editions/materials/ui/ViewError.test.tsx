@@ -17,3 +17,8 @@ it("says that a view could not be read for any other failure", async () => {
   renderThemed(<ViewError error={{ code: "integrity", status: 500, traceId: null, message: "m", recoverable: false, issues: [] }} />);
   await expect.element(page.getByText("This view could not be read")).toBeVisible();
 });
+
+it("says that the server is not reachable", async () => {
+  renderThemed(<ViewError error={{ code: "network", status: null, traceId: null, message: "m", recoverable: true, issues: [] }} />);
+  await expect.element(page.getByText("Server not reachable")).toBeVisible();
+});

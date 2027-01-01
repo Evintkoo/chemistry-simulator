@@ -122,3 +122,9 @@ it("drops a long axis name, keeps an axis of nothing, and writes intervals witho
   expect(pngExport({ x, y: [long] }, { ...look, hidden: new Set(["a"]) }).option.yAxis[0]!.name).toBe("");
   expect(intervalSummary({ x, y: [long] })[0]).toContain("95% interval 0 to 2");
 });
+
+it("steps the axis by its own power of ten when the range asks for exactly that", () => {
+  const high = 50 / 1.16;
+  const option = buildChartOption({ x: { id: "x", label: "x", unit: "", values: [1, 2] }, y: [{ id: "y", label: "y", unit: "u", values: [0, high], ci95: [[0, 0], [high, high]] }] }, opts);
+  expect([option.yAxis[0]!.min, option.yAxis[0]!.max]).toEqual([-10, 50]);
+});

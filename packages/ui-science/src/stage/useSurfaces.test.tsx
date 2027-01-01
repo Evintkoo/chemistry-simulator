@@ -63,3 +63,13 @@ it("meshes both phases of a field in single precision, a large grid as it is, an
   await expect.poll(() => seen.at(-1), { timeout: 30_000 }).toBe(0);
   broken.unmount();
 }, 120_000);
+
+it("drops the meshes of a field that is taken away while they are made", async () => {
+  const seen: number[] = [];
+  const apply = (surfaces: readonly Surface[]) => seen.push(surfaces.length);
+  const view = renderThemed(<Probe field={ball(52, 1)} apply={apply} />);
+  view.rerender(<Probe field={null} apply={apply} />);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  expect(seen).toEqual([0]);
+  view.unmount();
+}, 60_000);

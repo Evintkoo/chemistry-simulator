@@ -36,3 +36,15 @@ it("lists the problems of the structure and offers no import preview before a fi
   );
   await expect.element(page.getByRole("list", { name: "Problems" })).toHaveTextContent("the cell is too small");
 });
+
+it("previews an import that has nothing to warn of", async () => {
+  const view = renderThemed(
+    <MaterialsEditorView
+      editor={null} lattice={null}
+      importing={{ cell: ["", "", ""], preview: { ...importPreview, warnings: [] }, cellError: null, rejected: null, busy: false, onCell: () => {}, onFile: () => {}, onReject: () => {}, onUse: () => {} }}
+      issues={[]} notice={null} conflict={false} staleDraft={false} commitBlocked={null}
+      committing={false} onCommit={() => {}} onUseServer={() => {}} onKeepMine={() => {}} onApplyDraft={() => {}} onDownloadPng={() => {}} />,
+  );
+  await expect.element(page.getByTestId("preview-count")).toBeVisible();
+  expect(view.container.querySelector("[aria-label='Import preview'] li")).toBeNull();
+});

@@ -109,3 +109,14 @@ it("draws the final geometry of a relaxation and saves its picture, and reads a 
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(async () => (await sent(failed, "GET", base)).length).toBeGreaterThan(1);
 }, 60_000);
+
+it("saves no picture without a stage, and stays on a frame when the run stored no steps to find", async () => {
+  const noSteps = { ...list, artifacts: list.artifacts.filter((a) => a.name !== "steps.bsar") };
+  const app = await renderApp(<FramesReplay run={run} autoPlay={false} last={frame} show={(parts) => <>{parts.transport}{kinds(parts)}</>} />,
+    { [artifacts]: [{ status: 200, json: noSteps }], ...thermo, ...speeds, ...frames });
+  await page.getByRole("button", { name: "Save picture" }).click();
+  await expect.poll(() => app.container.querySelector("svg[data-seek]"), { timeout: 30_000 }).not.toBeNull();
+  const chart = app.container.querySelector<SVGSVGElement>("svg[data-seek]")!;
+  chart.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: chart.getBoundingClientRect().left }));
+  expect(app.container.textContent).toContain("stage:");
+}, 60_000);

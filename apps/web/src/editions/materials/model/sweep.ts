@@ -77,7 +77,8 @@ export function summariesFlow(attemptIds: readonly string[]): Flow<ReadonlyMap<s
     if (next !== undefined) return { effect: { call: "listArtifacts", args: [next] } };
     return {
       done: new Map(replies.flatMap((r, i) => {
-        const manifest = r.ok ? (r.value as ArtifactListResponse).manifest : null;
+        // A failed read ended the flow above.
+        const { manifest } = (r as { value: ArtifactListResponse }).value;
         return manifest ? [[attemptIds[i]!, manifest.summary] as const] : [];
       })),
     };

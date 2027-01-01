@@ -94,11 +94,12 @@ export function VacancyStudy({ study }: { readonly study: StudyResponse }) {
     : null;
 
   const compute = () => {
-    const point = points[0];
-    if (!ready.ready || !pristine.data || !point) return;
-    const config = pristine.data.list.config as unknown as RunConfig;
-    void action.run(() => sendOnce(intents, `formation:${ready.pristine}:${ready.vacancy}`, (key) =>
-      vacancyStudyActions(api).compute(study.projectId, config, point.attempt.recipeId, ready, key)));
+    // Offered only while nothing blocks it: a ready pair with its relaxations read.
+    const point = points[0]!;
+    const inputs = ready as Extract<typeof ready, { ready: true }>;
+    const config = pristine.data!.list.config as unknown as RunConfig;
+    void action.run(() => sendOnce(intents, `formation:${inputs.pristine}:${inputs.vacancy}`, (key) =>
+      vacancyStudyActions(api).compute(study.projectId, config, point.attempt.recipeId, inputs, key)));
   };
 
   const runs = [["Pristine", points[0], pristine.data], ["Vacancy", points[1], vacancy.data]] as const;

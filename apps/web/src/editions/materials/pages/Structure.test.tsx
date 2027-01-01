@@ -280,6 +280,8 @@ it("refuses a density that gives no finite box, and draws a structure that was n
   await userEvent.fill(field("Density (atoms per σ³)"), "5e-324");
   await click("Generate");
   await expect.poll(() => app.container.textContent).toContain("no finite cell");
+  // Nothing is drawn yet: there is no picture to save.
+  await click("Download PNG");
   await userEvent.fill(field("Density (atoms per σ³)"), "0.8");
   await click("Generate");
   const png = [...app.container.querySelectorAll("button")].find((b) => b.textContent === "Download PNG")!;

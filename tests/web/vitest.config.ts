@@ -34,6 +34,8 @@ export default defineConfig({
   root,
   define: { __APP_VERSION__: JSON.stringify("test") },
   test: {
+    // Each browser page renders WebGL in software; one per core starves them and tests time out.
+    maxWorkers: 3,
     projects: [
       {
         extends: true,

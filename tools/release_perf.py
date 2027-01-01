@@ -23,6 +23,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 PROJECT = "bstudio-09ship"
+# The clone the release specs build from; its images have the tests' own names.
+SHIP_COMPOSE = REPO / ".dev" / "ship" / "compose.yaml"
 BASE_URL = "http://localhost:8089"
 TERMINAL = ("succeeded", "failed", "cancelled", "interrupted", "nonconverged")
 # Program "Thresholds".
@@ -117,7 +119,9 @@ class Stack:
         self.project = project
 
     def compose(self, *args: str, stdin: str | None = None) -> str:
-        argv = ["docker", "compose", "-p", self.project, "-f", str(REPO / "compose.yaml"), *args]
+        if not SHIP_COMPOSE.is_file():
+            raise RuntimeError("no shipped stack: run `python3 tools/release_rows.py run shipped` first")
+        argv = ["docker", "compose", "-p", self.project, "-f", str(SHIP_COMPOSE), *args]
         env = {**os.environ, "BSTUDIO_PORT": self.base_url.rsplit(":", 1)[1]}
         done = subprocess.run(argv, input=stdin, capture_output=True, text=True, env=env, check=False)
         if done.returncode != 0:

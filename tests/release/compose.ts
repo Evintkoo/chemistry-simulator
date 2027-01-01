@@ -1,7 +1,7 @@
 // The shipped stack under test: compose.yaml as project bstudio-09ship on port 8089, always built
 // from a full clone of this tree (R3). Also the Playwright global setup of tests/release.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,6 +74,9 @@ export async function cloneTree(dest: string): Promise<void> {
   rmSync(dest, { recursive: true, force: true });
   const done = await run("python3", ["tools/release_clone.py", "--dest", dest, "--worktree", ROOT]);
   if (done.code !== 0) throw new Error(`release_clone.py failed: ${done.stderr}`);
+  // Images of the tests' own names: building here must not replace the tags a user's stack starts from.
+  const compose = join(dest, "compose.yaml");
+  writeFileSync(compose, readFileSync(compose, "utf-8").replaceAll("localhost/bstudio-", `localhost/${PROJECT}-`));
 }
 
 export const up = (o: Options = {}): Promise<string> => shipped(["up", "-d", "--wait", "--wait-timeout", "600"], o);

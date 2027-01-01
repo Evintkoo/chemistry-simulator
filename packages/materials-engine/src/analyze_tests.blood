@@ -772,3 +772,107 @@ test "analyze_without_events_and_an_input_whose_summary_is_no_object" {
     }
 }
 
+
+// A fresh formation analysis whose inputs `change` has damaged, as its wire code.
+priv fn formation_code(root: str, which: str, change: str) -> str
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, std.sys.IoError }
+{
+    let p = relaxations(root)?
+    let dir = std.path.join(root, "inputs/$which")
+    let digest: str = if which == "pristine" { p.pristine.clone() } else { p.vacancy.clone() }
+    let m = core.manifest.read_verified(dir, digest)?
+    let kept: Vec<core.protocol.Artifact> = []
+    for a in m.artifacts {
+        let dropped = (change == "no_ids" && a.name == "ids")
+            || (a.name == "positions" && (change == "no_positions" || change == "nan" || change == "stacked"))
+        if !dropped { kept.push(a.clone()) }
+    }
+    let n: u64 = if which == "pristine" { 108 } else { 107 }
+    if change == "nan" || change == "stacked" {
+        let value: f64 = if change == "nan" { std.f64.NAN } else { 1.0 }
+        kept.push(mat.outputs.put_f64(dir, "positions", "positions", "sigma", [n, 3], Vec.filled(3 * n, value))?)
+    }
+    m.artifacts = kept
+    if change == "no_energy" { m.summary_json = "{}" }
+    if change == "huge" {
+        m.artifacts[0].bytes = std.u64.MAX / 2 + 1
+    }
+    if change == "endless" {
+        m.artifacts[0].bytes = std.u64.MAX
+        m.artifacts[1].bytes = std.u64.MAX
+    }
+    if change == "partial" { m.validity = "partial" }
+    if change == "cell" { m.summary_json = m.summary_json.replace("\"cell_x\":{\"value\":", "\"cell_x\":{\"value\":1") }
+    let changed = commit_manifest(dir, m)?
+    let pristine: str = if which == "pristine" { changed.clone() } else { p.pristine.clone() }
+    let vacancy: str = if which == "vacancy" { changed.clone() } else { p.vacancy.clone() }
+    code_of(formation_request(p.bulk, root, "out", pristine, vacancy))
+}
+
+test "a_vacancy_analysis_reads_every_part_of_both_inputs" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let cases: [(str, str, str)] = [
+            ("pristine", "no_ids", "input_integrity"), ("pristine", "no_positions", "input_integrity"),
+            ("pristine", "no_energy", "invalid_shape"), ("pristine", "partial", "unsupported_model"),
+            ("pristine", "nan", "non_finite"), ("pristine", "stacked", "overlapping_atoms"),
+            ("pristine", "cell", "invalid_shape"), ("vacancy", "cell", "invalid_shape"),
+            ("pristine", "endless", "budget_exceeded"), ("pristine", "huge", "budget_exceeded"),
+        ]
+        for i in 0..cases.len() {
+            let (which, change, want) = cases[i]
+            assert formation_code(std.path.join(t.path(), "case-$i"), which, change)? == want
+        }
+        // A digest that is not the input's, for each of the two.
+        let root = std.path.join(t.path(), "digest")
+        let p = relaxations(root)?
+        assert code_of(formation_request(p.bulk, root, "a", "ab", p.vacancy)) == "input_integrity"
+        assert code_of(formation_request(p.bulk, root, "b", p.pristine, "ab")) == "input_integrity"
+    }
+}
+
+priv fn analysis_code(req: Request, c: mat.config.MatConfig, move emit: Option<core.protocol.Emitter>) -> str
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+{
+    let never = core.cancel.Poll.never()
+    let p = progress(req)
+    p.emit = move emit
+    try {
+        let _ = run_analysis(req, c, mut never, mut p)?
+        "accepted"
+    } catch {
+        e => mat.outputs.code_name(e.code()),
+    }
+}
+
+test "an_analysis_with_a_bad_model_input_budget_or_output_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("analyze")?
+        defer t.close() ?? ()
+        let s = pair_structure()?
+        let digest = write_run(std.path.join(t.path(), "inputs/run"), s, opposite(walk(20)), 1, 0.002)?
+        for (i, c) in [(0u64, rdf_of(s, digest)), (1u64, msd_of(s, digest, 5))] {
+            let bad = analyze_config(s, c.definition.clone() ?? mat.config.Definition.VacancyFormation, ["run"], [digest.clone()])
+            bad.model.sigma = -1.0
+            assert analysis_code(one_input(bad, t.path(), "model-$i", digest), bad, .None) == "invalid_shape"
+            bad.model.sigma = 1.0
+            bad.structure.schema = "structure.materials/2"
+            assert analysis_code(one_input(bad, t.path(), "schema-$i", digest), bad, .None) == "unsupported_model"
+
+            let missing = analyze_config(s, c.definition.clone() ?? mat.config.Definition.VacancyFormation, ["run"], ["ab"])
+            assert code_of(one_input(missing, t.path(), "digest-$i", "ab")) == "input_integrity"
+            let small = analyze_config(s, c.definition.clone() ?? mat.config.Definition.VacancyFormation, ["run"], [digest.clone()])
+            small.execution.memory_budget_mib = 1
+            assert code_of(one_input(small, t.path(), "budget-$i", digest)) == "budget_exceeded"
+
+            let name: str = if i == 0 { "rdf.bsar" } else { "msd.bsar" }
+            for (j, file) in [(0u64, name.clone()), (1u64, "manifest.json")] {
+                let req = one_input(c, t.path(), "write-$i-$j", digest)
+                // A folder where the file belongs.
+                std.sys.Fs.make_dir_all(std.path.join(req.out_dir, file))?
+                assert analysis_code(req, c, .None) == "io_error"
+            }
+        }
+    }
+}

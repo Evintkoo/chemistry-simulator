@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import resource
+import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -116,6 +117,35 @@ def test_materials_worker_fails_when_a_line_cannot_be_written(tmp_path, action):
     failed = fail_each_line(tmp_path, lambda at: [bmat, "worker", "--in", str(tmp_path), "--out", str(at / "out")],
                             request(digest))
     assert failed >= 1
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_the_worker_of_an_analysis_or_a_stopped_run_fails_when_a_line_cannot_be_written(tmp_path, cancelled):
+    """The phases of an analysis and of a cancelled run, and the drift warning of a run that has one."""
+    bmat = str(bmat_path())
+    config, _ = written(tmp_path, "source.json", md_config(steps=200))
+    (tmp_path / "inputs").mkdir()
+    subprocess.run([bmat, "run", "--config", config, "--out", str(tmp_path / "inputs" / "run")], check=True,
+                   capture_output=True)
+    source = hashlib.sha256((tmp_path / "inputs" / "run" / "manifest.json").read_bytes()).hexdigest()
+    analysis = md_config(steps=200)
+    del analysis["sampler"]
+    analysis |= {"action": "analyze", "remove_com": False, "definition": {"kind": "rdf", "bins": 20, "r_max": 2.0},
+                 "inputs": [{"name": "run", "sha256": source}]}
+    drifting = md_config(steps=300, dt=0.02)
+    drifting["sampling"]["warmup_steps"] = 100
+    named = [{"name": "run", "ref": "inputs/run/manifest.json", "sha256": source}]
+    for name, config, inputs in (("analysis", analysis, named), ("md", drifting, [])):
+        folder = tmp_path / name
+        folder.mkdir()
+        shutil.copytree(tmp_path / "inputs", folder / "inputs")
+        _, digest = written(folder, "config.json", config)
+        if cancelled:
+            (folder / "cancel").write_text("")
+        line = json.loads(request(digest).splitlines()[1]) | {"inputs": inputs}
+        failed = fail_each_line(folder, lambda at: [bmat, "worker", "--in", str(folder), "--out", str(at / "out")],
+                                json.dumps(line) + "\n")
+        assert failed >= 4, (name, failed)
 
 
 def test_materials_reports_fail_when_a_line_cannot_be_written(tmp_path):

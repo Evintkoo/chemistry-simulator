@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import resource
+import shutil
+import signal
 import struct
 import subprocess
 import threading
@@ -15,6 +18,7 @@ from test_mat_common import REPO
 from test_qc_basis import bqchem_path, printed_entry
 
 pytestmark = pytest.mark.heavy
+FIXTURES = REPO / "fixtures" / "analytic" / "quantum"
 
 
 def h32_config() -> dict:
@@ -135,3 +139,92 @@ def test_closed_stdout_is_not_success(tmp_path):
 def test_bad_arguments_exit_2():
     done = subprocess.run([str(bqchem_path()), "worker", "--in", "/nonexistent"], capture_output=True, check=False)
     assert done.returncode == 2
+
+
+def run_out_of_room(in_dir, out_dir, request: bytes, room: int):
+    """The worker with its stdout in a file that takes `room` more bytes: the next write fails."""
+    padding = 1 << 20
+    log = out_dir.parent / "stdout.log"
+    log.write_bytes(b"\n" * padding)
+
+    def limit():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (padding + room, padding + room))
+
+    with log.open("ab") as stdout:
+        done = subprocess.run(
+            [str(bqchem_path()), "worker", "--in", str(in_dir), "--out", str(out_dir)],
+            input=request, stdout=stdout, stderr=subprocess.DEVNULL, preexec_fn=limit, timeout=60, check=False,
+        )
+    written = log.read_bytes()[padding:]
+    return done.returncode, [json.loads(line) for line in written.split(b"\n")[:-1] if line]
+
+
+def field_case(tmp_path):
+    """A density field job over a finished H2 run."""
+    scf_in, scf_out, request = staged(tmp_path, json.loads((FIXTURES / "h2-sto3g.json").read_bytes()), "scf")
+    assert spawn(scf_in, scf_out, request).wait(timeout=60) == 0
+    config = json.loads((FIXTURES / "h2-field.json").read_bytes())
+    in_dir, out_dir, request = staged(tmp_path, config, "field")
+    shutil.copytree(scf_out, in_dir / "inputs" / "scf")
+    sha = hashlib.sha256((scf_out / "manifest.json").read_bytes()).hexdigest()
+    message = json.loads(request)
+    message["inputs"] = [{"name": "scf", "ref": "inputs/scf/manifest.json", "sha256": sha}]
+    return in_dir, out_dir, (json.dumps(message) + "\n").encode()
+
+
+def never_succeeds_until_everything_fits(case, step: int) -> list[dict]:
+    """Fills the output at every `step` bytes; returns the lines of the first run that had room."""
+    in_dir, out_dir, request = case
+    for room in range(0, 20000, step):
+        shutil.rmtree(out_dir, ignore_errors=True)
+        out_dir.mkdir()
+        status, lines = run_out_of_room(in_dir, out_dir, request, room)
+        if status == 0:
+            assert lines[-1]["type"] == "terminal"
+            return lines
+        assert all(line["type"] != "terminal" for line in lines), room
+    raise AssertionError("the worker never had room enough")
+
+
+@pytest.mark.parametrize("job", ["scf", "field", "cancelled"])
+def test_an_output_that_fills_up_at_any_line_is_not_success(tmp_path, job):
+    if job == "field":
+        case = field_case(tmp_path)
+    else:
+        case = staged(tmp_path, json.loads((FIXTURES / "h2-sto3g.json").read_bytes()))
+        if job == "cancelled":
+            (case[0] / "cancel").write_bytes(b"")
+    lines = never_succeeds_until_everything_fits(case, 40)
+    assert lines[-1]["outcome"] == ("cancelled" if job == "cancelled" else "succeeded")
+
+
+def test_an_output_that_fills_up_after_a_rejected_final_check_is_not_success(tmp_path):
+    # Linear H4 at 0.3 bohr in 6-31G: the final check rejects, so the run goes back to iterating and
+    # DIIS drops history on the way.
+    config = json.loads((FIXTURES / "h2-sto3g.json").read_bytes())
+    basis = printed_entry("6-31g")
+    basis["shells"] = [s for s in basis["shells"] if s["z"] == 1]
+    config["basis"] = basis
+    config["structure"]["atoms"] = [{"id": i + 1, "z": 1, "xyz_bohr": [0.0, 0.0, 0.3 * i]} for i in range(4)]
+    in_dir, out_dir, request = staged(tmp_path, config)
+    status, lines = run_out_of_room(in_dir, out_dir, request, 1 << 20)
+    assert status == 0 and lines[-1]["outcome"] == "nonconverged"
+    phases = [line.get("phase") for line in lines]
+    back = phases.index("scf_iterate", phases.index("final_consistency"))
+    warnings = [i for i, line in enumerate(lines) if line.get("kind") == "warning"]
+    print(back, warnings[:3])
+    wanted = {back} | set(warnings[:1])
+    sizes = [len(json.dumps(line, separators=(",", ":"))) + 1 for line in lines]
+    for at in sorted(wanted):
+        # Room for every line before this one and half of it; timestamps vary by a few bytes.
+        room = sum(sizes[:at]) + sizes[at] // 2
+        status, written = run_out_of_room(in_dir, out_dir, request, room)
+        assert status != 0 and all(line["type"] != "terminal" for line in written)
+        assert len(written) == at
+
+
+def test_capabilities_that_cannot_be_said_are_not_success(tmp_path):
+    (tmp_path / "out").mkdir()
+    request = b'{"protocol":"1.0","type":"request","request_id":"r","action":"capabilities"}\n'
+    assert run_out_of_room(tmp_path, tmp_path / "out", request, 0) == (1, [])

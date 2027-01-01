@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { artifactListMd, attemptSucceeded, jobResponse, projectDetail } from "../../../../../tests/web/fixtures.ts";
+import { artifactListMd, attemptSucceeded, jobList, jobResponse, projectDetail } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import { summaryLabel } from "../../features/results/model/summary.ts";
 import { moduleWith } from "../../app/testModules.ts";
-import { RunRoute } from "./Run.tsx";
+import { RunRoute, RunView } from "./Run.tsx";
 
 afterEach(cleanupApp);
 
@@ -249,4 +249,108 @@ it("keeps the stage on screen while another run is read", async () => {
   await page.getByRole("button", { name: "Other run" }).click();
   await expect.element(page.getByRole("heading", { level: 1, name: "The next one" })).toBeVisible();
   expect(document.querySelector(".ui-stage-view")).toBe(stage);
+});
+
+it("draws the stored metrics, keeps events and files in the record, and exports what is ticked", async () => {
+  const seen: string[] = [];
+  const saved: string[] = [];
+  // A download is a click on a link made for it: its file name is what the reader gets.
+  const keep = (e: MouseEvent) => {
+    const link = e.target as HTMLAnchorElement;
+    if (link.download) { saved.push(link.download); e.preventDefault(); }
+  };
+  document.addEventListener("click", keep, true);
+  const stream = {
+    snapshot: { ...attemptSucceeded, state: "succeeded" as const }, warnings: ["energy_drift"],
+    connectivity: { status: "stale" as const, lastConfirmedAt: 0 },
+    series: [{ seq: 1, step: 10, values: { total: -1 } }, { seq: 2, step: 20, values: { total: -1.01 } }],
+  };
+  const props = {
+    stream, artifacts: { ...artifactListMd, manifest: { ...artifactListMd.manifest!, seed: null } }, actionError: null,
+    artifactHref: (id: string) => `/api/v1/artifacts/${id}/data`, extraViews: [], line: "Water · STO-3G",
+    exportState: { status: "idle" as const, sha256: null, href: null, error: null },
+    onView: (id: string) => seen.push(`view ${id}`), onCancel: () => {}, onRetry: () => {}, onResume: () => {},
+    onExport: () => seen.push("export"), onReload: () => {},
+    runs: [{ id: "a", label: "Run 1", onSelect: () => {} }, { id: "b", label: "Run 2", onSelect: () => {} }],
+  };
+  const view = await renderApp(<RunView {...props} view="data" />);
+  await expect.element(page.getByText("Water · STO-3G")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Run 1 of 2" })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /CSV/ }).first());
+  await userEvent.click(page.getByRole("button", { name: /PNG/ }).first());
+  await expect.poll(() => saved.length).toBe(2);
+  await userEvent.click(page.getByRole("tab", { name: "Record" }));
+  await userEvent.click(page.getByRole("tab", { name: "Measurements" }));
+  expect(seen).toEqual(["view record", "view status"]);
+
+  view.rerender(<RunView {...props} view="record" />);
+  await expect.element(page.getByText("none", { exact: true })).toBeVisible();
+
+  await userEvent.click(page.getByRole("button", { name: "Export" }));
+  const box = page.getByRole("checkbox");
+  await userEvent.click(box);
+  await expect.element(page.getByRole("button", { name: "Start export" })).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(box);
+  await userEvent.click(page.getByRole("button", { name: "Start export" }));
+  await userEvent.click(page.getByRole("button", { name: "Close" }));
+  expect(seen.at(-1)).toBe("export");
+  document.removeEventListener("click", keep, true);
+});
+
+it("lists the other runs, follows what the edition's setup and study ask, and refuses another kind's address", async () => {
+  const run = { ...attemptSucceeded, edition: "materials" as const, action: "md" };
+  const other = { ...run, id: "0190a000-0000-7000-8000-00000000beef", createdAt: "2020-01-01T00:00:00Z" };
+  const went: string[] = [];
+  const module = moduleWith({
+    setup: (_, p) => (
+      <>
+        <button onClick={() => p.onPreview({ kind: "structure", unit: "sigma", cell: null, atoms: [] })}>Preview it</button>
+        <button onClick={() => p.onPreview(null)}>Stop preview</button>
+        <button onClick={() => p.onRun("new")}>Run it</button>
+      </>
+    ),
+    studySheet: (_, p) => <button onClick={() => p.onStarted("/materials/studies/s")}>Start study</button>,
+    runLine: () => "256 atoms",
+  });
+  const routes = {
+    [`GET ${base}`]: [{ status: 200, json: run }],
+    [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+    [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config: {} } }],
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [run, other].map((attempt) => ({ ...jobList.items[0]!, attempt })), nextCursor: null } }],
+    "POST /api/v1/exports": [{ status: 503, json: { type: "about:blank", title: "t", status: 503, code: "unavailable", detail: "d", traceId: "tr", recoverable: true, issues: [] } }],
+  };
+  const compared: string[] = [];
+  const app = await renderApp(
+    <RunRoute edition="materials" attemptId={run.id} view="status" module={module} onView={() => {}}
+      onNavigate={(to) => went.push(to)} onCompare={() => compared.push("compare")} />, routes);
+  await expect.element(page.getByText("256 atoms")).toBeVisible();
+  await page.getByRole("button", { name: `Actions for ${run.projectName}` }).click();
+  await page.getByText(/^Run 1 ·/).click();
+  await page.getByRole("button", { name: "Run it" }).click();
+  await page.getByRole("button", { name: "Start study" }).click();
+  expect(went).toEqual([`/materials/runs/${other.id}`, "/materials/runs/new", "/materials/studies/s"]);
+  await page.getByRole("button", { name: "Preview it" }).click();
+  await expect.element(page.getByText("Preview, not calculated")).toBeVisible();
+  await page.getByRole("button", { name: "Stop preview" }).click();
+  await expect.poll(() => page.getByText("Preview, not calculated").query()).toBeNull();
+  await page.getByRole("button", { name: /^Compare/ }).click();
+  expect(compared).toEqual(["compare"]);
+  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("button", { name: "Start export" }).click();
+  await expect.poll(async () => (await sent(app, "POST", "/api/v1/exports")).length).toBe(1);
+  await cleanupApp();
+
+  await renderApp(<RunRoute edition="materials" attemptId={run.id} view="status" module={undefined} onView={() => {}}
+    onNavigate={(to) => went.push(to)} />, routes);
+  await page.getByRole("button", { name: "Change settings" }).click();
+  expect(went.at(-1)).toBe(`/materials/projects/${run.projectId}/experiments/new`);
+  await cleanupApp();
+
+  await renderApp(<RunRoute edition="quantum" attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />, routes);
+  await expect.element(page.getByRole("heading", { name: /not found/i })).toBeVisible();
+});
+
+it("says why a run that cannot be read at all is not shown", async () => {
+  await renderApp(<RunRoute edition="materials" attemptId={attemptSucceeded.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />);
+  await expect.element(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
 });

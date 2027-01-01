@@ -60,3 +60,49 @@ it("lets the multiplicity be erased and typed anew", async () => {
   await expect.element(field).toHaveValue("3");
   expect(now.structure.multiplicity).toBe(3);
 });
+
+const base = { setup: start, was: {}, problems: [], primary: null, secondary: null, busy: false, blocked: null, preview: null, running: false };
+
+it("changes molecule, detail and every further setting, and asks to edit the molecule", async () => {
+  const seen: MolSetup[] = [];
+  const pressed: string[] = [];
+  renderThemed(<MoleculeSetup {...base} onChange={(s) => seen.push(s)} onUndo={() => {}} onAct={() => {}} onEditMolecule={() => pressed.push("edit")} extra={<p>More</p>} />);
+  await page.getByRole("radio", { name: "Water" }).click({ force: true });
+  await page.getByRole("radio", { name: "Better (6-31G)" }).click({ force: true });
+  await page.getByRole("button", { name: "Build or import…" }).click();
+  await page.getByText("More settings").click();
+  await page.getByRole("textbox", { name: "Damping" }).fill("0.2");
+  await page.getByLabelText("Integral storage").selectOptions("direct");
+  await page.getByRole("checkbox", { name: "Speed up settling (DIIS)" }).click();
+  expect(seen.map((s) => [s.structure.atoms.length, s.raw.basis, s.raw.damping, s.raw.provider])).toEqual([
+    [3, start.raw.basis, start.raw.damping, start.raw.provider], [2, "6-31g", start.raw.damping, start.raw.provider],
+    [2, start.raw.basis, "0.2", start.raw.provider], [2, start.raw.basis, start.raw.damping, "direct"], [2, start.raw.basis, start.raw.damping, start.raw.provider],
+  ]);
+  expect(pressed).toEqual(["edit"]);
+});
+
+it("marks what changed, says what is wrong and offers the actions the page allows", async () => {
+  const pressed: string[] = [];
+  const own = { ...start, structure: { ...moleculeOf("h2"), atoms: [moleculeOf("h2").atoms[0]!] } };
+  const props = { ...base, setup: own, onChange: () => {}, onUndo: () => pressed.push("undo"), onAct: (a: string) => pressed.push(a), onEditMolecule: () => {} };
+  const view = renderThemed(<MoleculeSetup {...props} was={{ basis: "Quick" }} problems={["Too many electrons"]} primary="stop" secondary="keep"
+    preview={{ shown: false, onToggle: () => pressed.push("show") }} blocked="Server not reachable" />);
+  await expect.element(page.getByRole("button", { name: "Edit molecule…" })).toBeVisible();
+  await expect.element(page.getByText("Detail · was Quick")).toBeVisible();
+  await expect.element(page.getByText("Too many electrons")).toBeVisible();
+  await expect.element(page.getByText("The stopped run is kept as partial.")).toBeVisible();
+  await page.getByRole("button", { name: "Show the new start" }).click();
+  await page.getByRole("button", { name: "Undo changes" }).click();
+  await page.getByRole("button", { name: "Keep" }).click();
+  view.rerender(<MoleculeSetup {...props} was={{ basis: "Quick" }} preview={{ shown: true, onToggle: () => {} }} running primary="again" secondary="after" />);
+  await expect.element(page.getByText("The picture shows the new start. The run goes on in the background.")).toBeVisible();
+  await page.getByRole("button", { name: "Run again" }).click();
+  await page.getByRole("button", { name: "Run after this one" }).click();
+  view.rerender(<MoleculeSetup {...props} was={{ basis: "Quick" }} preview={{ shown: true, onToggle: () => {} }} secondary="update" busy />);
+  await expect.element(page.getByText("The picture shows the new start.", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Show the run" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Update queued run" })).toHaveAttribute("aria-disabled", "true");
+  view.rerender(<MoleculeSetup {...props} was={{ basis: "Quick" }} />);
+  await expect.element(page.getByText(/Changes apply to a new run\./)).toBeVisible();
+  expect(pressed).toEqual(["show", "undo", "keep", "again", "after"]);
+});

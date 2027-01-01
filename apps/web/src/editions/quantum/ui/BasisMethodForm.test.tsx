@@ -32,3 +32,22 @@ it("asks only for the basis and folds the numerics under Advanced", async () => 
   await page.getByText("Advanced", { exact: true }).click();
   await expect.element(page.getByLabelText("Integral provider")).toBeVisible();
 });
+
+it("reports every setting it changes, and shows dashes where nothing is known", async () => {
+  const seen: Record<string, unknown>[] = [];
+  render(<BasisMethodForm {...formProps} basisNames={["sto-3g", "cc-pvdz"]} onChange={(raw) => seen.push(raw)} />);
+  await page.getByText("Advanced", { exact: true }).click();
+  await page.getByLabelText("Integral provider").selectOptions("direct");
+  await page.getByRole("textbox", { name: "Damping" }).fill("0.3");
+  await page.getByRole("checkbox", { name: "DIIS" }).click();
+  await expect.element(page.getByRole("option", { name: "cc-pvdz" })).toBeInTheDocument();
+  expect(seen.map((r) => [r.provider, r.damping, r.diis])).toEqual([
+    ["direct", formProps.raw.damping, formProps.raw.diis], [formProps.raw.provider, "0.3", formProps.raw.diis], [formProps.raw.provider, formProps.raw.damping, !formProps.raw.diis],
+  ]);
+  cleanup();
+  render(<BasisMethodForm {...formProps} set={null} aoCount={null} nOcc={null} eri={null} memoryMib={null}
+    issues={[{ path: "/scf/damping", code: "x", message: "Too much" }]} />);
+  await page.getByText("Details", { exact: true }).click();
+  await expect.poll(() => document.body.textContent).toContain("—");
+  await expect.element(page.getByRole("list", { name: "Problems" })).toHaveTextContent("Too much");
+});

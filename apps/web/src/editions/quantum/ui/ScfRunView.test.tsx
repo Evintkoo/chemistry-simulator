@@ -24,3 +24,33 @@ it("says so when the run did not converge", async () => {
   render(<ScfRunView {...scfViewProps} run={{ ...run, state: "nonconverged", validity: "partial" }} />);
   await expect.element(page.getByText("Not converged", { exact: false }).first()).toBeVisible();
 });
+
+const saved: string[] = [];
+const keep = (e: MouseEvent) => {
+  const link = e.target as HTMLAnchorElement;
+  if (link.download) { saved.push(link.download); e.preventDefault(); }
+};
+
+it("saves the trace and the residual figure under the attempt's id", async () => {
+  document.addEventListener("click", keep, true);
+  saved.length = 0;
+  const data = scfViewProps.data as { state: "ready"; value: { trace: { residual: number }[] } };
+  const trace = data.value.trace.map((r, i) => (i === 0 ? { ...r, residual: 0 } : r));
+  render(<ScfRunView {...scfViewProps} data={{ ...data, value: { ...data.value, trace } } as never} />);
+  await expect.element(page.getByText("1 residuals are not positive and are not drawn.")).toBeVisible();
+  for (const button of page.getByRole("button", { name: /CSV|PNG/ }).elements()) (button as HTMLElement).click();
+  await expect.poll(() => saved.length).toBeGreaterThanOrEqual(3);
+  expect(saved.every((name) => name.startsWith(run.id))).toBe(true);
+  document.removeEventListener("click", keep, true);
+});
+
+it("shows a failed read, a run without a trace and one that names no limit on iterations", async () => {
+  const error = { code: "integrity" as const, status: 500, traceId: "tr", message: "m", recoverable: false, issues: [] };
+  const view = render(<ScfRunView {...scfViewProps} data={{ state: "error", error }} />);
+  await expect.element(page.getByText("integrity")).toBeVisible();
+  const data = scfViewProps.data as { state: "ready"; value: { list: object } };
+  view.rerender(<ScfRunView {...scfViewProps} data={{ ...data, value: { ...data.value, trace: [], list: { config: {}, manifest: null, artifacts: [] } } } as never} />);
+  await expect.element(page.getByText("No SCF trace was stored for this run.")).toBeVisible();
+  view.rerender(<ScfRunView {...scfViewProps} run={{ ...run, state: "running" }} data={{ state: "loading" }} />);
+  await expect.element(page.getByText(/No iteration yet/)).toBeVisible();
+});

@@ -94,3 +94,54 @@ it("gets the two lobes of an orbital and the one mesh of a density from the work
   expect((await ask("isosurface", density)).kind).toBe("density");
   client.dispose();
 }, 60_000);
+
+const form: Omit<NonNullable<FieldRunViewProps["form"]>, "onSubmit"> = {
+  nuclei: [[0, 0, -0.7], [0, 0, 0.7]], orbitals: [{ index: 1, energy: -0.5, occupancy: 2 }, { index: 2, energy: 0.6, occupancy: 0 }],
+  orbital: 7, gate: { enabled: true as const }, busy: false, error: null, onReload: () => {},
+};
+
+it("asks for the field that was chosen on the grid that was typed, and says what is wrong with a grid", async () => {
+  const asked: unknown[] = [];
+  render(<FieldRunView {...props} form={{ ...form, onSubmit: (o) => asked.push(o) }} />);
+  await page.getByText("Advanced: choose the field and its grid").click();
+  await page.getByRole("textbox", { name: "Points x" }).fill("x");
+  await page.getByRole("button", { name: "Compute field" }).click();
+  await expect.element(page.getByRole("alert").first()).toBeVisible();
+  expect(asked).toEqual([]);
+  await page.getByRole("textbox", { name: "Points x" }).fill("9");
+  await page.getByRole("textbox", { name: "Origin y" }).fill("-2");
+  await page.getByRole("textbox", { name: "Spacing" }).fill("0.5");
+  await page.getByRole("radio", { name: "Orbital" }).click();
+  await page.getByRole("button", { name: "Compute field" }).click();
+  expect(asked).toMatchObject([{ quantity: "orbital", orbital: 2, grid: { shape: [9, 31, 35] } }]);
+});
+
+it("starts on the first orbital when none is marked and says why no field can be asked", async () => {
+  render(<FieldRunView {...props} form={{ ...form, orbital: undefined, gate: { enabled: false, reason: "Server not reachable" }, onSubmit: () => {} }} />);
+  await page.getByText("Advanced: choose the field and its grid").click();
+  await expect.element(page.getByRole("button", { name: "Compute field" })).toHaveAttribute("aria-disabled", "true");
+  await expect.element(page.getByText("Server not reachable")).toBeVisible();
+});
+
+it("reads again after a failure, shows a field that is being read and a field job that is not done", async () => {
+  let reloads = 0;
+  const error = { code: "unavailable" as const, status: 503, traceId: "tr", message: "m", recoverable: true, issues: [] };
+  const view = render(<FieldRunView {...props} error={error} field={{ state: "loading" }} onReload={() => (reloads += 1)} />);
+  await expect.element(page.getByText("Loading")).toBeInTheDocument();
+  await page.getByRole("button", { name: /again|retry/i }).click();
+  view.rerender(<FieldRunView {...props} field={{ state: "error", error }} onReload={() => (reloads += 1)} />);
+  await page.getByRole("button", { name: /again|retry/i }).click();
+  expect(reloads).toBe(2);
+  const job = (errorCode: string | null) => <FieldRunView {...props} view={null}
+    field={{ state: "ready", value: { attempt: { ...attemptSucceeded, state: "failed", errorCode }, data: null } }} />;
+  view.rerender(job("resource_limit"));
+  await expect.element(page.getByText("Field job: Failed (resource_limit)")).toBeVisible();
+  view.rerender(job(null));
+  await expect.element(page.getByRole("link", { name: "Open the field run" })).toBeVisible();
+});
+
+it("calls a field without a verdict unavailable", async () => {
+  const value = loaded(density);
+  render(<FieldRunView {...value} field={{ state: "ready", value: { attempt: { ...attemptSucceeded, validity: null }, data: density } }} />);
+  await expect.poll(() => document.body.textContent).toContain("Not available");
+});

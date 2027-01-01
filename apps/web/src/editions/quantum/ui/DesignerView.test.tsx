@@ -34,3 +34,58 @@ it("is blocked with the reason when the server is away", async () => {
   render(<DesignerView {...designerProps} connectivity={{ status: "offline", lastConfirmedAt: null }} />);
   await expect.element(page.getByText("Server not reachable")).toBeVisible();
 });
+
+const ready = (draft: object | null = null) => ({ ...(designerProps.data as { state: "ready"; value: object }), value: { ...(designerProps.data as { value: object }).value, draft } }) as never;
+
+it("saves each change as the draft, validates and drops the last answer", async () => {
+  const edits: unknown[] = [];
+  const asked: unknown[] = [];
+  const answers: unknown[] = [];
+  render(<DesignerView {...designerProps} data={ready({ structureId: "s", basis: "6-31g" })}
+    sync={{ ...designerProps.sync, edit: (kind, value) => edits.push([kind, value]) }} setValidation={(v) => answers.push(v)}
+    intents={{ ...designerProps.intents, validate: async (input) => { asked.push(input); } }} />);
+  await page.getByRole("button", { name: "Validate" }).click();
+  expect(asked).toMatchObject([{ parameters: { basis: { name: "6-31g" } } }]);
+  await page.getByLabelText("Basis", { exact: true }).selectOptions("sto-3g");
+  expect(edits).toMatchObject([["recipe", { value: { basis: "sto-3g", structureId: "s" } }]]);
+  expect(answers).toEqual([null]);
+});
+
+it("sends nothing for settings that read as no recipe, and shows what the server said", async () => {
+  const asked: unknown[] = [];
+  const view = render(<DesignerView {...designerProps} data={ready({ basis: "none", maxIterations: "x" })}
+    intents={{ validate: async (i) => { asked.push(i); }, submit: async (i) => { asked.push(i); } }} />);
+  await page.getByRole("button", { name: "Validate" }).click();
+  await page.getByRole("button", { name: "Run live" }).click({ force: true });
+  expect(asked).toEqual([]);
+  view.rerender(<DesignerView {...designerProps} validation={{ ok: true, issues: [] } as never} />);
+  await expect.element(page.getByText("The server accepts this recipe.")).toBeVisible();
+  view.rerender(<DesignerView {...designerProps} validation={{ ok: false, issues: [{ message: "No." }, { message: "Never." }] } as never} />);
+  await expect.element(page.getByText("The server refuses this recipe: No.; Never.")).toBeVisible();
+});
+
+it("takes the server's draft when the two differ", async () => {
+  const used: string[] = [];
+  const conflict = (recipe: object | null) => ({ ...designerProps.sync, useServer: () => used.push("server"),
+    state: { ...designerProps.sync.state, status: "conflict" as const, server: recipe === null ? null : { projectId: "p", rowVersion: 1, updatedAt: null, structure: null, recipe } } });
+  const view = render(<DesignerView {...designerProps} sync={conflict({ value: { basis: "6-31g" } }) as never} />);
+  await page.getByRole("button", { name: /server|theirs|other/i }).click();
+  await expect.element(page.getByLabelText("Basis", { exact: true })).toHaveValue("6-31g");
+  view.rerender(<DesignerView {...designerProps} sync={conflict(null) as never} />);
+  await page.getByRole("button", { name: /server|theirs|other/i }).click();
+  await expect.element(page.getByLabelText("Basis", { exact: true })).toHaveValue("sto-3g");
+  expect(used).toEqual(["server", "server"]);
+});
+
+it("shows what cannot be read, offers to try again and knows no basis without a quantum worker", async () => {
+  let reloads = 0;
+  const action = { ...designerProps.action, reload: () => { reloads += 1; } };
+  const error = { code: "unavailable" as const, status: 503, traceId: "tr", message: "m", recoverable: true, issues: [] };
+  const view = render(<DesignerView {...designerProps} action={action} data={{ state: "error", error }} />);
+  await page.getByRole("button", { name: /again|retry/i }).click();
+  view.rerender(<DesignerView {...designerProps} action={action} capabilities={undefined} capabilitiesError={error} />);
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  view.rerender(<DesignerView {...designerProps} capabilities={{ ...designerProps.capabilities!, editions: [] }} />);
+  await expect.element(page.getByRole("button", { name: "Run live" })).toHaveAttribute("aria-disabled", "true");
+  expect(reloads).toBe(1);
+});

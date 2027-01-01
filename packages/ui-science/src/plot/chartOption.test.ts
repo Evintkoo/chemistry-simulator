@@ -99,3 +99,26 @@ it("breaks a long title into lines on a narrow chart", () => {
   expect(long.textStyle.width).toBe(334);
   expect(long.extra).toBe(20);
 });
+
+it("gives error bars room when all values are equal, and offsets a third axis", () => {
+  const column = (id: string, unit: string, values: number[], ci95?: ([number, number] | null)[]) => ({ id, label: id, unit, values, ...(ci95 ? { ci95 } : {}) });
+  const x = { id: "x", label: "x", unit: "", values: [1] };
+  const room = (v: number) => buildChartOption({ x, y: [column("a", "u", [v], [[v, v]]), column("b", "u", [v])] }, opts).yAxis[0]!;
+  expect([room(5).min! < 5, room(5).max! > 5]).toEqual([true, true]);
+  expect([room(0).min! < 0, room(0).max! > 0]).toEqual([true, true]);
+  for (const high of [1, 2, 3, 4, 6, 8, 11, 14, 27, 60]) {
+    const axis = buildChartOption({ x, y: [column("a", "u", [0], [[0, high]])] }, opts).yAxis[0]!;
+    expect(axis.max!).toBeGreaterThanOrEqual(high);
+  }
+  const three = buildChartOption({ x, y: [column("a", "u", [1]), column("b", "v", [1]), column("c", "w", [1])] }, opts);
+  expect(three.yAxis.map((a) => "offset" in a)).toEqual([false, false, true]);
+});
+
+it("drops a long axis name, keeps an axis of nothing, and writes intervals without a unit", () => {
+  const x = { id: "x", label: "x", unit: "", values: [1] };
+  const long = { id: "a", label: "a quantity with a name far too long to run along the axis", unit: "", values: [1], ci95: [[0, 2]] as [number, number][] };
+  const look = { ...opts, title: "T", limitations: [], width: 100 };
+  expect(pngExport({ x, y: [long] }, look).option.yAxis[0]!.name).toBe("");
+  expect(pngExport({ x, y: [long] }, { ...look, hidden: new Set(["a"]) }).option.yAxis[0]!.name).toBe("");
+  expect(intervalSummary({ x, y: [long] })[0]).toContain("95% interval 0 to 2");
+});

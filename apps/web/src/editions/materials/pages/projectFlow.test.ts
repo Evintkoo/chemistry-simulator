@@ -14,3 +14,8 @@ it("reads the newest revision and the draft", () => {
   expect(flow([ok({ ...project, structures: [] })])).toEqual({ effect: { call: "getDraft", args: ["p"] } });
   expect(flow([ok({ ...project, structures: [] }), ok(projectDraft)])).toEqual({ done: { base: null, draft: projectDraft } });
 });
+
+it("stops when a later read fails", () => {
+  const error = { code: "not_found" as const, status: 404, traceId: "t", message: "gone", recoverable: false, issues: [] };
+  expect(structureFlow("p")([{ ok: true, value: projectDetail }, { ok: false, error }])).toEqual({ error });
+});

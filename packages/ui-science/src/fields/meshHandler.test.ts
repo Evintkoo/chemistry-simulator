@@ -30,3 +30,14 @@ describe("meshHandler", () => {
     expect(transfer).toHaveLength(6);
   });
 });
+
+it("posts the refusal of a field with no number, with nothing to transfer", () => {
+  const bad = field.slice();
+  bad[0] = Number.NaN;
+  for (const kind of ["isosurface", "signed"] as const) {
+    const posted: { message: unknown; transfer: unknown[] }[] = [];
+    createMeshHandler((message, transfer = []) => posted.push({ message, transfer }))(
+      { data: { id: 1, req: { kind, field: bad, grid, iso: 0.5 } } } as MessageEvent);
+    expect(posted).toEqual([{ message: { id: 1, result: { ok: false, error: "non_finite" } }, transfer: [] }]);
+  }
+});

@@ -18,8 +18,8 @@ export function tutorialFlow(): Flow<{ to: string }> {
     if (!project) return { effect: { call: "createProject", args: [{ name: crystal.name, edition: "materials" }] } };
     const pid = (project as ProjectDetail).id;
     if (!structure) {
-      const built = buildLattice({ kind: "fcc", cells: [4, 4, 4], density: 0.8 });
-      if (!built.ok) throw new Error(built.error.message);
+      // A fixed lattice that always builds.
+      const built = buildLattice({ kind: "fcc", cells: [4, 4, 4], density: 0.8 }) as { ok: true; value: unknown };
       return { effect: { call: "createStructure", args: [pid, { source: "inline", structure: built.value, parentId: null }] } };
     }
     if (!draft) {

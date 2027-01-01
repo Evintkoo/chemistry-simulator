@@ -40,3 +40,15 @@ it("posts nothing after an abort", async () => {
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(posted).toEqual([]);
 });
+
+it("answers http when a read cannot even start, and drops a result that was aborted", async () => {
+  const { posted, send, read } = await setup({ status: 200, headers: headers(1), bytes: counting(36).subarray(72, 216) });
+  send({ ...read, id: 5, artifact: null });
+  await expect.poll(() => posted.map((p) => [p.message.id, p.message.result.error])).toEqual([[5, "http"]]);
+  // Nothing to read resolves at once; the abort arrives before the reply is posted.
+  send({ ...read, id: 6, count: 0 });
+  send({ type: "abort", id: 6 });
+  send({ type: "abort", id: 99 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(posted).toHaveLength(1);
+});

@@ -28,3 +28,8 @@ it("gives the units of the columns", () => {
   expect([table.x, ...table.y].map((c) => c.unit)).toEqual(["", "ε", "ε/σ"]);
   expect(geometryTable({ ids: Uint32Array.from([7]), positions: Float64Array.from([1, 2, 3]) }).y.map((c) => c.values)).toEqual([[1], [2], [3]]);
 });
+
+it("asks for no rows of an artifact that has no shape", () => {
+  const ids = { ...named("ids.bsar"), shape: null };
+  expect(relaxFlow("a")([ok({ ...list, artifacts: [ids] })])).toEqual({ effect: { call: "rows", args: [ids, 0, 0] } });
+});

@@ -94,3 +94,10 @@ it("marks a cell whose run has too few blocks", () => {
   const summaries = new Map([["a", { potential_mean: { value: -5, units: "epsilon" }, potential_blocks: { value: 1, units: "1" } }]]);
   expect(sweepCells(study as never, summaries as never, "potential_mean")[0]).toMatchObject({ settling: true });
 });
+
+it("stops when the study is refused, and takes no summary from a failed list", () => {
+  const error = { code: "queue_full" as const, status: 429, traceId: "t", message: "full", recoverable: true, issues: [] };
+  const spec = { kind: "sweep" as const, temperatures: [1], densities: [0.8], seeds: [1] };
+  expect(studyFlow("p", md(), spec, "key")([ok(recipeRevision), { ok: false, error }])).toEqual({ error });
+  expect(summariesFlow(["a"])([{ ok: false, error }])).toEqual({ error });
+});

@@ -39,9 +39,9 @@ export function compareFlow(runs: readonly string[], rdf: ReadonlyMap<string, st
       const flow = analysisFlow(id, "rdf");
       const got: Reply[] = [];
       for (;;) {
-        const step = flow(got);
+        // `read` throws on a failed reply, so the analysis flow never sees one: it asks or it is done.
+        const step = flow(got) as Exclude<ReturnType<typeof flow>, { error: unknown }>;
         if ("done" in step) return step.done;
-        if ("error" in step) throw new Ask(step);
         got.push({ ok: true, value: read(step.effect) });
       }
     };

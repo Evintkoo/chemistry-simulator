@@ -33,3 +33,9 @@ it("ignores the rdf of an unticked run and an analysis of another run, and stops
   expect(done.done.rdf.size).toBe(0);
   expect(flow([{ ok: false, error }])).toEqual({ error });
 });
+
+it("does not hide a fault of its own as a failed read", () => {
+  const thermo = { ...artifactListMd.artifacts.find((a) => a.name === "thermo.bsar")!, shape: [1, 5] };
+  const broken = { ...artifactListMd, artifacts: [thermo], manifest: null };
+  expect(() => compareFlow(["a"], new Map())([ok(attemptSucceeded), ok(broken), ok(new Float64Array(5))])).toThrow(TypeError);
+});

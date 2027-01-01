@@ -39,4 +39,3 @@ export function easeRange(shown: Range | null, next: Range, amount = 0.15): Rang
   return [shown[0] + (next[0] - shown[0]) * amount, shown[1] + (next[1] - shown[1]) * amount];
 }
 
-export const gradientCss = () => `linear-gradient(to right, ${STOPS.join(", ")})`;

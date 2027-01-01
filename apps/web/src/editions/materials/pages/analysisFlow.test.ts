@@ -44,3 +44,9 @@ it("reads the rows of the analysis artifact", () => {
   expect(done.done.table.y.map((c) => c.id)).toEqual(["g"]);
   expect(analysisFlow("a1", "msd")([ok(list)])).toEqual({ done: { table: null, list } });
 });
+
+it("counts no frames when the run stored no positions", () => {
+  const bare = { ...source, artifacts: [] } as ArtifactListResponse;
+  const second = computeFlow(attemptSucceeded, bare, "msd", "k")([ok(project)]) as unknown as { effect: { args: [string, { parameters: { definition: unknown } }] } };
+  expect(second.effect.args[1].parameters.definition).toEqual({ kind: "msd", max_lag_frames: 0 });
+});

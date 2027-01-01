@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { type ArtifactInfo, MAX_ARTIFACT_CHUNK_BYTES as API_CHUNK_BYTES } from "../../../contracts/src/api.ts";
-import { interpretRowResponse, MAX_ARTIFACT_CHUNK_BYTES, planRows, readRows, rowBytes, type RowSource } from "./rows.ts";
+import { httpRowSource, interpretRowResponse, MAX_ARTIFACT_CHUNK_BYTES, planRows, readRows, rowBytes, type RowSource } from "./rows.ts";
 import { artifact, counting } from "./testdata/artifact.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "bsar-"));
@@ -120,4 +120,13 @@ describe("rows", () => {
     expect(answer(500, {}, problem)).toEqual({ ok: false, error: "integrity" });
     expect(answer(500, {}, new TextEncoder().encode("{}"))).toEqual({ ok: false, error: "http" });
   });
+});
+
+it("plans a read of rows that hold nothing, and reads without an abort signal", async () => {
+  expect(planRows(of("f64", [3, 0]), 0, 3)).toEqual({ ok: true, value: [{ offset: 0, count: 3 }] });
+  expect(planRows(of("f64", [3, 0]), 0, 0)).toEqual({ ok: true, value: [] });
+  expect(rowBytes(of("f64", [-1]))).toEqual({ ok: false, error: "shape" });
+  const a = of("f64", [1]);
+  const source = httpRowSource("http://127.0.0.1:1", a, fetch);
+  expect(await source(0, 1)).toEqual({ ok: false, error: "http" });
 });

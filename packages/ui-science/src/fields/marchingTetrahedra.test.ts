@@ -104,3 +104,15 @@ it("refuses bad input and too many triangles", () => {
   expect(isosurface(field.map((v, i) => (i === 5 ? Number.NaN : v)), g, ISO)).toEqual({ ok: false, error: "non_finite" });
   expect(isosurface(field.subarray(1), g, ISO)).toEqual({ ok: false, error: "shape" });
 });
+
+it("refuses either lobe that has more triangles than allowed", () => {
+  const inside = new Float64Array(27);
+  inside[13] = 1;
+  const grid = cube(3);
+  expect(signedLobes(inside, grid, 0.5, 1)).toEqual(isosurface(inside, grid, 0.5, 1));
+  expect(signedLobes(inside.map((v) => -v), grid, 0.5, 1)).toEqual(isosurface(inside, grid, 0.5, 1));
+  expect(signedLobes(inside, grid, 0.5, 1).ok).toBe(false);
+  // Values at the level itself give triangles without area, whose corners have no direction.
+  const flat = isosurface(inside, grid, 1);
+  expect(flat.ok && flat.value.normals.every(Number.isFinite)).toBe(true);
+});

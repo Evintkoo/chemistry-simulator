@@ -55,3 +55,8 @@ it("names nothing for a curve of a run that is not compared", () => {
   const model = compareModel(comparison, new Map([["elsewhere", curve("step", [1, 1])]]), new Map(), ["A", "B"]);
   expect(model.thermo.flatMap((t) => t.table.y.map((c) => c.label)).join()).not.toContain("run A");
 });
+
+it("draws a run that has no name", () => {
+  const model = compareModel(comparison, new Map(), analyses(rdf([1], [1]), rdf([2], [1])), []);
+  expect(model.rdf.kind === "ready" && model.rdf.tables.map((t) => t.title)).toEqual(["g(r), run ", "g(r), run "]);
+});

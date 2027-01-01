@@ -99,3 +99,7 @@ it("renders what the features register, and says what an empty set lacks", async
     await expect.element(page.getByText(text, { exact: true })).toBeVisible();
   }
 });
+
+it("refuses two features for one slot", () => {
+  expect(() => compose(probe("a", { referencePage: Probe }), probe("b", { referencePage: Probe }))).toThrow("duplicate referencePage");
+});

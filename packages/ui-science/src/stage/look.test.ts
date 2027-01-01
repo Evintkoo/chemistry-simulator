@@ -28,3 +28,7 @@ describe("look", () => {
     expect(off(onScreen(albedoFor(color, m), m), color)).toBeLessThanOrEqual(16);
   });
 });
+
+it("makes metals look like metal", () => {
+  expect(material(13)).toEqual({ roughness: 0.4, metalness: 0.45 });
+});

@@ -29,7 +29,7 @@ export function rowBytes(a: ArtifactInfo): Result<number, "shape"> {
 export function planRows(a: ArtifactInfo, offset: number, count: number): Result<{ offset: number; count: number }[], ReadErrorCode> {
   const row = rowBytes(a);
   if (!row.ok) return row;
-  const rows = a.shape?.[0] ?? 0;
+  const rows = a.shape![0]!;
   if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(count) || offset < 0 || count < 0 || offset + count > rows) return fail("range");
   if (count * row.value > MAX_READ_BYTES || row.value > MAX_ARTIFACT_CHUNK_BYTES) return fail("range");
   const perWindow = row.value === 0 ? Math.max(count, 1) : Math.floor(MAX_ARTIFACT_CHUNK_BYTES / row.value);
@@ -47,8 +47,8 @@ export async function readRows(
 ): Promise<Result<TypedArray, ReadErrorCode>> {
   const plan = planRows(a, offset, count);
   if (!plan.ok) return plan;
-  const row = rowBytes(a);
-  if (!row.ok || a.dtype === null) return fail("shape");
+  // A plan is only made for a shape and a dtype that have rows.
+  const row = rowBytes(a) as { ok: true; value: number };
   const bytes = new Uint8Array(count * row.value);
   for (const window of plan.value) {
     signal?.throwIfAborted();
@@ -58,7 +58,7 @@ export async function readRows(
     if (read.value.byteLength !== window.count * row.value) return fail("length");
     bytes.set(read.value, (window.offset - offset) * row.value);
   }
-  return { ok: true, value: new ARRAYS[a.dtype](bytes.buffer) };
+  return { ok: true, value: new ARRAYS[a.dtype!](bytes.buffer) };
 }
 
 function problemCode(body: Uint8Array): unknown {

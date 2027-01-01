@@ -101,3 +101,12 @@ it("reads a density frame without its array, and a structure whose cell is not a
   expect(skew.box).toBeNull();
   expect(toModel({ kind: "frame", frame: { header: { ...header, kind: "atoms" }, arrays: {} } }).count).toBe(0);
 });
+
+it("keeps a size where atoms lie on each other, and reads a molecule given in angstrom", () => {
+  const atom = (id: number) => ({ id, species: "Ar", colorIndex: 0, radius: 0.5, position: [1, 1, 1] as [number, number, number] });
+  const stacked = toModel({ kind: "structure", unit: "sigma", cell: [[4, 0, 0], [0, 4, 0], [0, 0, 4]], atoms: [atom(1), atom(2)] });
+  expect(stacked.fill).toBe(1);
+  const angstrom = toModel({ kind: "molecule", unit: "angstrom", atoms: [{ z: 1, position: [0, 0, 0] }] });
+  const bohr = toModel({ kind: "molecule", unit: "bohr", atoms: [{ z: 1, position: [0, 0, 0] }] });
+  expect(bohr.radius[0]!).toBeGreaterThan(angstrom.radius[0]!);
+});

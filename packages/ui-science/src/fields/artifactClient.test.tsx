@@ -68,3 +68,14 @@ it("rejects what is pending on dispose", async () => {
   client.dispose();
   await expect(pending).rejects.toThrow("disposed");
 });
+
+it("ignores a reply nobody waits for, refuses an aborted or disposed call, and fails when its worker does", async () => {
+  const broken = new Worker("/no-such-worker.js", { type: "module" });
+  const client = createArtifactClient(broken, () => {});
+  clients.push(client);
+  broken.dispatchEvent(new MessageEvent("message", { data: { id: 99, result: { ok: true } } }));
+  await expect(client.rows(artifact(), 0, 1, AbortSignal.abort(new Error("stopped")))).rejects.toThrow("stopped");
+  await expect(client.rows(artifact(), 0, 1, signal())).rejects.toThrow("artifact worker failed");
+  client.dispose();
+  await expect(client.rows(artifact(), 0, 1, signal())).rejects.toThrow("artifact client disposed");
+});

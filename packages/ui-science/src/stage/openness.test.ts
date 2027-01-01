@@ -17,3 +17,13 @@ it("leaves a lone atom open and darkens the middle of a crowd", () => {
   // The light of an atom on a face comes from outside.
   expect(out[at(0, 4, 4)]).toBeLessThan(-0.15);
 });
+
+it("does nothing for no atoms, and closes an atom buried in a giant one", () => {
+  const none = new Float32Array(0);
+  openness(none, none, none);
+  const radius = new Float32Array(2000).fill(0.01);
+  radius[0] = 50;
+  const out = new Float32Array(8000);
+  openness(new Float32Array(6000), radius, out);
+  expect(out.every(Number.isFinite)).toBe(true);
+});

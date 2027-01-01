@@ -58,3 +58,16 @@ it("draws nothing without a model or a size, and moves its camera", async () => 
   view.dispose();
   canvas.remove();
 });
+
+it("measures straight through the box when asked to, and says when the canvas gives no picture", async () => {
+  const canvas = document.createElement("canvas");
+  const view = new FlatView(canvas);
+  view.setSize(200, 100, 1);
+  const atom = (id: number, x: number) => ({ id, species: "Ar", colorIndex: 0, radius: 0.4, position: [x, 1, 1] as [number, number, number] });
+  view.setModel(toModel({ kind: "structure", unit: "sigma", cell: [[4, 0, 0], [0, 4, 0], [0, 0, 4]], atoms: [atom(1, 0.2), atom(2, 3.8)], minimumImage: false }), "species");
+  view.mark([0, 1], [0, 1]);
+  view.draw();
+  view.setSize(100_000, 100_000, 1);
+  await expect(view.capture()).rejects.toThrow("capture failed");
+  view.dispose();
+});

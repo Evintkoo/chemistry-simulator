@@ -35,3 +35,14 @@ it("refines a grid without moving the given points", () => {
 it("names each surface with its unit", () => {
   expect(surfaceLevels(false, null)[0]?.label).toBe("Electron density 0.02 per bohr³");
 });
+
+it("turns the normals of the negative lobe, and leaves them where the field is level", () => {
+  const grid = cube(8);
+  const field = sample(grid, gaussian);
+  const result = isosurface(field, grid, 0.5);
+  if (!result.ok) throw new Error(result.error);
+  const out = gradientNormals(result.value, field, grid, false).normals;
+  const inward = gradientNormals(result.value, field, grid, true).normals;
+  expect(inward[0]).toBeCloseTo(-out[0]!, 6);
+  expect(gradientNormals(result.value, new Float64Array(512), grid, false).normals).toEqual(result.value.normals);
+});

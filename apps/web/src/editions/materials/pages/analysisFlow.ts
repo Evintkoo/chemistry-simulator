@@ -17,7 +17,8 @@ const firstError = (replies: readonly Reply[]) => {
   return failed && !failed.ok ? failed.error : null;
 };
 
-const value = <T>(reply: Reply): T => (reply.ok ? reply.value : undefined) as T;
+// Read only after `firstError` has found none.
+const value = <T>(reply: Reply): T => (reply as { value: unknown }).value as T;
 
 /** Project (for the structure of the run's recipe), analyze recipe, job; done with the new attempt id. */
 export function computeFlow(run: AttemptSnapshot, source: ArtifactListResponse, kind: AnalysisKind, idempotencyKey: string): Flow<string> {

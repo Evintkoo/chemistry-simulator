@@ -42,3 +42,11 @@ it("rejects what is pending on dispose", async () => {
   client.dispose();
   await expect(pending).rejects.toThrow("disposed");
 });
+
+it("refuses an aborted or disposed call, and fails when its worker does", async () => {
+  client = createMeshClient(new Worker("/no-such-worker.js", { type: "module" }));
+  await expect(client.mesh(request, AbortSignal.abort(new Error("stopped")))).rejects.toThrow("stopped");
+  await expect(client.mesh(request, signal())).rejects.toThrow("mesh worker failed");
+  client.dispose();
+  await expect(client.mesh(request, signal())).rejects.toThrow("mesh client disposed");
+});

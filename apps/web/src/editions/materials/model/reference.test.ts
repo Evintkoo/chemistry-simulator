@@ -14,3 +14,7 @@ it("gives nothing for no rows and keeps a not_run status", () => {
   expect(referenceEntries([], "materials", "sha256:a")).toEqual([]);
   expect(referenceEntries([row("M-G05", "sha256:a", "not_run")], "materials", "sha256:a")[0]?.status).toBe("not_run");
 });
+
+it("keeps only the quantum rows for the other edition", () => {
+  expect(referenceEntries([row("M-G05", "a"), row("Q-G01", "a")], "quantum", "a").map((e) => e.gate)).toEqual(["Q-G01"]);
+});

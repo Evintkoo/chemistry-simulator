@@ -14,7 +14,7 @@ export function parseLattice(r: LatticeRaw): Result<Parameters<typeof buildLatti
   const spec = { kind: r.kind, cells: r.cells.map(toNumber) as [number, number, number], density: toNumber(r.density) };
   // The builder owns the rules, so the form and the wizard cannot differ.
   const built = buildLattice(spec);
-  return built.ok ? ok(spec) : err(built.error.issues ?? []);
+  return built.ok ? ok(spec) : err(built.error.issues!);
 }
 
 export function removeAtom(s: MaterialsStructure, id: number, parentSha256: string): MaterialsStructure {

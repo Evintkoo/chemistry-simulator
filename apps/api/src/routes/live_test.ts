@@ -12,6 +12,7 @@ import {
 import { startApi } from "../../../../tests/backend/helpers/api.ts";
 import { makeWorld, type World } from "../../../../tests/backend/helpers/world.ts";
 import { jobs } from "./jobs.ts";
+import { createApp } from "../app.ts";
 import { live, message } from "./live.ts";
 
 /** A whole frame of two atoms, written by hand from L2. */
@@ -278,3 +279,72 @@ Deno.test("a queued attempt says what it waits for, the paused run first", () =>
     assert.equal(list.items[0].attempt.waitingFor.attemptId, paused.id);
     assert.equal((await get(older.id)).waitingFor, undefined);
   }));
+
+const deps = (world: World, shutdown?: AbortSignal) => ({
+  sql: world.sql,
+  config: world.config,
+  log: world.log,
+  liveHeartbeatMs: 50,
+  shutdown,
+});
+
+/** Without a socket, so that a cancel or a server stop reaches the stream at once. */
+const streamOf = async (app: ReturnType<typeof createApp>, world: World, id: string) => {
+  const host = `localhost:${world.config.port}`;
+  const response = await app.fetch(new Request(`http://${host}/api/v1/attempts/${id}/live`, { headers: { host } }));
+  assert.equal(response.status, 200);
+  return response.body!.getReader();
+};
+
+async function drain(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+  while (!(await reader.read()).done);
+}
+
+Deno.test("a stream closes, is left or breaks the same way with and without a server stop to listen for", async () => {
+  const world = await makeWorld(import.meta.url);
+  try {
+    await Deno.mkdir(liveDir(world.dataDir), { recursive: true });
+    for (const shutdown of [undefined, new AbortController().signal]) {
+      const app = createApp(deps(world, shutdown), [live]);
+      const done = await attempt(world, "succeeded");
+      await drain(await streamOf(app, world, done.id));
+
+      const left = await attempt(world, "running");
+      const reader = await streamOf(app, world, left.id);
+      await reader.read();
+      await reader.cancel();
+
+      // A frame that cannot be read: the stream breaks, it does not end.
+      const broken = await attempt(world, "running");
+      await Deno.mkdir(liveFramePath(world.dataDir, broken.id));
+      await assert.rejects(drain(await streamOf(app, world, broken.id)));
+
+      // The project goes to the bin while it is watched.
+      const binned = await attempt(world, "running");
+      const watching = await streamOf(app, world, binned.id);
+      await watching.read();
+      await world.sql`update app.projects set deleted_at = clock_timestamp(), purge_at = clock_timestamp() where id = ${binned.projectId}`;
+      await assert.rejects(drain(watching), /not found/);
+    }
+  } finally {
+    await world.close();
+  }
+});
+
+Deno.test("a server stop after the reader left is nothing new, and a watched file that cannot be written is let be", async () => {
+  const world = await makeWorld(import.meta.url);
+  try {
+    // A file where the folder belongs.
+    await Deno.writeTextFile(liveDir(world.dataDir), "");
+    const stop = new AbortController();
+    const app = createApp(deps(world, stop.signal), [live]);
+    const { id } = await attempt(world, "running");
+    const reader = await streamOf(app, world, id);
+    assert.equal((await reader.read()).done, false);
+    stop.abort();
+    await assert.rejects(drain(reader), /stopping/);
+    await reader.cancel().catch(() => {});
+  } finally {
+    await world.close();
+  }
+});

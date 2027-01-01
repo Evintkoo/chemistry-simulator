@@ -91,9 +91,8 @@ export function multipartParts(body: Uint8Array<ArrayBuffer>, contentType: strin
   const parts = new Map<string, Part>();
   let at = view.indexOf(delimiter);
   if (at !== 0) bad();
-  for (let count = 0;; count++) {
-    at += delimiter.length;
-    if (view.toString("latin1", at, at + 2) === "--") return parts;
+  // Every turn starts at a delimiter; the closing one, followed by `--`, ends the form.
+  for (let count = 0; view.toString("latin1", at += delimiter.length, at + 2) !== "--"; count++) {
     const headersEnd = view.indexOf("\r\n\r\n", at);
     if (count >= MAX_PARTS || headersEnd < 0 || headersEnd - at > 4096) bad();
     const headers = view.toString("utf8", at, headersEnd);
@@ -105,6 +104,7 @@ export function multipartParts(body: Uint8Array<ArrayBuffer>, contentType: strin
     if (!parts.has(name)) parts.set(name, { filename, bytes: body.subarray(headersEnd + 4, end) });
     at = end + 2;
   }
+  return parts;
 }
 
 /** Refused because other large bodies are being read; the client may try again. */

@@ -189,3 +189,22 @@ Deno.test("a job that is not there has no latest attempt, and a live folder that
     await world.close();
   }
 });
+
+Deno.test("an edition no engine is registered for has nothing to be unverified", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [jobs]);
+  try {
+    await world.writeEngines(world.engines.filter((e) => e.edition === "materials"));
+    const { projectId, recipeId } = await world.seedProbeRecipe({ edition: "quantum", action: "scf" });
+    const response = await api.request(`/api/v1/projects/${projectId}/jobs`, {
+      method: "POST",
+      key: crypto.randomUUID(),
+      json: { recipeId },
+    });
+    assert.equal(response.status, 202);
+    await response.body?.cancel();
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});

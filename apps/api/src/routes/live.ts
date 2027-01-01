@@ -104,10 +104,10 @@ export const live: Mount = (app, deps: Deps) => {
     if (streams >= MAX_STREAMS) refuse("queue_full", "too many live views are open; close one and try again");
     streams++;
     let stopped = false;
+    // Gives the place back once, however often the stream is ended.
     const release = () => {
-      if (stopped) return;
+      streams -= Number(!stopped);
       stopped = true;
-      streams--;
     };
     let seq: number | null = null;
     let told = "";
@@ -165,7 +165,8 @@ export const live: Mount = (app, deps: Deps) => {
     };
 
     // A stream that stops before the end message must look lost, not finished: it is broken, never closed.
-    let abort = () => {};
+    // Set by `start`, which runs while the stream is made.
+    let abort!: () => void;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         abort = () => {

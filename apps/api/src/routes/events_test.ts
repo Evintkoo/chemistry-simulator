@@ -160,3 +160,17 @@ Deno.test("the live mark of the queued event is not part of the stream", async (
     await world.close();
   }
 });
+
+Deno.test("a reader that leaves before the stream has waited once is let go", async () => {
+  const world = await makeWorld(import.meta.url);
+  const app = createApp({ sql: world.sql, config: world.config, log: world.log, ssePollMs: 20 }, [events]);
+  try {
+    const { id } = await attempt(world, 0, "queued");
+    const host = `localhost:${world.config.port}`;
+    const response = await app.fetch(new Request(`http://${host}/api/v1/attempts/${id}/events`, { headers: { host } }));
+    await response.body!.cancel();
+    assertEvent(world.lines, "sse_close", { reason: "client" });
+  } finally {
+    await world.close();
+  }
+});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { lockStoreShared, placeFile, type Sql } from "@bstudio/server-kit";
 import { startApi } from "../../../tests/backend/helpers/api.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
-import { capabilityRoutes, loadReferences, parseDf, readEngines } from "./capabilities.ts";
+import { capabilityRoutes, diskFreeBytes, loadReferences, parseDf, readEngines } from "./capabilities.ts";
 
 Deno.test("parseDf reads the available column", () => {
   const df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 482797652 388000000 12345 97% /System Volumes\n";
@@ -104,4 +104,8 @@ Deno.test("a current engine shows what was measured; unreadable files are errors
     await api.stop();
     await world.close();
   }
+});
+
+Deno.test("a df that says nothing is an error, not a free disk of zero", async () => {
+  await assert.rejects(diskFreeBytes("/nowhere/at/all"), /df failed/);
 });

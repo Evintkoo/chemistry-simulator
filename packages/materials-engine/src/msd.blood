@@ -92,9 +92,11 @@ pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_
 
     let parts: Vec<f64> = Vec.new<f64>()
     let width = segment * n * 3
+    // The segments do not poll: a cancel would leave a curve short of the lags fitted below. Together
+    // they cost less than the curve above, and the caller asks for a cancel again afterwards.
+    let unpolled = core.cancel.Poll.never()
     for s in 0..5 {
-        // A cancel from here on leaves a curve half done; the caller asks again and drops the fit.
-        curve(unwrapped[s * width..(s + 1) * width], segment, n, m_hi, mut msd, mut cancel)
+        curve(unwrapped[s * width..(s + 1) * width], segment, n, m_hi, mut msd, mut unpolled)
         parts.push(slope(times, msd[m_lo..m_hi + 1]) / 6.0)
     }
     let stderr = std.f64.sqrt(core.stats.variance(parts) / 5.0)

@@ -37,4 +37,9 @@ test "benchmark_rejects_bad_sizes" {
     assert small is .Err(.InvalidCell { .. })
     let none = try mat.bench.report(256, 0)
     assert none is .Err(.InvalidShape { .. })
+    // A count the samples could not be kept for, and one the warmup would overflow.
+    for huge in [1_000_001u64, std.u64.MAX] {
+        let many = try mat.bench.report(256, huge)
+        assert many is .Err(.BudgetExceeded { .. })
+    }
 }

@@ -9,6 +9,8 @@ priv const TEMPERATURE: f64 = 1.2
 priv const WARMUP: u64 = 3
 // Direct evaluation is quadratic, so it stops here.
 priv const DIRECT_MAX: u64 = 4000
+// One sample of each timing is kept per repeat.
+priv const MAX_REPEATS: u64 = 1000000
 
 @derive(std.Json)
 priv struct Samples {
@@ -97,6 +99,7 @@ priv fn measure(mut r: Run, s: mat.structure.Structure, lj: mat.lj.Lj, keep: boo
 /// (`verlet`, and `direct` up to 4000 atoms). `atoms` must be an FCC count 4 k^3.
 pub fn report(atoms: u64, repeats: u64) -> str fails { core.errors.SimError } {
     if repeats == 0 { fail core.errors.SimError.InvalidShape { at: "repeats" } }
+    if repeats > MAX_REPEATS { fail core.errors.SimError.BudgetExceeded { need: repeats, limit: MAX_REPEATS } }
     if atoms > mat.structure.MAX_ATOMS {
         fail core.errors.SimError.BudgetExceeded { need: atoms, limit: mat.structure.MAX_ATOMS }
     }

@@ -48,37 +48,46 @@ requirements:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
 - id: P04.FR-404
   status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
 - id: P04.FR-405
   status: has_test
   tests:
   - only one holder of the scheduler lock
   - killing the lock backend is reported as scheduler_lock_lost within 3 s
+  - a question answered, or lost, after the watch was stopped changes nothing
   - freeMib subtracts the live budgets and never goes below zero
   - recovery ends each live state and writes one terminal event
   - claims are FIFO and never return one attempt twice
   - a head that does not fit blocks; one larger than the machine fails
   - a deleted project's head and an unregistered edition are passed over
   - 200 cancels racing a claim end cancelled or flagged; start honours the flag
+  - with only the quantum engine registered its runs are claimed with its version
   - parseMemoryMax reads a number of bytes; max is no limit
   - 'linux: engines.json has every field of each worker'
   - 'linux: a missing, hanging or garbage worker stops start-up'
+  - the memory limit file may be absent; one that cannot be read is an error
+  - a workers file that is not given or names no edition of ours stops start-up
+  - 'linux: an edition listed twice, a reply that is no capabilities and an unusable work folder'
 - id: P04.FR-406
   status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
 - id: P04.FR-407
   status: has_test
   tests:
   - untouched output verifies
   - each single edit is refused
+  - an output folder that cannot be looked into is an error of the host, not a verdict on the worker
   - a succeeded run stores every file under its digest, once
   - what is kept depends on the state
   - a manifest that says partial is stored as partial everywhere
@@ -97,6 +106,7 @@ requirements:
   - exactly the unreferenced objects, temporary files and old imports go
   - a writer holding the store makes the round skip
   - sweeping through 200 commits loses no referenced file
+  - a file that is gone when its turn comes is passed over; any other failure is not
 - id: P04.FR-408
   status: has_test
   tests:
@@ -128,6 +138,7 @@ requirements:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
 - id: P04.NFR-401
   status: has_test
   tests:
@@ -275,6 +286,7 @@ requirements:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
   - a succeeded run stores every file under its digest, once
   - what is kept depends on the state
   - a manifest that says partial is stored as partial everywhere
@@ -294,6 +306,7 @@ requirements:
   - events replay without loss, resync and close
   - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
   - the live mark of the queued event is not part of the stream
+  - a reader that leaves before the stream has waited once is let go
 - id: P04.H2
   status: has_test
   tests:
@@ -339,6 +352,7 @@ requirements:
   tests:
   - untouched output verifies
   - each single edit is refused
+  - an output folder that cannot be looked into is an error of the host, not a verdict on the worker
   - a succeeded run stores every file under its digest, once
   - what is kept depends on the state
   - a manifest that says partial is stored as partial everywhere
@@ -357,6 +371,7 @@ requirements:
   - exactly the unreferenced objects, temporary files and old imports go
   - a writer holding the store makes the round skip
   - sweeping through 200 commits loses no referenced file
+  - a file that is gone when its turn comes is passed over; any other failure is not
 - id: P04.H4
   status: has_test
   tests:
@@ -377,16 +392,19 @@ requirements:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
   - planReplay
   - events replay without loss, resync and close
   - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
   - the live mark of the queued event is not part of the stream
+  - a reader that leaves before the stream has waited once is let go
   - seq has no gap under concurrency and nothing is written after a state change
 - id: P04.H6
   status: has_test
   tests:
   - untouched output verifies
   - each single edit is refused
+  - an output folder that cannot be looked into is an error of the host, not a verdict on the worker
   - a succeeded run stores every file under its digest, once
   - what is kept depends on the state
   - a manifest that says partial is stored as partial everywhere
@@ -405,16 +423,19 @@ requirements:
   - exactly the unreferenced objects, temporary files and old imports go
   - a writer holding the store makes the round skip
   - sweeping through 200 commits loses no referenced file
+  - a file that is gone when its turn comes is passed over; any other failure is not
 - id: P04.H7
   status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - an edition no engine is registered for has nothing to be unverified
   - planReplay
   - events replay without loss, resync and close
   - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
   - the live mark of the queued event is not part of the stream
+  - a reader that leaves before the stream has waited once is let go
   - seq has no gap under concurrency and nothing is written after a state change
   - one run purges every due project, expires exports and then sweeps their files
   - 'every route: foreign origin changes nothing, a deleted project is gone'
@@ -529,15 +550,20 @@ requirements:
   tests:
   - only one holder of the scheduler lock
   - killing the lock backend is reported as scheduler_lock_lost within 3 s
+  - a question answered, or lost, after the watch was stopped changes nothing
   - freeMib subtracts the live budgets and never goes below zero
   - recovery ends each live state and writes one terminal event
   - claims are FIFO and never return one attempt twice
   - a head that does not fit blocks; one larger than the machine fails
   - a deleted project's head and an unregistered edition are passed over
   - 200 cancels racing a claim end cancelled or flagged; start honours the flag
+  - with only the quantum engine registered its runs are claimed with its version
   - parseMemoryMax reads a number of bytes; max is no limit
   - 'linux: engines.json has every field of each worker'
   - 'linux: a missing, hanging or garbage worker stops start-up'
+  - the memory limit file may be absent; one that cannot be read is an error
+  - a workers file that is not given or names no edition of ours stops start-up
+  - 'linux: an edition listed twice, a reply that is no capabilities and an unusable work folder'
 - id: P04.F5
   status: has_test
   tests:
@@ -561,6 +587,7 @@ requirements:
   tests:
   - untouched output verifies
   - each single edit is refused
+  - an output folder that cannot be looked into is an error of the host, not a verdict on the worker
   - a succeeded run stores every file under its digest, once
   - what is kept depends on the state
   - a manifest that says partial is stored as partial everywhere
@@ -579,6 +606,7 @@ requirements:
   - exactly the unreferenced objects, temporary files and old imports go
   - a writer holding the store makes the round skip
   - sweeping through 200 commits loses no referenced file
+  - a file that is gone when its turn comes is passed over; any other failure is not
 - id: P04.F8
   status: has_test
   tests:

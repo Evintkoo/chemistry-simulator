@@ -532,13 +532,15 @@ requirements:
   - test_default_mode_allows_uncovered
   - test_duplicate_id_fails
   - test_both_statuses_fail_release
-  - test_prefix_name_is_not_found
+  - test_a_part_of_a_title_is_not_a_test
+  - test_a_word_of_a_title_is_not_a_test_id
+  - test_a_fixture_string_proves_nothing_in_a_hand_edited_row
   - test_name_in_non_test_file_fails
   - test_documents_and_entries_without_their_form_are_reported
   - test_the_script_passes_on_an_empty_tree
   - test_waived_superseded_and_missing_need_their_reason
   - test_proven_by_evidence_needs_the_file
-  - test_release_refuses_an_unproven_row_and_an_unlisted_plan_row
+  - test_release_refuses_an_unsettled_row_and_an_unlisted_plan_row
 - id: P01.F8
   status: has_test
   tests:

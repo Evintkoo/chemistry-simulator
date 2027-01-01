@@ -231,6 +231,8 @@ pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig
             if a.name == "coefficients" && a.shape.len() == 2 { cols = a.shape[1] }
         }
         let data = input_array(scf_dir, m, "coefficients", [n, cols])?
+        // No preflight bounds n here; `Matrix.new` inside `qc.oneint.overlap` above has refused more
+        // than 64, and `input_array` has checked the stored shape.
         let coefficients = core.matrix.Matrix.zeros(n, cols)
         coefficients.data = move data
         qc.grid.orbital(aos, coefficients, orbital_index, grid, mut ctx)?

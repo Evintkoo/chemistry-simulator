@@ -30,7 +30,8 @@ pub fn Matrix.new(rows: u64, cols: u64, max_len: u64) -> Matrix fails { core.err
 
 /// A zero matrix whose size is already bounded, so there is nothing to refuse.
 /// Precondition: a memory preflight that ran before bounds `rows` and `cols`, or the caller already
-/// holds an input of at least this many elements. It is no substitute for `Matrix.new`, which checks
+/// holds an input of at least this many elements, or `Matrix.new` has accepted the same size earlier
+/// on the same path. It is no substitute for `Matrix.new`, which checks
 /// the budget. A size beyond u64 traps.
 pub fn Matrix.zeros(rows: u64, cols: u64) -> Matrix {
     Matrix { rows, cols, data: Vec.filled<f64>(rows * cols, 0.0) }

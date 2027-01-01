@@ -12,8 +12,7 @@ async function press(locator: Locator): Promise<void> {
   await locator.press("Enter");
 }
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-// Without WebGL the viewer shows a read-only table of its own above the editor's.
-const row = (page: Page, id: number) => page.locator(`tr[data-id="${id}"]`).last();
+const row = (page: Page, id: number) => page.locator(`tr[data-id="${id}"]`);
 
 async function open(page: Page, projectId: string): Promise<void> {
   await page.goto(`/quantum/projects/${projectId}/structure`);

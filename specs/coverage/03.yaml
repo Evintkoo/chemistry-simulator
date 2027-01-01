@@ -15,7 +15,7 @@ exclusions:
       The term for j >= 2 is for d functions and higher. The basis builder refuses any momentum
       above p.
   - path: apps/bqchem-cli/src/cli.blood
-    lines: [243, 277]
+    lines: [246, 280]
     kind: unreachable
     reason: The CLI polls a cancel source that never cancels, so `Cancelled` cannot be raised.
   - path: packages/quantum-engine/src/basis.blood
@@ -26,32 +26,34 @@ exclusions:
       the test pinned_digest_matches and every run with a pinned name parse it: it cannot fail for
       one input and pass for another.
   - path: packages/quantum-engine/src/orth.blood
-    lines: 43
+    lines: 47
     kind: unreachable
     reason: >
-      C = X e.vectors, after F X and X^T (F X) were formed on lines 41 and 42. Both prove that F has
+      C = X e.vectors, after F X and X^T (F X) were formed on lines 45 and 46. Both prove that F has
       at least as many rows as X and that their sizes fit an AO matrix, so the shapes multiply and C
       is no larger than F X.
   - path: packages/quantum-engine/src/scf.blood
-    lines: [201, 220, 232]
+    lines: [175, 201, 215, 220, 232, 233]
     kind: unreachable
     reason: >
-      finite_check of an iteration's values. `verify` accepts only the pinned exponents, Z is at
-      most 10, there are at most 64 functions and atoms are 0.1 bohr apart or more, so integrals,
-      orbitals, density, Fock matrix and energy stay hundreds of powers of ten inside f64.
-      Coordinates large enough to overflow an integral are refused by the guess solve before the
-      first iteration. The function itself is tested by finite_check_rejects. It stays, because it
-      is the gate that keeps a value that is not finite out of a result.
-  - path: packages/quantum-engine/src/scf.blood
-    lines: [215, 233]
-    kind: unreachable
-    reason: >
-      qc.orth.solve of the trial and the rebuilt Fock matrix. The shapes are those of the guess
-      solve, which has passed, and the matrices are finite by the argument for finite_check above;
-      cyclic Jacobi converges for every finite symmetric matrix well within its sweep limit.
+      The diagonalizations and the finiteness gate of a run: no admitted input makes a value that is
+      not finite. qc.domain.validate admits Z <= 10, nuclei at least 0.1 bohr apart and coordinates
+      of at most 1e6 bohr; qc.basis.verify only the pinned exponents (at most 1e4); the preflight at
+      most 64 functions; qc.orth.canonical keeps no overlap eigenvalue below 1e-30, so no entry of X
+      passes 1e15. Hence, with wide margins: |H| <= 1e5, |(ij|kl)| <= 1e3, |C| <= 64 x 1e15,
+      |P| <= 1e36, |J|, |K|, |F| <= 1e43 (a DIIS trial, with coefficients held to 1e4 by the
+      product, <= 1e49), |E| <= 1e83, the error matrix <= 1e117 and the sum of its squares <= 1e238,
+      X^T F X <= 1e83 and the sum of its squares <= 1e170. All are far inside f64 (1.8e308). Cyclic
+      Jacobi then converges: should the triangles of X^T F X, which differ by rounding, hold the
+      sweeps up, the upper one is taken for both halfway to the limit (eigen.blood; tested by
+      a_lower_entry_under_a_zero_upper_one_does_not_stall_the_sweeps), which is the symmetric
+      method. The gate
+      itself is tested by finite_check_rejects and stays, to keep a value that is not finite out of
+      a result.
   - path: apps/bqchem-cli/src/cli.blood
-    lines: 213
+    lines: 208
     kind: unreachable
     reason: >
-      The timed diagonalization of the benchmark: the same shapes as the guess solve two statements
-      above it, which has passed, and a Fock matrix built from finite integrals and a finite density.
+      The timed diagonalization of the benchmark, of the Fock matrix of the core guess. The shapes
+      are those of the guess solve ten statements above, which has passed, and the benchmark has
+      admitted the config (check), so the bounds of the row for scf.blood hold.

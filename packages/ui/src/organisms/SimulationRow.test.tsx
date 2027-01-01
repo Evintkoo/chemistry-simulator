@@ -57,3 +57,16 @@ test("renaming saves the trimmed name and Escape gives up", async () => {
   await userEvent.keyboard("{Enter}{Escape}");
   expect(seen).toEqual(["Hot gas", "cancel"]);
 });
+
+test("an empty new name is not saved", async () => {
+  const saved: string[] = [];
+  const { container } = renderThemed(
+    <SimulationList label="Today">
+      <SimulationRow name="Gas" href="/g" rename={{ onSave: (n) => saved.push(n), onCancel: () => {} }} />
+    </SimulationList>,
+  );
+  const input = container.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
+  await userEvent.fill(input, "  ");
+  await userEvent.keyboard("{Enter}");
+  expect(saved).toEqual([]);
+});

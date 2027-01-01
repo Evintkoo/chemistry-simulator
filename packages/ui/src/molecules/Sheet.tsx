@@ -18,8 +18,8 @@ export function Sheet(p: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
+    // An effect runs after the dialog is there, so the ref is set.
+    const node = dialog.current!;
     if (p.open && !node.open) node.showModal();
     else if (!p.open && node.open) node.close();
   }, [p.open]);

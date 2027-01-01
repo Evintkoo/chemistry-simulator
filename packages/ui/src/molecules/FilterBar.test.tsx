@@ -35,3 +35,8 @@ test("on a phone the choices are behind Filter, which counts what is set", async
   await expect.poll(() => choice.checkVisibility()).toBe(true);
   await page.viewport(1280, 800);
 });
+
+test("a bar with a search alone has nothing to filter by", () => {
+  const { container } = renderThemed(<FilterBar search={{ label: "Search", value: "", onChange: () => {} }} />);
+  expect(container.querySelector("button")).toBeNull();
+});

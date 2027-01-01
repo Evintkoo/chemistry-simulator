@@ -35,3 +35,10 @@ test("a press below a field in use lands: leaving the field moves nothing", asyn
   expect(seen).toEqual([500]);
   expect(more.getBoundingClientRect().top).toBe(before);
 });
+
+test("names what it says about itself: help, what is wrong and the value it had", () => {
+  const { container } = renderThemed(<Stepper label="Atoms" value={256} options={[256, 500]} help="More atoms take longer." error="Too few" was="500" onChange={() => {}} />);
+  const group = container.querySelector('[role="group"]')!;
+  expect(group.getAttribute("aria-describedby")!.split(" ")).toHaveLength(3);
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain("Too few");
+});

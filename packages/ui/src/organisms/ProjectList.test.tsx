@@ -70,3 +70,40 @@ test("the menu holds the actions, closes with Escape and shows the summary", asy
   expect(menu.open).toBe(false);
   expect(document.activeElement).toBe(menu.querySelector("summary"));
 });
+
+test("rows of both kinds, archived ones, a cancelled rename and an empty name", async () => {
+  const container = show([{ ...liveProject, edition: "quantum", archivedAt: "2026-12-30T00:00:00Z" }]);
+  expect(container.textContent).toContain("Quantum");
+  expect(container.textContent).toContain("Archived");
+  await userEvent.click(button(container, "Unarchive")!);
+  await userEvent.click(button(container, "Rename")!);
+  await userEvent.fill(container.querySelector("input")!, "  ");
+  await userEvent.keyboard("{Enter}");
+  await userEvent.click(button(container, "Cancel")!);
+  expect(container.querySelector("input")).toBeNull();
+  expect(calls).toEqual([["archive", "p1", false]]);
+});
+
+test("the menu closes when focus leaves it, and other keys leave it open", async () => {
+  const none = () => {};
+  const { container } = renderThemed(
+    <>
+      <ProjectList menu items={[liveProject]} retentionDays={30} onOpen={none} onRename={none} onDuplicate={none} onArchive={none} onDelete={none} onRestore={none} />
+      <button type="button">Elsewhere</button>
+    </>,
+  );
+  const menu = container.querySelector("details")!;
+  const summary = menu.querySelector("summary")!;
+  summary.focus();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(summary);
+  await userEvent.keyboard("a");
+  button(container, "Rename")!.focus();
+  expect(menu.open).toBe(true);
+  button(container, "Elsewhere")!.focus();
+  expect(menu.open).toBe(false);
+});
+
+test("no projects says so", () => {
+  expect(show([]).textContent).toContain("No projects");
+});

@@ -24,3 +24,10 @@ test("offers only the allowed controls", async () => {
   await userEvent.click(button(container, "Resume")!);
   expect(calls).toEqual(["resume"]);
 });
+
+test("a run that may be retried offers it", async () => {
+  const calls: string[] = [];
+  const { container } = renderThemed(<ExecutionMonitor {...monitor} canCancel={false} canRetry canResume={false} onRetry={() => calls.push("retry")} />);
+  await userEvent.click(button(container, "Retry")!);
+  expect(calls).toEqual(["retry"]);
+});

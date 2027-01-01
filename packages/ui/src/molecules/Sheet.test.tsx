@@ -29,3 +29,13 @@ test("opens as a modal, Escape and Close ask to close, and focus returns", async
   await expect.poll(() => document.activeElement).toBe(opener);
   opener.remove();
 });
+
+test("a click beside the sheet asks to close; a click inside does not", async () => {
+  let closes = 0;
+  const { container } = renderThemed(<Sheet open title="Study" side="center" onClose={() => (closes += 1)}>body</Sheet>);
+  const dialog = container.querySelector("dialog")!;
+  await userEvent.click(dialog.querySelector(".ui-sheet-body")!);
+  expect(closes).toBe(0);
+  dialog.click();
+  expect(closes).toBe(1);
+});

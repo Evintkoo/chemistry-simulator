@@ -35,18 +35,20 @@ export function Menu(p: MenuProps) {
 
   // The list stays on screen: it turns to the other side of the button when it would stick out.
   useLayoutEffect(() => {
-    const node = list.current;
-    if (!open || !node || !root.current) return;
+    if (!open) return;
+    // The list is there while open, and the root for as long as the menu is.
+    const node = list.current!;
+    const holder = root.current!;
     const start = p.align === "start";
-    root.current.dataset.align = start ? "start" : "end";
+    holder.dataset.align = start ? "start" : "end";
     const box = node.getBoundingClientRect();
-    if (start ? box.right > document.documentElement.clientWidth : box.left < 0) root.current.dataset.align = start ? "end" : "start";
+    if (start ? box.right > document.documentElement.clientWidth : box.left < 0) holder.dataset.align = start ? "end" : "start";
   }, [open, p.align]);
 
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current!.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);

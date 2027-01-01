@@ -17,3 +17,8 @@ test("lists every point, retries only unfinished ones and counts the excluded", 
   await userEvent.click(button(container, "Retry")!);
   expect(retried).toEqual([1]);
 });
+
+test("shows one state's points when asked", () => {
+  const { container } = renderThemed(<ScientificStudyPanel {...study} filter={study.points[0]!.state} onRetry={() => {}} />);
+  expect(container.querySelectorAll("li").length).toBeLessThan(study.points.length);
+});

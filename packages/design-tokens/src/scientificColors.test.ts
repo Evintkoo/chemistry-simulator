@@ -16,3 +16,7 @@ test("density color per theme", () => {
   expect(densityColor("light")).toBe("#6A4C93");
   expect(densityColor("dark")).toBe("#B79CE0");
 });
+
+test("an index that is no number takes the first color", () => {
+  expect(speciesColor(Number.NaN)).toBe(speciesColor(0));
+});

@@ -28,3 +28,27 @@ test("a list that would stick out turns to the other side", async () => {
   await userEvent.click(container.querySelector("button")!);
   expect(container.querySelector("ul")!.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
 });
+
+test("closes on a press outside, on leaving and on following a link; a start list turns back inside", async () => {
+  const { container } = renderThemed(
+    <>
+      <div style={{ position: "fixed", right: 0, top: 40 }}><Menu label="More" align="start" items={[{ id: "h", label: "A rather long link name here", href: "#here", current: true }]} /></div>
+      <button type="button">Elsewhere</button>
+    </>,
+  );
+  const trigger = container.querySelector("button")!;
+  const elsewhere = [...container.querySelectorAll("button")].find((b) => b.textContent === "Elsewhere")!;
+  const closed = () => expect.poll(() => container.querySelector("ul")).toBeNull();
+  await userEvent.click(trigger);
+  await expect.poll(() => container.querySelector(".ui-popmenu")!.getAttribute("data-align")).toBe("end");
+  await userEvent.click(container.querySelector("ul")!);
+  await userEvent.click(elsewhere);
+  await closed();
+  await userEvent.click(trigger);
+  container.querySelector("a")!.focus();
+  elsewhere.focus();
+  await closed();
+  await userEvent.click(trigger);
+  await userEvent.click(container.querySelector("a")!);
+  await closed();
+});

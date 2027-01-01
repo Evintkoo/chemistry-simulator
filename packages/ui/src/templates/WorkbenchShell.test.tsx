@@ -102,3 +102,42 @@ test("reduced motion removes transitions", async () => {
   const container = await show(1440);
   expect(getComputedStyle(one(container, "h1")).transitionDuration).toBe("0s");
 });
+
+test("the drawer closes by its button and when a link in it is followed", async () => {
+  await page.viewport(768, 800);
+  const { container } = renderThemed(
+    <WorkbenchShell edition={null} topBar={{ breadcrumb: null, queueState: null }} nav={null}
+      inspector={{ title: "Inspector", content: <><a href="#box" onClick={(e) => e.preventDefault()}>Box</a><p>Text</p></> }}>
+      <h1>Title</h1>
+    </WorkbenchShell>,
+  );
+  const open = () => userEvent.click(button(container, "Inspector"));
+  const shut = () => expect.poll(() => container.querySelector("dialog[open]")).toBeNull();
+  await open();
+  await userEvent.click(one(container, "dialog p"));
+  expect(container.querySelector("dialog[open]")).not.toBeNull();
+  await userEvent.click(one(container, "dialog a"));
+  await shut();
+  await open();
+  await userEvent.click(button(container, "Close"));
+  await shut();
+});
+
+test("dragging the separator resizes the panel until the pointer is let go", async () => {
+  const container = await show(1440);
+  const separator = one(container, '[role="separator"]');
+  const now = () => separator.getAttribute("aria-valuenow");
+  const pointer = (type: string, clientY: number) => separator.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientY }));
+  // A synthetic press has no active pointer to capture.
+  separator.setPointerCapture = () => {};
+  separator.focus();
+  await userEvent.keyboard("a");
+  pointer("pointermove", 400);
+  expect(now()).toBe("240");
+  pointer("pointerdown", 500);
+  pointer("pointermove", 460);
+  await expect.poll(now).toBe("280");
+  pointer("pointerup", 460);
+  pointer("pointermove", 300);
+  expect(now()).toBe("280");
+});

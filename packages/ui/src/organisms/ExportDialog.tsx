@@ -19,8 +19,8 @@ export function ExportDialog(p: ExportDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
-    const node = dialog.current;
-    if (!node) return;
+    // An effect runs after the dialog is there, so the ref is set.
+    const node = dialog.current!;
     // close() hands focus back to whatever had it before showModal().
     if (p.open && !node.open) node.showModal();
     else if (!p.open && node.open) node.close();

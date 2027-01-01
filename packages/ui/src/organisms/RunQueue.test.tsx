@@ -33,3 +33,8 @@ test("names the action in plain words", () => {
   const { container } = renderThemed(<RunQueue rows={[queueRow]} {...handlers} />);
   expect(container.querySelectorAll('[role="cell"]')[1]!.textContent).toBe("Molecular dynamics");
 });
+
+test("an action without a plain name is shown as it is", () => {
+  const { container } = renderThemed(<RunQueue rows={[{ ...queueRow, action: "dock" }]} {...handlers} />);
+  expect(container.querySelectorAll('[role="cell"]')[1]!.textContent).toBe("dock");
+});

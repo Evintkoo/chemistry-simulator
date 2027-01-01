@@ -21,7 +21,8 @@ async function unlabelled(page: Page): Promise<string[]> {
       while (node !== null && node !== main && !doubt.test(node.textContent ?? "")) node = node.parentElement;
       if (node === null || !doubt.test(node.textContent ?? "")) bad.push(text);
     }
-    if (/\bAccepted\b/.test(main.textContent ?? "")) bad.push("the word Accepted");
+    // innerText keeps the words of neighbouring elements apart, which textContent does not.
+    if (/\bAccepted\b/.test((main as HTMLElement).innerText)) bad.push("the word Accepted");
     return bad;
   });
 }
@@ -35,7 +36,7 @@ async function labelled(page: Page, path: string, view: string): Promise<void> {
 async function everyView(page: Page, path: string): Promise<void> {
   await page.goto(`${BASE}${path}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("main").getByText(/Partial|Invalid|Not converged/).first()).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Partial|Invalid|Not converged/).filter({ visible: true }).first()).toBeVisible();
   await labelled(page, path, "as opened");
   if (!path.includes("/runs/")) return;
   await openDetails(page);

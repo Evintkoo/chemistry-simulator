@@ -82,8 +82,8 @@ test("keyboard journey: create, import, run, read, export", async ({ page }) => 
   await type(page, "Charge of the file", "0");
   await type(page, "Multiplicity of the file", "1");
   const chooser = page.waitForEvent("filechooser");
-  await page.locator("input[type=file]").focus();
-  await page.keyboard.press("Enter");
+  // The file field itself is hidden: its button is what a keyboard reaches.
+  await press(page, "Choose file");
   await (await chooser).setFiles({ name: "h2.xyz", mimeType: "text/plain", buffer: Buffer.from("2\nH2\nH 0 0 -0.37\nH 0 0 0.37\n") });
   await press(page, "Use this structure");
   await expect(page.getByText(/^Committed revision /)).toBeVisible();
@@ -91,7 +91,8 @@ test("keyboard journey: create, import, run, read, export", async ({ page }) => 
   await visit(page, `${project}/experiments/new`);
   await press(page, "Run live");
   await page.waitForURL(/\/quantum\/runs\//);
-  await waitForState(page, "succeeded", 120_000);
+  // A wait, not a budget: run times are judged by release_perf.py.
+  await waitForState(page, "succeeded", 400_000);
   await expect(page.getByRole("main").getByText(/hartree|Eh/).first()).toBeVisible();
 
   await press(page, "Export");

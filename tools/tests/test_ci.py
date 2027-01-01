@@ -377,10 +377,3 @@ def test_unit_and_coverage_have_the_engines_built_before_vitest():
     assert [step.name for step in planner.coverage()] == ["cov_gate.py"]
     assert {"unit", "coverage"} <= set(jobs())
 
-
-def test_the_slow_blood_test_gets_its_limit_only_where_it_runs():
-    unit = next(s for s in ci.Planner(REPO, None).steps("unit") if s.name == "blood-test")
-    assert [a for a in unit.argv if a.startswith("--timeout")] == list(ci.BLOOD_TEST_LIMITS.values())
-    assert all((REPO / f).is_file() for f in ci.BLOOD_TEST_LIMITS)
-    other = next(s for s in ci.Planner(REPO, "03").steps("unit") if s.name == "blood-test")
-    assert not any(a.startswith("--timeout") for a in other.argv)

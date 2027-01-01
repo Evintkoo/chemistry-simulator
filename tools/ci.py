@@ -24,11 +24,6 @@ STEP_TIMEOUT_S = 1200
 BACKEND_TIMEOUT_S = 3600
 FULL_COVERAGE_TIMEOUT_S = 7200
 BUNDLE_LIMIT = 358400
-# One Blood test computes longer than the runner's 30 s default on a slow machine. The others
-# keep the default, so that a hang still shows quickly. Keyed by file: blood refuses a limit that
-# names no selected test.
-BLOOD_TEST_LIMITS = {"packages/materials-engine/src/nve_tests.blood":
-                     "--timeout=mat.nve.nve_fixture_stable=120"}
 BUNDLE_PLANS = ("05", "06", "07", "08")
 APP_DIRS = {"blood-probe": "apps/blood-probe", "bmat": "apps/bmat-cli",
             "bqchem": "apps/bqchem-cli"}
@@ -188,10 +183,9 @@ class Planner:
         web = tree.matching(WEB_VITEST) if tree.has(config) else []
         steps += self._runner("unit", "vitest-web", web, [*vitest, "-c", config], heavy=True)
 
-        blood = tree.matching(r"(packages|apps)/.*_tests\.blood")
-        limits = [BLOOD_TEST_LIMITS[f] for f in self._mine(blood) if f in BLOOD_TEST_LIMITS]
-        steps += self._runner("unit", "blood-test", blood,
-                              [build.find_blood(), "test", *limits], heavy=True)
+        steps += self._runner("unit", "blood-test",
+                              tree.matching(r"(packages|apps)/.*_tests\.blood"),
+                              [build.find_blood(), "test"], heavy=True)
         deno = [f for f in tree.matching(r".*_test\.ts")
                 if not f.startswith(NO_UNIT_DENO) and not tree.runs_through_steps(f)]
         steps += self._runner("unit", "deno-test", deno, ["deno", "test", "-A"])

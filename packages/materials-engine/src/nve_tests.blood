@@ -150,7 +150,9 @@ priv fn drift(dt: f64, steps: u64) -> (f64, f64, f64, f64) fails { core.errors.S
     (worst, rms, span, mat.observables.momentum(s.vel, 1.0).norm())
 }
 
+// 30 000 integration steps: longer than the 30 s default on a slow or loaded machine.
 @tag("science")
+@timeout(ms: 120000)
 test "nve_fixture_stable" {
     let coarse = drift(0.002, 10000)?
     let fine = drift(0.001, 20000)?

@@ -94,3 +94,18 @@ it("uses a given color range as it is, not the eased one", () => {
   engine.setModel(toModel({ ...trajectory, scalarRange: [1, 2] }), "scalar");
   expect(engine.range).toEqual([1, 2]);
 });
+
+it("refuses a browser without WebGL2 before three.js is asked, which would write errors to the console", () => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  const errors: unknown[] = [];
+  const log = console.error;
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof real;
+  console.error = (...args: unknown[]) => void errors.push(args);
+  try {
+    expect(() => new StageEngine(document.createElement("canvas"))).toThrow("WebGL2 is not available");
+  } finally {
+    HTMLCanvasElement.prototype.getContext = real;
+    console.error = log;
+  }
+  expect(errors).toEqual([]);
+});

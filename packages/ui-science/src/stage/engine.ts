@@ -156,6 +156,10 @@ export class StageEngine {
   constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
     this.canvas = canvas;
     this.options = options;
+    // Asked of a canvas of its own first: three.js writes errors to the console when it gets no context.
+    const probe = document.createElement("canvas").getContext("webgl2");
+    if (probe === null) throw new Error("WebGL2 is not available");
+    probe.getExtension("WEBGL_lose_context")!.loseContext();
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, powerPreference: "high-performance" });
     this.renderer.autoClear = false;
     if (!this.renderer.extensions.has("EXT_color_buffer_float")) {

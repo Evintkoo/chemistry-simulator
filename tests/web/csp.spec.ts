@@ -57,9 +57,6 @@ test("every harness view runs under the policy", async ({ page }) => {
     // A browser without WebGL (Firefox on a machine without graphics) gets the flat view, under the same policy.
     if (view === "viewport" && !(await page.evaluate(() => document.createElement("canvas").getContext("webgl2") !== null))) {
       await expect(page.getByText("3D view is not available in this browser. Showing a flat view.")).toBeVisible();
-      // three.js says on the console that it got no context; every other message still counts.
-      const others = seen.errors.filter((e) => !e.startsWith("THREE.WebGLRenderer: "));
-      seen.errors.splice(0, seen.errors.length, ...others);
     }
   }
   check(seen, HARNESS);

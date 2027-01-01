@@ -8,9 +8,13 @@ const ids = Array.from({ length: 17 }, (_, i) => `00000000-0000-4000-8000-${Stri
 
 describe("search", () => {
   it("parses the run search", () => {
-    expect(parseRunSearch({ frame: "-1", view: 7 })).toEqual({ view: "status", frame: 0 });
+    expect(parseRunSearch({ frame: "-1", view: 7 })).toEqual({});
     expect(parseRunSearch({ view: "data", frame: "3" })).toEqual({ view: "data", frame: 3 });
-    expect(parseRunSearch({ frame: "1.5" })).toEqual({ view: "status", frame: 0 });
+    expect(parseRunSearch({ frame: "1.5" })).toEqual({});
+    // A default written here would be written into the address, after the page is up.
+    expect(parseRunSearch({})).toEqual({});
+    expect(parseRunSearch({ frame: "0" })).toEqual({});
+    expect(parseCompareSearch({})).toEqual({});
   });
 
   it("merges edition extras and keeps the shared keys", () => {

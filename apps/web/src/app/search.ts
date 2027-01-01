@@ -4,10 +4,10 @@ import type { EditionModule } from "./editionRegistry.ts";
 
 type Query = Record<string, unknown>;
 type Extras = Record<string, string | number | boolean>;
-export type RunSearch = { view: string; frame: number };
+export type RunSearch = { view?: string; frame?: number };
 export type JobsSearch = { state?: AttemptState; edition?: Edition; cursor?: string };
 export type ProjectsSearch = { q: string; archived: boolean; deleted: boolean; cursor?: string };
-export type CompareSearch = { runs: string[] };
+export type CompareSearch = { runs?: string[] };
 /** My simulations: the list of simulations, or with `view: "runs"` the list of runs and its filters. */
 export type SimulationsSearch = JobsSearch & {
   view?: "runs";
@@ -25,9 +25,11 @@ export const MAX_COMPARED_RUNS = 16;
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const flag = (v: unknown): boolean => v === true || v === "true";
 
+// No defaults in what these return: the router writes it into the address, which would move the page after it is up.
 export function parseRunSearch(q: Query): RunSearch {
+  const view = text(q.view);
   const frame = typeof q.frame === "number" || text(q.frame) !== null ? Number(q.frame) : 0;
-  return { view: text(q.view) ?? "status", frame: Number.isSafeInteger(frame) && frame >= 0 ? frame : 0 };
+  return { ...(view === null ? {} : { view }), ...(Number.isSafeInteger(frame) && frame > 0 ? { frame } : {}) };
 }
 
 export function parseJobsSearch(q: Query): JobsSearch {
@@ -62,7 +64,7 @@ export function parseSimulationsSearch(q: Query): SimulationsSearch {
 export function parseCompareSearch(q: Query): CompareSearch {
   const raw: unknown[] = Array.isArray(q.runs) ? q.runs : [q.runs];
   const ids = raw.filter((v): v is string => typeof v === "string" && UUID.test(v));
-  return { runs: [...new Set(ids)].slice(0, MAX_COMPARED_RUNS) };
+  return ids.length === 0 ? {} : { runs: [...new Set(ids)].slice(0, MAX_COMPARED_RUNS) };
 }
 
 type Modules = ReadonlyMap<Edition, EditionModule>;

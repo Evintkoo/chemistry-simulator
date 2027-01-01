@@ -95,6 +95,8 @@ function Shell() {
   );
 }
 
+const NO_RUNS: string[] = [];
+
 export function createAppRouter(modules: Modules = editionModules, history?: RouterHistory) {
   const root = createRootRoute({ component: Shell, notFoundComponent: RouteNotFound });
   const getRoot = () => root;
@@ -195,7 +197,7 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
       const { edition, aid } = run.useParams();
       const search = run.useSearch();
       if (!isEdition(edition)) return <NotFoundPage />;
-      return <Run edition={edition} attemptId={aid} view={search.view} module={modules.get(edition)}
+      return <Run edition={edition} attemptId={aid} view={search.view ?? "status"} module={modules.get(edition)}
         askStudy={(search as { study?: string }).study !== undefined || search.view === "scan"}
         onView={(view) => void navigate({ to: ".", search: { ...search, view }, replace: true })}
         onNavigate={(to, options) => void navigate({ to, ...options })}
@@ -210,7 +212,7 @@ export function createAppRouter(modules: Modules = editionModules, history?: Rou
       const { edition } = compare.useParams();
       const search = compare.useSearch();
       if (!isEdition(edition)) return <NotFoundPage />;
-      return <Compare key={edition} edition={edition} runs={search.runs} module={modules.get(edition)}
+      return <Compare key={edition} edition={edition} runs={search.runs ?? NO_RUNS} module={modules.get(edition)}
         onRuns={(runs) => void navigate({ to: ".", search: { ...search, runs }, replace: true })} />;
     },
   });

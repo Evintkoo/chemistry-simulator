@@ -10,6 +10,7 @@ requirements:
   - folders, unreadable paths, unknown endings and a build that is not there
   - healthy, then each failing check
   - 'a nearly full disk is ready but reports disk: false'
+  - the heartbeat stays alive when the database does not answer, and then says nothing about the engine
   - preferences use a row version
   - two attempts give two entries with exactly the listed fields
   - an id that is no id names nothing, and a run that never started has empty engine fields
@@ -27,7 +28,7 @@ requirements:
   - must gives the value of a result or throws its error as a refusal
   - log writes the event's fields only and drops debug at info
   - without a writer a line goes to the console with a trace id of its own
-  - runs a child
+  - test_no_files_selects_every_backend_test
 - id: P04.FR-403
   status: proven
   tests:
@@ -194,6 +195,7 @@ requirements:
   - folders, unreadable paths, unknown endings and a build that is not there
   - healthy, then each failing check
   - 'a nearly full disk is ready but reports disk: false'
+  - the heartbeat stays alive when the database does not answer, and then says nothing about the engine
   - preferences use a row version
   - two attempts give two entries with exactly the listed fields
   - an id that is no id names nothing, and a run that never started has empty engine fields
@@ -284,6 +286,7 @@ requirements:
   - folders, unreadable paths, unknown endings and a build that is not there
   - healthy, then each failing check
   - 'a nearly full disk is ready but reports disk: false'
+  - the heartbeat stays alive when the database does not answer, and then says nothing about the engine
   - preferences use a row version
   - two attempts give two entries with exactly the listed fields
   - an id that is no id names nothing, and a run that never started has empty engine fields

@@ -211,6 +211,7 @@ requirements:
   status: proven
   tests:
   - concatenates views in file order
+  - throws on a duplicate
   - names every missing slot of an empty set
   - is accepted by the edition registry
   - the real module has every workflow and every materials component has a story

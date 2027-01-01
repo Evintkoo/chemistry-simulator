@@ -52,7 +52,6 @@ requirements:
   tests:
   - relax_writes_ids
   - relax_nonconverged
-  - a
   - dimer_reaches_minimum
   - perfect_fcc_converges_in_one_step
   - perturbed_fcc_recovers_energy

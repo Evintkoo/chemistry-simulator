@@ -7,6 +7,7 @@ proven by default: a row without a real test is written as `missing`.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 import sys
@@ -18,6 +19,7 @@ import trace as trace_tool
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 12
+DATA_DIRS = {"fixtures", "testdata"}
 GATES = [f"A{n:02d}" for n in (*range(1, 17), 21, 22, 23, 24, 25, 26)]
 EDITION_GATES = [f"{e}-A{n}" for e in "MQ" for n in range(17, 21)]
 UX = "docs/specs/2026-12-31-ux-redesign.md"
@@ -101,11 +103,113 @@ MAPPED: dict[str, list[str]] = {
     "P10.FR-1007": ["test_constraint_inventory_gap_fails"],
 }
 
-TITLE = (re.compile(r"""\b(?:test|it)(?:\.each\([^\n]*?\))?\(\s*(["'`])((?:\\.|(?!\1)[^\n])+)\1"""),
-         re.compile(r"""^\s*test\s+(")([^"\n]+)\"""", re.M),
-         re.compile(r"^\s*(?:async )?def ()(test_\w+)", re.M))
 QUOTED = re.compile(r"`([^`\n]+)`")
 TAG = re.compile(r"\b(?:T-)?[MQ]-[A-HSD]\d{2}\b|\bE-[MQ]\d{2}\b")
+
+
+# One token of TypeScript or Blood: a comment, a string, a name or any other character. A quote that does
+# not close on its line (an apostrophe in JSX text) is an ordinary character.
+TOKEN = re.compile(r"""(?P<skip>//[^\n]*|/\*.*?\*/|\s+)|(?P<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
+                   r"""|(?P<name>[A-Za-z_$][\w$]*)|(?P<other>.)""", re.S)
+REGEX = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/")
+# After one of these a `/` starts a regular expression, not a division.
+BEFORE_REGEX = {"", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", ">", "return"}
+# `test.skip`, `it.todo` and `test.describe` name nothing that runs.
+MODIFIERS = {"only", "each", "for", "concurrent", "sequential", "serial", "fails", "runIf", "skipIf"}
+
+
+def template(text: str, at: int) -> int:
+    """The end of the template string that starts at `at`, with the templates inside its `${...}`."""
+    at += 1
+    depth = 0
+    while at < len(text):
+        if text[at] == "\\":
+            at += 1
+        elif depth == 0 and text[at] == "`":
+            return at + 1
+        elif text.startswith("${", at):
+            depth += 1
+            at += 1
+        elif depth and text[at] == "`":
+            at = template(text, at) - 1
+        elif depth and text[at] == "{":
+            depth += 1
+        elif depth and text[at] == "}":
+            depth -= 1
+        at += 1
+    return at
+
+
+def tokens(text: str) -> list[tuple[str, str]]:
+    """(kind, text) of the code; what is inside a string or a comment is never looked at again."""
+    found: list[tuple[str, str]] = []
+    at = 0
+    while at < len(text):
+        previous = found[-1][1] if found else ""
+        if text[at] == "`":
+            end = template(text, at)
+            found.append(("string", text[at:end]))
+            at = end
+        elif (text[at] == "/" and text[at + 1:at + 2] not in ("/", "*") and previous in BEFORE_REGEX
+              and (match := REGEX.match(text, at))):
+            found.append(("string", "/"))
+            at = match.end()
+        else:
+            match = TOKEN.match(text, at)
+            if match.lastgroup != "skip":
+                found.append((match.lastgroup, match[0]))
+            at = match.end()
+    return found
+
+
+def closing(found: list[tuple[str, str]], at: int) -> int:
+    """The token after the bracket that opens at `at` closes."""
+    depth = 0
+    while at < len(found):
+        depth += {"(": 1, ")": -1}.get(found[at][1], 0)
+        at += 1
+        if depth == 0:
+            break
+    return at
+
+
+def script_titles(text: str) -> list[str]:
+    """The titles of `test(...)`, `it(...)` and `Deno.test(...)` calls."""
+    found = tokens(text)
+    word = [t for _, t in found] + [""] * 5
+    titles = []
+    for at, (kind, name) in enumerate(found):
+        # `x.test(...)` is a method of x, mostly a regular expression's; only Deno's declares a test.
+        if kind != "name" or name not in ("test", "it") or (at and word[at - 1] == "." and word[at - 2] != "Deno"):
+            continue
+        at += 1
+        while word[at] == "." and word[at + 1] in MODIFIERS:
+            parameters = word[at + 1] in ("each", "for", "runIf", "skipIf")
+            at += 2
+            if parameters and word[at] == "(":
+                at = closing(found, at)
+            elif parameters and at < len(found) and word[at].startswith("`"):
+                at += 1
+        if word[at] != "(":
+            continue
+        at += 1
+        if word[at:at + 3] == ["{", "name", ":"]:
+            at += 3
+        if at < len(found) and found[at][0] == "string" and len(word[at]) > 2:
+            titles.append(word[at][1:-1])
+    return titles
+
+
+def blood_titles(text: str) -> list[str]:
+    found = tokens(text)
+    return [found[at + 1][1][1:-1] for at, (kind, name) in enumerate(found[:-1])
+            if kind == "name" and name == "test" and found[at + 1][1].startswith('"')]
+
+
+def python_titles(text: str) -> list[str]:
+    """The test functions and methods that pytest collects."""
+    return [node.name for node in ast.walk(ast.parse(text))
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")]
 
 
 PLACEHOLDER = re.compile(r"\$\{|\$[A-Za-z]|%[sdio#j]")
@@ -125,15 +229,16 @@ def stable(title: str) -> str | None:
 
 
 def titles_by_file(root: Path) -> dict[str, list[str]]:
+    """The titles of the tests that the suites run, by file; data for tests is not a test."""
     found = {}
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root)
         if (not trace_tool.TEST_SOURCE.search(path.name) or not path.is_file()
-                or any(p in trace_tool.SKIP_DIRS or p.startswith(".") for p in relative.parts)):
+                or any(p in trace_tool.SKIP_DIRS or p in DATA_DIRS or p.startswith(".") for p in relative.parts)):
             continue
+        read = python_titles if path.suffix == ".py" else blood_titles if path.suffix == ".blood" else script_titles
         text = path.read_text(encoding="utf-8", errors="replace")
-        found[relative.as_posix()] = list(dict.fromkeys(
-            name for pattern in TITLE for m in pattern.finditer(text) if (name := stable(m[2]))))
+        found[relative.as_posix()] = list(dict.fromkeys(name for title in read(text) if (name := stable(title))))
     return found
 
 
@@ -254,7 +359,7 @@ def build(root: Path) -> dict[str, list[dict]]:
     for number, rows in trace_tool.plan_rows(root).items():
         others = [text for n, text in texts.items() if n != number] if number == "00" else []
         documents[number] = [
-            entry(root, ident, MAPPED.get(ident) or plan_tests(texts[number], ident.split(".", 1)[1], files, titles,
+            entry(root, ident, [t for t in MAPPED.get(ident, []) if t in titles] or plan_tests(texts[number], ident.split(".", 1)[1], files, titles,
                                                                others), evidence)
             for ident in rows]
     program = []

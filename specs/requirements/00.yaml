@@ -242,7 +242,6 @@ requirements:
   tests:
   - T-M-S24 T-Q-S24 canonicalize does not mutate its input
   - T-M-S24 T-Q-S24 pure reconcile
-  - T-M-S24 does it
 - id: Q-S01
   status: missing
   reason: no existing test is named for this row

@@ -85,3 +85,21 @@ def test_a_template_title_is_named_by_its_ids_or_its_words():
     assert release_trace.stable("${m.text()} ${url}") is None
     assert release_trace.stable("adds %i to a list") is None
     assert release_trace.stable("a plain title") == "a plain title"
+
+
+def test_a_planted_title_proves_nothing(tmp_path):
+    """A title inside a string, a comment, test data or a method call is not a test of any suite."""
+    tree(tmp_path)
+    planted = 'test("M-G05 planted", f)'
+    put(tmp_path, "tools/tests/test_run.py", f'def test_real():\n    write(\'Deno.test("M-G05 planted", x)\')\n'
+        f'    write("""\n{planted}\ndef test_planted(): pass\n""")\n')
+    put(tmp_path, "src/b.test.ts", f"// {planted}\n/* {planted} */\nconst a = `\n${{x}} {planted}`;\n"
+        f"const b = '{planted}';\nconst c = /test\\(\"M-G05 planted\"/;\n"
+        f'pattern.test("M-G05 planted");\ntest.skip("M-G05 planted", f);\n')
+    put(tmp_path, "src/c_tests.blood", 'test "M-G05 real blood" {\n    let s = "test \\"M-G05 planted\\""\n}\n'
+        '// test "M-G05 planted"\n')
+    put(tmp_path, "src/testdata/d.test.ts", planted)
+    put(tmp_path, "src/e_test.ts", 'Deno.test("M-G05 real deno", f)\n<p>it\'s</p>\n'
+        'it.each([["a)"]])("M-G05 real table", f)\nDeno.test({ name: "M-G05 real object", fn })\n')
+    assert rows(tmp_path)["P02.H1"]["tests"] == [
+        "M-G05 real blood", "M-G05 real deno", "M-G05 real object", "M-G05 real table", "M-G05 tagged"]

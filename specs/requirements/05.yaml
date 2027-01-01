@@ -60,6 +60,7 @@ requirements:
   status: proven
   tests:
   - decodes a PNG data URL and refuses anything else
+  - carries the
   - downloads the CSV, shows limitations and hides a series from the legend
   - hands out a PNG
   - makes the PNG taller than the chart on screen, for its legend and limits
@@ -70,6 +71,7 @@ requirements:
   status: proven
   tests:
   - binds the sync to the component and closes it on unmount
+  - has nothing to wait for once it is gone
 - id: P05.FR-12
   status: proven
   tests:
@@ -207,13 +209,13 @@ requirements:
   - plans windows that cover each row once
   - joins windows at their boundary
   - caps a read at 256 MiB
+  - 'refuses a bad shape:'
   - refuses a range outside the array
   - returns nothing when the source is 8 bytes short
   - reads from an unaligned subarray
   - checks the headers and tells integrity from other failures
   - posts the frames with their buffer transferred
   - posts an integrity failure
-  - posts nothing after an abort
 - id: P05.H7
   status: proven
   tests:
@@ -238,6 +240,7 @@ requirements:
   status: proven
   tests:
   - decodes a PNG data URL and refuses anything else
+  - carries the
   - downloads the CSV, shows limitations and hides a series from the legend
   - hands out a PNG
   - makes the PNG taller than the chart on screen, for its legend and limits
@@ -248,6 +251,7 @@ requirements:
   status: proven
   tests:
   - binds the sync to the component and closes it on unmount
+  - has nothing to wait for once it is gone
 - id: P05.H13
   status: proven
   tests:
@@ -271,13 +275,13 @@ requirements:
   - plans windows that cover each row once
   - joins windows at their boundary
   - caps a read at 256 MiB
+  - 'refuses a bad shape:'
   - refuses a range outside the array
   - returns nothing when the source is 8 bytes short
   - reads from an unaligned subarray
   - checks the headers and tells integrity from other failures
   - posts the frames with their buffer transferred
   - posts an integrity failure
-  - posts nothing after an abort
 - id: P05.F4
   status: proven
   tests:
@@ -286,13 +290,13 @@ requirements:
   - plans windows that cover each row once
   - joins windows at their boundary
   - caps a read at 256 MiB
+  - 'refuses a bad shape:'
   - refuses a range outside the array
   - returns nothing when the source is 8 bytes short
   - reads from an unaligned subarray
   - checks the headers and tells integrity from other failures
   - posts the frames with their buffer transferred
   - posts an integrity failure
-  - posts nothing after an abort
 - id: P05.F5
   status: proven
   tests:

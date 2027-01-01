@@ -3,7 +3,6 @@ requirements:
 - id: P10.FR-1001
   status: proven
   tests:
-  - child
   - test_each_language_gap_is_reported
   - test_complete_data_passes
   - test_untested_file_is_zero_percent
@@ -15,6 +14,7 @@ requirements:
   - test_exclusion_kind_must_be_known
   - test_generated_file_must_match_its_generator
   - test_an_isolated_exclusion_needs_a_check_that_passes
+  - test_an_unreachable_exclusion_carries_its_proof_as_the_reason
 - id: P10.FR-1002
   status: proven
   tests:
@@ -35,7 +35,6 @@ requirements:
 - id: P10.FR-1006
   status: proven
   tests:
-  - a
   - test_rule_table
   - test_assertion_in_helper_counts
   - test_complete_record_passes

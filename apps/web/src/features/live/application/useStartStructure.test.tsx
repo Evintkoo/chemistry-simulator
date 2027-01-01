@@ -33,3 +33,12 @@ it("shows none for a resumed run, which starts from its checkpoint, or when none
     await cleanupApp();
   }
 });
+
+it("shows none for a run whose recipe the simulation no longer lists", async () => {
+  const app = await renderApp(<Probe wanted resumeOf={null} />, {
+    [`GET /api/v1/projects/${projectDetail.id}`]: [{ status: 200, json: { ...projectDetail, recipes: [] } }],
+  });
+  await expect.poll(async () => (await app.requests()).filter((r) => r.path.startsWith("/api/v1/projects")).length).toBe(1);
+  await expect.element(page.getByLabelText("start")).toHaveTextContent("none");
+  expect((await app.requests()).filter((r) => r.path.startsWith("/api/v1/structures"))).toEqual([]);
+});

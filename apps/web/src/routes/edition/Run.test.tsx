@@ -84,7 +84,7 @@ it("keeps the run on screen when reading it again fails", async () => {
 
 it("downloads an artifact too large for one request in parts, not through a link the server refuses", async () => {
   const big = { ...artifactListMd.artifacts[0]!, name: "positions.bsar", dtype: "f64" as const, shape: [2_000_000, 3], bytes: 48_000_000 };
-  await renderApp(
+  const app = await renderApp(
     <RunRoute edition={attemptSucceeded.edition} attemptId={attemptSucceeded.id} view="provenance" module={undefined}
       onView={() => {}} onNavigate={() => {}} />,
     {
@@ -95,6 +95,10 @@ it("downloads an artifact too large for one request in parts, not through a link
   );
   await expect.element(page.getByRole("button", { name: "Download positions.bsar" })).toBeVisible();
   expect(page.getByRole("link", { name: "positions.bsar" }).query()).toBeNull();
+  await page.getByRole("button", { name: "Download positions.bsar" }).click();
+  // The server of this test has no data for it, so the page says so; the part was asked for by its window.
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  expect((await sent(app, "GET", `/api/v1/artifacts/${big.id}/data`))[0]).toMatchObject({ query: { offset: "0" } });
 });
 
 it("follows a retry and a resume to the new attempt", async () => {
@@ -116,22 +120,65 @@ it("follows a retry and a resume to the new attempt", async () => {
   }
 });
 
-it("runs a finished run again as a new job of the same recipe, watched", async () => {
-  const run = { ...attemptSucceeded, action: "md", live: true };
+it("runs a finished run again as a new job of the same recipe, watched only if the first was", async () => {
+  for (const live of [true, false]) {
+    const run = { ...attemptSucceeded, action: "md", live };
+    const went: string[] = [];
+    const app = await renderApp(
+      <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
+      {
+        [`GET ${base}`]: [{ status: 200, json: run }],
+        [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+        [`GET ${base}/artifacts`]: [{ status: 200, json: artifactListMd }],
+        [`POST /api/v1/projects/${run.projectId}/jobs`]: [{ status: 202, json: jobResponse }],
+      },
+    );
+    await page.getByRole("button", { name: "Run again" }).click();
+    await expect.poll(() => went).toEqual([`/${run.edition}/runs/${jobResponse.attempt.id}`]);
+    const posts = (await app.requests()).filter((r) => r.method === "POST");
+    expect(posts.map((r) => [r.path, r.body])).toEqual([
+      [`/api/v1/projects/${run.projectId}/jobs`, live ? { recipeId: run.recipeId, live: true } : { recipeId: run.recipeId }],
+    ]);
+    await cleanupApp();
+  }
+});
+
+it("keeps the last live picture of a run that ends while it is watched, and says what was seen", async () => {
+  const running = { ...attemptSucceeded, edition: "quantum" as const, action: "scf" as const, state: "running" as const, validity: null, seq: 0 };
+  const frames = [1, 2].map((n) => `fixtures/analytic/live/h2o-631g/frame-00${n}.bin`);
+  await renderApp(
+    <RunRoute edition="quantum" attemptId={running.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: running }],
+      // The first stream is refused, so the end is heard only when it is opened again, after the frames.
+      [`GET ${base}/events`]: [{ status: 503 }, { status: 200, sse: [
+        { seq: 1, attemptId: running.id, at: "2026-12-30T10:00:05Z", type: "terminal", state: "succeeded", validity: "accepted", code: null },
+      ] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`GET ${base}/live`]: [{ status: 200, live: { files: frames, everyMs: 20, control: { live: true, paused: false, stepsPerSecond: 0 } } }],
+    },
+  );
+  await expect.element(page.getByText("What you are seeing"), { timeout: 15_000 }).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Run again" })).toBeVisible();
+  expect(page.getByText("This run has no picture. Its results are below.").query()).toBeNull();
+}, 60_000);
+
+it("names an action it has no words for, and opens a duplicate made from the run's menu", async () => {
+  const run = { ...attemptSucceeded, action: "anneal" };
   const went: string[] = [];
-  const app = await renderApp(
+  await renderApp(
     <RunRoute edition={run.edition} attemptId={run.id} view="status" module={undefined} onView={() => {}} onNavigate={(to) => went.push(to)} />,
     {
       [`GET ${base}`]: [{ status: 200, json: run }],
       [`GET ${base}/events`]: [{ status: 200, sse: [] }],
       [`GET ${base}/artifacts`]: [{ status: 200, json: artifactListMd }],
-      [`POST /api/v1/projects/${run.projectId}/jobs`]: [{ status: 202, json: jobResponse }],
+      "POST /api/v1/projects": [{ status: 201, json: projectDetail }],
     },
   );
-  await page.getByRole("button", { name: "Run again" }).click();
-  await expect.poll(() => went).toEqual([`/${run.edition}/runs/${jobResponse.attempt.id}`]);
-  const posts = (await app.requests()).filter((r) => r.method === "POST");
-  expect(posts.map((r) => [r.path, r.body])).toEqual([[`/api/v1/projects/${run.projectId}/jobs`, { recipeId: run.recipeId, live: true }]]);
+  await expect.element(page.getByRole("region", { name: `${run.projectName}: anneal` })).toBeVisible();
+  await page.getByRole("button", { name: `Actions for ${run.projectName}` }).click();
+  await page.getByText("Duplicate", { exact: true }).click();
+  await expect.poll(() => went).toEqual([`/${run.edition}/projects/${projectDetail.id}`]);
 });
 
 it("retries a single run as a watched one, in the one request", async () => {
@@ -209,6 +256,7 @@ it("says why a queued run waits and lets the other one finish, with no pause or 
       [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
       [`GET ${base}/live`]: [{ status: 200, live: { files: [], everyMs: 1, control: { live: true, paused: false, stepsPerSecond: 600 } } }],
       [`PUT ${other}`]: [{ status: 204 }],
+      [`POST /api/v1/attempts/${waitingFor.attemptId}/cancel`]: [{ status: 202, json: attemptSucceeded }],
     },
   );
   await expect.element(page.getByText("Waiting for: Hot gas of atoms, paused")).toBeVisible();
@@ -218,6 +266,8 @@ it("says why a queued run waits and lets the other one finish, with no pause or 
   await page.getByRole("button", { name: "Let it finish at full speed" }).click();
   await expect.poll(async () => (await sent(app, "PUT", other)).length).toBe(1);
   expect((await app.requests()).find((r) => r.method === "PUT")!.body).toEqual({ paused: false, stepsPerSecond: 0 });
+  await page.getByRole("button", { name: "Stop that run" }).click();
+  await expect.poll(async () => (await sent(app, "POST", `/api/v1/attempts/${waitingFor.attemptId}/cancel`)).length).toBe(1);
   // The wait is read again, so that the page moves on when the slot frees.
   await expect.poll(async () => (await sent(app, "GET", base)).length, { timeout: 10_000 }).toBeGreaterThan(1);
 });
@@ -282,6 +332,10 @@ it("draws the stored metrics, keeps events and files in the record, and exports 
   await userEvent.click(page.getByRole("tab", { name: "Record" }));
   await userEvent.click(page.getByRole("tab", { name: "Measurements" }));
   expect(seen).toEqual(["view record", "view status"]);
+
+  // A menu of the simulation lists the other runs only when there are any.
+  view.rerender(<RunView {...props} view="data" runs={undefined} more={(others) => <p>{others.length} other runs</p>} />);
+  await expect.element(page.getByText("0 other runs")).toBeVisible();
 
   view.rerender(<RunView {...props} view="record" />);
   await expect.element(page.getByText("none", { exact: true })).toBeVisible();
@@ -353,4 +407,22 @@ it("lists the other runs, follows what the edition's setup and study ask, and re
 it("says why a run that cannot be read at all is not shown", async () => {
   await renderApp(<RunRoute edition="materials" attemptId={attemptSucceeded.id} view="status" module={undefined} onView={() => {}} onNavigate={() => {}} />);
   await expect.element(page.getByRole("heading", { level: 1, name: "Run" })).toBeVisible();
+});
+
+it("says that a preview is not calculated, and whom the controls are for while a run goes on", async () => {
+  const running = { ...attemptSucceeded, edition: "materials" as const, action: "md", state: "running" as const, validity: null };
+  const module = moduleWith({
+    setup: (_, p) => <button onClick={() => p.onPreview({ kind: "structure", unit: "sigma", cell: null, atoms: [] })}>Preview it</button>,
+  });
+  await renderApp(
+    <RunRoute edition="materials" attemptId={running.id} view="status" module={module} onView={() => {}} onNavigate={() => {}} />,
+    {
+      [`GET ${base}`]: [{ status: 200, json: running }],
+      [`GET ${base}/events`]: [{ status: 200, sse: [] }],
+      [`GET ${base}/artifacts`]: [{ status: 200, json: { ...artifactListMd, manifest: null, artifacts: [] } }],
+      [`GET ${base}/live`]: [{ status: 200, live: { files: [], everyMs: 1, control: { live: true, paused: false, stepsPerSecond: 0 } } }],
+    },
+  );
+  await page.getByRole("button", { name: "Preview it" }).click();
+  await expect.element(page.getByText("These control the run that goes on.")).toBeVisible();
 });

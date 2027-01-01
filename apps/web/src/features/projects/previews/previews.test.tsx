@@ -8,3 +8,7 @@ it.each(Object.entries(FRAMES))("%s is a readable frame", async (_, url) => {
 it("gives null for a missing file", async () => {
   expect(await loadPreview("http://127.0.0.1:1/x.bin")).toBeNull();
 });
+
+it("gives null for a file that is not a frame", async () => {
+  expect(await loadPreview("data:application/octet-stream;base64,AAAAAA==")).toBeNull();
+});

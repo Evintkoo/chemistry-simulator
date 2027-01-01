@@ -2,6 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import type { WaitingFor } from "@bstudio/contracts";
 import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import { ENGINE_DOWN, EngineContext } from "../../../app/engine.tsx";
 import { WaitingPanel } from "./WaitingPanel.tsx";
 
 afterEach(cleanup);
@@ -28,4 +29,10 @@ it("says only that it waits when the server names no run", async () => {
 it("does not call a running run paused", async () => {
   renderThemed(<WaitingPanel waiting={{ ...waiting, paused: false }} onFullSpeed={() => {}} onCancel={() => {}} />);
   await expect.element(page.getByText("Waiting for: Crystal melting into a liquid", { exact: true })).toBeVisible();
+});
+
+it("says the engine is not running instead of naming a run that nothing can end", async () => {
+  renderThemed(<EngineContext.Provider value><WaitingPanel waiting={waiting} onFullSpeed={() => {}} onCancel={() => {}} /></EngineContext.Provider>);
+  await expect.element(page.getByText(ENGINE_DOWN)).toBeVisible();
+  expect(page.getByRole("button").query()).toBeNull();
 });

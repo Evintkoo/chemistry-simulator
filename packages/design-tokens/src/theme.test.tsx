@@ -1,3 +1,4 @@
+/// <reference path="../../../tests/web/commands.d.ts" />
 import { afterEach, expect, test } from "vitest";
 import { cdp } from "vitest/browser";
 import "../theme.css";

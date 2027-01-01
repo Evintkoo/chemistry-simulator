@@ -28,6 +28,8 @@ BUNDLE_PLANS = ("05", "06", "07", "08")
 APP_DIRS = {"blood-probe": "apps/blood-probe", "bmat": "apps/bmat-cli",
             "bqchem": "apps/bqchem-cli"}
 SKIP_DIRS = {"node_modules", "dist", "__pycache__", "target"}
+# Projects that run on Deno; tsc does not know its library, `deno check` does.
+DENO_PROJECTS = ("apps/api/", "apps/scheduler/", "packages/server-kit/")
 NO_UNIT_DENO = ("tests/", "apps/api/", "apps/scheduler/", "packages/server-kit/")
 NODE_VITEST = r"packages/(contracts|domain-core)/.*\.test\.tsx?"
 WEB_VITEST = (r"(packages/(design-tokens|ui|ui-science|web-client)|apps/web|tests/web)/"
@@ -157,7 +159,9 @@ class Planner:
             self._when("lint", "blood-lint", "workspace.blood", [blood, "lint"], heavy=True),
             self._when("lint", "eslint", "eslint.config.js", ["pnpm", "exec", "eslint", "."]),
         ]
-        steps += [Step("lint", f"tsc {path}", ("pnpm", "exec", "tsc", "--noEmit", "-p", path))
+        steps += [Step("lint", f"deno-check {path}", ("deno", "check", path.rpartition("/")[0]))
+                  if path.startswith(DENO_PROJECTS) else
+                  Step("lint", f"tsc {path}", ("pnpm", "exec", "tsc", "--noEmit", "-p", path))
                   for path in self.tree.matching(r"(.*/)?tsconfig\.json")]
         steps.append(self._when("lint", "deno-lint", "deno.json", ["deno", "lint"]))
         return steps

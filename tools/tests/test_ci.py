@@ -377,3 +377,10 @@ def test_unit_and_coverage_have_the_engines_built_before_vitest():
     assert [step.name for step in planner.coverage()] == ["cov_gate.py"]
     assert {"unit", "coverage"} <= set(jobs())
 
+
+
+def test_deno_projects_are_checked_by_deno_and_the_others_by_tsc():
+    steps = {s.name: s.argv for s in ci.Planner(REPO, None).lint()}
+    assert steps["deno-check apps/api/tsconfig.json"] == ("deno", "check", "apps/api")
+    assert "tsc apps/api/tsconfig.json" not in steps
+    assert steps["tsc apps/web/tsconfig.json"][:3] == ("pnpm", "exec", "tsc")

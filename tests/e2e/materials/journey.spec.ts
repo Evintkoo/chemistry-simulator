@@ -21,8 +21,13 @@ async function tabTo(page: Page, role: "button" | "link" | "slider", name: strin
   // The stage has a slider of its own above the measuring one in Details.
   const target = role === "slider" ? found.last() : found.first();
   await expect(target).toBeVisible();
+  // Back to what lies before the focus, as a keyboard user does. Firefox, past the end of a page, goes on from the
+  // last text field it visited and not from the top, so Tab alone never comes round to the title row.
+  const behind = await target.evaluate((node) => document.activeElement !== null && document.activeElement !== document.body
+    && (document.activeElement.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING) !== 0);
   // WebKit reaches links with Alt+Tab.
-  const tab = page.context().browser()!.browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
+  const step = behind ? "Shift+Tab" : "Tab";
+  const tab = page.context().browser()!.browserType().name() === "webkit" ? `Alt+${step}` : step;
   for (let i = 0; i < 300 && !(await target.evaluate((node) => node === document.activeElement)); i++) await page.keyboard.press(tab);
   await expect(target).toBeFocused();
 }

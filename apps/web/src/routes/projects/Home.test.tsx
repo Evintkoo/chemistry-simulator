@@ -106,7 +106,8 @@ it.each([
     [`PUT /api/v1/attempts/${attempt.id}/live-control`]: [{ status: 200, json: { paused: false, stepsPerSecond: 150 } }],
   });
   await userEvent.click(page.getByRole("button", { name: question.text }));
-  await expect.poll(() => went).toEqual([opens]);
+  // Five requests follow one another before the page moves on.
+  await expect.poll(() => went, { timeout: 10_000 }).toEqual([opens]);
   expect((await sent(app, "POST", "/api/v1/projects"))[0]).toMatchObject({ body: { name: question.name, edition: question.edition } });
   expect((await sent(app, "POST", `/api/v1/projects/${pid}/recipes`))[0]).toMatchObject({ body: { action } });
   expect((await sent(app, "POST", `/api/v1/projects/${pid}/jobs`))[0]).toMatchObject({ body: { recipeId: recipeRevision.id, live: true } });

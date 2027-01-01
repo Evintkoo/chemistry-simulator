@@ -179,8 +179,8 @@ export async function commit(
       deps.log({ event: "attempt_state", from: "running", to: "finalizing", attempt_id: attemptId });
       deps.checkpoint("C03");
     } else {
-      from = (await load(deps.sql, attemptId))?.state ?? from;
-      if (from !== "cancelling") return stale();
+      if ((await load(deps.sql, attemptId))?.state !== "cancelling") return stale();
+      from = "cancelling";
     }
   }
   // `finalizing` belongs to the commit that set it; any other result for such a row is stale.

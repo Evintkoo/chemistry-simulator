@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { reduceAttempt } from "@bstudio/domain-core/attempt";
 import type { AttemptState } from "@bstudio/contracts";
-import { cancelAttempt, objectPath } from "@bstudio/server-kit";
+import { cancelAttempt, objectPath, type Tx } from "@bstudio/server-kit";
+import { until } from "../../../tests/backend/helpers/queue.ts";
 import { recover } from "./claim.ts";
 import { abandon, ceiling, commit } from "./commit.ts";
 import { acquireLock } from "./lock.ts";
@@ -13,6 +14,8 @@ import {
   commitDeps,
   probeFiles,
   seedAttempt,
+  sha,
+  terminalLine,
   workerResult,
 } from "./testdata/output.ts";
 
@@ -246,4 +249,137 @@ Deno.test("sql_matches_reducer: cancel, restart and every commit end where reduc
         assert.equal((await attemptRow(world, attempt.id)).state, expected, `${end} in ${state}`);
       }
     }
+  }));
+
+Deno.test("a work directory that cannot be removed is an error, not a silent end", () =>
+  withWorld(async (world) => {
+    const file = `${world.root}/not-a-directory`;
+    await Deno.writeTextFile(file, "");
+    const deps = { ...commitDeps(world), config: { ...world.config, workDir: file } };
+    await assert.rejects(abandon(crypto.randomUUID(), deps), Deno.errors.NotADirectory);
+  }));
+
+Deno.test("a commit for an attempt that does not exist is stale", () =>
+  withWorld(async (world) => {
+    const attempt = await seedAttempt(world, "running");
+    const result = await workerResult(world, attempt, "succeeded");
+    assert.equal(await commit(crypto.randomUUID(), result, commitDeps(world)), "stale");
+  }));
+
+Deno.test("an interrupted run stores nothing, not even the manifest its worker had written", () =>
+  withWorld(async (world) => {
+    const attempt = await seedAttempt(world, "running");
+    const result = await workerResult(world, attempt, "interrupted");
+    const digest = sha(await Deno.readFile(`${result.outDir}/manifest.json`));
+    const ended = { ...result, terminal: terminalLine("succeeded", digest) };
+    assert.equal(await commit(attempt.id, ended, commitDeps(world)), "committed");
+    assert.deepEqual(await attemptRow(world, attempt.id), { state: "interrupted", validity: "invalid", error_code: null });
+    assert.deepEqual(await artifactNames(world, attempt.id), []);
+  }));
+
+Deno.test("two files with the same content are both kept", () =>
+  withWorld(async (world) => {
+    const attempt = await seedAttempt(world, "running");
+    const files = probeFiles();
+    const twin = { ...files.find((f) => f.path === "checkpoint.bin")!, path: "checkpoint_copy.bin" };
+    const result = await workerResult(world, attempt, "succeeded", { files: [...files, twin] });
+    await commit(attempt.id, result, commitDeps(world));
+    assert.deepEqual(await artifactNames(world, attempt.id), [...ALL, "checkpoint_copy.bin"].sort());
+  }));
+
+Deno.test("a recipe with a definition is verified for its kind", () =>
+  withWorld(async (world) => {
+    const attempt = await seedAttempt(world, "running");
+    const config = new TextEncoder().encode('{"definition":{"kind":"rdf"}}');
+    const [{ id }] = await world.sql<{ id: string }[]>`
+      insert into app.recipe_revisions (project_id, structure_id, action, config, config_sha256, estimate, memory_budget_mib)
+      select project_id, structure_id, 'analyze', ${config}, ${sha(config)}, estimate, memory_budget_mib
+        from app.recipe_revisions where project_id = ${attempt.projectId} returning id`;
+    await world.sql`update app.jobs set recipe_id = ${id} where project_id = ${attempt.projectId}`;
+    // An `analyze` of kind `rdf` must bring rdf.bsar; these files do not.
+    const result = await workerResult(world, { ...attempt, configSha256: sha(config) }, "succeeded");
+    await commit(attempt.id, result, commitDeps(world));
+    assert.deepEqual(await attemptRow(world, attempt.id), {
+      state: "failed",
+      validity: "invalid",
+      error_code: "artifact_mismatch",
+    });
+    assert.deepEqual(await artifactNames(world, attempt.id), []);
+  }));
+
+Deno.test("linux: a full disk during the commit stores nothing and reports no success", () =>
+  withWorld(async (world) => {
+    const attempt = await seedAttempt(world, "running");
+    // Larger than the whole 1 MiB file system at /small.
+    const big = { path: "big.bin", kind: "probe_extra", bytes: new Uint8Array(2 << 20), dtype: "", shape: [], units: "" };
+    const result = await workerResult(world, attempt, "succeeded", { files: [...probeFiles(), big] });
+    const dataDir = await Deno.makeTempDir({ dir: "/small" });
+    try {
+      const deps = { ...commitDeps(world), config: { ...world.config, dataDir } };
+      await assert.rejects(commit(attempt.id, result, deps), /os error 28/);
+      assert.equal((await attemptRow(world, attempt.id)).state, "finalizing");
+      assert.deepEqual(await artifactNames(world, attempt.id), []);
+      await abandon(attempt.id, deps);
+      assert.deepEqual(await attemptRow(world, attempt.id), {
+        state: "failed",
+        validity: "invalid",
+        error_code: "commit_failed",
+      });
+    } finally {
+      await Deno.remove(dataDir, { recursive: true });
+    }
+  }));
+
+/** Makes `change` in a second transaction that commits only once `run` waits for the row it holds. */
+async function movedUnder<T>(world: World, change: (tx: Tx) => Promise<unknown>, run: () => Promise<T>): Promise<T> {
+  let release = () => {};
+  const held = new Promise<void>((done) => release = done);
+  let changed = () => {};
+  const made = new Promise<void>((done) => changed = done);
+  const other = world.sql.begin(async (tx) => {
+    await change(tx);
+    changed();
+    await held;
+  });
+  await made;
+  const running = run();
+  await until("the commit to wait for the row", async () => {
+    const [{ waiting }] = await world.sql<{ waiting: number }[]>`select count(*)::int as waiting from pg_stat_activity
+      where datname = current_database() and wait_event_type = 'Lock'`;
+    return waiting > 0;
+  });
+  release();
+  await other;
+  return await running;
+}
+
+Deno.test("a cancel that lands inside the commit transaction wins and keeps what a cancel keeps", () =>
+  withWorld(async (world) => {
+    for (const [manifest, damaged, names] of [[true, false, ALL], [false, false, []], [true, true, []]] as const) {
+      const attempt = await seedAttempt(world, "running");
+      const result = await workerResult(world, attempt, "failed", { manifest });
+      if (damaged) await Deno.writeTextFile(`${result.outDir}/checkpoint.bin`, "abd");
+      const done = await movedUnder(
+        world,
+        (tx) => cancelAttempt(tx, attempt.id),
+        () => commit(attempt.id, result, commitDeps(world)),
+      );
+      assert.equal(done, "committed");
+      assert.equal((await attemptRow(world, attempt.id)).state, "cancelled");
+      assert.deepEqual(await artifactNames(world, attempt.id), names);
+    }
+  }));
+
+Deno.test("an attempt ended by someone else inside the commit transaction stays as they left it", () =>
+  withWorld(async (world) => {
+    const attempt = await seedAttempt(world, "running");
+    const result = await workerResult(world, attempt, "nonconverged");
+    const done = await movedUnder(
+      world,
+      (tx) => tx`update app.attempts set state = 'interrupted', validity = 'invalid' where id = ${attempt.id}`,
+      () => commit(attempt.id, result, commitDeps(world)),
+    );
+    assert.equal(done, "stale");
+    assert.equal((await attemptRow(world, attempt.id)).state, "interrupted");
+    assert.deepEqual(await artifactNames(world, attempt.id), []);
   }));

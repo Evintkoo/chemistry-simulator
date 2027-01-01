@@ -71,6 +71,14 @@ def docker_run(project: str, root: Path, env: dict[str, str], coverage: Path | N
     return [*command, image_name(project), *inner]
 
 
+def with_report(tests: list[str]) -> list[str]:
+    """The tests and then their lcov report, in one container: `deno coverage` needs the transpiled
+    sources that the tests left in DENO_DIR, which is gone with the container."""
+    script = ('"$@"; code=$?; DENO_COVERAGE_DIR= deno coverage /coverage/raw --lcov '
+              '--output=/coverage/lcov.info || { [ "$code" != 0 ] || code=1; }; exit "$code"')
+    return ["sh", "-c", script, "sh", *tests]
+
+
 def devstack(root: Path, stack: list[str], action: str) -> str:
     command = [sys.executable, str(root / "tools" / "devstack.py"), "--plan", PLAN, *stack, action]
     done = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8")
@@ -106,15 +114,16 @@ def run_tests(root: Path, project: str, stack: list[str], coverage: Path | None,
     if not selected:
         print("run: no test files", file=sys.stderr)
         return 1
-    code = subprocess.run(docker_run(project, root, env, coverage, [*inner, *selected])).returncode
+    command = [*inner, *selected]
     if coverage is None:
-        return code
-    report = ["deno", "coverage", "/coverage/raw", "--lcov", "--output=/coverage/lcov.info"]
-    done = subprocess.run(docker_run(project, root, {"DENO_DIR": "/tmp/deno"}, coverage, report))
-    if done.returncode != 0:
-        return code or done.returncode
+        return subprocess.run(docker_run(project, root, env, coverage, command)).returncode
     lcov = coverage / "lcov.info"
-    lcov.write_text(relative_lcov(lcov.read_text(encoding="utf-8")), encoding="utf-8")
+    lcov.unlink(missing_ok=True)
+    code = subprocess.run(docker_run(project, root, env, coverage, with_report(command))).returncode
+    if lcov.is_file():
+        text = relative_lcov(lcov.read_text(encoding="utf-8"))
+        lcov.unlink()  # written by the container's root; the folder is ours, the file may not be
+        lcov.write_text(text, encoding="utf-8")
     return code
 
 

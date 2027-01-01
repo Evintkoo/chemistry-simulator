@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { Zip, ZipDeflate } from "fflate";
 import type { ResultManifest, Validity } from "@bstudio/contracts";
-import { type DomainError, sha256Hex } from "@bstudio/domain-core/base";
+import { type DomainError, type Result, sha256Hex } from "@bstudio/domain-core/base";
 import {
   chartIndices,
   chartPoints,
@@ -52,6 +52,12 @@ class ExportError extends Error {
   }
 }
 
+/** The value of a domain result; its error ends the export. */
+const valueOf = <T>(result: Result<T, DomainError>): T => {
+  if (!result.ok) throw new ExportError(result.error);
+  return result.value;
+};
+
 type Artifact = {
   name: string;
   kind: string;
@@ -100,15 +106,12 @@ async function verifiedStream(deps: ExportDeps, a: Artifact): Promise<ReadableSt
   return opened.value;
 }
 
-const artifactOf = (run: Run, name: string): Artifact => {
-  const found = run.artifacts.get(name);
-  if (found === undefined) throw new ExportError({ code: "integrity", message: `artifact ${name} is missing` });
-  return found;
-};
+/** The plan and its charts name only artifacts of the run they were made from. */
+const artifactOf = (run: Run, name: string): Artifact => run.artifacts.get(name)!;
 
 /** The rows of an array artifact, one at a time. */
 async function* rows(deps: ExportDeps, a: Artifact): AsyncGenerator<Float64Array> {
-  const shape = (a.shape ?? []).map(Number);
+  const shape = a.shape!.map(Number); // only arrays get a CSV or a chart
   const dtype = a.dtype!;
   const width = shape.slice(1).reduce((n, d) => n * d, 1);
   const rowBytes = width * DTYPE_BYTES[dtype];
@@ -307,13 +310,9 @@ const planned = (run: Run): ExportRun => ({
 /** A ZIP written to `file` entry by entry; returns the digest of each entry. */
 function zipWriter(file: Deno.FsFile) {
   const pending: Uint8Array[] = [];
-  let failure: Error | null = null;
-  const zip = new Zip((error, chunk) => {
-    if (error) failure = error;
-    else pending.push(chunk);
-  });
+  // fflate passes an error with no chunk, so `flush` throws on it: a refused entry never yields a finished export.
+  const zip = new Zip((_, chunk) => pending.push(chunk));
   const flush = async () => {
-    if (failure !== null) throw failure;
     for (const chunk of pending.splice(0)) {
       for (let done = 0; done < chunk.length;) done += await file.write(chunk.subarray(done));
     }
@@ -343,15 +342,14 @@ function zipWriter(file: Deno.FsFile) {
 async function writeZip(deps: ExportDeps, tx: Tx, attemptIds: readonly string[], file: Deno.FsFile): Promise<void> {
   const runs: Run[] = [];
   for (const id of attemptIds) runs.push(await loadRun(deps, tx, id));
-  const plan = planExport(runs.map(planned));
-  if (!plan.ok) throw new ExportError(plan.error);
+  const plan = valueOf(planExport(runs.map(planned)));
   const specs = (run: Run) =>
-    plan.value.filter((e) => e.attemptId === run.attempt.id && e.kind === "chart_svg").map((e) => e.chart!);
+    plan.filter((e) => e.attemptId === run.attempt.id && e.kind === "chart_svg").map((e) => e.chart!);
 
   const zip = zipWriter(file);
   const sums: string[] = [];
   // checksums.sha256 covers every other entry, so it is written last.
-  const ordered = [...plan.value].sort((a, b) => Number(a.kind === "checksums") - Number(b.kind === "checksums"));
+  const ordered = [...plan].sort((a, b) => Number(a.kind === "checksums") - Number(b.kind === "checksums"));
   for (const entry of ordered) {
     const run = runs.find((r) => r.attempt.id === entry.attemptId)!;
     let content: AsyncIterable<Uint8Array | string> | (Uint8Array | string)[];
@@ -374,7 +372,7 @@ async function writeZip(deps: ExportDeps, tx: Tx, attemptIds: readonly string[],
         content = [JSON.stringify(await chart(deps, run, entry.chart!))];
         break;
       case "report":
-        content = [report(run, plan.value.filter((e) => e.attemptId === run.attempt.id))];
+        content = [report(run, plan.filter((e) => e.attemptId === run.attempt.id))];
         break;
       case "original": {
         const sha256 = run.attempt.original_sha256!;
@@ -427,12 +425,11 @@ export async function runExport(id: string, deps: ExportDeps): Promise<void> {
         } finally {
           file.close();
         }
-        const placed = await placeFile(tx, deps.config.dataDir, (await Deno.open(temp)).readable);
-        if (!placed.ok) throw new ExportError(placed.error);
+        const placed = valueOf(await placeFile(tx, deps.config.dataDir, (await Deno.open(temp)).readable));
         await tx`
-          update app.exports set state = 'succeeded', sha256 = ${placed.value.sha256}, bytes = ${placed.value.bytes}, expires_at = clock_timestamp() + interval '24 hours', error_code = null
+          update app.exports set state = 'succeeded', sha256 = ${placed.sha256}, bytes = ${placed.bytes}, expires_at = clock_timestamp() + interval '24 hours', error_code = null
            where id = ${id} and state = 'running'`;
-        return placed.value.bytes;
+        return placed.bytes;
       } finally {
         await Deno.remove(temp).catch(() => {});
       }
@@ -441,8 +438,7 @@ export async function runExport(id: string, deps: ExportDeps): Promise<void> {
   } catch (e) {
     const code = e instanceof ExportError ? e.error.code : "unavailable";
     if (!(e instanceof ExportError)) {
-      const message = e instanceof Error ? e.message : String(e);
-      deps.log({ event: "internal_error", fingerprint: (await sha256Hex(message)).slice(0, 12) });
+      deps.log({ event: "internal_error", fingerprint: (await sha256Hex(String(e))).slice(0, 12) });
     }
     const [row] = await deps.sql<{ state: string }[]>`
       update app.exports set state = case when attempts >= 3 then 'failed' else 'queued' end, error_code = ${code} where id = ${id} and state = 'running' returning state`;

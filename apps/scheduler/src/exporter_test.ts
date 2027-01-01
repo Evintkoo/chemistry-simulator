@@ -211,3 +211,168 @@ Deno.test("an expired export loses its file at the next sweep, and a sweep skips
     await sweep(world.sql, world.dataDir, new Date());
     await assert.rejects(Deno.stat(path), Deno.errors.NotFound);
   }));
+
+/** Points the run's job at a new revision like its own, with the given changes (revisions are immutable). */
+async function reRecipe(
+  world: World,
+  run: SeededResult,
+  o: { config?: string; action?: string; inputs?: { name: string; attemptId: string }[] },
+) {
+  const config = o.config === undefined ? null : new TextEncoder().encode(o.config);
+  const [{ id }] = await world.sql<{ id: string }[]>`
+    insert into app.recipe_revisions (project_id, structure_id, action, config, config_sha256, inputs, estimate, memory_budget_mib)
+    select project_id, structure_id, coalesce(${o.action ?? null}::text, action), coalesce(${config}::bytea, config),
+           coalesce(${o.config === undefined ? null : sha(o.config)}::text, config_sha256), ${world.sql.json(o.inputs ?? [])}::jsonb,
+           estimate, memory_budget_mib
+      from app.recipe_revisions where id = ${run.recipeId} returning id`;
+  await world.sql`update app.jobs set recipe_id = ${id} where id = ${run.jobId}`;
+}
+
+/** Queues and runs one export; returns its row and, when it succeeded, what Python unpacks from it. */
+async function exported(world: World, attemptId: string) {
+  const id = await queueExport(world, attemptId);
+  await claimExport(world.sql);
+  await runExport(id, depsOf(world));
+  const row = await exportRow(world, id);
+  const files = new Map<string, string>();
+  if (row.sha256 !== null) {
+    const dir = await Deno.makeTempDir();
+    try {
+      for (const name of await unzip(objectPath(world.dataDir, row.sha256), dir)) {
+        files.set(name.replace(`attempt-${attemptId}/`, ""), await Deno.readTextFile(`${dir}/${name}`));
+      }
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  }
+  return { ...row, files };
+}
+
+const array = (name: string, dtype: "f64" | "f32" | "u32" | "i32", shape: number[], values: number[]) => ({
+  name,
+  kind: name.replace(".bsar", ""),
+  bytes: writeBsar(name.replace(".bsar", ""), dtype, shape, "1", values),
+});
+
+const manifestFile = (summary: Record<string, unknown>) => {
+  const manifest = manifestOf("c".repeat(64), [], "succeeded", "accepted");
+  Object.assign(manifest.summary, summary);
+  return { name: "manifest.json", kind: "manifest", bytes: new TextEncoder().encode(JSON.stringify(manifest)) };
+};
+
+Deno.test("every number type of an array is written as it was stored", () =>
+  withWorld(async (world) => {
+    for (const [dtype, values] of [["f32", [1.5, -2.25]], ["u32", [0, 4294967295]], ["i32", [-2147483648, 7]]] as const) {
+      const run = await world.seedResult([
+        array("scf_trace.bsar", dtype, [1, 2], [...values]),
+        manifestFile({ trace_columns: ["iter", "residual"] }),
+      ]);
+      const { files } = await exported(world, run.attemptId);
+      assert.equal(files.get("scf_trace.csv"), `iter (1),residual (1)\n${values.join(",")}\n`, dtype);
+    }
+  }));
+
+Deno.test("a table larger than one block of text is written whole", () =>
+  withWorld(async (world) => {
+    const rows = 60_000;
+    const values = Array.from({ length: rows * 2 }, (_, i) => Math.sin(i));
+    const run = await world.seedResult([
+      array("scf_trace.bsar", "f64", [rows, 2], values),
+      manifestFile({ trace_columns: ["iter", "unlisted"] }),
+    ]);
+    const csv = (await exported(world, run.attemptId)).files.get("scf_trace.csv")!;
+    assert.ok(csv.length > 2 << 20, `${csv.length}`);
+    assert.equal(csv.split("\n")[0], "iter (1),unlisted"); // a column without a known unit has no brackets
+    assert.deepEqual(csv.trimEnd().split("\n").slice(1).join(",").split(",").map(Number), values);
+  }));
+
+Deno.test("a run that stored no manifest is exported with what it has", () =>
+  withWorld(async (world) => {
+    const run = await world.seedResult([array("thermo.bsar", "f64", [1, 2], [1, 2])], { state: "failed" });
+    const { state, files } = await exported(world, run.attemptId);
+    assert.equal(state, "succeeded");
+    assert.equal(files.get("thermo.csv"), "\n1,2\n"); // no manifest, so no column names
+    const report = files.get("report.md")!;
+    assert.ok(report.startsWith("PARTIAL ") && report.includes("validity invalid"), report);
+    assert.ok(!report.includes("- energy_total"), report);
+  }));
+
+Deno.test("an attempt that has no verdict yet is reported as invalid, never as whole", () =>
+  withWorld(async (world) => {
+    const run = await world.seedResult([], { state: "running" });
+    await world.sql`update app.attempts set worker_digest = null where id = ${run.attemptId}`; // never started
+    const report = (await exported(world, run.attemptId)).files.get("report.md")!;
+    assert.ok(report.split("\n")[0].endsWith("validity invalid"), report);
+    assert.ok(report.startsWith("PARTIAL "), report);
+  }));
+
+Deno.test("the replay names every input, says which are gone, and cites the basis set", () =>
+  withWorld(async (world) => {
+    const previous = await world.seedResult([manifestFile({})], { edition: "quantum", state: "cancelled" });
+    const run = await world.seedResult([manifestFile({})], { edition: "quantum" });
+    const purged = crypto.randomUUID();
+    await reRecipe(world, run, {
+      action: "scf",
+      config: '{"basis":{"name":"sto-3g","version":"1","source":"BSE"}}',
+      inputs: [{ name: "run", attemptId: purged }],
+    });
+    // Terminal attempts are immutable, so the resumed run is a second attempt of the same job.
+    const [{ id }] = await world.sql<{ id: string }[]>`
+      insert into app.attempts (job_id, attempt_no, state, seq, validity, engine_version, worker_digest, resume_of)
+      values (${run.jobId}, 2, 'succeeded', 1, 'accepted', '0.1.0', 'd', ${previous.attemptId}) returning id`;
+    const { files } = await exported(world, id);
+    const replay = files.get("REPLAY.md")!;
+    assert.ok(replay.includes("bqchem worker --in /in --out /out"), replay);
+    assert.ok(replay.includes("Inputs (copy every file"), replay);
+    assert.ok(replay.includes(purged) && replay.includes(previous.attemptId), replay);
+    const request = JSON.parse(replay.split("\n").find((l) => l.startsWith('    {"protocol"'))!);
+    assert.deepEqual(request.inputs.map((i: { name: string }) => i.name), ["previous"]); // the purged run is left out
+    assert.ok(files.get("citations.txt")!.includes("Basis set sto-3g, version 1, source: BSE\n"));
+  }));
+
+Deno.test("an export that cannot be built says why and never succeeds", () =>
+  withWorld(async (world) => {
+    const deleted = await world.seedResult([]);
+    await world.sql`update app.projects set deleted_at = clock_timestamp(), purge_at = clock_timestamp() + interval '30 days'
+      where id = ${deleted.projectId}`;
+    assert.equal((await exported(world, deleted.attemptId)).error_code, "not_found");
+
+    const [{ id: empty }] = await world.sql<{ id: string }[]>`
+      insert into app.exports (attempt_ids, idempotency_key, request_sha256)
+      values ('{}', ${crypto.randomUUID()}, 'x') returning id`;
+    await world.sql`update app.exports set state = 'expired' where id <> ${empty}`;
+    await claimExport(world.sql);
+    await runExport(empty, depsOf(world));
+    assert.equal((await exportRow(world, empty)).error_code, "validation");
+  }));
+
+Deno.test("an uploaded original that is damaged or gone fails the export", () =>
+  withWorld(async (world) => {
+    const original = new TextEncoder().encode("2\nH2\nH 0 0 0\nH 0 0 1\n");
+    for (const [damage, code] of [["changed", "integrity"], ["removed", "unavailable"]] as const) {
+      const run = await world.seedResult([]);
+      const [{ id: structureId }] = await world.sql<{ id: string }[]>`
+        insert into app.structure_revisions (project_id, sha256, canonical, atom_count, units, original_sha256)
+        values (${run.projectId}, ${sha("{}")}, ${new TextEncoder().encode("{}")}, 2, 'lj_reduced', ${sha(original)}) returning id`;
+      const [{ id: recipeId }] = await world.sql<{ id: string }[]>`
+        insert into app.recipe_revisions (project_id, structure_id, action, config, config_sha256, estimate, memory_budget_mib)
+        select project_id, ${structureId}, action, config, config_sha256, estimate, memory_budget_mib
+          from app.recipe_revisions where id = ${run.recipeId} returning id`;
+      await world.sql`update app.jobs set recipe_id = ${recipeId} where id = ${run.jobId}`;
+      const path = objectPath(world.dataDir, sha(original));
+      await Deno.mkdir(`${world.dataDir}/objects/${sha(original).slice(0, 2)}`, { recursive: true });
+      if (damage === "changed") await Deno.writeTextFile(path, "other");
+      else await Deno.remove(path);
+      const row = await exported(world, run.attemptId);
+      assert.deepEqual([row.state, row.sha256, row.error_code], ["queued", null, code], damage);
+      await world.sql`update app.exports set state = 'expired'`;
+    }
+    assertEvent(world.lines, "internal_error");
+  }));
+
+Deno.test("an export that is not claimed is not run", () =>
+  withWorld(async (world) => {
+    const id = await queueExport(world, (await world.seedResult([])).attemptId);
+    await runExport(id, depsOf(world));
+    assert.deepEqual([(await exportRow(world, id)).state, world.lines.length], ["queued", 0]);
+  }));

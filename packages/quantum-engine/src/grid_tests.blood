@@ -354,7 +354,7 @@ test "a_cancelled_grid_stops_and_a_bad_grid_has_no_values" {
 
 test "a_cancelled_grid_that_cannot_say_so_is_an_io_error" {
     provide { std.sys.Host } {
-        provide { std.sys.Stdio.Capture, qc.job.LostAtCancel } {
+        provide { qc.job.LostAtCancel } {
             let p = core.matrix.Matrix.from_vec(1, 1, [1.0])?
             for orbitals in [false, true] {
                 let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))

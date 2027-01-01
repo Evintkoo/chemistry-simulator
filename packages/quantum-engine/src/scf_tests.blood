@@ -549,7 +549,7 @@ test "a_cancellation_that_cannot_be_said_is_an_io_error_at_every_step" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("qc-scf")?
         defer dir.close() ?? ()
-        provide { std.sys.Stdio.Capture, qc.job.LostAtCancel } {
+        provide { qc.job.LostAtCancel } {
             for provider in [qc.eri.Provider.Dense, qc.eri.Provider.Direct] {
                 for watched in [false, true] {
                     let o = options()

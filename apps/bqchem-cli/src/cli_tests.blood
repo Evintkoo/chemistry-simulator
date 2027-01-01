@@ -384,7 +384,7 @@ test "a_cancellation_that_cannot_be_said_is_an_io_error_in_a_benchmark_pass_and_
         let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
         defer dir.close() ?? ()
         let c = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
-        provide { std.sys.Stdio.Capture, app.bqchem.LostAtCancel } {
+        provide { app.bqchem.LostAtCancel } {
             let at: u64 = 0
             let last = "io_error"
             while last == "io_error" && at < 200 {
@@ -401,7 +401,7 @@ test "a_cancellation_that_cannot_be_said_is_an_io_error_in_a_benchmark_pass_and_
         assert energy(dir.path(), "scf", h2()?)?.code == 0
         let scf = std.path.join(dir.path(), "scf")
         let sha = core.protocol.sha256_hex(std.sys.Fs.read(std.path.join(scf, "manifest.json"))?)
-        provide { std.sys.Stdio.Capture, app.bqchem.LostAtCancel } {
+        provide { app.bqchem.LostAtCancel } {
             for quantity in ["density", "orbital"] {
                 let field = app.bqchem.config.decode(std.bytes.of_str(
                     app.bqchem.config.sample_field(h2()?, quantity, 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")))?
@@ -419,14 +419,13 @@ test "a_cancellation_that_cannot_be_said_is_an_io_error_in_a_benchmark_pass_and_
 }
 
 /// As `qc.job.LostAtCancel`: a test layer is not visible to the packages that depend on its own.
-layer app.bqchem.LostAtCancel: std.sys.Stdio needs { std.sys.Stdio } {
-    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Stdio.read_in(mut into)? }
+layer app.bqchem.LostAtCancel: std.sys.Stdio {
+    fn read_in(mut _into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { 0u64 }
     fn write_out(bytes: [u8]) fails { std.sys.IoError } {
         let cancelling = try { std.text.from_utf8_slice(bytes)?.contains("\"cancelling\"") } catch { std.Malformed { .. } => false }
         if cancelling { fail std.sys.io_of(std.os.EPIPE, "<stdout>") }
-        std.sys.Stdio.write_out(bytes)?
     }
-    fn write_err_bytes(bytes: [u8]) fails { std.sys.IoError } { std.sys.Stdio.write_err_bytes(bytes)? }
-    fn eprintln(s: str) { std.sys.Stdio.eprintln(s) }
-    fn is_tty(fd: i32) -> bool { std.sys.Stdio.is_tty(fd) }
+    fn write_err_bytes(_bytes: [u8]) fails { std.sys.IoError } {}
+    fn eprintln(_s: str) {}
+    fn is_tty(_fd: i32) -> bool { false }
 }

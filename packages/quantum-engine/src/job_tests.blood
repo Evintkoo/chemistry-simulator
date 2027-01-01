@@ -53,25 +53,24 @@ test "ctx_metrics_rate_limited" {
 }
 
 /// A `std.sys.Stdio` on which the line saying that a run is being cancelled cannot be written.
-layer qc.job.LostAtCancel: std.sys.Stdio needs { std.sys.Stdio } {
-    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Stdio.read_in(mut into)? }
+layer qc.job.LostAtCancel: std.sys.Stdio {
+    fn read_in(mut _into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { 0u64 }
     fn write_out(bytes: [u8]) fails { std.sys.IoError } {
         let cancelling = try { std.text.from_utf8_slice(bytes)?.contains("\"cancelling\"") } catch { std.Malformed { .. } => false }
         if cancelling { fail std.sys.io_of(std.os.EPIPE, "<stdout>") }
-        std.sys.Stdio.write_out(bytes)?
     }
-    fn write_err_bytes(bytes: [u8]) fails { std.sys.IoError } { std.sys.Stdio.write_err_bytes(bytes)? }
-    fn eprintln(s: str) { std.sys.Stdio.eprintln(s) }
-    fn is_tty(fd: i32) -> bool { std.sys.Stdio.is_tty(fd) }
+    fn write_err_bytes(_bytes: [u8]) fails { std.sys.IoError } {}
+    fn eprintln(_s: str) {}
+    fn is_tty(_fd: i32) -> bool { false }
 }
 
 /// A `std.sys.Stdio` on which nothing can be written.
-layer qc.job.ClosedOutput: std.sys.Stdio needs { std.sys.Stdio } {
-    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Stdio.read_in(mut into)? }
+layer qc.job.ClosedOutput: std.sys.Stdio {
+    fn read_in(mut _into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { 0u64 }
     fn write_out(_bytes: [u8]) fails { std.sys.IoError } { fail std.sys.io_of(std.os.EPIPE, "<stdout>") }
-    fn write_err_bytes(bytes: [u8]) fails { std.sys.IoError } { std.sys.Stdio.write_err_bytes(bytes)? }
-    fn eprintln(s: str) { std.sys.Stdio.eprintln(s) }
-    fn is_tty(fd: i32) -> bool { std.sys.Stdio.is_tty(fd) }
+    fn write_err_bytes(_bytes: [u8]) fails { std.sys.IoError } {}
+    fn eprintln(_s: str) {}
+    fn is_tty(_fd: i32) -> bool { false }
 }
 
 priv fn listened() -> qc.job.Ctx { qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a"))) }
@@ -85,7 +84,7 @@ priv fn io_at(e: core.errors.SimError) -> str {
 
 test "a_line_that_cannot_be_sent_is_an_io_error_for_each_kind_of_line" {
     provide { std.sys.Host } {
-        provide { std.sys.Stdio.Capture, qc.job.ClosedOutput } {
+        provide { qc.job.ClosedOutput } {
             for kind in 0..3u64 {
                 let ctx = listened()
                 let said = try {

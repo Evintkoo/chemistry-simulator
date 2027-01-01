@@ -60,7 +60,12 @@ NAMED = {
         (23, ["T-S16 upgrade then undo", "test_round_trip_equal"]),
         (18, ["test_marker_never_in_logs"]))},
 }
-NOT_APPLICABLE = ["M-S20", "Q-S20"]
+# The owner's local scope leaves out S20 (tenants) and S15 (a hosted, signed release).
+NOT_APPLICABLE = ["M-S20", "Q-S20", "M-S15", "Q-S15"]
+# Rows that hold in another form than the plan states them.
+PARITY = ("plan 07's parity row is changed by plan 02's engine: a 1 MiB budget is refused by `bmat estimate`, not "
+          "`validate`, and two species are `unsupported_model`, not `invalid_shape`")
+NOTES = {"P07.H2": PARITY, "P07.FR-3": PARITY}
 # Rows whose plan names no test that exists under that name: the tests that do prove them.
 MAPPED: dict[str, list[str]] = {
     "P00.FR-1": ["test_release_rejects_uncovered"],
@@ -234,6 +239,10 @@ def entry(root: Path, ident: str, tests: list[str], evidence: dict) -> dict:
     return {"id": ident, "status": "missing", "reason": "no existing test is named for this row"}
 
 
+def noted(found: dict) -> dict:
+    return {**found, "note": NOTES[found["id"]]} if found["id"] in NOTES else found
+
+
 def build(root: Path) -> dict[str, list[dict]]:
     files = titles_by_file(root)
     titles = {t for found in files.values() for t in found}
@@ -274,7 +283,7 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT) -> int:
     counts: dict[str, int] = {}
     for number, entries in sorted(build(root).items()):
         head = "# Written by tools/release_trace.py from the plans and the evidence; do not edit.\n"
-        body = yaml.safe_dump({"requirements": entries}, sort_keys=False, allow_unicode=True, width=110)
+        body = yaml.safe_dump({"requirements": [noted(e) for e in entries]}, sort_keys=False, allow_unicode=True, width=110)
         (folder / f"{number}.yaml").write_text(head + body, encoding="utf-8")
         for found in entries:
             counts[found["status"]] = counts.get(found["status"], 0) + 1

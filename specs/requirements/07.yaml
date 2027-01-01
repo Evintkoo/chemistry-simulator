@@ -9,6 +9,8 @@ requirements:
 - id: P07.FR-3
   status: missing
   reason: no existing test is named for this row
+  note: 'plan 07''s parity row is changed by plan 02''s engine: a 1 MiB budget is refused by `bmat estimate`, not
+    `validate`, and two species are `unsupported_model`, not `invalid_shape`'
 - id: P07.FR-4
   status: proven
   tests:
@@ -91,6 +93,8 @@ requirements:
   - W06-13 focus moves to main on navigation
   - W06-13 T-M-S10 T-Q-S10 keyboard only
   - W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled
+  note: 'plan 07''s parity row is changed by plan 02''s engine: a 1 MiB budget is refused by `bmat estimate`, not
+    `validate`, and two species are `unsupported_model`, not `invalid_shape`'
 - id: P07.H3
   status: proven
   tests:

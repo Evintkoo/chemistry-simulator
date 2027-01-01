@@ -202,8 +202,8 @@ requirements:
   - T-M-S14 the tutorial by keyboard alone
   - T-M-S14 the user docs hold the tutorial steps and the model limits
 - id: M-S15
-  status: missing
-  reason: no existing test is named for this row
+  status: not_applicable
+  reason: LOCAL
 - id: M-S16
   status: proven
   tests:
@@ -305,8 +305,8 @@ requirements:
   - T-M-S14 T-Q-S14 scored sessions pass
   - T-Q-S14 journey
 - id: Q-S15
-  status: missing
-  reason: no existing test is named for this row
+  status: not_applicable
+  reason: LOCAL
 - id: Q-S16
   status: proven
   tests:

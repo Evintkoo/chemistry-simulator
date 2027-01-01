@@ -94,6 +94,7 @@ requirements:
   - says why an example could not start, on its card
   - disables everything that creates when the server is gone
   - sets up a simulation under a free name and goes where the flow says
+  - describes the recent runs from their files and says why an example could not be named
 - id: P05.FR-15
   status: superseded
   section: docs/specs/2026-12-31-ux-redesign.md §2

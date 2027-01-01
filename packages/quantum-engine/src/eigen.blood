@@ -43,6 +43,9 @@ pub fn symmetric_limited(a: core.matrix.Matrix, max_sweeps: u64) -> qc.eigen.Eig
     for i in 0..n { v[i * n + i] = 1.0 }
     let total = 0.0f64
     for x in w { total = total + x * x }
+    // With an infinite norm the sweeps would stop before the first one and hand back the diagonal.
+    // With a finite one, rotations keep every entry within it.
+    if !total.is_finite() { fail broken() }
     let target = OFF_TOLERANCE * total.sqrt()
     let sweeps: u64 = 0
     while !(off_norm(w, n) <= target) {
@@ -72,9 +75,6 @@ pub fn symmetric_limited(a: core.matrix.Matrix, max_sweeps: u64) -> qc.eigen.Eig
                 w[q * n + p] = 0.0
             }
         }
-        for x in w {
-            if !x.is_finite() { fail broken() }
-        }
     }
 
     // Selection sort, ascending, keeping the first of equal values first.
@@ -89,7 +89,7 @@ pub fn symmetric_limited(a: core.matrix.Matrix, max_sweeps: u64) -> qc.eigen.Eig
         order.push(best)
     }
     let values: Vec<f64> = []
-    let vectors = core.matrix.Matrix.new(n, n, a.data.len())?
+    let vectors = core.matrix.Matrix.zeros(n, n)
     for col in 0..n {
         let from = order[col]
         values.push(w[from * n + from])

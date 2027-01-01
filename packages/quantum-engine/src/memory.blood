@@ -6,34 +6,54 @@ pub const MAX_LEN: u64 = 4096
 priv const MAX_AO: u64 = 64
 priv const MIB: u64 = 1048576
 
-/// Bytes a run needs (Q13, plan 04's formula): 64 MiB + ERI values + 28 n x n matrices.
-pub fn estimate(n_ao: u64, provider: qc.eri.Provider) -> u64 fails { core.errors.SimError } {
-    let n2 = core.matrix.checked_mul(n_ao, n_ao)?
+/// Passes a size that stayed in u64; the saturating arithmetic below ends at the maximum otherwise.
+priv fn in_range(bytes: u64) -> u64 fails { core.errors.SimError } {
+    if bytes == std.u64.MAX { fail core.errors.SimError.BudgetExceeded { need: std.u64.MAX, limit: std.u64.MAX } }
+    bytes
+}
+
+priv fn bytes_of(n_ao: u64, provider: qc.eri.Provider) -> u64 {
+    let n2 = n_ao.saturating_mul(n_ao)
     let eri: u64 = match provider {
-        .Dense => core.matrix.checked_mul(8u64, core.matrix.checked_mul(n2, n2)?)?,
+        .Dense => n2.saturating_mul(n2).saturating_mul(8),
         .Packed => {
-            let m = core.matrix.checked_add(n2, n_ao)? / 2u64
-            let quartets = core.matrix.checked_mul(m, core.matrix.checked_add(m, 1u64)?)? / 2u64
-            core.matrix.checked_mul(8u64, quartets)?
+            let m = n2.saturating_add(n_ao) / 2u64
+            (m.saturating_mul(m.saturating_add(1)) / 2u64).saturating_mul(8)
         },
         .Direct => 0u64,
     }
-    let matrices = core.matrix.checked_mul(8u64 * 28u64, n2)?
-    core.matrix.checked_add(core.matrix.checked_add(64u64 * MIB, eri)?, matrices)?
+    eri.saturating_add(n2.saturating_mul(8u64 * 28u64)).saturating_add(64u64 * MIB)
+}
+
+/// Bytes a run needs (Q13, plan 04's formula): 64 MiB + ERI values + 28 n x n matrices.
+pub fn estimate(n_ao: u64, provider: qc.eri.Provider) -> u64 fails { core.errors.SimError } {
+    in_range(bytes_of(n_ao, provider))?
 }
 
 /// `estimate` plus one f64 per grid point.
 pub fn estimate_field(n_ao: u64, provider: qc.eri.Provider, shape: [u64; 3]) -> u64 fails { core.errors.SimError } {
-    let points = core.matrix.checked_mul(core.matrix.checked_mul(shape[0u64], shape[1u64])?, shape[2u64])?
-    core.matrix.checked_add(estimate(n_ao, provider)?, core.matrix.checked_mul(8u64, points)?)?
+    let points = shape[0u64].saturating_mul(shape[1u64]).saturating_mul(shape[2u64])
+    in_range(bytes_of(n_ao, provider).saturating_add(points.saturating_mul(8)))?
+}
+
+/// The dense, packed and direct estimates. Dense is the largest, so it alone can be out of range.
+pub fn estimates(n_ao: u64) -> [u64; 3] fails { core.errors.SimError } {
+    [estimate(n_ao, qc.eri.Provider.Dense)?, bytes_of(n_ao, qc.eri.Provider.Packed), bytes_of(n_ao, qc.eri.Provider.Direct)]
+}
+
+/// The length of an n x n AO matrix, or `BudgetExceeded` above 64 basis functions.
+pub fn square(n: u64) -> u64 fails { core.errors.SimError } {
+    let len = core.matrix.checked_mul(n, n)?
+    if len > MAX_LEN { fail core.errors.SimError.BudgetExceeded { need: len, limit: MAX_LEN } }
+    len
 }
 
 pub fn fits(need: u64, budget_bytes: u64) -> bool { need <= budget_bytes }
 
 /// The estimate, or `BudgetExceeded` above 64 AOs or above the budget.
 pub fn preflight(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> u64 fails { core.errors.SimError } {
-    if n_ao > MAX_AO { fail core.errors.SimError.BudgetExceeded { need: n_ao, limit: MAX_AO } }
     let need = estimate(n_ao, provider)?
+    if n_ao > MAX_AO { fail core.errors.SimError.BudgetExceeded { need: n_ao, limit: MAX_AO } }
     let budget = core.matrix.checked_mul(budget_mib, MIB)?
     if !fits(need, budget) { fail core.errors.SimError.BudgetExceeded { need, limit: budget } }
     need

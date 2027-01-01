@@ -80,7 +80,8 @@ priv fn permutations(a: u64, b: u64, c: u64, d: u64) -> Vec<[u64; 4]> {
     for q in all {
         let seen = false
         for o in out {
-            if o[0] == q[0] && o[1] == q[1] && o[2] == q[2] && o[3] == q[3] { seen = true }
+            // Both are orders of the same four indices, so three equal places settle the fourth.
+            if o[0] == q[0] && o[1] == q[1] && o[2] == q[2] { seen = true }
         }
         if !seen { out.push(q) }
     }

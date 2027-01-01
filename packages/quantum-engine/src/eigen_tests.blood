@@ -105,3 +105,11 @@ test "eig_refuses_a_matrix_that_is_not_square" {
     let shape = try symmetric(core.matrix.Matrix.new(2, 3, 100)?)
     assert shape is .Err(.InvalidShape { .. })
 }
+
+test "entries_whose_norm_is_beyond_a_float_are_refused" {
+    let refused = try { let _ = symmetric(matrix(2, [1.0e200, 1.0e200, 1.0e200, 1.0e200])?)?; false } catch {
+        core.errors.SimError.NonFinite { .. } => true,
+        _ => ?,
+    }
+    assert refused
+}

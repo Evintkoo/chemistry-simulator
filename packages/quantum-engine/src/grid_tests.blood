@@ -326,3 +326,27 @@ test "an_origin_that_is_not_a_number_is_rejected" {
     g.origin = vec(std.f64.NAN, 0.0, 0.0)
     assert refused(g)?
 }
+
+test "a_cancelled_grid_stops_and_a_bad_grid_has_no_values" {
+    provide { std.sys.Host } {
+        let p = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+        for (shape, cancel_at, want) in [([2u64, 2u64, 2u64], 0u64, "cancelled"), ([0u64, 2u64, 2u64], 9u64, "refused")] {
+            for orbitals in [false, true] {
+                let ctx = context()
+                ctx.cancel_at = cancel_at
+                let got = try {
+                    if orbitals {
+                        let _ = orbital([primitive(0, 0, 0)], p, 0, cube(shape), mut ctx)?
+                    } else {
+                        let _ = density([primitive(0, 0, 0)], p, cube(shape), mut ctx)?
+                    }
+                    "done"
+                } catch {
+                    qc.job.Cancelled { .. } => "cancelled",
+                    e => "refused",
+                }
+                assert got == want
+            }
+        }
+    }
+}

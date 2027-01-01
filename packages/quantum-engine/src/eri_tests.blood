@@ -289,3 +289,22 @@ test "check_counts" {
         assert stopped == 3
     }
 }
+
+test "a_cancelled_build_of_j_and_k_stops" {
+    provide { std.sys.Host } {
+        let t = water_pairs()?
+        for provider in [Provider.Dense, Provider.Direct] {
+            let e = built(t, provider, 0.0)?
+            let ctx = context()
+            ctx.cancel_at = 0
+            let n = t.n
+            let j = core.matrix.Matrix.new(n, n, 4096)?
+            let k = core.matrix.Matrix.new(n, n, 4096)?
+            let cancelled = try { jk(e, t, symmetric_p(n)?, mut j, mut k, mut ctx)?; false } catch {
+                qc.job.Cancelled { .. } => true,
+                _ => ?,
+            }
+            assert cancelled
+        }
+    }
+}

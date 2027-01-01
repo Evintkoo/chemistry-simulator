@@ -10,7 +10,7 @@ pub struct Diis {
 }
 
 pub fn Diis.new(cap: u64, max_coefficient: f64) -> qc.diis.Diis {
-    Diis { cap, max_coefficient, focks: [], errors: [], drops: 0 }
+    Diis { cap: std.num.min(cap, MAX_CAP), max_coefficient, focks: [], errors: [], drops: 0 }
 }
 
 /// Solves [[B, -1], [-1^T, 0]] [c; lambda] = [0; -1] with B scaled by its largest diagonal entry.
@@ -59,9 +59,12 @@ pub fn coefficients(b: core.matrix.Matrix) -> Option<Vec<f64>> {
     .Some(c)
 }
 
-priv fn overlap_b(errors: [core.matrix.Matrix]) -> core.matrix.Matrix fails { core.errors.SimError } {
+/// Pairs the history can hold: their overlap matrix is no larger than an AO matrix.
+priv const MAX_CAP: u64 = 64
+
+priv fn overlap_b(errors: [core.matrix.Matrix]) -> core.matrix.Matrix {
     let m = errors.len()
-    let b = core.matrix.Matrix.new(m, m, qc.memory.MAX_LEN)?
+    let b = core.matrix.Matrix.zeros(m, m)
     for i in 0..m {
         for j in 0..m {
             let s = 0.0f64
@@ -85,18 +88,18 @@ pub fn Diis.push(mut d: qc.diis.Diis, move f: core.matrix.Matrix, move e: core.m
 
 /// The extrapolated Fock matrix, dropping the oldest pair while the system is singular or a
 /// coefficient is too large. `.None` with fewer than two pairs.
-pub fn Diis.extrapolate(mut d: qc.diis.Diis) -> Option<core.matrix.Matrix> fails { core.errors.SimError } {
+pub fn Diis.extrapolate(mut d: qc.diis.Diis) -> Option<core.matrix.Matrix> {
     while d.focks.len() >= 2 {
         // Exactly vanishing errors leave nothing to extrapolate and are not a failed solve.
         let nonzero = std.slice.any(d.errors) { e => std.slice.any(e.data) { v => v != 0.0 } }
         if !nonzero { return .None }
-        if coefficients(overlap_b(d.errors)?) is .Some(c) {
+        if coefficients(overlap_b(d.errors)) is .Some(c) {
             let usable = true
             for v in c {
                 if !(v.abs() <= d.max_coefficient) { usable = false }
             }
             if usable {
-                let f = core.matrix.Matrix.new(d.focks[0].rows(), d.focks[0].cols(), qc.memory.MAX_LEN)?
+                let f = core.matrix.Matrix.zeros(d.focks[0].rows(), d.focks[0].cols())
                 for i in 0..c.len() {
                     for k in 0..f.data.len() { f.data[k] = f.data[k] + c[i] * d.focks[i].data[k] }
                 }

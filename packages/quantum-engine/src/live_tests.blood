@@ -58,3 +58,8 @@ test "starting_frame_leaves_out_values_it_does_not_have" {
     assert header.contains("\"origin\":[-4.0,-4.0,-4.0]") && header.contains("\"spacing\":")
     assert header.contains("\"arrays\":[{\"name\":\"density\",\"shape\":[")
 }
+
+test "a_wide_molecule_still_has_at_most_40_points_an_axis" {
+    let g = grid([atom(1, 1, 0.0, 0.0, 0.0), atom(2, 1, 0.0, 0.0, 100.0)])
+    assert g.shape[2] == 40
+}

@@ -42,3 +42,45 @@ test "estimate_overflow_fails" {
     }
     assert failed
 }
+
+priv fn over(need: u64, limit: u64, n: u64, budget_mib: u64) -> bool fails { core.errors.SimError } {
+    try { preflight(n, qc.eri.Provider.Dense, budget_mib)?; false } catch {
+        core.errors.SimError.BudgetExceeded { need: got, limit: at } => got == need && at == limit,
+        _ => ?,
+    }
+}
+
+test "a_size_or_a_budget_beyond_u64_is_over_budget" {
+    let top = std.u64.MAX
+    assert over(top, top, 1099511627776u64, 2048u64)?
+    assert over(top, top, 1u64, top)?
+    for (n, shape) in [(1099511627776u64, [1u64, 1u64, 1u64]), (2u64, [4294967296u64, 4294967296u64, 1u64])] {
+        let refused = try { let _ = estimate_field(n, qc.eri.Provider.Dense, shape)?; false } catch {
+            core.errors.SimError.BudgetExceeded { .. } => true,
+            _ => ?,
+        }
+        assert refused
+    }
+}
+
+test "the_three_estimates_are_the_three_providers" {
+    let all = estimates(64u64)?
+    assert all[0u64] == estimate(64u64, qc.eri.Provider.Dense)?
+    assert all[1u64] == 85340288u64 && all[2u64] == 68026368u64
+    let refused = try { let _ = estimates(40000u64)?; false } catch {
+        core.errors.SimError.BudgetExceeded { .. } => true,
+        _ => ?,
+    }
+    assert refused
+}
+
+test "an_ao_matrix_holds_64_functions" {
+    assert square(64u64)? == MAX_LEN
+    for n in [65u64, 8589934592u64] {
+        let refused = try { let _ = square(n)?; false } catch {
+            core.errors.SimError.BudgetExceeded { .. } => true,
+            _ => ?,
+        }
+        assert refused
+    }
+}

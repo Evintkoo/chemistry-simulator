@@ -141,13 +141,22 @@ priv fn weights(shell: qc.basis.Shell, powers: [u64; 3]) -> Vec<f64> {
 
 /// Atomic orbitals: atoms in order, per atom shells stably sorted by l, p as x, y, z.
 pub fn build(m: qc.domain.Molecule, s: qc.basis.Snapshot) -> Vec<qc.basis.Ao> fails { core.errors.SimError } {
-    let aos: Vec<qc.basis.Ao> = []
     for a in 0..m.atoms.len() {
         let shells = of_element(s.shells, m.atoms[a].z)
         if shells.is_empty() { fail unsupported("basis_element") }
         for shell in shells {
             if shell.l > MAX_L { fail unsupported("angular_momentum") }
         }
+    }
+    orbitals(m, s)
+}
+
+/// `build` for a basis that `verify` has accepted for the elements of `m`: each has its pinned s and
+/// p shells, so there is nothing left to refuse.
+pub fn orbitals(m: qc.domain.Molecule, s: qc.basis.Snapshot) -> Vec<qc.basis.Ao> {
+    let aos: Vec<qc.basis.Ao> = []
+    for a in 0..m.atoms.len() {
+        let shells = of_element(s.shells, m.atoms[a].z)
         for l in 0..(MAX_L + 1) {
             for shell in shells {
                 if shell.l != l { continue }

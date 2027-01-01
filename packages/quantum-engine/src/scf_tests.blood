@@ -110,7 +110,7 @@ test "converged_gates_hold" {
         let j = core.matrix.Matrix.new(7, 7, qc.memory.MAX_LEN)?
         let k = core.matrix.Matrix.new(7, 7, qc.memory.MAX_LEN)?
         qc.eri.jk(eri, t, r.density, mut j, mut k, mut ctx)?
-        let f = qc.fock.fock(h, j, k)?
+        let f = qc.fock.fock(h, j, k)
         let e = qc.fock.electronic_energy(r.density, h, f) + r.e_nuc
         assert (e - r.e_total).abs() < o.energy_tol
         let x = qc.orth.canonical(r.overlap, o.overlap_threshold, 5)?.x
@@ -118,11 +118,11 @@ test "converged_gates_hold" {
         let next = qc.fock.density(qc.orth.solve(f, x)?.vectors, 5)?
         for i in 0..next.data.len() { next.data[i] = next.data[i] - r.density.data[i] }
         assert qc.fock.rms(next) < o.density_rms_tol
-        let ps = times(r.density, r.overlap)?
+        let ps = times(r.density, r.overlap)
         let trace = 0.0f64
         for i in 0..7u64 { trace = trace + ps.get(i, i) }
         assert (trace - 10.0).abs() <= 1.0e-8
-        let psp = times(ps, r.density)?
+        let psp = times(ps, r.density)
         let off = 0.0f64
         let norm = 0.0f64
         for i in 0..psp.data.len() {
@@ -379,4 +379,58 @@ priv fn screening_refused(threshold: f64) -> bool fails { core.errors.SimError }
 test "screening_threshold_range" {
     assert !screening_refused(0.0)? && !screening_refused(1.0e-8)?
     assert screening_refused(1.01e-8)? && screening_refused(1.0e-6)? && screening_refused(0.1)? && screening_refused(-1.0e-12)?
+}
+
+/// Runs with the cancellation put at check `at`: "cancelled", or the energy of a run it came too late for.
+priv fn cancelled_at(at: u64, o: qc.scf.Options, live: Option<str>) -> Option<f64>
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
+{
+    let ctx = context()
+    if live is .Some(dir) { ctx.watch(dir, dir, 2) }
+    ctx.cancel_at = at
+    try { .Some(solve(h2(), o, mut ctx)?.e_total) } catch {
+        qc.job.Cancelled { .. } => .None,
+        _ => ?,
+    }
+}
+
+test "a_cancellation_at_any_step_ends_the_run_as_cancelled" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("qc-scf")?
+        defer dir.close() ?? ()
+        let want = result(h2(), options())?.e_total
+        for provider in [qc.eri.Provider.Dense, qc.eri.Provider.Direct] {
+            for watched in [false, true] {
+                let live: Option<str> = if watched { .Some(dir.path().clone()) } else { .None }
+                let o = options()
+                o.provider = provider
+                let at: u64 = 1
+                let energy: Option<f64> = .None
+                while energy.is_none() && at < 200 {
+                    energy = cancelled_at(at, o, live.clone())?
+                    at = at + 1
+                }
+                // The integrals, each iteration and the final check all poll.
+                assert at > 5
+                assert core.testkit.close(energy ?? 0.0, want, 1.0e-10, 0.0)
+            }
+        }
+    }
+}
+
+priv fn run_code(m: qc.domain.Molecule, o: qc.scf.Options) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    try { let _ = result(m, o)?; "" } catch {
+        qc.job.Cancelled { .. } => "cancelled",
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "a_run_refuses_options_outside_their_range_and_coordinates_it_cannot_compute" {
+    provide { std.sys.Host } {
+        let o = options()
+        o.damping = 2.0
+        assert run_code(h2(), o) == "\"invalid_shape\""
+        let far = qc.domain.Molecule { atoms: [atom(1, 1, 0.0, 0.0, 0.0), atom(2, 1, 0.0, 0.0, 1.0e200)], charge: 0, multiplicity: 1 }
+        assert run_code(far, options()) == "\"non_finite\""
+    }
 }

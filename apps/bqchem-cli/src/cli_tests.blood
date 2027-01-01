@@ -245,3 +245,98 @@ test "each_run_command_takes_only_its_own_action_and_a_benchmark_must_converge" 
         assert has_code(cli(["benchmark", "--config", short.clone(), "--repeats", "1"])?, "unsupported_model")
     }
 }
+
+priv fn water_run() -> app.bqchem.config.RunConfig fails { core.errors.SimError } {
+    let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
+    app.bqchem.config.decode(std.bytes.of_str(app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?))?
+}
+
+/// One benchmark pass of `c`: "ok", "cancelled" or the error code.
+priv fn pass(c: app.bqchem.config.RunConfig, cancel_at: u64) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+    ctx.cancel_at = cancel_at
+    try { let _ = sample(c, 1, mut ctx)?; "ok" } catch {
+        qc.job.Cancelled { .. } => "cancelled",
+        e => log.code_name(e.code()),
+    }
+}
+
+test "a_benchmark_pass_stops_at_each_thing_that_can_go_wrong" {
+    provide { std.sys.Host } {
+        let good = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        assert pass(good, std.u64.MAX) == "ok"
+        // The build of the integrals, then the first J and K.
+        assert pass(good, 0) == "cancelled"
+        assert pass(good, 2) == "cancelled"
+        let small = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        small.budget_mib = 1
+        assert pass(small, std.u64.MAX) == "budget_exceeded"
+        let dependent = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        dependent.options.overlap_threshold = 10.0
+        assert pass(dependent, std.u64.MAX) == "singular_overlap"
+        let far = app.bqchem.config.decode(std.bytes.of_str(h2()?.replace("[0,0,1.4]", "[0,0,1e200]")))?
+        assert pass(far, std.u64.MAX) == "non_finite"
+        let damped = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        damped.options.damping = 2.0
+        assert pass(damped, std.u64.MAX) == "invalid_shape"
+    }
+}
+
+test "every_command_reports_the_file_it_cannot_read_and_the_run_it_cannot_do" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let missing = std.path.join(dir.path(), "missing.json")
+        let out = std.path.join(dir.path(), "out")
+        for verb in ["validate", "estimate"] {
+            assert has_code(cli([verb.clone(), "--config", missing.clone()])?, "io_error")
+        }
+        assert has_code(cli(["energy", "--config", missing.clone(), "--out", out.clone()])?, "io_error")
+        assert has_code(cli(["inspect", "--run", missing.clone()])?, "io_error")
+        let broken = std.path.join(dir.path(), "broken")
+        std.sys.Fs.make_dir_all(broken)?
+        std.sys.write_text(std.path.join(broken, "manifest.json"), "{")?
+        assert cli(["inspect", "--run", broken.clone()])?.code == 1
+        assert cli(["benchmark", "--config", "x.json", "--repeats", "many"])?.code == 2
+
+        let bad = std.path.join(dir.path(), "bad.json")
+        for (old, new, code) in [
+            ("\"charge\":0", "\"charge\":1", "invalid_electronic_state"),
+            ("3.425250914", "3.425254339250914", "unsupported_model"),
+            ("\"memory_budget_mib\":2048", "\"memory_budget_mib\":16", "budget_exceeded"),
+        ] {
+            std.sys.write_text(bad, h2()?.replace(old, new))?
+            assert has_code(cli(["validate", "--config", bad.clone()])?, code)
+        }
+        assert has_code(cli(["benchmark", "--config", bad.clone(), "--repeats", "1"])?, "budget_exceeded")
+        std.sys.write_text(bad, h2()?.replace("\"charge\":0", "\"charge\":1"))?
+        assert has_code(cli(["benchmark", "--config", bad.clone(), "--repeats", "1"])?, "invalid_electronic_state")
+
+        // A field run needs the manifest of its scf run, and an scf run of the same molecule.
+        let field = std.path.join(dir.path(), "field.json")
+        std.sys.write_text(field, app.bqchem.config.sample_field(h2()?, "density", 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]"))?
+        assert has_code(cli(["field", "--config", field.clone(), "--scf", missing.clone(), "--out", out.clone()])?, "io_error")
+        let scf = std.path.join(dir.path(), "scf")
+        assert energy(dir.path(), "scf", h2()?.replace("[0,0,1.4]", "[0,0,1.5]"))?.code == 0
+        assert has_code(cli(["field", "--config", field.clone(), "--scf", scf.clone(), "--out", out.clone()])?, "input_integrity")
+    }
+}
+
+test "an_estimate_beyond_u64_bytes_is_over_budget" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        // 4400 neon atoms in 6-31G are 39600 basis functions: the dense integrals alone pass u64.
+        let atoms = "["
+        for i in 0..4400u64 {
+            if i > 0 { atoms.push(",") }
+            let id = i + 1
+            let x = i * 3
+            atoms.push("{\"id\":$id,\"z\":10,\"xyz_bohr\":[$x,0,0]}")
+        }
+        atoms.push("]")
+        let path = std.path.join(dir.path(), "neon.json")
+        std.sys.write_text(path, app.bqchem.config.sample(atoms, 0, "6-31g", [10])?)?
+        assert has_code(cli(["estimate", "--config", path.clone()])?, "budget_exceeded")
+    }
+}

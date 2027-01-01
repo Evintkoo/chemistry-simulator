@@ -51,7 +51,12 @@ priv fn set_symmetric(mut m: core.matrix.Matrix, i: u64, j: u64, v: f64) {
 }
 
 pub fn overlap(aos: [qc.basis.Ao], t: qc.oneint.PairTable) -> core.matrix.Matrix fails { core.errors.SimError } {
-    let s = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    let out = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    fill_overlap(aos, t, mut out)
+    out
+}
+
+priv fn fill_overlap(aos: [qc.basis.Ao], t: qc.oneint.PairTable, mut s: core.matrix.Matrix) {
     for i in 0..t.n {
         for j in 0..(i + 1) {
             let x = aos[i].powers
@@ -67,7 +72,6 @@ pub fn overlap(aos: [qc.basis.Ao], t: qc.oneint.PairTable) -> core.matrix.Matrix
             set_symmetric(mut s, i, j, sum)
         }
     }
-    s
 }
 
 /// T1(i,j) = -2 b^2 S1(i,j+2) + b (2j+1) S1(i,j) - j (j-1)/2 S1(i,j-2), without the sqrt(pi/p).
@@ -79,6 +83,11 @@ priv fn kinetic_1d(e: qc.hermite.ETable, i: u64, j: u64, b: f64) -> f64 {
 
 pub fn kinetic(aos: [qc.basis.Ao], t: qc.oneint.PairTable) -> core.matrix.Matrix fails { core.errors.SimError } {
     let out = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    fill_kinetic(aos, t, mut out)
+    out
+}
+
+priv fn fill_kinetic(aos: [qc.basis.Ao], t: qc.oneint.PairTable, mut out: core.matrix.Matrix) {
     for i in 0..t.n {
         for j in 0..(i + 1) {
             let x = aos[i].powers
@@ -104,7 +113,6 @@ pub fn kinetic(aos: [qc.basis.Ao], t: qc.oneint.PairTable) -> core.matrix.Matrix
             set_symmetric(mut out, i, j, sum)
         }
     }
-    out
 }
 
 priv fn attraction_prim(q: qc.oneint.PrimPair, x: [u64; 3], y: [u64; 3], atoms: [qc.domain.Atom]) -> f64 {
@@ -129,6 +137,11 @@ priv fn attraction_prim(q: qc.oneint.PrimPair, x: [u64; 3], y: [u64; 3], atoms: 
 
 pub fn attraction(aos: [qc.basis.Ao], t: qc.oneint.PairTable, atoms: [qc.domain.Atom]) -> core.matrix.Matrix fails { core.errors.SimError } {
     let out = core.matrix.Matrix.new(t.n, t.n, qc.memory.MAX_LEN)?
+    fill_attraction(aos, t, atoms, mut out)
+    out
+}
+
+priv fn fill_attraction(aos: [qc.basis.Ao], t: qc.oneint.PairTable, atoms: [qc.domain.Atom], mut out: core.matrix.Matrix) {
     for i in 0..t.n {
         for j in 0..(i + 1) {
             let at = i * (i + 1) / 2 + j
@@ -139,5 +152,17 @@ pub fn attraction(aos: [qc.basis.Ao], t: qc.oneint.PairTable, atoms: [qc.domain.
             set_symmetric(mut out, i, j, sum)
         }
     }
-    out
+}
+
+/// Overlap and core Hamiltonian (kinetic plus attraction) of a run whose memory preflight has
+/// passed, so that there are at most 64 basis functions.
+pub fn admitted(aos: [qc.basis.Ao], t: qc.oneint.PairTable, atoms: [qc.domain.Atom]) -> (core.matrix.Matrix, core.matrix.Matrix) {
+    let s = core.matrix.Matrix.zeros(t.n, t.n)
+    fill_overlap(aos, t, mut s)
+    let h = core.matrix.Matrix.zeros(t.n, t.n)
+    fill_kinetic(aos, t, mut h)
+    let v = core.matrix.Matrix.zeros(t.n, t.n)
+    fill_attraction(aos, t, atoms, mut v)
+    for i in 0..h.data.len() { h.data[i] = h.data[i] + v.data[i] }
+    (s, h)
 }

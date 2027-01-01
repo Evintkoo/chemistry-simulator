@@ -38,7 +38,7 @@ test "extrapolate_pairs_f_with_c" {
     let d = Diis.new(8, 1.0e4)
     d.push(one(1.0)?, one(2.0)?)
     d.push(one(3.0)?, one(1.0)?)
-    let .Some(f) = d.extrapolate()? else { assert false; return }
+    let .Some(f) = d.extrapolate() else { assert false; return }
     assert core.testkit.close(f.get(0, 0), 5.0, 1.0e-12, 0.0)
 }
 
@@ -46,6 +46,15 @@ test "large_coefficient_drops" {
     let d = Diis.new(8, 1.0e4)
     d.push(one(1.0)?, one(1.0)?)
     d.push(one(3.0)?, one(1.00001)?)
-    assert d.extrapolate()?.is_none()
+    assert d.extrapolate().is_none()
     assert d.drops == 1
+}
+
+test "a_history_never_holds_more_pairs_than_an_ao_matrix_has_rows" {
+    let d = qc.diis.Diis.new(100u64, 1.0e4)
+    for i in 0..70u64 { d.push(one(i.to_f64() + 1.0)?, one(1.0)?) }
+    assert d.focks.len() == 64
+    // Equal errors are singular, so the history is emptied down to one pair.
+    assert d.extrapolate().is_none()
+    assert d.drops == 63
 }

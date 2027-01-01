@@ -14,6 +14,9 @@ pub struct Ctx {
     cancelling_sent: bool,
     last_metrics_ns: u64,
     checks: u64,
+    /// The cancel check from which the run counts as cancelled, so that a cancellation can be put at
+    /// any step. Never reached unless lowered.
+    cancel_at: u64,
     /// Name of the current phase, for `qc.error`.
     step: str,
     /// Print each phase as a `qc.phase` line on stderr (CLI `--log-level debug`).
@@ -26,13 +29,13 @@ pub struct Ctx {
 }
 
 pub fn Ctx.new(move cancel: core.cancel.Poll, move emit: Option<core.protocol.Emitter>) -> qc.job.Ctx {
-    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, step: "validate", debug: false, iterations: 0, pacer: core.live.Pacer.off(), writer: core.live.Writer.off() }
+    Ctx { cancel, emit, diagnostics: [], cancelling_sent: false, last_metrics_ns: 0, checks: 0, cancel_at: std.u64.MAX, step: "validate", debug: false, iterations: 0, pacer: core.live.Pacer.off(), writer: core.live.Writer.off() }
 }
 
 /// Fails `Cancelled` once a cancel request is seen; the first one is acknowledged with a phase line.
 pub fn Ctx.check(mut c: qc.job.Ctx) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled } {
     c.checks = c.checks + 1
-    if !c.cancel.requested() { return }
+    if c.checks < c.cancel_at && !c.cancel.requested() { return }
     if !c.cancelling_sent {
         c.cancelling_sent = true
         c.phase("cancelling")?
@@ -118,5 +121,7 @@ pub fn Ctx.watch(mut c: qc.job.Ctx, in_dir: str, live_dir: str, atoms: u64) {
 /// Holds a watched run to its speed and pause. A cancel seen while waiting ends the run like any other.
 pub fn Ctx.pace(mut c: qc.job.Ctx) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled } {
     if !c.writer.active() { return }
-    if c.pacer.wait(mut c.cancel) { c.check()? }
+    // A cancel ends the wait early; the check then ends the run.
+    let _ = c.pacer.wait(mut c.cancel)
+    c.check()?
 }

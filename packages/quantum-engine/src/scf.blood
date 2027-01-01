@@ -80,8 +80,8 @@ priv fn diff(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix
     out
 }
 
-priv fn times(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix fails { core.errors.SimError } {
-    let c = core.matrix.Matrix.new(a.rows(), b.cols(), qc.memory.MAX_LEN)?
+priv fn times(a: core.matrix.Matrix, b: core.matrix.Matrix) -> core.matrix.Matrix {
+    let c = core.matrix.Matrix.zeros(a.rows(), b.cols())
     for i in 0..a.rows() {
         for j in 0..b.cols() {
             let s = 0.0f64
@@ -100,15 +100,15 @@ priv fn frobenius(a: core.matrix.Matrix) -> f64 {
 
 /// |Tr(PS) - N_e|, ||PSP - 2P||_F / max(1, ||P||_F) and max|C^T S C - I|.
 priv fn measure(p: core.matrix.Matrix, s: core.matrix.Matrix, c: core.matrix.Matrix, n_electrons: u64, residual: f64)
-    -> qc.scf.Checks fails { core.errors.SimError }
+    -> qc.scf.Checks
 {
-    let ps = times(p, s)?
+    let ps = times(p, s)
     let trace = 0.0f64
     for i in 0..ps.rows() { trace = trace + ps.get(i, i) }
-    let psp = times(ps, p)?
+    let psp = times(ps, p)
     for i in 0..psp.data.len() { psp.data[i] = psp.data[i] - 2.0 * p.data[i] }
     let norm = frobenius(p)
-    let gram = times(times(c.transpose(), s)?, c)?
+    let gram = times(times(c.transpose(), s), c)
     let worst = 0.0f64
     for i in 0..gram.rows() {
         for j in 0..gram.cols() {
@@ -129,10 +129,10 @@ priv fn fock_energy(eri: qc.eri.Eri, pairs: qc.oneint.PairTable, p: core.matrix.
     -> (core.matrix.Matrix, f64)
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
 {
-    let j = core.matrix.Matrix.new(h.rows(), h.cols(), qc.memory.MAX_LEN)?
-    let k = core.matrix.Matrix.new(h.rows(), h.cols(), qc.memory.MAX_LEN)?
+    let j = core.matrix.Matrix.zeros(h.rows(), h.cols())
+    let k = core.matrix.Matrix.zeros(h.rows(), h.cols())
     qc.eri.jk(eri, pairs, p, mut j, mut k, mut ctx)?
-    let f = qc.fock.fock(h, j, k)?
+    let f = qc.fock.fock(h, j, k)
     let e = qc.fock.electronic_energy(p, h, f) + e_nuc
     (f, e)
 }
@@ -152,7 +152,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
     let n_occ = electrons.n_occ
 
     ctx.phase("basis_build")?
-    let aos = qc.basis.build(m, basis)?
+    let aos = qc.basis.orbitals(m, basis)
     let n = aos.len()
     ctx.diagnostic("qc.basis_built", ["n_ao", "n_occ"], [n.to_f64(), n_occ.to_f64()])
     qc.domain.fits_basis(n_occ, n)?
@@ -162,10 +162,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
     ctx.phase("integrals")?
     let started = std.perf.now_ns()
     let pairs = qc.oneint.pair_table(aos)
-    let s = qc.oneint.overlap(aos, pairs)?
-    let h = qc.oneint.kinetic(aos, pairs)?
-    let v = qc.oneint.attraction(aos, pairs, m.atoms)?
-    for i in 0..h.data.len() { h.data[i] = h.data[i] + v.data[i] }
+    let (s, h) = qc.oneint.admitted(aos, pairs, m.atoms)
     let eri = qc.eri.build(pairs, o.provider, o.screening_threshold, mut ctx)?
     ctx.diagnostic("qc.integrals_done", ["unique_quartets", "skipped_quartets", "threshold", "wall_ms"],
         [eri.unique.to_f64(), eri.skipped.to_f64(), eri.threshold, ((std.perf.now_ns() - started) / 1000000).to_f64()])
@@ -176,7 +173,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
 
     let e_nuc = qc.domain.nuclear_repulsion(m.atoms)
     let guess = qc.orth.solve(h, ortho.x)?
-    let p = qc.fock.density(guess.vectors, n_occ)?
+    let p = qc.fock.admitted_density(guess.vectors, n_occ)
     let coefficients = guess.vectors.clone()
     let orbital_energies = guess.values.clone()
     let density = p.clone()
@@ -199,7 +196,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
         iter = iter + 1
         ctx.check()?
         let (f, e) = fock_energy(eri, pairs, p, h, e_nuc, mut ctx)?
-        let error = qc.fock.error_vector(f, p, s, ortho.x)?
+        let error = qc.fock.admitted_error_vector(f, p, s, ortho.x)
         residual = qc.fock.rms(error)
         finite_check(iter, e, 0.0, residual)?
         e_total = e
@@ -209,14 +206,14 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
         if o.diis {
             history.push(trial.clone(), move error)
             let before = history.drops
-            if history.extrapolate()? is .Some(x) {
+            if history.extrapolate() is .Some(x) {
                 trial = x.clone()
                 diis_size = history.focks.len()
             }
             report_drops(mut ctx, before, history.drops, history.focks.len())?
         }
         let next = qc.orth.solve(trial, ortho.x)?
-        let p_raw = qc.fock.density(next.vectors, n_occ)?
+        let p_raw = qc.fock.admitted_density(next.vectors, n_occ)
         let delta_p = qc.fock.rms(diff(p_raw, p))
         // NaN on the first iteration: there is no previous energy, so it cannot converge.
         let delta_e = (e - e_prev).abs()
@@ -231,11 +228,11 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
         if converged(delta_e, delta_p, residual, o) {
             ctx.phase("final_consistency")?
             let (f_final, e_final) = fock_energy(eri, pairs, p_raw, h, e_nuc, mut ctx)?
-            let r_final = qc.fock.rms(qc.fock.error_vector(f_final, p_raw, s, ortho.x)?)
+            let r_final = qc.fock.rms(qc.fock.admitted_error_vector(f_final, p_raw, s, ortho.x))
             finite_check(iter, e_final, 0.0, r_final)?
             let last = qc.orth.solve(f_final, ortho.x)?
-            let dp_final = qc.fock.rms(diff(qc.fock.density(last.vectors, n_occ)?, p_raw))
-            let c = measure(p_raw, s, last.vectors, electrons.n_electrons, r_final)?
+            let dp_final = qc.fock.rms(diff(qc.fock.admitted_density(last.vectors, n_occ), p_raw))
+            let c = measure(p_raw, s, last.vectors, electrons.n_electrons, r_final)
             let passed = final_gates((e_final - e).abs(), r_final, dp_final, c.trace_error, c.idempotency_error, o)
             ctx.diagnostic("qc.final_check", ["delta_e", "delta_p", "residual", "trace_error", "idempotency_error", "passed"],
                 [(e_final - e).abs(), dp_final, r_final, c.trace_error, c.idempotency_error, if passed { 1.0 } else { 0.0 }])
@@ -267,7 +264,7 @@ pub fn run(m: qc.domain.Molecule, basis: qc.basis.Snapshot, o: qc.scf.Options, b
         ctx.writer.write(qc.live.frame(m.atoms, aos, density, iter, e_total, shown_delta_e, residual))
     }
 
-    let checks = measure(density, s, coefficients, electrons.n_electrons, residual)?
+    let checks = measure(density, s, coefficients, electrons.n_electrons, residual)
     qc.scf.Result {
         converged: done,
         iterations: iter,

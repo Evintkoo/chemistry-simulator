@@ -214,3 +214,40 @@ test "an_input_that_is_no_manifest_a_field_without_its_run_and_a_line_that_is_no
         assert speak(in_dir, out_dir, "nonsense\n")?.code == 1
     }
 }
+
+test "a_context_with_nobody_to_tell_has_no_terminal_line" {
+    provide { std.sys.Host } {
+        let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+        assert finish(mut ctx, core.protocol.Outcome.Succeeded, .None, .None) == 1
+    }
+}
+
+test "a_cancelled_run_that_cannot_be_written_has_failed" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
+        let config = h2()?
+        let (in_dir, out_dir) = case_dir(dir.path(), "a", config)?
+        std.sys.write_text(std.path.join(in_dir, "cancel"), "")?
+        std.sys.Fs.make_dir_all(std.path.join(out_dir, "manifest.json"))?
+        let r = speak(in_dir, out_dir, run_request("j", config, "[]", 2048))?
+        assert r.out.contains("\"outcome\":\"failed\"") && r.out.contains("io_error")
+    }
+}
+
+test "a_config_that_does_not_decode_and_inputs_that_do_not_match_are_refused" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-worker")?
+        defer dir.close() ?? ()
+        let (in_dir, out_dir) = case_dir(dir.path(), "a", "{}")?
+        let r = speak(in_dir, out_dir, run_request("j", "{}", "[]", 2048))?
+        assert r.out.contains("invalid_shape")
+
+        let (field_in, field_out, request) = field_case(dir.path())?
+        // An input under another name is verified like any other, and is not the scf run.
+        let other = speak(field_in, field_out, request.replace("\"name\":\"scf\"", "\"name\":\"other\""))?
+        assert other.out.contains("input_integrity")
+        std.sys.write_text(std.path.join(field_in, "inputs/scf/manifest.json"), "{}")?
+        assert speak(field_in, field_out, request)?.out.contains("\"outcome\":\"failed\"")
+    }
+}

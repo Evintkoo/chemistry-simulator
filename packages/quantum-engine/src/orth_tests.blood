@@ -63,3 +63,30 @@ test "solve_returns_s_orthonormal_coefficients" {
 test "no_orbital_left_above_the_threshold_is_singular" {
     assert refused(matrix(1, [1.0e-12])?, 0)?
 }
+
+priv fn shaped(rows: u64, cols: u64, v: f64) -> core.matrix.Matrix fails { core.errors.SimError } {
+    let m = core.matrix.Matrix.new(rows, cols, 65536)?
+    for i in 0..m.data.len() { m.data[i] = v }
+    m
+}
+
+priv fn solve_fails(f: core.matrix.Matrix, x: core.matrix.Matrix) -> str {
+    try { let _ = solve(f, x)?; "" } catch {
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "shapes_and_values_no_eigen_solution_exists_for_are_refused" {
+    // 65 x 65 products are more than an AO matrix holds.
+    assert solve_fails(shaped(65, 1, 1.0)?, shaped(1, 65, 1.0)?) == "\"budget_exceeded\""
+    // F and X that do not multiply, first for F X and then for X^T (F X).
+    assert solve_fails(shaped(2, 2, 1.0)?, shaped(3, 1, 1.0)?) == "\"invalid_shape\""
+    assert solve_fails(shaped(1, 3, 1.0)?, shaped(3, 1, 1.0)?) == "\"invalid_shape\""
+    assert solve_fails(shaped(1, 1, std.f64.NAN)?, shaped(1, 1, 1.0)?) == "\"non_finite\""
+    for (n, v, code) in [(65u64, 1.0f64, "\"budget_exceeded\""), (2u64, std.f64.NAN, "\"non_finite\"")] {
+        let s = shaped(n, n, 0.0)?
+        for i in 0..n { s.set(i, i, v) }
+        let got = try { let _ = canonical(s, 1.0e-8, 1)?; "" } catch { e => std.json.encode(e.code()) }
+        assert got == code
+    }
+}

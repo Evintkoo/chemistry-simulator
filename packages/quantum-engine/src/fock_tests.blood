@@ -10,7 +10,7 @@ test "fock_exchange_half" {
     let h = core.matrix.Matrix.from_vec(1, 1, [1.0])?
     let j = core.matrix.Matrix.from_vec(1, 1, [2.0])?
     let k = core.matrix.Matrix.from_vec(1, 1, [2.0])?
-    assert fock(h, j, k)?.get(0, 0) == 2.0
+    assert fock(h, j, k).get(0, 0) == 2.0
 }
 
 test "energy_one_orbital" {
@@ -28,4 +28,25 @@ test "error_vector_value" {
     let e = error_vector(f, p, s, x)?
     assert e.get(0, 0) == 0.0 && e.get(0, 1) == -4.0 && e.get(1, 0) == 4.0 && e.get(1, 1) == 0.0
     assert core.testkit.close(rms(e), (8.0f64).sqrt(), 1.0e-15, 0.0)
+}
+
+priv fn zeros(rows: u64, cols: u64) -> core.matrix.Matrix fails { core.errors.SimError } {
+    core.matrix.Matrix.new(rows, cols, 65536)?
+}
+
+test "a_density_or_an_error_of_more_than_64_functions_is_over_budget" {
+    let by_density = try { let _ = density(zeros(65, 1)?, 1)?; false } catch {
+        core.errors.SimError.BudgetExceeded { .. } => true,
+        _ => ?,
+    }
+    assert by_density
+    for (n, cols) in [(65u64, 1u64), (1u64, 65u64)] {
+        let refused = try { let _ = error_vector(zeros(n, n)?, zeros(n, n)?, zeros(n, n)?, zeros(n, cols)?)?; false } catch {
+            core.errors.SimError.BudgetExceeded { .. } => true,
+            _ => ?,
+        }
+        assert refused
+    }
+    assert error_vector(zeros(64, 64)?, zeros(64, 64)?, zeros(64, 64)?, zeros(64, 2)?)?.data.len() == 4
+    assert admitted_density(zeros(3, 1)?, 1).data.len() == 9
 }

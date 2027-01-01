@@ -99,7 +99,7 @@ priv fn check(c: app.bqchem.config.RunConfig) -> (u64, u64) fails { core.errors.
     let zs: Vec<u64> = []
     for a in c.molecule.atoms { zs.push(a.z) }
     qc.basis.verify(c.basis, zs)?
-    let n_ao = qc.basis.build(c.molecule, c.basis)?.len()
+    let n_ao = qc.basis.orbitals(c.molecule, c.basis).len()
     qc.domain.fits_basis(electrons.n_occ, n_ao)?
     (n_ao, electrons.n_occ)
 }
@@ -124,14 +124,10 @@ priv fn estimate(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.err
         let _ = qc.memory.preflight(n_ao, c.options.provider, c.budget_mib)?
         true
     } catch {
-        core.errors.SimError.BudgetExceeded { .. } => false,
-        _ => ?,
+        _ => false,
     }
-    let bytes = Bytes {
-        dense: qc.memory.estimate(n_ao, qc.eri.Provider.Dense)?,
-        packed: qc.memory.estimate(n_ao, qc.eri.Provider.Packed)?,
-        direct: qc.memory.estimate(n_ao, qc.eri.Provider.Direct)?,
-    }
+    let need = qc.memory.estimates(n_ao)?
+    let bytes = Bytes { dense: need[0u64], packed: need[1u64], direct: need[2u64] }
     print(std.json.encode(Estimate { n_ao, n_occ, bytes, admitted }))?
 }
 
@@ -187,35 +183,30 @@ priv fn milliseconds(since_ns: u64) -> f64 needs { std.sys.Clock } { (std.perf.n
 
 /// One timed pass: the one-electron integrals, the ERIs, one Fock build, one diagonalization,
 /// then a whole SCF run.
-priv fn sample(c: app.bqchem.config.RunConfig) -> Sample
+priv fn sample(c: app.bqchem.config.RunConfig, n_occ: u64, mut ctx: qc.job.Ctx) -> Sample
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
 {
-    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
-    let aos = qc.basis.build(c.molecule, c.basis)?
+    let aos = qc.basis.orbitals(c.molecule, c.basis)
     let n = aos.len()
     let _ = qc.memory.preflight(n, c.options.provider, c.budget_mib)?
 
     let started = std.perf.now_ns()
     let pairs = qc.oneint.pair_table(aos)
-    let s = qc.oneint.overlap(aos, pairs)?
-    let h = qc.oneint.kinetic(aos, pairs)?
-    let v = qc.oneint.attraction(aos, pairs, c.molecule.atoms)?
-    for i in 0..h.data.len() { h.data[i] = h.data[i] + v.data[i] }
+    let (s, h) = qc.oneint.admitted(aos, pairs, c.molecule.atoms)
     let t_one_ms = milliseconds(started)
 
     let eri_started = std.perf.now_ns()
     let eri = qc.eri.build(pairs, c.options.provider, c.options.screening_threshold, mut ctx)?
     let t_eri_ms = milliseconds(eri_started)
 
-    let n_occ = qc.domain.validate(c.molecule)?.n_occ
     let x = qc.orth.canonical(s, c.options.overlap_threshold, n_occ)?.x
-    let p = qc.fock.density(qc.orth.solve(h, x)?.vectors, n_occ)?
+    let p = qc.fock.admitted_density(qc.orth.solve(h, x)?.vectors, n_occ)
 
     let fock_started = std.perf.now_ns()
-    let j = core.matrix.Matrix.new(n, n, qc.memory.MAX_LEN)?
-    let k = core.matrix.Matrix.new(n, n, qc.memory.MAX_LEN)?
+    let j = core.matrix.Matrix.zeros(n, n)
+    let k = core.matrix.Matrix.zeros(n, n)
     qc.eri.jk(eri, pairs, p, mut j, mut k, mut ctx)?
-    let f = qc.fock.fock(h, j, k)?
+    let f = qc.fock.fock(h, j, k)
     let t_fock_ms = milliseconds(fock_started)
 
     let eigen_started = std.perf.now_ns()
@@ -240,9 +231,13 @@ priv fn benchmark(path: str, repeats: u64) -> u8 needs { std.sys.Fs, std.sys.Std
     try {
         let (c, _) = load(path)?
         if action_name(c.action) != "scf" { fail core.errors.SimError.UnsupportedModel { at: "action" } }
-        let _ = check(c)?
-        let _ = sample(c)?
-        for _ in 0..repeats { print(std.json.encode(sample(c)?))? }
+        let (_, n_occ) = check(c)?
+        let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+        // The first pass is the warm-up and is not printed.
+        for i in 0..(repeats + 1) {
+            let timed = sample(c, n_occ, mut ctx)?
+            if i > 0 { print(std.json.encode(timed))? }
+        }
         0u8
     } catch {
         qc.job.Cancelled { .. } => 1u8,

@@ -194,3 +194,24 @@ test "attraction_is_symmetric_negative_diagonal" {
         for j in 0..7u64 { assert v.get(i, j) == v.get(j, i) }
     }
 }
+
+priv fn refused_over_budget(which: u64, aos: [qc.basis.Ao]) -> bool fails { core.errors.SimError } {
+    let t = pair_table(aos)
+    try {
+        match which {
+            0 => { let _ = overlap(aos, t)? },
+            1 => { let _ = kinetic(aos, t)? },
+            _ => { let _ = attraction(aos, t, [])? },
+        }
+        false
+    } catch {
+        core.errors.SimError.BudgetExceeded { .. } => true,
+        _ => ?,
+    }
+}
+
+test "more_than_64_functions_have_no_one_electron_matrix" {
+    let aos: Vec<qc.basis.Ao> = []
+    for i in 0..65u64 { aos.push(s_ao(1.0, vec(i.to_f64(), 0.0, 0.0))) }
+    for which in 0..3u64 { assert refused_over_budget(which, aos)? }
+}

@@ -4,6 +4,8 @@ pub struct Run { out_dir: str, config_sha256: str, inputs: Vec<core.protocol.Inp
 
 pub const ENGINE_VERSION: str = "0.1.0"
 priv const BLOOD_VERSION: str = "0.0.27"
+/// `core.manifest.summary_json` of no values.
+priv const EMPTY_SUMMARY: str = "{}"
 priv const OVERLAP_TOLERANCE: f64 = 1.0e-12
 
 pub fn engine() -> core.protocol.EngineId {
@@ -129,7 +131,7 @@ pub fn write_cancelled(run: app.bqchem.artifacts.Run, seed: u64, diagnostics: [s
     prepare(run.out_dir)?
     let files: Vec<core.protocol.Artifact> = []
     files.push(diagnostics_file(run, diagnostics)?)
-    publish(run, seed, core.protocol.Outcome.Cancelled, move files, core.manifest.summary_json([], [], [])?)?
+    publish(run, seed, core.protocol.Outcome.Cancelled, move files, EMPTY_SUMMARY)?
 }
 
 /// The array `name` of a verified manifest, with its expected shape.
@@ -203,7 +205,7 @@ pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig
     let zs: Vec<u64> = []
     for a in c.molecule.atoms { zs.push(a.z) }
     qc.basis.verify(c.basis, zs)?
-    let aos = qc.basis.build(c.molecule, c.basis)?
+    let aos = qc.basis.orbitals(c.molecule, c.basis)
     let n = aos.len()
     let need = qc.memory.estimate_field(n, c.options.provider, grid.shape)?
     let budget = core.matrix.checked_mul(c.budget_mib, 1048576)?
@@ -229,11 +231,13 @@ pub fn write_field(run: app.bqchem.artifacts.Run, c: app.bqchem.config.RunConfig
             if a.name == "coefficients" && a.shape.len() == 2 { cols = a.shape[1] }
         }
         let data = input_array(scf_dir, m, "coefficients", [n, cols])?
-        let coefficients = core.matrix.Matrix.from_vec(n, cols, move data)?
+        let coefficients = core.matrix.Matrix.zeros(n, cols)
+        coefficients.data = move data
         qc.grid.orbital(aos, coefficients, orbital_index, grid, mut ctx)?
     } else {
         let data = input_array(scf_dir, m, "density", [n, n])?
-        let density = core.matrix.Matrix.from_vec(n, n, move data)?
+        let density = core.matrix.Matrix.zeros(n, n)
+        density.data = move data
         qc.grid.density(aos, density, grid, mut ctx)?
     }
 

@@ -113,7 +113,7 @@ test("T-Q-A18 field surfaces", async ({ page }) => {
   const counts: number[] = [];
   // 0.02 is what the page starts with, so it is asked for second: only a change reaches the URL.
   for (const iso of [0.05, 0.02]) {
-    await page.getByLabel("Isovalue (bohr^-3)").fill(String(iso));
+    await page.getByLabel("Isovalue (per bohr³)").fill(String(iso));
     await expect(page).toHaveURL(new RegExp(`iso=${iso}`));
     await expect(meshes(page)).toHaveCount(1);
     await expect.poll(async () => {
@@ -145,18 +145,19 @@ test("T-Q-A18 field surfaces", async ({ page }) => {
       for (; column > right!; column -= 1) await canvas.press("ArrowLeft");
       await expect(page.getByTestId("readout").locator("[data-value]")).toHaveAttribute("data-value", String(rho[plane(down!, right!)]));
     }
-    const csv = await downloaded(page, "Download slice CSV");
+    const csv = await downloaded(page, "Download slice values (CSV)");
     expect(csv.name).toBe(`${density}-slice-${"xyz"[axis]}16.csv`);
     const values = csv.bytes.toString("utf8").trimEnd().split("\r\n").slice(1).map((line) => Number(line.split(",")[3]));
     expect(values).toEqual(Array.from({ length: 961 }, (_, n) => rho[plane(Math.floor(n / 31), n % 31)]));
   }
-  expect((await downloaded(page, "Download slice PNG")).bytes.subarray(0, 4)).toEqual(PNG);
-  expect((await downloaded(page, "Download view PNG")).bytes.subarray(0, 4)).toEqual(PNG);
+  expect((await downloaded(page, "Save slice picture")).bytes.subarray(0, 4)).toEqual(PNG);
+  expect((await downloaded(page, "Save surface picture")).bytes.subarray(0, 4)).toEqual(PNG);
 
   const flat = await webglOff();
   try {
     await open(flat.page, run, density);
-    await expect(flat.page.getByText("3D view is not available in this browser.")).toBeVisible();
+    // The stage and the field view each draw the run, and each says it draws flat.
+    await expect(flat.page.getByText("3D view is not available in this browser.")).toHaveCount(2);
     await expect(value(flat.page, "integral")).toBeVisible();
     await expect(flat.page.getByTestId("readout").locator("[data-value]")).toHaveAttribute("data-value", String(rho[index(0, 0, 15)]));
   } finally {

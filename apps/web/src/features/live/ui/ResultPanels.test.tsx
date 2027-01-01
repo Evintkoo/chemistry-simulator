@@ -34,7 +34,7 @@ it("offers no new run while the server is away", () => {
 });
 
 it("shows the first numbers with their hints and keeps the rest behind All numbers, and nothing without numbers", async () => {
-  const row = (name: string, value: number) => ({ name, label: name, value, unit: "" });
+  const row = (name: string, value: number) => ({ name, label: name, value, unit: "", status: "accepted" as const });
   const view = renderThemed(<KeyNumbers rows={[]} />);
   expect(view.container.textContent).toBe("");
   view.unmount();

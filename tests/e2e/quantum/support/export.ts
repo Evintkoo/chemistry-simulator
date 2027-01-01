@@ -1,9 +1,10 @@
 // Exports a run through the run page, the way a user does.
+import { openView as openAnalysis } from "../../../integration/helpers/page.ts";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 
 export async function exportRun(page: Page): Promise<{ path: string; bytes: Buffer; sha256: string }> {
-  await page.getByRole("tab", { name: "Summary" }).click();
+  await openAnalysis(page, "Summary");
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Start export" }).click();

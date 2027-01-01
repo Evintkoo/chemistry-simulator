@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Download, type Locator, type Page } from "@playwright/test";
 import { api, settle, unwrap } from "../../integration/helpers/api.ts";
-import { openRun } from "../../integration/helpers/page.ts";
+import { openRun, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { DEFAULT_RAW, raw, scfParameters, seedMolecule, shown, submitScf } from "./support/helpers.ts";
 
 const H2_14 = "2\nH2 at 1.4 bohr\nH 0.0 0.0 0.0\nH 0.0 0.0 1.4\n";
@@ -15,7 +15,7 @@ async function run(over: Parameters<typeof submitScf>[2] = {}) {
 
 async function view(page: Page, attemptId: string, tab: "SCF" | "Energy"): Promise<void> {
   await openRun(page, "quantum", attemptId);
-  await page.getByRole("tab", { name: tab }).click();
+  await openAnalysis(page, tab);
 }
 
 async function download(page: Page, button: Locator): Promise<{ name: string; data: Buffer }> {
@@ -68,7 +68,7 @@ test("T-Q-D05 T-Q-S17 T-Q-A19 energy values are the stored ones", async ({ page 
   expect(orbitalPng.name).toBe(`${attemptId}-orbitals.png`);
   expect(orbitalPng.data.subarray(0, 8).toString("hex")).toBe(PNG);
 
-  await page.getByRole("tab", { name: "SCF" }).click();
+  await openAnalysis(page, "SCF");
   const traceCsv = await download(page, tableButton(page, "SCF trace"));
   expect(traceCsv.name).toBe(`${attemptId}-scf-trace.csv`);
   expect(csvRows(traceCsv.data)).toEqual(Array.from({ length: trace.length / 6 }, (_, i) =>

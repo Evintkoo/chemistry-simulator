@@ -48,7 +48,7 @@ export function estimateBytes(config: AnyConfig, inputBytes = 0): { memoryBytes:
   }
   // md and mc keep a trajectory; relax keeps one frame and a row per step.
   let frames = 1;
-  let rows = 1;
+  let rows: number;
   if (config.action === "md" || config.action === "mc") {
     const steps = config.action === "mc" ? config.sampler!.moves! : config.sampler!.steps!;
     frames = Math.floor(steps / config.sampling!.trajectory_stride) + 1;

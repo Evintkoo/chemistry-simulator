@@ -41,7 +41,7 @@ Deno.test("killing the lock backend is reported as scheduler_lock_lost within 3 
 });
 
 /** A TCP door to Postgres that can stop letting bytes through, and hang up. */
-async function door(url: URL) {
+function door(url: URL) {
   const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
   const open: Deno.Conn[] = [];
   let gate = Promise.resolve();

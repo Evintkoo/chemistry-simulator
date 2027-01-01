@@ -1,8 +1,11 @@
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { createApi, createClientLog } from "@bstudio/web-client";
-import { artifactListRelax, attemptNonconverged, study } from "../../../../../../tests/web/fixtures.ts";
-import { cleanupApp, renderApp } from "../../../app/testdata/app.tsx";
+import {
+  artifactListRelax, attemptNonconverged, attemptSucceeded, jobResponse, projectDetail, recipeRevision, study,
+} from "../../../../../../tests/web/fixtures.ts";
+import type { Routes } from "../../../../../../tests/web/testServer.ts";
+import { cleanupApp, renderApp, rowsRoute, sent } from "../../../app/testdata/app.tsx";
 import { formationOf, VacancyStudy, vacancyStudyActions } from "./VacancyStudy.tsx";
 
 afterEach(cleanupApp);
@@ -46,3 +49,70 @@ it("reports a dead server", async () => {
   const got = await vacancyStudyActions(api).compute("p", artifactListRelax.config as never, "r", { pristine: "a", vacancy: "b" }, "k");
   expect(got.ok ? "ok" : got.error.code).toBe("network");
 });
+
+const named = (name: string) => artifactListRelax.artifacts.find((a) => a.name === name)!;
+const settled = (flag: number) => ({
+  ...artifactListRelax,
+  artifacts: [...artifactListRelax.artifacts.filter((a) => a.name !== "manifest.json"),
+    { ...named("ids.bsar"), id: `m${flag}`, name: "manifest.json", sha256: String(flag + 1).repeat(64), dtype: null, shape: null }],
+});
+const geometry = [
+  ...[named("relax_trace.bsar")].map((a) => rowsRoute(a, Float64Array.from({ length: 1500 }, (_, i) => i))),
+  rowsRoute(named("ids.bsar"), Uint32Array.from([1, 2, 3, 4])),
+  rowsRoute(named("positions.bsar"), Float64Array.from({ length: 12 }, (_, i) => i / 10)),
+];
+const done = {
+  ...vacancy,
+  points: vacancy.points.map((p) => ({ ...p, attempt: { ...p.attempt, state: "succeeded" as const, validity: "accepted" as const } })),
+};
+const { structureId, action, configSha256, createdAt } = recipeRevision;
+const project = { ...projectDetail, id: done.projectId, recipes: [{ id: done.points[0]!.attempt.recipeId, structureId, action, configSha256, createdAt }] };
+const routes: Routes = {
+  "GET /api/v1/attempts/a0/artifacts": [{ status: 200, json: settled(0) }],
+  "GET /api/v1/attempts/a1/artifacts": [{ status: 200, json: settled(1) }],
+  ...Object.assign({}, ...geometry),
+};
+
+it("computes the formation energy of a settled pair", async () => {
+  const app = await renderApp(<div style={{ width: 1000 }}><VacancyStudy study={done} /></div>, {
+    ...routes,
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
+    [`GET /api/v1/projects/${done.projectId}`]: [{ status: 200, json: project }],
+    [`POST /api/v1/projects/${done.projectId}/recipes`]: [{ status: 201, json: recipeRevision }],
+    [`POST /api/v1/projects/${done.projectId}/jobs`]: [{ status: 202, json: jobResponse }],
+  });
+  const compute = page.getByRole("button", { name: "Compute formation energy" });
+  await expect.element(compute, { timeout: 30_000 }).not.toHaveAttribute("aria-disabled", "true");
+  await compute.click();
+  await expect.poll(async () => (await sent(app, "POST", `/api/v1/projects/${done.projectId}/jobs`)).length, { timeout: 30_000 }).toBe(1);
+}, 90_000);
+
+it("shows the energy of the analysis already made of these two manifests", async () => {
+  const analyze = { ...attemptSucceeded, id: "an", action: "analyze" as const };
+  const found = {
+    ...artifactListRelax, artifacts: [],
+    config: { ...artifactListRelax.config, action: "analyze", definition: { kind: "vacancy_formation" },
+      inputs: [{ name: "pristine", sha256: "1".repeat(64) }, { name: "vacancy", sha256: "2".repeat(64) }] },
+    manifest: { ...artifactListRelax.manifest!, summary: { vacancy_formation_energy: { value: 6.5, units: "epsilon" } } },
+  };
+  const view = await renderApp(<div style={{ width: 1000 }}><VacancyStudy study={done} /></div>, {
+    ...routes,
+    "GET /api/v1/jobs": [
+      { status: 200, json: { items: [], nextCursor: "c2" } }],
+    "GET /api/v1/jobs?cursor=c2": [{ status: 200, json: { items: [{ ...jobResponse, attempt: analyze }], nextCursor: null } }],
+    "GET /api/v1/attempts/an/artifacts": [{ status: 200, json: found }],
+  });
+  await expect.poll(() => view.container.querySelector('[data-testid="vacancy_formation_energy"]')?.getAttribute("data-value"), { timeout: 30_000 }).toBe("6.5");
+  // Downloads sit under folds and below the pictures: every one of them is pressed where it is.
+  const presses = (name: string) => [...view.container.querySelectorAll("button")].filter((b) => b.textContent === name);
+  await expect.poll(() => presses("Download CSV").length, { timeout: 30_000 }).toBeGreaterThan(0);
+  for (const name of ["Download CSV", "Download PNG"]) for (const button of presses(name)) button.click();
+}, 90_000);
+
+it("retries a point that did not succeed", async () => {
+  const app = await renderApp(<VacancyStudy study={vacancy} />, {
+    ...routes, "POST /api/v1/attempts/a0/retry": [{ status: 202, json: jobResponse }],
+  });
+  await page.getByRole("button", { name: /^Retry/ }).first().click({ timeout: 30_000 });
+  await expect.poll(async () => (await sent(app, "POST", "/api/v1/attempts/a0/retry")).length, { timeout: 30_000 }).toBe(1);
+}, 90_000);

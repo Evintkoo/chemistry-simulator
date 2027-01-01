@@ -26,3 +26,10 @@ it("renders the view it registers", async () => {
   await renderApp(element);
   await expect.element(page.getByRole("alert")).toBeVisible();
 });
+
+it("replays md and mc runs only", async () => {
+  const props = { autoPlay: false, last: null, show: () => <p>staged</p> };
+  expect(feature.replay({ ...attemptSucceeded, action: "relax" }, props)).toBeNull();
+  await renderApp(<>{feature.replay({ ...attemptSucceeded, action: "mc" }, props)}</>);
+  await expect.element(page.getByText("staged")).toBeVisible();
+});

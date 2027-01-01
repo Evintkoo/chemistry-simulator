@@ -26,3 +26,10 @@ it("renders every component it registers", async () => {
   await expect.element(page.getByText("The study has no pristine point")).toBeVisible();
   await expect.element(page.getByText("The relaxation is shown when the run has finished.")).toBeVisible();
 });
+
+it("replays relax runs only", async () => {
+  const props = { autoPlay: false, last: null, show: () => <p>staged</p> };
+  expect(module.replay!({ ...attemptNonconverged, action: "md" }, props)).toBeNull();
+  await renderApp(<>{module.replay!({ ...attemptNonconverged, action: "relax" }, props)}</>);
+  await expect.element(page.getByText("staged")).toBeVisible();
+});

@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { cleanupApp, renderApp } from "../../../app/testdata/app.tsx";
+import { artifactListRelax } from "../../../../../../tests/web/fixtures.ts";
+import { cleanupApp, renderApp, rowsRoute } from "../../../app/testdata/app.tsx";
 import { RelaxView } from "./RelaxView.tsx";
 
 afterEach(cleanupApp);
@@ -18,3 +19,18 @@ it("shows the error and no number when the artifacts cannot be read", async () =
   await expect.element(page.getByRole("alert")).toBeVisible();
   expect(view.container.querySelector("table")).toBeNull();
 });
+
+const named = (name: string) => artifactListRelax.artifacts.find((a) => a.name === name)!;
+
+it("draws a finished relaxation and saves its table and pictures", async () => {
+  const app = await renderApp(<div style={{ width: 1000 }}><RelaxView attemptId="r1" state="succeeded" validity="accepted" /></div>, {
+    "GET /api/v1/attempts/r1/artifacts": [{ status: 200, json: artifactListRelax }],
+    ...rowsRoute(named("relax_trace.bsar"), Float64Array.from({ length: 1500 }, (_, i) => i)),
+    ...rowsRoute(named("ids.bsar"), Uint32Array.from([1, 2, 3, 4])),
+    ...rowsRoute(named("positions.bsar"), Float64Array.from({ length: 12 }, (_, i) => i / 10)),
+  });
+  const presses = (name: string) => [...app.container.querySelectorAll("button")].filter((b) => b.textContent === name);
+  await expect.poll(() => presses("Download PNG").length, { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => app.container.querySelector("canvas"), { timeout: 30_000 }).not.toBeNull();
+  for (const name of ["Download CSV", "Download PNG"]) for (const button of presses(name)) button.click();
+}, 90_000);

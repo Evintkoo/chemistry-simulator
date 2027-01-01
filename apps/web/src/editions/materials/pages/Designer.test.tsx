@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createApi, createClientLog } from "@bstudio/web-client";
+import { box } from "../../../../../../packages/domain-core/src/recipe/fixtures.ts";
 import {
   jobResponse, projectDetail, projectDraft, recipeRevision, recipeValidation, structureRevision,
 } from "../../../../../../tests/web/fixtures.ts";
@@ -10,7 +11,7 @@ import { toRecipeInput } from "../model/ljForm.ts";
 import { lattice } from "../ui/testdata/lattice.ts";
 import { inRouter } from "./testdata/router.tsx";
 import { starterNve } from "../model/templates.ts";
-import { designerActions, DesignerPage } from "./Designer.tsx";
+import { Designer, designerActions, DesignerPage } from "./Designer.tsx";
 
 afterEach(cleanupApp);
 
@@ -107,3 +108,70 @@ it("saves an edit that was not yet sent before leaving", async () => {
   await expect.poll(() => app.history.location.pathname).toBe("/elsewhere");
   expect(await sent(app, "PUT", DRAFT)).toHaveLength(1);
 });
+
+const S = projectDetail.structures[0]!.id;
+const click = (name: string) => page.getByRole("button", { name, exact: true }).click({ timeout: 30_000 });
+const page422 = (code: string, issues: unknown[] = []) => ({ status: 422, json: {
+  type: "about:blank", title: "t", status: 422, code, detail: "d", traceId: "tr", recoverable: false, issues } });
+
+/** The designer on a lattice, with what its draft and the server answer. */
+async function designer(over: Routes, draft: unknown = clean) {
+  // 216 atoms on a cubic grid, large enough for the starting cutoff.
+  const grid = box(216);
+  const big = { ...grid, cell: [6.6, 6.6, 6.6],
+    atoms: { ...grid.atoms, positions: grid.atoms.ids.map((_, i) => [i % 6, Math.floor(i / 6) % 6, Math.floor(i / 36)].map((v) => 1.1 * v)) } };
+  const routed = inRouter(<div style={{ width: 1000 }}><Designer projectId={P} /></div>);
+  const app = await renderApp(routed.element, {
+    [`GET /api/v1/projects/${P}`]: [{ status: 200, json: projectDetail }],
+    [`GET /api/v1/structures/${S}`]: [{ status: 200, json: { ...structureRevision, structure: big } }],
+    [`GET ${DRAFT}`]: [{ status: 200, json: draft }],
+    [`PUT ${DRAFT}`]: [{ status: 200, json: { ...clean, rowVersion: 4 } }],
+    ...over,
+  });
+  return { ...app, history: routed.history };
+}
+
+it("says what the server answers to validate and to submit, then goes to the run", async () => {
+  const issue = { path: "/seed", code: "invalid_value", message: "the server wants another seed" };
+  const app = await designer({
+    [`POST /api/v1/projects/${P}/recipes/validate`]: [
+      { status: 200, json: { ...recipeValidation, ok: true, issues: [] } }, { status: 200, json: { ...recipeValidation, issues: [issue] } }],
+    [`POST /api/v1/projects/${P}/recipes`]: [page422("validation", [issue]), { status: 201, json: recipeRevision }],
+    [`POST /api/v1/projects/${P}/jobs`]: [{ status: 202, json: jobResponse }],
+  });
+  await click("Validate");
+  await expect.element(page.getByText("The server accepts these settings")).toBeVisible();
+  await click("Validate");
+  await expect.element(page.getByText("The server refuses these settings")).toBeVisible();
+  const submit = page.getByRole("button", { name: /^(Submit|Run)/ }).last();
+  await page.getByText("Advanced", { exact: true }).click();
+  // Any change drops what the server said, so that the settings can be sent again.
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "5");
+  await submit.click();
+  await expect.poll(() => app.container.textContent, { timeout: 30_000 }).toContain("the server wants another seed");
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "6");
+  await submit.click();
+  await expect.poll(() => app.history.location.pathname, { timeout: 30_000 }).toBe(`/materials/runs/${jobResponse.attempt.id}`);
+}, 90_000);
+
+it("offers the settings saved for an older structure, and changes template", async () => {
+  const older = { baseRevisionId: "older", value: { ...starterNve, seed: "99" } };
+  await designer({}, { ...clean, recipe: older });
+  await click("Apply the older settings");
+  await page.getByText("Advanced", { exact: true }).click();
+  await expect.element(page.getByRole("textbox", { name: "Seed" })).toHaveValue("99");
+  await userEvent.selectOptions(page.getByRole("combobox", { name: "Template" }), "mc");
+  await expect.element(page.getByRole("textbox", { name: "Moves" })).toBeVisible();
+}, 90_000);
+
+it("takes the server's settings in a conflict", async () => {
+  const theirs = { ...clean, rowVersion: 7, recipe: { baseRevisionId: S, value: { ...starterNve, seed: "41" } } };
+  await designer({
+    [`PUT ${DRAFT}`]: [problem(409, "conflict")],
+    [`GET ${DRAFT}`]: [{ status: 200, json: clean }, { status: 200, json: theirs }],
+  });
+  await page.getByText("Advanced", { exact: true }).click({ timeout: 30_000 });
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "7");
+  await click("Use server draft");
+  await expect.element(page.getByRole("textbox", { name: "Seed" })).toHaveValue("41");
+}, 90_000);

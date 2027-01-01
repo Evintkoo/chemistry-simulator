@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { settle } from "../../integration/helpers/api.ts";
-import { openRun, waitForState, openDetails } from "../../integration/helpers/page.ts";
+import { openRun, waitForState, openDetails, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { example, raw, seedMolecule, submitScf } from "./support/helpers.ts";
 
 const reference = JSON.parse(
@@ -15,7 +15,7 @@ test("T-Q-D03 T-Q-S05 scf trace equals the stored trace", async ({ page }) => {
   const attemptId = await submitScf(structureId, projectId);
   expect((await settle(attemptId, 120_000)).state).toBe("succeeded");
   await openRun(page, "quantum", attemptId);
-  await page.getByRole("tab", { name: "SCF" }).click();
+  await openAnalysis(page, "SCF");
   const rows = page.getByRole("group", { name: "SCF trace" }).locator("tbody tr:not([aria-hidden])");
   const stored = await raw.rows(attemptId, "scf_trace.bsar");
   await expect(rows).toHaveCount(stored.length / 6);
@@ -34,15 +34,15 @@ test("T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cance
   const attemptId = await submitScf(structureId, projectId, { basis: "6-31g", provider: "direct", maxIterations: "73" });
   await openRun(page, "quantum", attemptId);
   await openDetails(page);
-  await page.getByRole("tab", { name: "SCF" }).click();
+  await openAnalysis(page, "SCF");
   const monitor = page.getByRole("region", { name: "SCF monitor" });
   await expect(monitor).toContainText("of at most 73", { timeout: 120_000 });
   await expect(monitor.locator("tbody tr").first()).toBeVisible({ timeout: 300_000 });
   expect(await page.getByRole("main").innerText()).not.toContain("%");
-  await page.getByRole("tab", { name: "Summary" }).click();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await openAnalysis(page, "Summary");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await waitForState(page, "cancelled", 120_000);
-  await page.getByRole("tab", { name: "Energy" }).click();
+  await openAnalysis(page, "Energy");
   await expect(page.getByRole("heading", { level: 2, name: "Energy" })).toBeVisible();
   await expect(page.getByTestId("e_total")).toHaveCount(0);
 });

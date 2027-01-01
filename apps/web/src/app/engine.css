@@ -1,1 +1,3 @@
-.engine-down { margin: 0; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-strong); background: var(--raised); text-align: center; }
+/* A line of its own under the links, at every width. */
+.ui-header:has(> .engine-down) { flex-wrap: wrap; }
+.engine-down { flex-basis: 100%; margin: 0; padding: var(--space-2) var(--space-4); text-align: center; }

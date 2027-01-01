@@ -10,6 +10,8 @@ export type Reply = {
   headers?: Record<string, string>;
   json?: unknown;
   bytes?: Uint8Array | readonly number[];
+  /** `bytes` is a whole artifact of rows this long: a read is answered with the rows its query asks for. */
+  rowBytes?: number;
   sse?: readonly StreamEvent[];
   hang?: true;
   /** The live preview: the control state, then these frame files (from the repository root), one every `everyMs`,
@@ -174,8 +176,15 @@ export async function startTestServer(routes: Routes): Promise<TestServer> {
       return;
     }
     if (reply.bytes !== undefined) {
+      let body = Buffer.from(Uint8Array.from(reply.bytes));
+      if (reply.rowBytes !== undefined) {
+        const query = new URL(req.url!, "http://local").searchParams;
+        const offset = Number(query.get("offset"));
+        res.setHeader("X-Bsim-Offset", String(offset));
+        body = body.subarray(offset * reply.rowBytes, (offset + Number(query.get("count"))) * reply.rowBytes);
+      }
       res.writeHead(reply.status, { "Content-Type": "application/octet-stream", ...headers });
-      res.end(Buffer.from(Uint8Array.from(reply.bytes)));
+      res.end(body);
       return;
     }
     if (reply.json !== undefined) {

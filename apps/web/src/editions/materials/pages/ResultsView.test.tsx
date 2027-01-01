@@ -40,7 +40,7 @@ it("shows the stored thermodynamics and computes an RDF of an accepted run", asy
     [`POST /api/v1/projects/${run.projectId}/jobs`]: [{ status: 202, json: jobResponse }],
     [`GET /api/v1/attempts/${jobResponse.attempt.id}`]: [{ status: 200, json: jobResponse.attempt }],
   });
-  await expect.poll(() => app.container.querySelectorAll("table").length).toBeGreaterThan(0);
+  await expect.poll(() => app.container.querySelectorAll("table").length, { timeout: 20_000 }).toBeGreaterThan(0);
   const buttons = page.getByRole("button", { name: /^Compute/ });
   await expect.element(buttons.first()).toBeEnabled();
   await buttons.first().click();
@@ -64,10 +64,10 @@ it("shows a finished analysis and one that stored no rows", async () => {
     [`GET /api/v1/attempts/${empty.id}/artifacts`]: [{ status: 200, json: { ...list, artifacts: [] } }],
   }, run, `/?rdf=${done.id}&msd=${empty.id}`);
   await expect.poll(() => app.container.textContent, { timeout: 20_000 }).toContain("Not available: the analysis stored no rows");
+  await expect.poll(() => app.container.textContent, { timeout: 20_000 }).toContain("g_stderr");
   const csv = page.getByRole("button", { name: "Download CSV" });
   await expect.poll(() => csv.elements().length).toBeGreaterThan(1);
   for (const button of csv.elements()) (button as HTMLButtonElement).click();
-  expect(app.container.textContent).toContain("g_stderr");
 });
 
 it("says a run without thermodynamic rows has none, and shows why a read failed", async () => {

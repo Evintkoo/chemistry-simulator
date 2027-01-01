@@ -15,11 +15,15 @@ export const baseRoutes = (): Routes => ({
   "GET /api/v1/capabilities": [{ status: 200, json: capabilities }],
 });
 
-/** The scripted answer of one artifact read: these values as the rows from `offset` on. */
-export function rowsRoute(artifact: { id: string; dtype: string | null }, values: Float64Array | Int32Array | Uint32Array, offset = 0): Routes {
+/** A scripted artifact: every read of it is answered with the rows it asks for. */
+export function rowsRoute(
+  artifact: { id: string; dtype: string | null; shape: readonly number[] | null },
+  values: Float64Array | Int32Array | Uint32Array,
+): Routes {
   return { [`GET /api/v1/artifacts/${artifact.id}/data`]: [{
-    status: 200, headers: { "X-Bsim-Dtype": artifact.dtype!, "X-Bsim-Offset": String(offset) },
+    status: 200, headers: { "X-Bsim-Dtype": artifact.dtype! },
     bytes: Array.from(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)),
+    rowBytes: values.byteLength / artifact.shape![0]!,
   }] };
 }
 

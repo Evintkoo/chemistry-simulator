@@ -33,6 +33,8 @@ services:
         RUN /opt/venv/bin/pip install --no-cache-dir coverage==7.18.1 pytest==9.2.0 pytest-cov==7.1.0
         COPY tests/release/unit /app/tests/release/unit
         COPY architecture/versions.json /app/architecture/versions.json
+        # For patch = subprocess: the tools that the tests start as processes are measured too.
+        COPY pyproject.toml /app/pyproject.toml
     environment:
       DATABASE_URL: postgres://bstudio:test-only@postgres:5432/postgres
       COVERAGE_FILE: /tmp/.coverage

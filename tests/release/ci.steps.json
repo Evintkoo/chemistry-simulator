@@ -2,7 +2,7 @@
   {"stage": "e2e", "name": "release-shipped", "heavy": true, "stack": true,
    "argv": ["pnpm", "exec", "playwright", "test", "-c", "tests/release/playwright.config.ts"]},
   {"stage": "unit", "name": "release-ops", "heavy": true, "stack": false,
-   "argv": ["docker", "compose", "-p", "bstudio-09ops", "-f", "tests/release/coverage.compose.yaml", "run", "--rm", "--build", "release-ops"]},
+   "argv": ["python3", "tools/release_ops.py"]},
   {"stage": "coverage", "name": "release-ops", "heavy": true, "stack": false,
-   "argv": ["docker", "compose", "-p", "bstudio-09ops", "-f", "tests/release/coverage.compose.yaml", "run", "--rm", "--build", "release-ops"]}
+   "argv": ["python3", "tools/release_ops.py"]}
 ]

@@ -102,9 +102,9 @@ const VALIDITY = /Accepted|Partial|Invalid|Not converged/;
 
 /**
  * The full-precision number an element shows (`data-value`, or the title of a table cell). Fails unless a unit
- * stands in the element or its column header, and a validity word in the element or a panel around it.
+ * stands in the element or its column header (a ratio has none), and a validity word in the element or a panel around it.
  */
-export async function shown(l: Locator): Promise<number> {
+export async function shown(l: Locator, o: { dimensionless?: boolean } = {}): Promise<number> {
   const found = await l.evaluate((element) => {
     const cell = element.closest("td");
     const header = cell?.closest("table")?.querySelector(`thead th:nth-child(${cell.cellIndex + 1})`)?.textContent ?? "";
@@ -113,7 +113,7 @@ export async function shown(l: Locator): Promise<number> {
     return { raw: element.getAttribute("data-value") ?? element.getAttribute("title"), own: `${element.textContent} ${header}`, panels };
   });
   if (found.raw === null) throw new Error("the element carries no data-value");
-  if (!UNIT.test(found.own)) throw new Error(`no unit for ${found.raw}: "${found.own}"`);
+  if (!o.dimensionless && !UNIT.test(found.own)) throw new Error(`no unit for ${found.raw}: "${found.own}"`);
   if (!found.panels.some((text) => VALIDITY.test(text))) throw new Error(`no validity label for ${found.raw}`);
   return Number(found.raw);
 }

@@ -57,8 +57,9 @@ pub fn admits(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> bool {
 
 /// The estimate, or `BudgetExceeded` above 64 AOs or above the budget.
 pub fn preflight(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> u64 fails { core.errors.SimError } {
-    let need = estimate(n_ao, provider)?
     if n_ao > MAX_AO { fail core.errors.SimError.BudgetExceeded { need: n_ao, limit: MAX_AO } }
+    // At most 64 functions: no size here is anywhere near u64.
+    let need = bytes_of(n_ao, provider)
     let budget = core.matrix.checked_mul(budget_mib, MIB)?
     if !fits(need, budget) { fail core.errors.SimError.BudgetExceeded { need, limit: budget } }
     need

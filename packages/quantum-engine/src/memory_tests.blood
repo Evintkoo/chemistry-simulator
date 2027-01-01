@@ -52,7 +52,9 @@ priv fn over(need: u64, limit: u64, n: u64, budget_mib: u64) -> bool fails { cor
 
 test "a_size_or_a_budget_beyond_u64_is_over_budget" {
     let top = std.u64.MAX
-    assert over(top, top, 1099511627776u64, 2048u64)?
+    // More than 64 functions is said as such, even when the bytes would pass u64.
+    assert over(1099511627776u64, 64u64, 1099511627776u64, 2048u64)?
+    assert over(39600u64, 64u64, 39600u64, 2048u64)?
     assert over(top, top, 1u64, top)?
     for (n, shape) in [(1099511627776u64, [1u64, 1u64, 1u64]), (2u64, [4294967296u64, 4294967296u64, 1u64])] {
         let refused = try { let _ = estimate_field(n, qc.eri.Provider.Dense, shape)?; false } catch {

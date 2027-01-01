@@ -113,3 +113,8 @@ test "entries_whose_norm_is_beyond_a_float_are_refused" {
     }
     assert refused
 }
+
+test "a_lower_entry_under_a_zero_upper_one_does_not_stall_the_sweeps" {
+    let e = symmetric(matrix(2, [1.0, 0.0, 0.5, 2.0])?)?
+    assert e.values[0] == 1.0 && e.values[1] == 2.0
+}

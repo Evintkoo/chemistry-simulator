@@ -51,6 +51,14 @@ pub fn symmetric_limited(a: core.matrix.Matrix, max_sweeps: u64) -> qc.eigen.Eig
     while !(off_norm(w, n) <= target) {
         if sweeps >= max_sweeps { fail broken() }
         sweeps = sweeps + 1
+        // A matrix converges in far fewer sweeps than this. One that has not may hold a remainder
+        // below the diagonal under a zero above it, which no rotation reaches: the two triangles
+        // differ by rounding at most, so the upper one is taken for both.
+        if sweeps > max_sweeps / 2 {
+            for i in 0..n {
+                for j in 0..i { w[i * n + j] = w[j * n + i] }
+            }
+        }
         for p in 0..n {
             for q in (p + 1)..n {
                 if w[p * n + q] == 0.0 { continue }

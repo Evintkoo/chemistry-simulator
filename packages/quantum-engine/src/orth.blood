@@ -16,6 +16,10 @@ priv fn product(a: core.matrix.Matrix, ta: blas.Transpose, b: core.matrix.Matrix
     c
 }
 
+/// An overlap eigenvalue this small is rounding noise around zero (the diagonal is 1), whatever the
+/// threshold asks for. Dropping it keeps every entry of X below 1e15.
+priv const NOISE: f64 = 1.0e-30
+
 /// Canonical orthogonalization: keep eigenvalues above `threshold`, column k is u_k / sqrt(s_k).
 pub fn canonical(s: core.matrix.Matrix, threshold: f64, n_occ: u64) -> qc.orth.Orthogonalizer fails { core.errors.SimError } {
     let e = qc.eigen.symmetric(s)?
@@ -24,7 +28,7 @@ pub fn canonical(s: core.matrix.Matrix, threshold: f64, n_occ: u64) -> qc.orth.O
     if smallest < -threshold { fail core.errors.SimError.SingularOverlap { at: "negative_eigenvalue" } }
     let kept: Vec<u64> = []
     for i in 0..n {
-        if e.values[i] > threshold { kept.push(i) }
+        if e.values[i] > threshold && e.values[i] > NOISE { kept.push(i) }
     }
     let rank = kept.len()
     if rank < n_occ || rank == 0 { fail core.errors.SimError.SingularOverlap { at: "rank" } }

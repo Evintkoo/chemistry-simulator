@@ -18,7 +18,7 @@ test("errors are linked alerts and the unit can change", async () => {
 });
 
 test("help, unit text and no error", () => {
-  const { container } = renderThemed(<QuantityField id="h" label="Distance" raw="1" unit="bohr" allowedUnits={["bohr"]} help="In bohr." errors={[]} onChange={() => {}} />);
+  const { container } = renderThemed(<QuantityField id="h" label="Distance" raw="1" unit="bohr" allowedUnits={["bohr"]} help="In bohr." errors={[]} onChange={() => {}} onUnitChange={() => {}} />);
   const input = container.querySelector("input")!;
   expect(container.querySelector(`#${CSS.escape(input.getAttribute("aria-describedby")!)}`)!.textContent).toBe("In bohr.");
   expect(container.querySelector(".ui-unit")!.textContent).toBe("bohr");

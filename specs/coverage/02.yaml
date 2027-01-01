@@ -1,7 +1,7 @@
 # Lines the gate may miss (program rule 4). Each row says why and, where it can, proves it.
 exclusions:
   - path: packages/materials-engine/src/msd.blood
-    lines: [29, 76, 84]
+    lines: [29, 77, 85]
     kind: unreachable
     reason: >
       The exit of an inclusive range before its first turn. 0..=max_lag starts at its lower end,
@@ -18,8 +18,29 @@ exclusions:
     kind: unreachable
     reason: A config without `inputs` was already refused a few lines above.
   - path: apps/bmat-cli/src/cli.blood
-    lines: ["105-108", 438]
+    lines: 428
+    kind: unreachable
+    reason: 1..=4 always has a turn.
+  - path: apps/bmat-cli/src/worker.blood
+    lines: [140, 141]
     kind: unreachable
     reason: >
-      A run without an event emitter has no protocol errors (lines 105-108: the arms the types
-      require), and 1..=4 always has a turn (line 438).
+      The arms the types require. The only protocol errors `serve` can meet are a bad request, a
+      line too long and a failed stdout: a terminal line and a capabilities line hold no number that
+      could be non-finite, and each is written once through an emitter that has written no terminal
+      line before (a run takes its emitter's only terminal, a second run gets an emitter of its own).
+  - path: packages/materials-engine/src/bench.blood
+    lines: [109, 111, 113]
+    kind: unreachable
+    reason: >
+      The lattice is built for 4k^3 atoms that `report` has checked against MAX_ATOMS, with a
+      literal density and mass; the model is made of literals; the velocities are refused only for
+      no atoms, no mass or no temperature, and the lattice passed `check_cutoff`, the mass is 1 and
+      the temperature is the literal 1.2.
+  - path: packages/materials-engine/src/run.blood
+    lines: 557
+    kind: unreachable
+    reason: >
+      A trial move fails only for another sampler, a bad cell or model, which `run_mc` has already
+      read, or in the full recomputation when two atoms coincide. `State.new` computed that sum for
+      the starting positions, and a move onto another atom costs infinity and is never accepted.

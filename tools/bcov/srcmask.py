@@ -11,6 +11,14 @@ LANGUAGES = {".py": "python", ".ts": "ts", ".tsx": "ts", ".js": "ts", ".blood": 
 _REGEX_AFTER = re.compile(r"(?:^|[=(,:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of))\s*$")
 
 
+def _jsx_tag(src: str, i: int) -> bool:
+    """Whether the "/" at `i` ends a JSX tag: `</Name>`, `</>`, or `{...} />` and `/>` on its line."""
+    if src[i - 1:i] == "<":
+        return src[i + 1:i + 2].isalpha() or src[i + 1:i + 2] == ">"
+    before = src[src.rfind("\n", 0, i) + 1:i].rstrip()
+    return src.startswith("/>", i) and (not before or before.endswith("}"))
+
+
 def mask(source: str, language: str) -> str:
     """The source with the inside of every string and comment replaced by spaces.
 
@@ -55,7 +63,7 @@ def _scan(src: str, i: int, out: list[str], language: str, in_braces: bool) -> i
             i = end + len(close)
         elif c in "\"'" or (c == "`" and language == "ts"):
             i = _string(src, i, out, language)
-        elif c == "/" and language == "ts" and _REGEX_AFTER.search(src[max(0, i - 40):i]):
+        elif c == "/" and language == "ts" and not _jsx_tag(src, i) and _REGEX_AFTER.search(src[max(0, i - 40):i]):
             end = i + 1
             in_class = False
             while end < n and src[end] != "\n" and (in_class or src[end] != "/"):

@@ -22,7 +22,7 @@ _TEST_FILE = re.compile(r"(?:\.(?:test|spec)\.tsx?|_test\.tsx?|(?:^|/)test_[^/]*
 _NOT_TESTS = ("tests/quality/canary/", "tests/quality/blood-forms/", "docs/")
 _SKIP = {
     "ts": r"(?<![\w.])(?:test|it|describe|suite|bench|Deno\.test)(?:\.\w+)*\.(?:skip|skipIf|runIf|only|todo|fixme|fails)\b"
-          r"|(?<![\w.])(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(|\b(?:skip|only|todo|ignore)\s*:(?!\s*false\b)",
+          r"|(?<![\w.])(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(",
     "python": r"\bmark\s*\.\s*(?:skip|skipif|xfail)\b|\bpytest\s*\.\s*(?:skip|xfail|importorskip)\b"
               r"|\bunittest\s*\.\s*(?:skip\w*|expectedFailure)\b|@\s*skip\w*",
     "blood": r"@skip\b",
@@ -35,6 +35,10 @@ _MOCK = {
 _SNAPSHOT = r"\.\s*(?:toMatchSnapshot|toMatchInlineSnapshot|toHaveScreenshot|toThrowErrorMatchingSnapshot)\b"
 _ASSERTION = r"(?<![\w$])(?:expect|assert)[\w$]*\s*(?:\.\s*\w+\s*)*[(<]"
 _TS_TEST = re.compile(r"(?<![\w.$])(?:Deno\.test|test|it)(?P<each>(?:\.(?:each|concurrent|sequential|skip|only))*)\s*\(")
+# The same switches as keys of a test call's options. Elsewhere `only:` is an ordinary key.
+_TS_CALL = re.compile(r"(?<![\w.$])(?:Deno\.test|test|it|describe|suite|bench)(?:\.\w+)*\s*\(")
+_TS_OPTION = re.compile(r"\b(?:skip|only|todo|ignore)\s*:(?!\s*false\b)")
+_TS_HELPER = re.compile(r"(?<![\w.$])(?:function\s+(\w+)\s*(?:<[^>()]*>)?\(|const\s+(\w+)\s*=\s*(?:async\s*)?\()")
 _BLOOD_TEST = re.compile(r'(?<![\w.])test\s*"[^"\n]*"\s*(?:\([^)]*\))?\s*\{')
 _BLOOD_ASSERTION = (r"(?<![\w.])assert\b|\bverify\s*\.|\bstd\.test\.(?:expect|assert|fail)\w*"
                     r"|(?<![\w.])(?:expect|assert)\w*\s*[(<]|\.(?:assert_\w+)\s*\(")
@@ -57,6 +61,28 @@ def _closing(masked: str, opening: int) -> int:
         if depth == 0:
             return i
     return len(masked)
+
+
+def _ts_skip_options(masked: str):
+    """Positions of skip switches in what a test call passes before its first function."""
+    for match in _TS_CALL.finditer(masked):
+        opening = match.end() - 1
+        head = re.split(r"=>|\bfunction\b", masked[opening:_closing(masked, opening)])[0]
+        yield from (opening + found.start() for found in _TS_OPTION.finditer(head))
+
+
+def _ts_asserting_helpers(masked: str) -> set[str]:
+    """Functions of this file whose own body asserts: a call to one is an assertion."""
+    found = set()
+    for match in _TS_HELPER.finditer(masked):
+        after = _closing(masked, match.end() - 1) + 1
+        opening = masked.find("{", after)
+        # Between the parameters and the body stand only a return type and `=>`.
+        if opening < 0 or ";" in masked[after:opening]:
+            continue
+        if re.search(_ASSERTION, masked[opening:_closing(masked, opening)]):
+            found.add(match.group(1) or match.group(2))
+    return found
 
 
 def _ts_bodies(masked: str):
@@ -98,6 +124,8 @@ def check_source(path: str, source: str, own_modules: frozenset[str] = frozenset
     found: list[tuple[int, str]] = []
     for rule, patterns in (("skipped or focused test", _SKIP), ("mock", _MOCK)):
         found += [(_line(masked, m.start()), rule) for m in re.finditer(patterns[language], masked)]
+    if language == "ts":
+        found += [(_line(masked, at), "skipped or focused test") for at in _ts_skip_options(masked)]
     count = 0
     if language == "python":
         for line, asserts in _python_bodies(source):
@@ -115,9 +143,11 @@ def check_source(path: str, source: str, own_modules: frozenset[str] = frozenset
             if not re.search(_BLOOD_ASSERTION, body):
                 found.append((_line(masked, match.start()), "test without an assertion"))
     else:
+        helpers = _ts_asserting_helpers(masked)
         for start, body in _ts_bodies(masked):
             count += 1
-            assertions = len(re.findall(_ASSERTION, body))
+            assertions = len(re.findall(_ASSERTION, body)) + sum(
+                len(re.findall(rf"(?<![\w.$]){name}\s*\(", body)) for name in helpers)
             if not assertions:
                 found.append((_line(masked, start), "test without an assertion"))
             elif len(re.findall(_SNAPSHOT, body)) >= assertions:

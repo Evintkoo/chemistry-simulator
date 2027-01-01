@@ -21,3 +21,13 @@ def test_strings_and_comments_are_blanked(language, source, expected):
     masked = mask(source, language)
     assert masked == expected
     assert len(masked) == len(source)
+
+
+@pytest.mark.parametrize("tag", ['<P a={b} />', '<P a={b}\n/>', '<p>x</p>', '<>x</>', '<P a="x" />'])
+def test_a_jsx_tag_end_is_not_the_start_of_a_regex(tag):
+    source = f"render({tag}); expect(1);"
+    assert mask(source, "ts").endswith("); expect(1);")
+
+
+def test_a_regex_that_starts_with_a_closing_angle_is_still_masked():
+    assert mask('x.replace(/>/g, y)', "ts") == 'x.replace(/ /g, y)'

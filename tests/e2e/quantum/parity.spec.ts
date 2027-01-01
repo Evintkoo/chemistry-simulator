@@ -2,10 +2,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { api, newProject, stored } from "../../integration/helpers/api.ts";
 import { baseUrl, engineExec } from "../../integration/helpers/stack.ts";
-import { DEFAULT_RAW, example, scfParameters, seedMolecule, type QcRaw } from "./support/helpers.ts";
+import { DEFAULT_RAW, example, scfParameters, seedMolecule, type QcRaw, raw } from "./support/helpers.ts";
 import { H2, fieldInput, scfRun, type ScfRun } from "./support/runs.ts";
 
 type Config = Record<string, unknown> & { structure: Record<string, unknown>; basis: { name: string } };
@@ -27,6 +27,11 @@ async function cli(config: string, scfDir?: string): Promise<{ code: number; err
   }
 }
 
+/** Opens the folded groups around a field, as pressing their titles does. */
+const unfold = (field: Locator) => field.evaluate((element) => {
+  for (let d = element.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+});
+
 /** The import panel of the molecule page, up to the refusal. */
 async function refusedImport(page: Page, xyz: string, charge: string, multiplicity: string, message: string) {
   const projectId = (await newProject("quantum")).id;
@@ -36,9 +41,10 @@ async function refusedImport(page: Page, xyz: string, charge: string, multiplici
   await page.getByLabel("Multiplicity of the file").fill(multiplicity);
   await page.locator('input[type="file"]').setInputFiles({ name: "m.xyz", mimeType: "text/plain", buffer: Buffer.from(xyz) });
   const use = page.getByRole("button", { name: "Use this structure" });
-  await expect(use.or(page.getByRole("alert"))).toBeVisible();
+  await expect(use.or(page.getByRole("alert")).first()).toBeVisible();
   if (await use.isVisible()) await use.click();
-  await expect(page.getByRole("alert")).toContainText(message);
+  // The page may say more than one thing (an empty molecule has its own note); one of them is the API's reason.
+  await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
 }
 
 /** The API's own answer to an inline structure. */
@@ -108,6 +114,7 @@ for (const row of DESIGNER) {
     expect(body.issues[0].path).toBe(row.path);
     await page.goto(`/quantum/projects/${made.projectId}/experiments/new`);
     const field = page.locator(`[id="${row.path}"]`);
+    await unfold(field);
     await field.fill(row.value);
     await expect(page.locator(`[id="${row.path}-error"]`)).not.toBeEmpty();
     await expect(page.getByRole("button", { name: "Run live" })).toHaveAttribute("aria-disabled", "true");
@@ -119,7 +126,7 @@ test("parity: an unknown basis cannot be chosen, and is refused", async ({ page,
   const { made, body } = await apiRecipe(request, "/basis/name", '"cc-pvdz"');
   expect(body.code).toBe("unsupported");
   await page.goto(`/quantum/projects/${made.projectId}/experiments/new`);
-  await expect(page.locator('[id="/basis"] option')).toHaveText(["6-31g", "sto-3g"]);
+  await expect(page.locator('[id="/basis"] option')).toHaveText(["Better (6-31G)", "Quick (STO-3G)"]);
   const config = h2Config();
   config.basis.name = "cc-pvdz";
   expect(await cli(JSON.stringify(config))).toEqual({ code: 1, error: "unsupported_model" });
@@ -140,6 +147,7 @@ for (const row of GRIDS) {
     const refused = await api().createRecipe(accepted.projectId, fieldInput(accepted, { quantity: "density", orbital: 1, grid: row.grid }));
     expect(refused.ok ? null : refused.error.issues[0]!.path).toBe(row.path);
     await page.goto(`/quantum/runs/${accepted.attemptId}?view=fields`);
+    await unfold(page.getByLabel(row.label));
     await page.getByLabel(row.label).fill(row.value);
     await page.getByRole("button", { name: "Compute field" }).click();
     await expect(page.locator(`[id="${row.path}-error"]`)).not.toBeEmpty();
@@ -148,7 +156,8 @@ for (const row of GRIDS) {
     const dir = mkdtempSync(join(tmpdir(), "scf-"));
     try {
       await stored(accepted.attemptId, dir);
-      const config = JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as Config;
+      // A run's config is its stored recipe, not one of its files.
+      const config = (await raw.config(accepted.attemptId)) as Config;
       Object.assign(config, { action: "field", quantity: "density", orbital_index: 0, grid: row.grid });
       expect(await cli(JSON.stringify(config), dir)).toEqual({ code: 1, error: "invalid_shape" });
     } finally {

@@ -12,6 +12,7 @@ import json
 import re
 import subprocess
 import sys
+import tokenize
 from pathlib import Path
 
 from bcov.srcmask import LANGUAGES, mask
@@ -259,8 +260,10 @@ def check(root: Path, plan: str | None = None) -> list[str]:
         source = (root / name).read_text(encoding="utf-8")
         try:
             found, count = check_source(name, source, own)
-        except SyntaxError as error:
-            found, count = [(error.lineno or 1, f"cannot be read: {error.msg}")], 0
+        # The tokenizer, which blanks the strings first, has an error class of its own.
+        except (SyntaxError, tokenize.TokenError) as error:
+            line = getattr(error, "lineno", None) or 1
+            found, count = [(line, f"cannot be read: {getattr(error, 'msg', error.args[0])}")], 0
         tests += count
         problems += [f"{name}:{line} {rule}" for line, rule in found]
     if tests == 0:

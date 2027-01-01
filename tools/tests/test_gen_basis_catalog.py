@@ -94,3 +94,11 @@ def test_row_count_mismatch_fails():
         gen.shells_of([shell], 6)
     shell["coefficients"].append(["2.0"])
     assert [s["l"] for s in gen.shells_of([shell], 6)] == [0, 1]
+
+
+def test_without_check_the_catalog_is_written(tmp_path):
+    copy = tmp_path / "data"
+    shutil.copytree(DATA, copy)
+    (copy / "basis-catalog.json").unlink()
+    assert gen.main(["--data-dir", str(copy)]) == 0
+    assert (copy / "basis-catalog.json").read_bytes() == (DATA / "basis-catalog.json").read_bytes()

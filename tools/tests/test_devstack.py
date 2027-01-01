@@ -180,3 +180,27 @@ def test_without_docker_the_env_is_shown_and_removal_fails(tmp_path, no_docker, 
 def test_without_a_docker_program_nothing_is_said_about_the_volume(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     assert devstack.Stack(tmp_path, "04", None, None).volume_exists() is None
+
+
+def test_a_volume_whose_password_is_not_here_is_not_overwritten(tmp_path, capsys, monkeypatch):
+    docker = tmp_path / "bin" / "docker"
+    docker.parent.mkdir()
+    # A docker that knows every volume, and one that cannot say.
+    docker.write_text("#!/bin/sh\nexit 0\n")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{docker.parent}:{os.environ['PATH']}")
+    assert devstack.main(["--plan", "04", "env"], root=tmp_path) == 1
+    assert "its password is unknown" in capsys.readouterr().err
+    assert not (tmp_path / ".dev").exists()
+
+
+def test_a_reset_that_docker_refuses_keeps_the_password(tmp_path, capsys, monkeypatch):
+    stack = devstack.Stack(tmp_path, "04", None, None)
+    stack.write_env()
+    docker = tmp_path / "bin" / "docker"
+    docker.parent.mkdir()
+    docker.write_text("#!/bin/sh\nexit 3\n")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{docker.parent}:{os.environ['PATH']}")
+    assert devstack.main(["--plan", "04", "reset"], root=tmp_path) == 3
+    assert stack.env_file.is_file()

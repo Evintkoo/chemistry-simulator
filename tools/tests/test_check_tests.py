@@ -159,3 +159,38 @@ def test_bad_arguments_exit_2(tmp_path):
     with pytest.raises(SystemExit) as error:
         check_tests.main(["--plan", "99"], tmp_path)
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("language,source,rules", [
+    ("ts", 'test.each([1])("a", () => { run(); });', {"test without an assertion"}),
+    ("ts", 'test("a", () => { run((1);', {"test without an assertion"}),
+    ("ts", 'test("a", async ({ page }) => { await page.route(/\\/api\\/v1/, h); await expect(page).ok(); });',
+     {"page.route on the real API"}),
+])
+def test_unusual_shapes_of_a_test_file(language, source, rules):
+    assert {r for _, r in check_tests.check_source("a.test.ts", source)[0]} == rules
+
+
+def test_a_task_of_tests_and_documents_only():
+    assert check_tests.task_kind("**Files:** Create `tools/tests/test_x.py`.\n\n- [x] done") == "tests"
+    assert check_tests.task_kind("no files paragraph") == "code"
+
+
+@pytest.mark.parametrize("changes,wrong", [
+    ({"plan": {"verdict": "fail"}}, "plan verdict is not pass"),
+    ({"tests": {"verdict": "fail", "mutants": []}}, "test verdict is not pass"),
+    ({"tests": None}, "review.json cannot be read"),
+])
+def test_a_review_that_does_not_pass(tmp_path, changes, wrong):
+    root = repo(tmp_path)
+    record(root, **changes)
+    assert any(wrong in problem for problem in check_tests.check(root))
+
+
+def test_a_test_file_that_cannot_be_read_and_a_tree_without_tests(tmp_path):
+    root = repo(tmp_path)
+    record(root)
+    (root / "test_x.py").write_text("def (:\n")
+    found = check_tests.check(root)
+    assert any("test_x.py:1 cannot be read" in problem for problem in found)
+    assert "no tests found" in found

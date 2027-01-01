@@ -71,10 +71,13 @@ def docker_run(project: str, root: Path, env: dict[str, str], coverage: Path | N
     return [*command, image_name(project), *inner]
 
 
+RAW_COVERAGE = "/tmp/coverage-raw"
+
+
 def with_report(tests: list[str]) -> list[str]:
     """The tests and then their lcov report, in one container: `deno coverage` needs the transpiled
     sources that the tests left in DENO_DIR, which is gone with the container."""
-    script = ('"$@"; code=$?; DENO_COVERAGE_DIR= deno coverage /coverage/raw --lcov '
+    script = (f'"$@"; code=$?; DENO_COVERAGE_DIR= deno coverage {RAW_COVERAGE} --lcov '
               '--output=/coverage/lcov.info || { [ "$code" != 0 ] || code=1; }; exit "$code"')
     return ["sh", "-c", script, "sh", *tests]
 
@@ -108,8 +111,9 @@ def run_tests(root: Path, project: str, stack: list[str], coverage: Path | None,
     if coverage is not None:
         coverage.mkdir(parents=True, exist_ok=True)
         # The processes the tests start inherit DENO_COVERAGE_DIR.
-        env |= {"BSTUDIO_COVERAGE_DIR": "/coverage", "DENO_COVERAGE_DIR": "/coverage/raw"}
-        inner.append("--coverage=/coverage/raw")
+        # Raw data stays in the container: 100,000 small files through a bind mount take an hour to read back.
+        env |= {"BSTUDIO_COVERAGE_DIR": "/coverage", "DENO_COVERAGE_DIR": RAW_COVERAGE}
+        inner += [f"--coverage={RAW_COVERAGE}", "--coverage-raw-data-only"]
     selected = select_tests(root, files, coverage is not None)
     if not selected:
         print("run: no test files", file=sys.stderr)

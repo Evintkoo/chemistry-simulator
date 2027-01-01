@@ -124,6 +124,9 @@ Thresholds are the program's (T_CANCEL, T_NVE, T_PYSCF, T_SCF, T_FIELD, T_MD_WAL
 | a cancelled `md` run | resume | arrays equal the uninterrupted run | FR-604 | E05 |
 | the biggest allowed case | run | RSS and bytes within the estimate | FR-605 | E06 |
 
+**H1 is waived (recorded 2027-01-01, not passed):** the owner ordered all work directly on `main` ("why u do it on the worktree, do it in main"), so no `plan/02` to `plan/05` branches exist to merge in two
+orders. `merge_order.py` and its tests stay.
+
 ### Fault-injection matrix
 
 | ID | One change | Expected |

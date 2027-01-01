@@ -136,6 +136,14 @@ Expected rows in `specs/coverage/05.yaml`: none.
 - **NFR-4** An idle viewport MUST render no frames.
 - **NFR-5** Lines, branches and functions of every counted file MUST be 100% covered (program FR-6).
 
+**Superseded by `docs/specs/2026-12-31-ux-redesign.md`, which wins over this plan** (recorded 2027-01-01):
+
+- **FR-15**, §2 Pages: there is no queue page; `/jobs` redirects to My simulations, where Continue is offered.
+- **FR-17** (restore "from the start page"), §5: deleted simulations are restored on My simulations.
+- **FR-19** (recent projects on `/`), §4: Home shows examples and the last three runs.
+- Where this plan says Project, Job, Experiment or Recipe on screen, §2 "One word per idea" replaces the label. Names in the
+  API, types and stored data do not change.
+
 ## Acceptance: hypotheses and proofs
 
 | ID | Hypothesis | Experiment and observable | Falsified if |

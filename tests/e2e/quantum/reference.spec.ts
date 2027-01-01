@@ -6,12 +6,15 @@ import { seedMolecule, example, scfParameters, DEFAULT_RAW } from "./support/hel
 import { loadReferences, referenceRows } from "./support/references.ts";
 
 const row = (page: Page, dataset: string) => page.getByRole("row").filter({ hasText: dataset });
-const submitH2 = async () => {
+const makeRecipe = async () => {
   const made = await seedMolecule(example("h2.xyz"), "angstrom");
   const recipe = await api().createRecipe(made.projectId,
     { structureId: made.structureId, action: "scf", seed: 1, inputs: [], parameters: scfParameters(DEFAULT_RAW) });
+  return { projectId: made.projectId, recipe };
+};
+const submitRecipe = async ({ projectId, recipe }: Awaited<ReturnType<typeof makeRecipe>>) => {
   if (!recipe.ok) throw new Error(recipe.error.message);
-  return api().submitJob(made.projectId, { recipeId: recipe.value.id }, { idempotencyKey: crypto.randomUUID() });
+  return api().submitJob(projectId, { recipeId: recipe.value.id }, { idempotencyKey: crypto.randomUUID() });
 };
 
 /** The rows are folded away while every check passes. */
@@ -37,14 +40,17 @@ test("T-Q-D07 reference @dev-stack", async ({ page }) => {
     await page.getByRole("button", { name: "Start tutorial" }).click();
     await expect(page).toHaveURL(/\/quantum\/projects\/[0-9a-f-]{36}\/experiments\/new$/);
 
+    const built = await makeRecipe();
     await loadReferences(await referenceRows({ alter: "h2-sto3g" }));
     await page.goto("/quantum/reference");
     await openChecks(page);
     await expect(row(page, "h2-sto3g").getByText("Failed")).toBeVisible();
-    const refused = await submitH2();
-    expect(refused.ok ? null : [refused.error.status, refused.error.code]).toEqual([422, "unsupported"]);
+    // Neither a new recipe nor one built before the failed report can run.
+    for (const refused of [(await makeRecipe()).recipe, await submitRecipe(built)]) {
+      expect(refused.ok ? null : [refused.error.status, refused.error.code]).toEqual([422, "unsupported"]);
+    }
     await loadReferences(good);
-    expect((await submitH2()).ok).toBe(true);
+    expect((await submitRecipe(built)).ok).toBe(true);
 
     await loadReferences(good.map((r) => ({ ...r, engineDigest: `sha256:${"0".repeat(64)}` })));
     await page.goto("/quantum/reference");

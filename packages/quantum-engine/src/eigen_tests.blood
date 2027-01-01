@@ -100,3 +100,8 @@ test "eig_sweep_limit" {
     assert (e.values[0] - 1.0).abs() <= 1.0e-12
     assert (e.values[1] - 3.0).abs() <= 1.0e-12
 }
+
+test "eig_refuses_a_matrix_that_is_not_square" {
+    let shape = try symmetric(core.matrix.Matrix.new(2, 3, 100)?)
+    assert shape is .Err(.InvalidShape { .. })
+}

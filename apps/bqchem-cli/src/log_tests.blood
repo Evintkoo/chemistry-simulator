@@ -17,3 +17,7 @@ test "error_line_carries_a_fingerprint_not_the_message" {
 test "code_name_is_the_c2_string" {
     assert code_name(core.protocol.ErrorCode.ConfigDigestMismatch) == "config_digest_mismatch"
 }
+
+test "a_digest_shorter_than_its_prefix_is_written_whole" {
+    assert run_start_line("T", "scf", 1, "abc").ends_with("\"config_sha256\":\"abc\"}")
+}

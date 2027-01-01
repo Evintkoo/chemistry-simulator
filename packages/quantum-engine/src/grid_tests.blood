@@ -320,3 +320,9 @@ test "a_grid_without_volume_or_with_an_origin_at_infinity_is_refused" {
     far.origin = vec(std.f64.INFINITY, 0.0, 0.0)
     assert refused(far)?
 }
+
+test "an_origin_that_is_not_a_number_is_rejected" {
+    let g = cube([2, 2, 2])
+    g.origin = vec(std.f64.NAN, 0.0, 0.0)
+    assert refused(g)?
+}

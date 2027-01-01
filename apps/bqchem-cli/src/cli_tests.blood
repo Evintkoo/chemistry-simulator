@@ -205,3 +205,43 @@ test "estimate_says_when_the_budget_is_too_small" {
         assert r.code == 0 && r.out.contains("\"admitted\":false")
     }
 }
+
+test "every_command_refuses_missing_odd_repeated_or_unknown_options" {
+    provide { std.sys.Host } {
+        for verb in ["validate", "estimate", "energy", "benchmark", "field", "inspect", "basis", "worker"] {
+            assert cli([verb.clone()])?.code == 2
+        }
+        assert cli(["validate", "--config"])?.code == 2
+        assert cli(["validate", "config", "x.json"])?.code == 2
+        assert cli(["validate", "--config", "x.json", "--config", "y.json"])?.code == 2
+        assert cli(["validate", "--config", "x.json", "--log-level", "trace"])?.code == 2
+        assert cli(["benchmark", "--config", "x.json", "--repeats", "0"])?.code == 2
+    }
+}
+
+test "an_element_outside_1_to_10_has_no_basis" {
+    provide { std.sys.Host } {
+        for z in ["0", "11"] {
+            assert has_code(cli(["basis", "--name", "sto-3g", "--elements", z.clone()])?, "unsupported_model")
+        }
+    }
+}
+
+test "each_run_command_takes_only_its_own_action_and_a_benchmark_must_converge" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let scf = std.path.join(dir.path(), "scf.json")
+        std.sys.write_text(scf, h2()?)?
+        let field = std.path.join(dir.path(), "field.json")
+        std.sys.write_text(field, app.bqchem.config.sample_field(h2()?, "density", 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]"))?
+        let out = std.path.join(dir.path(), "out")
+        assert has_code(cli(["energy", "--config", field.clone(), "--out", out.clone()])?, "unsupported_model")
+        assert has_code(cli(["field", "--config", scf.clone(), "--scf", "none", "--out", out.clone()])?, "unsupported_model")
+        assert has_code(cli(["benchmark", "--config", field.clone(), "--repeats", "1"])?, "unsupported_model")
+        let water = r#"[{"id":1,"z":8,"xyz_bohr":[0,0,0]},{"id":2,"z":1,"xyz_bohr":[0,1.4309,1.1078]},{"id":3,"z":1,"xyz_bohr":[0,-1.4309,1.1078]}]"#
+        let short = std.path.join(dir.path(), "short.json")
+        std.sys.write_text(short, app.bqchem.config.sample(water, 0, "sto-3g", [1, 8])?.replace("\"max_iterations\":100", "\"max_iterations\":1"))?
+        assert has_code(cli(["benchmark", "--config", short.clone(), "--repeats", "1"])?, "unsupported_model")
+    }
+}

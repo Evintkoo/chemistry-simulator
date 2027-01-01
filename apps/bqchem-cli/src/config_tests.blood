@@ -148,3 +148,15 @@ test "a_config_that_is_not_text_or_not_json_is_a_shape_error" {
         assert refused
     }
 }
+
+test "tolerances_must_be_positive_and_a_field_needs_all_its_keys_and_three_axes" {
+    assert after("\"energy_tol_hartree\":1e-10", "\"energy_tol_hartree\":0.0")? == "invalid_shape"
+    assert after("\"method\":\"rhf\"", "\"method\":\"rhf\",\"quantity\":\"density\"")? == "invalid_shape"
+    let field = sample_field(sample_h2()?, "density", 0, "[[0.5,0,0],[0,0.5,0]]", "[2,2,2]")
+    assert refusal(field) == "invalid_shape"
+    let whole = sample_field(sample_h2()?, "density", 0, SAMPLE_AXES, "[2,2,2]")
+    let at = whole.find(",\"grid\":") ?? 0
+    let without = whole[0..at].clone()
+    without.push("}")
+    assert at > 0 && refusal(without) == "invalid_shape"
+}

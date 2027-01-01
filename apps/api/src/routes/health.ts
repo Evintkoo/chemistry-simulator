@@ -14,6 +14,13 @@ const passes = async (probe: () => Promise<unknown>): Promise<boolean> => {
   }
 };
 
+/** The scheduler holds lock (42001, 1) of this database for as long as it runs and is connected. */
+async function schedulerThere(sql: Deps["sql"]): Promise<boolean> {
+  const [row] = await sql<{ engine: boolean }[]>`
+    select exists (select 1 from pg_locks where locktype = 'advisory' and classid = 42001 and objid = 1 and objsubid = 2 and granted and database = (select oid from pg_database where datname = current_database())) as engine`;
+  return row.engine;
+}
+
 async function ready(deps: Deps): Promise<HealthResponse> {
   const { sql, config } = deps;
   const database = await passes(() => sql`select 1`);
@@ -31,10 +38,9 @@ async function ready(deps: Deps): Promise<HealthResponse> {
   let integrityErrors = 0;
   if (database) {
     await passes(async () => {
-      const [row] = await sql<{ engine: boolean; integrity_errors: number }[]>`
-        select exists (select 1 from pg_locks where locktype = 'advisory' and classid = 42001 and objid = 1 and objsubid = 2 and granted and database = (select oid from pg_database where datname = current_database())) as engine,
-          (select count(*)::int from app.artifacts where corrupt_at is not null) as integrity_errors`;
-      engine = row.engine;
+      engine = await schedulerThere(sql);
+      const [row] = await sql<{ integrity_errors: number }[]>`
+        select count(*)::int as integrity_errors from app.artifacts where corrupt_at is not null`;
       integrityErrors = row.integrity_errors;
     });
   }
@@ -47,15 +53,19 @@ async function ready(deps: Deps): Promise<HealthResponse> {
 }
 
 export const health: Mount = (app, deps) => {
-  const live = (c: Ctx) =>
-    c.json({ status: "ok", checks: {}, diskFreeBytes: 0, integrityErrors: 0 } satisfies HealthResponse);
+  const alive = (c: Ctx, checks: Record<string, boolean> = {}) =>
+    c.json({ status: "ok", checks, diskFreeBytes: 0, integrityErrors: 0 } satisfies HealthResponse);
+  // The page's heartbeat. The app is alive whatever the database does; with it silent, the engine is unknown.
+  const beat = async (c: Ctx) =>
+    alive(c, await schedulerThere(deps.sql).then((engine) => ({ engine }), () => ({})));
   const readiness = async (c: Ctx) => {
     const body = await ready(deps);
     return c.json(body, body.status === "ok" ? 200 : 503);
   };
   // Also without the prefix: the container healthcheck asks for /health/ready.
+  app.get(`${API_PREFIX}/health/live`, beat);
+  app.get("/health/live", (c) => alive(c));
   for (const prefix of [API_PREFIX, ""]) {
-    app.get(`${prefix}/health/live`, live);
     app.get(`${prefix}/health/ready`, readiness);
   }
 };

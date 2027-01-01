@@ -10,6 +10,7 @@ import { createArtifactClient } from "../../../../packages/ui-science/src/fields
 import { createMeshClient } from "../../../../packages/ui-science/src/fields/meshClient.ts";
 import { capabilitiesQuery, preferencesQuery } from "../features/settings/api/queries.ts";
 import { monitorStep, type MonitorEvent } from "./connectivityMonitor.ts";
+import { EngineContext } from "./engine.tsx";
 import { applyRootAttributes, rootAttributes } from "./rootAttributes.ts";
 import { UpdateBanner } from "./UpdateBanner.tsx";
 import { isOutdated } from "./version.ts";
@@ -49,6 +50,7 @@ export const printing = (dev: boolean) => (dev ? { print: (e: object) => console
 export function AppProviders({ baseUrl = "", heartbeatMs = 5000, onRefresh, children }: Props) {
   const [outdated, setOutdated] = useState(false);
   const [connectivity, setConnectivity] = useState<Connectivity>({ status: "stale", lastConfirmedAt: null });
+  const [engineDown, setEngineDown] = useState(false);
   const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
   const [services] = useState<Services>(() => {
     const dev = import.meta.env.DEV;
@@ -92,12 +94,16 @@ export function AppProviders({ baseUrl = "", heartbeatMs = 5000, onRefresh, chil
     };
     const beat = async () => {
       step("tick");
+      // Only an answer that says so: an unreachable server is the connection's news.
+      let down = false;
       try {
         const r = await services.api.healthLive({ signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS) });
+        down = r.ok && r.value.checks.engine === false;
         step(r.ok ? "ok" : "fail");
       } catch {
         step("fail"); // timed out
       }
+      setEngineDown(down);
     };
     const online = () => { step("online"); void beat(); };
     const offline = () => step("offline");
@@ -116,12 +122,14 @@ export function AppProviders({ baseUrl = "", heartbeatMs = 5000, onRefresh, chil
   return (
     <ServicesContext.Provider value={services}>
       <ConnectivityContext.Provider value={connectivity}>
-        <QueryClientProvider client={queries}>
-          <Preferences>
-            <UpdateBanner outdated={outdated} onRefresh={onRefresh} />
-            {children}
-          </Preferences>
-        </QueryClientProvider>
+        <EngineContext.Provider value={engineDown}>
+          <QueryClientProvider client={queries}>
+            <Preferences>
+              <UpdateBanner outdated={outdated} onRefresh={onRefresh} />
+              {children}
+            </Preferences>
+          </QueryClientProvider>
+        </EngineContext.Provider>
       </ConnectivityContext.Provider>
     </ServicesContext.Provider>
   );

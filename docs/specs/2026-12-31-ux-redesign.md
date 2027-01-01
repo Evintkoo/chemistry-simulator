@@ -142,6 +142,8 @@ Molecule stage switch: "Molecule · Electron density · Highest filled orbital �
 
 States: loading keeps the stage frame with "Reading the run…"; lost connection "Reconnecting… the run keeps going." ; no frames "This run stored no picture."; unreadable "Could not read this run." with "Try again".
 
+Engine gone (the heartbeat says no scheduler holds the queue): every page says under the top bar "The engine is not running. New runs wait until it is back.", and a waiting run says the same instead of what it waits for. Both go away by themselves.
+
 ## 4. Home
 
 ```

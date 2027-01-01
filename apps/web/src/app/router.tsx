@@ -18,6 +18,7 @@ import { SimulationsRoute as Simulations } from "../routes/projects/Simulations.
 import { SettingsRoute as Settings } from "../routes/settings/Settings.tsx";
 import type { EditionModule } from "./editionRegistry.ts";
 import { editionModules } from "./editions.ts";
+import { EngineNotice } from "./engine.tsx";
 import { RouteNotFound, RoutePending } from "./errors.tsx";
 import { useCapabilities } from "./providers.tsx";
 import { parseCompareRouteSearch, parseJobsSearch, parseRunRouteSearch, parseSimulationsSearch } from "./search.ts";
@@ -81,13 +82,13 @@ function Shell() {
   return (
     <div onClick={follow}>
       <WorkbenchShell edition={edition} topBar={{ breadcrumb: null, queueState: null }}
-        nav={<TopBar
+        nav={<><TopBar
           links={[link("Home", "/", "home"), link("My simulations", "/simulations", "simulations"), link("Compare", "/compare", "compare")]}
           endLinks={[link("Help", "/docs", "help"), link("Preferences", "/settings", "preferences")]}
           running={queue && busy > 0 ? {
             text: queue.running > 0 ? `${queue.running} running` : `${queue.queued} waiting`,
             href: "/simulations?only=running",
-          } : null} />}>
+          } : null} /><EngineNotice /></>}>
         <Outlet />
       </WorkbenchShell>
     </div>

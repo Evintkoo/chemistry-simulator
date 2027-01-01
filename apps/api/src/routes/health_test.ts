@@ -18,12 +18,11 @@ Deno.test("healthy, then each failing check", async () => {
     assert.deepEqual(healthy.body.checks, { database: true, migrations: true, store: true, engine: false, disk: true });
     assert.equal(healthy.body.integrityErrors, 0);
     assert.ok(healthy.body.diskFreeBytes >= 2 * 1024 ** 3);
-    assert.deepEqual(await (await api.request("/api/v1/health/live")).json(), {
-      status: "ok",
-      checks: {},
-      diskFreeBytes: 0,
-      integrityErrors: 0,
-    });
+    // The app's own heartbeat also says whether the engine is there; the container probe asks the database nothing.
+    const beat = async (path = "/api/v1/health/live") => await (await api.request(path)).json();
+    const alive = { status: "ok", checks: {}, diskFreeBytes: 0, integrityErrors: 0 };
+    assert.deepEqual(await beat(), { ...alive, checks: { engine: false } });
+    assert.deepEqual(await beat("/health/live"), alive);
 
     // The engine check is lock (42001,1) of this database only.
     const holder = await world.sql.reserve();
@@ -35,6 +34,7 @@ Deno.test("healthy, then each failing check", async () => {
     await other.end();
     await holder`select pg_advisory_lock(42001, 1)`;
     assert.equal((await ready(api)).body.checks.engine, true);
+    assert.equal((await beat()).checks.engine, true);
     await holder`select pg_advisory_unlock_all()`;
     holder.release();
 
@@ -81,6 +81,20 @@ Deno.test("a nearly full disk is ready but reports disk: false", async () => {
     const answer = await ready(api);
     assert.equal(answer.status, 200);
     assert.equal(answer.body.checks.disk, false);
+  } finally {
+    await api.stop();
+    await world.close();
+  }
+});
+
+Deno.test("the heartbeat stays alive when the database does not answer, and then says nothing about the engine", async () => {
+  const world = await makeWorld(import.meta.url);
+  const api = startApi(world, [health]);
+  try {
+    await world.sql.end();
+    const response = await api.request("/api/v1/health/live");
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).checks, {});
   } finally {
     await api.stop();
     await world.close();

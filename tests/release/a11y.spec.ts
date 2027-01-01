@@ -123,12 +123,12 @@ test("a stopped engine shows as stale and recovers without a second run", async 
   const before = await jobs();
   await shipped(["stop", "engine"]);
   try {
-    await expect(page.getByRole("status").filter({ hasText: /Stale|Offline/ })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("status").filter({ hasText: "The engine is not running" })).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(30_000);
   } finally {
     await shipped(["start", "engine"]);
   }
-  await expect(page.getByRole("status").filter({ hasText: /Stale|Offline/ })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole("status").filter({ hasText: "The engine is not running" })).toHaveCount(0, { timeout: 60_000 });
   await waitForState(page, "interrupted", 120_000);
   expect(await jobs()).toBe(before);
 });

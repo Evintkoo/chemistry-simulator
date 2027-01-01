@@ -15,6 +15,14 @@ export const baseRoutes = (): Routes => ({
   "GET /api/v1/capabilities": [{ status: 200, json: capabilities }],
 });
 
+/** The scripted answer of one artifact read: these values as the rows from `offset` on. */
+export function rowsRoute(artifact: { id: string; dtype: string | null }, values: Float64Array | Int32Array | Uint32Array, offset = 0): Routes {
+  return { [`GET /api/v1/artifacts/${artifact.id}/data`]: [{
+    status: 200, headers: { "X-Bsim-Dtype": artifact.dtype!, "X-Bsim-Offset": String(offset) },
+    bytes: Array.from(new Uint8Array(values.buffer, values.byteOffset, values.byteLength)),
+  }] };
+}
+
 export async function renderApp(el: ReactNode, routes: Routes = {}) {
   const server = await commands.startServer({ ...baseRoutes(), ...routes });
   servers.push(server.id);

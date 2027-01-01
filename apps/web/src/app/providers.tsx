@@ -66,7 +66,7 @@ export function AppProviders({ baseUrl = "", heartbeatMs = 5000, onRefresh, chil
     const meshWorker = new Worker(new URL("../../../../packages/ui-science/src/fields/mesh.worker.ts", import.meta.url), { type: "module" });
     return {
       api,
-      artifacts: createArtifactClient(artifactWorker, (code) => log.info("client_artifact_rejected", { code })),
+      artifacts: createArtifactClient(artifactWorker, (code) => log.info("client_artifact_rejected", { code }), baseUrl),
       mesh: createMeshClient(meshWorker),
     };
   });

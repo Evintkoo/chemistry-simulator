@@ -160,3 +160,9 @@ test "tolerances_must_be_positive_and_a_field_needs_all_its_keys_and_three_axes"
     without.push("}")
     assert at > 0 && refusal(without) == "invalid_shape"
 }
+
+// QFR-01: a number too large for a float is not finite, which is its own code and not a wrong shape.
+test "an_overflowing_number_is_non_finite" {
+    assert after("\"energy_tol_hartree\":1e-10", "\"energy_tol_hartree\":1e999")? == "non_finite"
+    assert after("\"energy_tol_hartree\":1e-10", "\"energy_tol_hartree\":\"x\"")? == "invalid_shape"
+}

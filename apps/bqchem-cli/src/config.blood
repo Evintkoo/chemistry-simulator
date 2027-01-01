@@ -173,14 +173,19 @@ priv fn action(w: Wire) -> app.bqchem.config.Action fails { core.errors.SimError
     app.bqchem.config.Action.Field { quantity: quantity.clone(), orbital_index, grid: grid(g.clone())? }
 }
 
-/// The run config of program C1. Anything that does not decode is `InvalidShape`; a value the engine
+/// The run config of program C1. A number that overflows is `NonFinite`, anything else that does not decode `InvalidShape`; a value the engine
 /// does not support is `UnsupportedModel`.
 pub fn decode(bytes: [u8]) -> app.bqchem.config.RunConfig fails { core.errors.SimError } {
     let w: Wire = try {
         std.json.decode<Wire>(std.text.from_utf8_slice(bytes)?)?
     } catch {
         std.Malformed { .. } => fail shape_error("config"),
-        std.json.Bad { .. } => fail shape_error("config"),
+        // A number where a float is wanted is only refused when it overflows (1e999).
+        e => if e.expected == "f64" && e.found is .Number {
+            fail core.errors.SimError.NonFinite { at: "config", step: 0 }
+        } else {
+            fail shape_error("config")
+        },
     }
     require_value(w.schema_version, "1.0", "schema_version")?
     require_value(w.edition, "quantum", "edition")?

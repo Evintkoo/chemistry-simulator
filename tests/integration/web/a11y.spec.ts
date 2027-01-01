@@ -23,7 +23,7 @@ test.beforeAll(async () => {
 
 for (const theme of ["light", "dark"] as const) {
   for (const size of SIZES) {
-    test(`W06-13 ${theme} at ${size.width}x${size.height}@${size.deviceScaleFactor}`, async ({ browser }) => {
+    test(`W06-13 T-M-S10 T-Q-S10 ${theme} at ${size.width}x${size.height}@${size.deviceScaleFactor}`, async ({ browser }) => {
       const context = await browser.newContext({
         viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.deviceScaleFactor, colorScheme: theme,
       });
@@ -77,11 +77,11 @@ async function journey(page: Page): Promise<void> {
   await expect(page.getByRole("link", { name: "Download ZIP" })).toBeVisible({ timeout: 120_000 });
 }
 
-test("W06-13 keyboard only", async ({ page }) => {
+test("W06-13 T-M-S10 T-Q-S10 keyboard only", async ({ page }) => {
   await journey(page);
 });
 
-test("W06-13 keyboard only with WebGL disabled", async ({ page }) => {
+test("W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled", async ({ page }) => {
   await page.addInitScript("HTMLCanvasElement.prototype.getContext = ((get) => function (type, ...rest) { return String(type).startsWith('webgl') ? null : get.call(this, type, ...rest); })(HTMLCanvasElement.prototype.getContext)");
   await journey(page);
 });

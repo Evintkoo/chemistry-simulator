@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { stack } from "../helpers/stack.ts";
 import { watchPage } from "../helpers/page.ts";
 
-test("W06-10 health and not found", async ({ page }) => {
+test("W06-10 T-M-S23 T-Q-S23 health and not found", async ({ page }) => {
   await page.goto("/about");
   await expect(page.getByText("database: passed")).toBeVisible();
   try {

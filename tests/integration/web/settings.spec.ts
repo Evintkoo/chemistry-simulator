@@ -5,7 +5,7 @@ import { api, unwrap } from "../helpers/api.ts";
 import { seedExamples } from "../helpers/examples.ts";
 import { watchPage } from "../helpers/page.ts";
 
-test("W06-09 preferences, storage and diagnostics", async ({ page }) => {
+test("W06-09 T-M-S18 T-Q-S18 preferences, storage and diagnostics", async ({ page }) => {
   const { materials } = await seedExamples();
   const watch = watchPage(page);
   await page.goto("/settings");

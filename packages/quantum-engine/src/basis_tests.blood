@@ -193,6 +193,12 @@ test "basis_data_that_does_not_have_its_form_is_refused" {
         one_shell("[0]", good, "[]"),
         one_shell("[\"s\"]", good, rows),
         one_shell("[2]", good, rows),
+        "{\"elements\":{\"1\":{}}}",
+        hydrogen("[{\"exponents\":[\"1.0\"],\"coefficients\":[[\"1.0\"]]}]"),
+        hydrogen("[{\"angular_momentum\":[0],\"coefficients\":[[\"1.0\"]]}]"),
+        hydrogen("[{\"angular_momentum\":[0],\"exponents\":[\"1.0\"]}]"),
+        one_shell("[0]", good, "[[\"x\"]]"),
+        one_shell("0", good, rows),
     ] {
         assert parsed(text)? == "basis_data"
     }

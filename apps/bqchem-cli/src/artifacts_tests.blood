@@ -699,3 +699,36 @@ test "a_coefficients_entry_that_is_not_a_matrix_gives_no_orbital" {
         assert write_code(at, c, scf, sha, "out") == "input_integrity"
     }
 }
+
+test "a_field_of_more_functions_than_the_engine_holds_or_without_its_density_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("bqchem-art")?
+        defer t.close() ?? ()
+        let at = t.path().clone()
+        // 33 hydrogen molecules: 66 functions, more than any run that wrote a manifest can have had.
+        let atoms = "["
+        let scalars: Vec<core.manifest.Scalar> = []
+        scalar(mut scalars, "n_electrons", 66.0, "1")
+        for i in 0..66u64 {
+            if i > 0 { atoms.push(",") }
+            let id = i + 1
+            let x = i * 2
+            atoms.push("{\"id\":$id,\"z\":1,\"xyz_bohr\":[$x,0,0]}")
+            scalar(mut scalars, "nucleus.$i.charge", 1.0, "1")
+            scalar(mut scalars, "nucleus.$i.x", x.to_f64(), "bohr")
+            scalar(mut scalars, "nucleus.$i.y", 0.0, "bohr")
+            scalar(mut scalars, "nucleus.$i.z", 0.0, "bohr")
+        }
+        atoms.push("]")
+        let forged = std.path.join(at, "forged")
+        std.sys.Fs.make_dir_all(forged)?
+        let sha = publish(run_into(forged), 1, core.protocol.Outcome.Succeeded, [], core.manifest.summary_json(scalars, [], [])?)?
+        let many = field_config(app.bqchem.config.sample(atoms, 0, "sto-3g", [1])?)?
+        assert write_code(at, many, forged, sha, "many") == "budget_exceeded"
+
+        assert app.bqchem.energy(at, "scf", h2()?)?.code == 0
+        let scf = std.path.join(at, "scf")
+        let renamed = altered(scf, r#"{"name":"density","#, r#"{"name":"densitx","#)?
+        assert write_code(at, field_config(h2()?)?, scf, renamed, "out") == "input_integrity"
+    }
+}

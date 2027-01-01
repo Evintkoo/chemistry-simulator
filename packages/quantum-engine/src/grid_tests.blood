@@ -351,3 +351,36 @@ test "a_cancelled_grid_stops_and_a_bad_grid_has_no_values" {
         }
     }
 }
+
+test "a_cancelled_grid_that_cannot_say_so_is_an_io_error" {
+    provide { std.sys.Host } {
+        provide { std.sys.Stdio.Capture, qc.job.LostAtCancel } {
+            let p = core.matrix.Matrix.from_vec(1, 1, [1.0])?
+            for orbitals in [false, true] {
+                let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))
+                ctx.cancel_at = 0
+                let got = try {
+                    if orbitals {
+                        let _ = orbital([primitive(0, 0, 0)], p, 0, cube([2, 2, 2]), mut ctx)?
+                    } else {
+                        let _ = density([primitive(0, 0, 0)], p, cube([2, 2, 2]), mut ctx)?
+                    }
+                    "done"
+                } catch {
+                    qc.job.Cancelled { .. } => "cancelled",
+                    core.errors.SimError.Io { .. } => "io",
+                    _ => ?,
+                }
+                assert got == "io"
+            }
+        }
+    }
+}
+
+test "axes_or_an_origin_beyond_a_float_are_refused" {
+    let huge = qc.grid.Grid { origin: vec(0.0, 0.0, 0.0), axes: [vec(1.0e200, 0.0, 0.0), vec(0.0, 1.0e200, 0.0), vec(0.0, 0.0, 1.0e200)], shape: [2, 2, 2] }
+    assert refused(huge)?
+    let nowhere = cube([2, 2, 2])
+    nowhere.origin = vec(std.f64.INFINITY, 0.0, 0.0)
+    assert refused(nowhere)?
+}

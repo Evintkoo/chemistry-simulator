@@ -355,3 +355,78 @@ test "a_benchmark_of_the_most_repeats_there_are_still_runs_its_warm_up" {
         assert has_code(r, "unsupported_model") && r.out.is_empty()
     }
 }
+
+test "each_command_refuses_a_config_that_does_not_decode" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let bad = std.path.join(dir.path(), "bad.json")
+        std.sys.write_text(bad, "{}")?
+        let out = std.path.join(dir.path(), "out")
+        assert has_code(cli(["validate", "--config", bad.clone()])?, "invalid_shape")
+        assert has_code(cli(["benchmark", "--config", bad.clone(), "--repeats", "1"])?, "invalid_shape")
+        assert has_code(cli(["energy", "--config", bad.clone(), "--out", out.clone()])?, "invalid_shape")
+    }
+}
+
+test "a_count_that_is_no_number_is_bad_arguments_and_info_is_a_log_level" {
+    provide { std.sys.Host } {
+        for count in ["", "-1", "99999999999999999999"] {
+            assert cli(["benchmark", "--config", "x.json", "--repeats", count.clone()])?.code == 2
+            assert cli(["basis", "--name", "sto-3g", "--elements", count.clone()])?.code == 2
+        }
+        assert cli(["basis", "--name", "sto-3g", "--elements", "1", "--log-level", "info"])?.code == 0
+    }
+}
+
+test "a_cancellation_that_cannot_be_said_is_an_io_error_in_a_benchmark_pass_and_a_field" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("bqchem-cli")?
+        defer dir.close() ?? ()
+        let c = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        provide { std.sys.Stdio.Capture, app.bqchem.LostAtCancel } {
+            let at: u64 = 0
+            let last = "io_error"
+            while last == "io_error" && at < 200 {
+                let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))
+                ctx.cancel_at = at
+                last = try { let _ = sample(c, 1, mut ctx)?; "ok" } catch {
+                    qc.job.Cancelled { .. } => "cancelled",
+                    e => log.code_name(e.code()),
+                }
+                at = at + 1
+            }
+            assert last == "ok" && at > 5
+        }
+        assert energy(dir.path(), "scf", h2()?)?.code == 0
+        let scf = std.path.join(dir.path(), "scf")
+        let sha = core.protocol.sha256_hex(std.sys.Fs.read(std.path.join(scf, "manifest.json"))?)
+        provide { std.sys.Stdio.Capture, app.bqchem.LostAtCancel } {
+            for quantity in ["density", "orbital"] {
+                let field = app.bqchem.config.decode(std.bytes.of_str(
+                    app.bqchem.config.sample_field(h2()?, quantity, 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")))?
+                let run = app.bqchem.artifacts.Run { out_dir: std.path.join(dir.path(), "lost"), config_sha256: "ab", inputs: [], engine: app.bqchem.artifacts.engine() }
+                let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))
+                ctx.cancel_at = 0
+                let got = try { let _ = execute(run, field, scf, sha, mut ctx)?; "ok" } catch {
+                    qc.job.Cancelled { .. } => "cancelled",
+                    e => log.code_name(e.code()),
+                }
+                assert got == "io_error"
+            }
+        }
+    }
+}
+
+/// As `qc.job.LostAtCancel`: a test layer is not visible to the packages that depend on its own.
+layer app.bqchem.LostAtCancel: std.sys.Stdio needs { std.sys.Stdio } {
+    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Stdio.read_in(mut into)? }
+    fn write_out(bytes: [u8]) fails { std.sys.IoError } {
+        let cancelling = try { std.text.from_utf8_slice(bytes)?.contains("\"cancelling\"") } catch { std.Malformed { .. } => false }
+        if cancelling { fail std.sys.io_of(std.os.EPIPE, "<stdout>") }
+        std.sys.Stdio.write_out(bytes)?
+    }
+    fn write_err_bytes(bytes: [u8]) fails { std.sys.IoError } { std.sys.Stdio.write_err_bytes(bytes)? }
+    fn eprintln(s: str) { std.sys.Stdio.eprintln(s) }
+    fn is_tty(fd: i32) -> bool { std.sys.Stdio.is_tty(fd) }
+}

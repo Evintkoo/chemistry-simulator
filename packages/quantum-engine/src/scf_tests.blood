@@ -530,3 +530,39 @@ test "heavy_atoms_in_631g_keep_their_energy_anywhere_inside_the_limit" {
         }
     }
 }
+
+/// "cancelled", "done" or the error code for a run whose cancellation is put at check `at` while the line that
+/// says so cannot be sent.
+priv fn unheard(at: u64, o: qc.scf.Options, watched: bool, dir: str) -> str
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+{
+    let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))
+    if watched { ctx.watch(dir, dir, 2) }
+    ctx.cancel_at = at
+    try { let _ = solve(h2(), o, mut ctx)?; "done" } catch {
+        qc.job.Cancelled { .. } => "cancelled",
+        e => std.json.encode(e.code()),
+    }
+}
+
+test "a_cancellation_that_cannot_be_said_is_an_io_error_at_every_step" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("qc-scf")?
+        defer dir.close() ?? ()
+        provide { std.sys.Stdio.Capture, qc.job.LostAtCancel } {
+            for provider in [qc.eri.Provider.Dense, qc.eri.Provider.Direct] {
+                for watched in [false, true] {
+                    let o = options()
+                    o.provider = provider
+                    let at: u64 = 1
+                    let last = "\"io_error\""
+                    while last == "\"io_error\"" && at < 200 {
+                        last = unheard(at, o, watched, dir.path())
+                        at = at + 1
+                    }
+                    assert last == "done" && at > 6
+                }
+            }
+        }
+    }
+}

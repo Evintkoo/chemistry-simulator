@@ -251,3 +251,35 @@ test "a_config_that_does_not_decode_and_inputs_that_do_not_match_are_refused" {
         assert speak(field_in, field_out, request)?.out.contains("\"outcome\":\"failed\"")
     }
 }
+
+/// A `std.sys.Stdio` whose input and output are both gone.
+layer app.bqchem.Unplugged: std.sys.Stdio needs { std.sys.Stdio } {
+    fn read_in(mut _into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { fail std.sys.io_of(std.os.EPIPE, "<stdin>") }
+    fn write_out(_bytes: [u8]) fails { std.sys.IoError } { fail std.sys.io_of(std.os.EPIPE, "<stdout>") }
+    fn write_err_bytes(bytes: [u8]) fails { std.sys.IoError } { std.sys.Stdio.write_err_bytes(bytes)? }
+    fn eprintln(s: str) { std.sys.Stdio.eprintln(s) }
+    fn is_tty(fd: i32) -> bool { std.sys.Stdio.is_tty(fd) }
+}
+
+/// As `Unplugged`, with input that still arrives.
+layer app.bqchem.Deaf: std.sys.Stdio needs { std.sys.Stdio } {
+    fn read_in(mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { std.sys.Stdio.read_in(mut into)? }
+    fn write_out(_bytes: [u8]) fails { std.sys.IoError } { fail std.sys.io_of(std.os.EPIPE, "<stdout>") }
+    fn write_err_bytes(bytes: [u8]) fails { std.sys.IoError } { std.sys.Stdio.write_err_bytes(bytes)? }
+    fn eprintln(s: str) { std.sys.Stdio.eprintln(s) }
+    fn is_tty(fd: i32) -> bool { std.sys.Stdio.is_tty(fd) }
+}
+
+test "a_worker_that_cannot_read_or_write_says_so_with_its_exit_code" {
+    provide { std.sys.Host } {
+        provide { std.sys.Stdio.Capture, app.bqchem.Unplugged } {
+            assert worker_live(".", ".", .None) == 1
+            let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .Some(core.protocol.Emitter.new("j", "a")))
+            assert finish(mut ctx, core.protocol.Outcome.Succeeded, .None, .None) == 1
+        }
+        provide { std.sys.Stdio.Capture, app.bqchem.Deaf } {
+            std.sys.Stdio.Capture.feed_text("{\"protocol\":\"1.0\",\"type\":\"request\",\"request_id\":\"r1\",\"action\":\"capabilities\"}\n")
+            assert worker_live(".", ".", .None) == 1
+        }
+    }
+}

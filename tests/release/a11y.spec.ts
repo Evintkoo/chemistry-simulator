@@ -67,13 +67,14 @@ async function type(page: Page, label: string, text: string): Promise<void> {
 
 test("keyboard journey: create, import, run, read, export", async ({ page }) => {
   const watched = watchPage(page);
-  await visit(page, "/");
-  await type(page, "Name", "keyboard H2");
-  await page.getByLabel("Edition", { exact: true }).focus();
-  await page.keyboard.type("Quantum");
-  await press(page, "Create project");
-  await page.waitForURL(/\/quantum\/projects\/[^/]+$/);
-  const project = new URL(page.url()).pathname;
+  await visit(page, "/simulations");
+  await press(page, "New simulation");
+  const kind = page.getByRole("menuitem", { name: "Molecule", exact: true })
+    .or(page.getByRole("button", { name: "Molecule", exact: true })).last();
+  await kind.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/quantum\/projects\/[^/]+\/experiments\/new$/);
+  const project = new URL(page.url()).pathname.replace(/\/experiments\/new$/, "");
 
   await visit(page, `${project}/structure`);
   await page.getByLabel("Units in the file").focus();
@@ -88,7 +89,7 @@ test("keyboard journey: create, import, run, read, export", async ({ page }) => 
   await expect(page.getByText(/^Committed revision /)).toBeVisible();
 
   await visit(page, `${project}/experiments/new`);
-  await press(page, "Run");
+  await press(page, "Run live");
   await page.waitForURL(/\/quantum\/runs\//);
   await waitForState(page, "succeeded", 120_000);
   await expect(page.getByRole("main").getByText(/hartree|Eh/).first()).toBeVisible();
@@ -110,7 +111,7 @@ test("reload, back and deep links keep the page", async ({ page }) => {
   const heading = await page.getByRole("heading", { level: 1 }).textContent();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading!);
-  await visit(page, "/jobs");
+  await visit(page, "/simulations");
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading!);
 });

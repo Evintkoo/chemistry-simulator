@@ -59,7 +59,8 @@ export async function seedAll(): Promise<Seeded> {
     studies: { materials: sweep.id, quantum: scan.id },
     runs: { running, interrupted },
     routes: [
-      "/", "/?deleted=true", "/jobs", "/settings", "/docs", "/about",
+      "/", "/simulations", "/simulations?view=runs", "/simulations?show=deleted", "/compare", "/settings", "/docs",
+      "/about",
       ...edition("materials", examples.materials.projectId, examples.materials.md, sweep.id),
       `/materials/runs/${running}`, `/materials/runs/${interrupted}`, `/materials/runs/${examples.materials.cancelledMd}`,
       ...edition("quantum", examples.quantum.projectId, examples.quantum.h2, scan.id),

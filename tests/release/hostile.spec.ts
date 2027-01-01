@@ -95,7 +95,7 @@ test("T-S12 hostile upload stores nothing outside an export", async ({ page }) =
 
   const dialogs: string[] = [];
   page.on("dialog", (d) => dialogs.push(d.message()));
-  await page.goto(`${BASE}/`);
+  await page.goto(`${BASE}/simulations`);
   await expect(page.getByText(HOSTILE_NAME).first()).toBeVisible();
   expect(await page.locator("main script").count()).toBe(0);
   expect(dialogs).toEqual([]);

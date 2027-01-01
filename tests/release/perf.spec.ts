@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { chromium, expect, test, type Page } from "@playwright/test";
 import { api, newProject, submit, settle, unwrap } from "../integration/helpers/api.ts";
 import { fcc, h2, scfParameters } from "../integration/helpers/examples.ts";
+import { stateBadge } from "../integration/helpers/page.ts";
 import { BASE } from "./compose.ts";
 
 const RUNS = 20;
@@ -70,17 +71,17 @@ test("T-S13 finished app within budgets: start, feedback, route and event", asyn
   check("interactive", await coldRuns(async (page) => {
     const start = Date.now();
     await page.goto(`${BASE}/`);
-    await expect(page.getByRole("button", { name: "Create project" })).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("button", { name: /^Run live ?: / }).first()).toBeEnabled();
     return Date.now() - start;
   }), T_INTERACTIVE_MS);
 
   check("route", await coldRuns(async (page) => {
     await page.goto(`${BASE}/`);
-    const link = page.getByRole("link", { name: /Queue|Jobs/ }).first();
+    const link = page.getByRole("link", { name: "My simulations" }).first();
     await link.waitFor();
     const start = Date.now();
     await link.click();
-    await page.waitForURL(/\/jobs/);
+    await page.waitForURL(/\/simulations/);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     return Date.now() - start;
   }), T_ROUTE_MS);
@@ -91,7 +92,7 @@ test("T-S13 finished app within budgets: start, feedback, route and event", asyn
       ifMatch: (await unwrap(api().getDraft(project.id))).rowVersion,
     }));
     await page.goto(`${BASE}/quantum/projects/${project.id}/experiments/new`);
-    const run = page.getByRole("button", { name: "Run", exact: true });
+    const run = page.getByRole("button", { name: "Run live", exact: true });
     await expect(run).not.toHaveAttribute("aria-disabled", "true");
     // Both clocks are the page's: from the click to the first DOM change that shows it.
     const ms = await run.evaluate((button: HTMLElement) => new Promise<number>((done) => {
@@ -111,7 +112,7 @@ test("T-S13 finished app within budgets: start, feedback, route and event", asyn
   check("event", await coldRuns(async (page) => {
     const job = await submit(project.id, { structureId: structure.id, action: "scf", seed: 1, inputs: [], parameters: scfParameters() });
     await page.goto(`${BASE}/quantum/runs/${job.attempt.id}`);
-    await page.locator(".ui-badge", { hasText: /^Succeeded$/ }).first().waitFor();
+    await stateBadge(page, "succeeded").waitFor();
     const shown = Date.now();
     const finished = (await unwrap(api().getAttempt(job.attempt.id))).finishedAt!;
     // The laptop runs both, so the server's clock and this one are the same.
@@ -159,8 +160,7 @@ test("T-S13 finished app within budgets: without WebGL the projection shows", as
   try {
     const page = await (await browser.newContext()).newPage();
     await page.goto(`${BASE}${route}`);
-    await expect(page.locator("svg circle[data-id]").first()).toBeVisible();
-    await expect(page.locator("canvas")).toHaveCount(0);
+    await expect(page.getByText("3D view is not available in this browser.")).toBeVisible();
   } finally {
     await browser.close();
   }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { api, settle, unwrap } from "../integration/helpers/api.ts";
 import { mdParameters, scfParameters, seedExamples, type Examples } from "../integration/helpers/examples.ts";
+import { openDetails, openView } from "../integration/helpers/page.ts";
 import { BASE } from "./compose.ts";
 
 /** The numbers of the main content with no word of doubt on a panel around them, and any "Accepted". */
@@ -25,18 +26,29 @@ async function unlabelled(page: Page): Promise<string[]> {
   });
 }
 
+async function labelled(page: Page, path: string, view: string): Promise<void> {
+  await expect(page.getByRole("main").locator(".ui-spinner")).toHaveCount(0, { timeout: 30_000 });
+  expect(await unlabelled(page), `${path} view ${view}`).toEqual([]);
+}
+
+/** The page as it opens, then, on a run's page, every view of its Analysis. */
 async function everyView(page: Page, path: string): Promise<void> {
   await page.goto(`${BASE}${path}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.locator(".ui-badge").first()).toBeVisible();
-  const tabs = await page.getByRole("tab").allTextContents();
-  for (const name of tabs) {
-    // Sizes, digests and warnings are not results.
-    if (name === "Provenance" || name === "Diagnostics") continue;
-    await page.getByRole("tab", { name, exact: true }).click();
-    await expect(page.getByRole("main").locator(".ui-spinner")).toHaveCount(0, { timeout: 30_000 });
-    expect(await unlabelled(page), `${path} view ${name}`).toEqual([]);
+  await expect(page.getByRole("main").getByText(/Partial|Invalid|Not converged/).first()).toBeVisible();
+  await labelled(page, path, "as opened");
+  if (!path.includes("/runs/")) return;
+  await openDetails(page);
+  const analysis = page.getByRole("region", { name: "Analysis" });
+  const views = await analysis.getByRole("tablist", { name: "Measurements" }).getByRole("tab").allTextContents();
+  expect(views.length, path).toBeGreaterThan(0);
+  for (const name of views) {
+    await openView(page, name);
+    await labelled(page, path, name);
   }
+  // Sizes, digests and warnings, under Record, are not results.
+  await openView(page, "Data");
+  await labelled(page, path, "Data");
 }
 
 async function report(attemptId: string): Promise<string> {
@@ -75,13 +87,10 @@ test("T-FR-2 only accepted values look accepted", async ({ page }) => {
       expect(compared.error.status).toBe(422);
       continue;
     }
-    await page.goto(`${BASE}/${edition}/compare?runs=${doubtful},${accepted}`);
-    await page.getByRole("button", { name: /^Compare/ }).click();
-    const series = page.getByRole("region", { name: `Run ${doubtful}` });
-    await expect(series).toBeVisible();
-    for (const metric of await series.locator(".ui-metric").all()) {
-      await expect(metric).toContainText(/Partial|Invalid|Not converged/);
-    }
+    const runs = encodeURIComponent(JSON.stringify([doubtful, accepted]));
+    await page.goto(`${BASE}/${edition}/compare?runs=${runs}`);
+    await expect(page.getByRole("main").getByText(/cannot be compared: its run/)).toBeVisible();
+    await expect(page.getByRole("table", { name: "Results" })).toHaveCount(0);
   }
 
   // Studies of doubtful runs only: a scan that may not converge and a sweep that is cancelled.

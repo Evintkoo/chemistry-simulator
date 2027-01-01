@@ -82,6 +82,10 @@ it("traces the light without GL errors when high quality is chosen", async () =>
   expect(picture.size).toBeGreaterThan(100);
   const gl = engine.canvas.getContext("webgl2")!;
   expect(gl.getError()).toBe(gl.NO_ERROR);
+  // A picture this small gathers enough to be smoothed in a single pass.
+  engine.setSize(8, 8, 1);
+  engine.settle(64);
+  expect(gl.getError()).toBe(gl.NO_ERROR);
 }, 90_000);
 
 it("uses a given color range as it is, not the eased one", () => {
@@ -210,7 +214,17 @@ it("turns on its own on a graphics card after a rest, and lowers its quality whe
     await expect.poll(() => engine.camera.yaw, { timeout: 30_000, interval: 200 }).toBeGreaterThan(yaw);
     engine.mark([0], [0]);
     engine.invalidate();
+    // A new state on its way does not wait for the turn.
+    engine.mark([], []);
+    engine.setModel(toModel(liquidData(0)), "species");
+    engine.touch();
+    engine.setModel(toModel(liquidData(1)), "species");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    // Drawn by processor, turning frames take far longer than a card's: automatic quality steps down.
+    engine.setOptions(DEFAULT_OPTIONS);
+    engine.setSize(240, 180, 1);
+    await expect.poll(() => engine.level, { timeout: 90_000, interval: 500 }).not.toBe("high");
   } finally {
     WebGL2RenderingContext.prototype.getParameter = real;
   }
-}, 60_000);
+}, 180_000);

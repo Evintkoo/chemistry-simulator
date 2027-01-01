@@ -335,3 +335,28 @@ it("draws bonds again when asked back, and ignores two fingers at one point", as
   pointer(canvas, "pointercancel", 10, 10);
   pointer(canvas, "pointercancel", 10, 10, { pointerId: 2 });
 });
+
+it("draws flat where the graphics refuse a stage, takes the context menu, and keeps surfaces for fields", async () => {
+  const view = renderThemed(sized(<SimulationStage label="Cloud" data={densityData} height={480} />));
+  await expect.poll(() => view.container.querySelector("select")).not.toBeNull();
+  // The choice is folded away with the other settings.
+  const select = view.container.querySelector("select")!;
+  select.value = "surfaces";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  view.rerender(sized(<SimulationStage label="Cloud" data={liquidData(0)} height={480} />));
+  const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+  stage(view.container).dispatchEvent(menu);
+  expect(menu.defaultPrevented).toBe(true);
+  view.unmount();
+  const real = WebGL2RenderingContext.prototype.getExtension;
+  WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+    return name === "EXT_color_buffer_float" ? null : (real as (this: WebGL2RenderingContext, n: string) => unknown).call(this, name);
+  } as typeof real;
+  try {
+    const flat = renderThemed(sized(<SimulationStage label="Flat" data={liquidData(0)} height={480} />));
+    await expect.poll(() => flat.container.querySelector("canvas")).not.toBeNull();
+    flat.unmount();
+  } finally {
+    WebGL2RenderingContext.prototype.getExtension = real;
+  }
+});

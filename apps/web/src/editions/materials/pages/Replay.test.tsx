@@ -110,13 +110,19 @@ it("draws the final geometry of a relaxation and saves its picture, and reads a 
   await expect.poll(async () => (await sent(failed, "GET", base)).length).toBeGreaterThan(1);
 }, 60_000);
 
-it("saves no picture without a stage, and stays on a frame when the run stored no steps to find", async () => {
-  const noSteps = { ...list, artifacts: list.artifacts.filter((a) => a.name !== "steps.bsar") };
-  const app = await renderApp(<FramesReplay run={run} autoPlay={false} last={frame} show={(parts) => <>{parts.transport}{kinds(parts)}</>} />,
-    { [artifacts]: [{ status: 200, json: noSteps }], ...thermo, ...speeds, ...frames });
+it("saves no picture without a stage", async () => {
+  await renderApp(<FramesReplay run={run} autoPlay={false} last={null} show={(parts) => <>{parts.transport}</>} />,
+    { [artifacts]: [{ status: 200, json: list }], ...thermo, ...speeds, ...frames });
   await page.getByRole("button", { name: "Save picture" }).click();
+  await expect.element(page.getByRole("slider", { name: "Frame" })).toHaveValue("2");
+}, 60_000);
+
+it("stays where it is when the run stored curves and no steps to find a frame by", async () => {
+  const noSteps = { ...list, artifacts: list.artifacts.filter((a) => a.name !== "steps.bsar") };
+  const app = await renderApp(<FramesReplay run={run} autoPlay={false} last={frame} show={kinds} />,
+    { [artifacts]: [{ status: 200, json: noSteps }], ...thermo, ...speeds });
   await expect.poll(() => app.container.querySelector("svg[data-seek]"), { timeout: 30_000 }).not.toBeNull();
   const chart = app.container.querySelector<SVGSVGElement>("svg[data-seek]")!;
   chart.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: chart.getBoundingClientRect().left }));
-  expect(app.container.textContent).toContain("stage:");
+  await expect.element(page.getByText("stage:frame")).toBeVisible();
 }, 60_000);

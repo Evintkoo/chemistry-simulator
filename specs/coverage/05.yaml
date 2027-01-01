@@ -1,0 +1,23 @@
+# Lines the gate may miss (program rule 4). Each row says why and, where it can, proves it.
+exclusions:
+  - path: apps/web/src/editions/materials/pages/TrajectoryView.tsx
+    lines: 96
+    kind: unreachable
+    reason: >
+      A frame read that answers after its effect has been cleaned up. The abort rejects every read
+      still pending, so only an answer whose promise is already settled, and whose `then` has not run
+      yet, can get here. No test can place an abort between the two; the test stays because an old
+      frame or error would replace the wanted one.
+  - path: apps/web/src/editions/materials/pages/TrajectoryView.tsx
+    lines: 101
+    kind: unreachable
+    reason: >
+      A frame read that rejects while still wanted. The flow turns a failed read into a result; the
+      artifact client rejects only on an abort or a crash of its worker, and no input can crash it.
+      The throw stays so that such a crash is not silent.
+  - path: apps/web/src/editions/materials/ui/LJRecipeForm.tsx
+    lines: 82
+    kind: unreachable
+    reason: >
+      The `onChange` the method picker requires. It offers one method, already chosen, and a chosen
+      radio button fires no change.

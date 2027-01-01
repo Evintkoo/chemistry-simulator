@@ -282,7 +282,15 @@ def test_cleanup_runs_after_failure(root):
     tool(root, "tests/backend/run.py", code=3)
     assert run(root, "integration") == 3
     assert log(root) == ["devstack.py --plan 04 reset", "devstack.py --plan 04 up",
-                         "run.py test", "devstack.py --plan 04 reset"]
+                         "run.py build", "devstack.py --plan 04 reset"]
+
+
+def test_integration_builds_the_workers_for_the_host_before_the_tests(root):
+    tool(root, "tools/devstack.py")
+    tool(root, "tests/backend/run.py")
+    assert run(root, "integration") == 0
+    assert log(root) == ["devstack.py --plan 04 reset", "devstack.py --plan 04 up",
+                         "run.py build", "run.py test", "devstack.py --plan 04 reset"]
 
 
 def test_web_steps_appear_when_files_exist(root, capsys):

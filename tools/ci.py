@@ -243,6 +243,8 @@ def backend_steps() -> list[Step]:
     return [
         Step("integration", "stack-reset", (*stack, "reset")),
         Step("integration", "stack-up", (*stack, "up")),
+        # The probe worker the tests start, built for this host.
+        Step("integration", "backend-build", (sys.executable, "tests/backend/run.py", "build")),
         Step("integration", "backend-tests", (sys.executable, "tests/backend/run.py", "test")),
         Step("integration", "stack-cleanup", (*stack, "reset"), cleanup=True),
     ]

@@ -1,0 +1,10 @@
+# Lines the gate may miss (program rule 4). Each row says why and, where it can, proves it.
+exclusions:
+  - path: apps/scheduler/src/run-worker.ts
+    lines: [190, 192]
+    kind: unreachable
+    reason: >
+      `child.kill` throws only once Deno has taken the child's exit status. `exited`, tested two
+      lines above, is set by the first handler on that status, so only a call from a microtask that
+      runs between the two can get here. No test can place one there; the `try` stays because a
+      throw from the wall-limit timer would end the scheduler.

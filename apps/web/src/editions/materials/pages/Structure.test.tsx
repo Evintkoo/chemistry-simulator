@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createApi, createClientLog } from "@bstudio/web-client";
-import { projectDetail, projectDraft, structureRevision } from "../../../../../../tests/web/fixtures.ts";
+import { importPreview, projectDetail, projectDraft, structureRevision } from "../../../../../../tests/web/fixtures.ts";
 import type { Routes } from "../../../../../../tests/web/testServer.ts";
 import { cleanupApp, renderApp, sent } from "../../../app/testdata/app.tsx";
 import { lattice } from "../ui/testdata/lattice.ts";
@@ -94,3 +94,107 @@ it("commits once, however often Save is pressed while it is under way", async ()
   await settle();
   expect(await sent(app, "POST", COMMIT)).toHaveLength(1);
 });
+
+const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+const click = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).click();
+const atoms = (app: { container: HTMLElement }) => app.container.querySelector("[data-testid=atom-count]")?.getAttribute("data-value");
+const open = async (over: Routes = {}) => {
+  const app = await renderApp(<Structure projectId={P} />, routes({ [`PUT ${DRAFT}`]: [{ status: 200, json: { ...clean, rowVersion: 4 } }], ...over }));
+  await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  return app;
+};
+
+it("generates a lattice, refuses bad parameters, and undoes, redoes and deletes atoms", async () => {
+  const app = await open();
+  await userEvent.fill(field("Density (atoms per σ³)"), "0");
+  await click("Generate");
+  await expect.element(field("Density (atoms per σ³)")).toHaveAttribute("aria-invalid", "true");
+  await userEvent.fill(field("Density (atoms per σ³)"), "abc");
+  await click("Generate");
+  await userEvent.fill(field("Density (atoms per σ³)"), "0.8");
+  await userEvent.fill(field("Replicas x"), "2");
+  await userEvent.fill(field("Replicas y"), "2");
+  await userEvent.fill(field("Replicas z"), "2");
+  await click("Generate");
+  await expect.poll(() => atoms(app)).toBe("32");
+  await click("Undo");
+  await expect.poll(() => atoms(app)).toBe(String(lattice().atoms.ids.length));
+  await click("Redo");
+  await expect.poll(() => atoms(app)).toBe("32");
+  await click("Undo");
+  const stage = app.container.querySelector<HTMLElement>(".bsim-stage")!;
+  stage.focus();
+  await userEvent.keyboard("]");
+  await click("Delete atom");
+  await expect.poll(() => atoms(app)).toBe(String(lattice().atoms.ids.length - 1));
+  await click("Download PNG");
+}, 60_000);
+
+it("imports a file: asks for a whole cell, shows the server's refusal, then uses the preview", async () => {
+  const IMPORT = `/api/v1/projects/${P}/imports`;
+  const app = await open({
+    [`POST ${IMPORT}`]: [
+      { status: 422, json: { type: "about:blank", title: "t", status: 422, code: "validation", detail: "d", traceId: "tr", recoverable: true,
+        issues: [{ path: "/cell", code: "missing", message: "This file needs a cell" }] } },
+      { status: 200, json: { ...importPreview, warnings: [{ path: "/atoms", code: "comment_ignored", message: "a comment was ignored" }] } },
+    ],
+  });
+  const give = (name: string) => userEvent.upload(app.container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["1\n\nA 0 0 0"], name));
+  await userEvent.fill(field("Import cell x"), "5");
+  await give("a.xyz");
+  await expect.poll(() => app.container.querySelector("#import-cell-error")?.textContent ?? "").not.toBe("");
+  await userEvent.fill(field("Import cell x"), "");
+  await give("a.xyz");
+  await expect.element(page.getByText("This file needs a cell").first()).toBeVisible();
+  await give("a.xyz");
+  await expect.element(page.getByRole("group", { name: "Import preview" })).toBeVisible();
+  expect(app.container.textContent).toContain("a comment was ignored");
+  await click("Use this structure");
+  await expect.poll(async () => (await sent(app, "POST", COMMIT)).length).toBe(1);
+}, 60_000);
+
+it("rejects a file of the wrong kind by name", async () => {
+  const app = await open();
+  const input = app.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  input.removeAttribute("accept");
+  await userEvent.upload(input, new File(["x"], "a.txt"));
+  await expect.element(page.getByText("Choose an .xyz or .extxyz file.")).toBeVisible();
+});
+
+it.each([["Use server draft"], ["Keep mine"]])("settles a draft conflict with %s", async (choice) => {
+  const theirs = { ...clean, rowVersion: 7, structure: { baseRevisionId: projectDetail.structures[0]!.id, value: lattice() } };
+  await edit("0.25", { [`PUT ${DRAFT}`]: [problem(409, "conflict"), { status: 200, json: { ...clean, rowVersion: 8 } }],
+    [`GET ${DRAFT}`]: [{ status: 200, json: clean }, { status: 200, json: theirs }] });
+  await save();
+  await expect.element(page.getByText("The draft was changed elsewhere.")).toBeVisible();
+  await click(choice);
+  await expect.poll(() => page.getByText("The draft was changed elsewhere.").query()).toBeNull();
+}, 60_000);
+
+it("says the draft could not be saved and saves it again when asked", async () => {
+  const app = await edit("0.25", { [`PUT ${DRAFT}`]: [problem(503, "unavailable"), { status: 200, json: { ...clean, rowVersion: 4 } }] });
+  await save();
+  await expect.element(page.getByText("The draft could not be saved.")).toBeVisible();
+  await click("Retry saving");
+  await expect.poll(async () => (await sent(app, "PUT", DRAFT)).length).toBeGreaterThan(1);
+}, 60_000);
+
+it("offers a draft made from an older revision, and applies it when asked", async () => {
+  const older = lattice();
+  const app = await open({ [`GET ${DRAFT}`]: [{ status: 200, json: { ...clean,
+    structure: { baseRevisionId: "00000000-0000-4000-8000-0000000000ff", value: { ...older, cell: [9, 9, 9] } } } }] });
+  await expect.element(page.getByText("There is a draft made from an older revision.")).toBeVisible();
+  await click("Apply the older draft");
+  await expect.element(field("Cell x (σ)")).toHaveValue("9");
+  expect(atoms(app)).toBe(String(older.atoms.ids.length));
+}, 60_000);
+
+it("starts from the saved draft of the shown revision, and reads the project again when asked", async () => {
+  const app = await renderApp(<Structure projectId={P} />, routes({
+    [`GET /api/v1/projects/${P}`]: [problem(422, "validation"), { status: 200, json: { ...projectDetail, structures: [] } }],
+    [`GET ${DRAFT}`]: [{ status: 200, json: { ...clean, structure: { baseRevisionId: null, value: lattice() } } }],
+  }));
+  await click("Retry");
+  await expect.poll(() => atoms(app)).toBe(String(lattice().atoms.ids.length));
+  await expect.element(page.getByRole("button", { name: "Delete atom" })).toBeDisabled();
+}, 60_000);

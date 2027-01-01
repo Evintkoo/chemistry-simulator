@@ -2,6 +2,12 @@ namespace qc.domain
 
 priv const MIN_DISTANCE: f64 = 0.1
 priv const MAX_Z: u64 = 10
+/// bohr, for each coordinate. Farther out, the rounding of positions and of the primitive centres
+/// moves the energy by more than T_INV (1e-8 Eh), and far enough out a wrong energy converges.
+/// The measured change is below 1e-9 Eh at this distance and about 1e-7 Eh at 100 times it.
+pub const MAX_COORDINATE: f64 = 1.0e6
+/// The same text as `packages/domain-core` shows before a run.
+priv const TOO_FAR: str = "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr."
 /// Two electrons in each of the 64 atomic orbitals.
 priv const MAX_EXTRA_ELECTRONS: i64 = 128
 
@@ -14,6 +20,10 @@ pub fn validate(m: qc.domain.Molecule) -> qc.domain.Electrons fails { core.error
     let protons: i64 = 0
     for i in 0..m.atoms.len() {
         if !m.atoms[i].pos.is_finite() { fail core.errors.SimError.NonFinite { at: "position", step: 0 } }
+        let p = m.atoms[i].pos
+        if p.x.abs() > MAX_COORDINATE || p.y.abs() > MAX_COORDINATE || p.z.abs() > MAX_COORDINATE {
+            fail core.errors.SimError.UnsupportedModel { at: TOO_FAR }
+        }
         if m.atoms[i].z < 1 || m.atoms[i].z > MAX_Z { fail core.errors.SimError.UnsupportedModel { at: "element" } }
         protons = protons + m.atoms[i].z.to_i64()
         for j in 0..i {

@@ -430,6 +430,41 @@ test "a_run_refuses_options_outside_their_range_and_coordinates_it_cannot_comput
         o.damping = 2.0
         assert run_code(h2(), o) == "\"invalid_shape\""
         let far = qc.domain.Molecule { atoms: [atom(1, 1, 0.0, 0.0, 0.0), atom(2, 1, 0.0, 0.0, 1.0e200)], charge: 0, multiplicity: 1 }
-        assert run_code(far, options()) == "\"non_finite\""
+        assert run_code(far, options()) == "\"unsupported_model\""
+    }
+}
+
+/// `m` moved so that its largest coordinate along `direction` is `reach`.
+priv fn moved(m: qc.domain.Molecule, direction: core.vec3.Vec3, reach: f64) -> qc.domain.Molecule {
+    let far: Vec<qc.domain.Atom> = []
+    for a in m.atoms {
+        far.push(qc.domain.Atom { id: a.id, z: a.z, pos: a.pos.add(direction.scale(reach - 2.0)) })
+    }
+    // The first atom sits at the reach exactly, the others stay at their places around it.
+    let shift = reach - far[0].pos.x
+    for i in 0..far.len() { far[i].pos.x = far[i].pos.x + shift }
+    qc.domain.Molecule { atoms: far, charge: m.charge, multiplicity: 1 }
+}
+
+test "the_energy_is_the_same_out_to_the_coordinate_limit" {
+    provide { std.sys.Host } {
+        let d = core.vec3.Vec3 { x: 1.0, y: -0.5, z: 0.25 }
+        for m in [h2(), h2o()] {
+            let want = result(m, options())?.e_total
+            let far = moved(m, d, qc.domain.MAX_COORDINATE)
+            assert far.atoms[0].pos.x == qc.domain.MAX_COORDINATE
+            assert core.testkit.close(result(far, options())?.e_total, want, 1.0e-8, 0.0)
+            assert run_code(moved(m, d, qc.domain.MAX_COORDINATE + 1.0), options()) == "\"unsupported_model\""
+        }
+    }
+}
+
+test "atoms_once_answered_with_nonsense_are_refused" {
+    provide { std.sys.Host } {
+        // Each of these failed inside the iterations or was accepted with a wrong energy.
+        for (z, x, y, w, charge) in [(4u64, 1.0e60f64, 2.0e60f64, 3.0e60f64, 0i64), (3, 3.0e59, 5.0e59, 2.0e59, 1), (4, 1.0e12, 2.0e12, 3.0e12, 0), (4, -1.0e12, 0.0, 0.0, 0), (4, 0.0, 0.0, -1.0e14, 0)] {
+            let m = qc.domain.Molecule { atoms: [atom(1, z, x, y, w)], charge, multiplicity: 1 }
+            assert run_code(m, options()) == "\"unsupported_model\""
+        }
     }
 }

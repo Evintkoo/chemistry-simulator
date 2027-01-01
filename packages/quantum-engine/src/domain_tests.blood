@@ -69,3 +69,18 @@ test "a_charge_beyond_what_the_orbitals_hold_is_refused" {
     assert refusal(mol(pair.to_vec(), -130, 1)) == "\"invalid_electronic_state\""
     assert refusal(mol(pair.to_vec(), 3, 1)) == "\"invalid_electronic_state\""
 }
+
+test "each_coordinate_may_be_at_most_the_limit_either_way" {
+    for (x, y, z) in [(1.0e6f64, 0.0f64, 0.0f64), (0.0, -1.0e6, 0.0), (0.0, 0.0, 1.0e6)] {
+        let m = qc.domain.Molecule { atoms: [qc.domain.Atom { id: 1, z: 2, pos: core.vec3.Vec3 { x, y, z } }], charge: 0, multiplicity: 1 }
+        assert validate(m)?.n_occ == 1
+    }
+    for (x, y, z) in [(1000000.5f64, 0.0f64, 0.0f64), (0.0, -1000000.5, 0.0), (0.0, 0.0, 1000000.5)] {
+        let m = qc.domain.Molecule { atoms: [qc.domain.Atom { id: 1, z: 2, pos: core.vec3.Vec3 { x, y, z } }], charge: 0, multiplicity: 1 }
+        let said = try { let _ = validate(m)?; "" } catch {
+            core.errors.SimError.UnsupportedModel { at } => at.clone(),
+            _ => ?,
+        }
+        assert said == "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr."
+    }
+}

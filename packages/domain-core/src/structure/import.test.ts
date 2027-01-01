@@ -150,3 +150,13 @@ it("warns that plain XYZ ignores a Lattice", () => {
   expect(structure.cell).toEqual([9, 9, 9]);
   expect(warnings).toEqual([{ path: "/line/2", code: "ignored_key", message: "plain XYZ ignores Lattice; the typed cell is used" }]);
 });
+
+it("applies the coordinate limit to angstrom input after the conversion to bohr", () => {
+  // 1,000,000 bohr is 529177.2109... angstrom.
+  expect(parseStructure(file(["He 529177 0 0"]), MOL).ok).toBe(true);
+  const got = parseStructure(file(["He 529178 0 0"]), MOL);
+  expect(got).toMatchObject({ ok: false, error: {
+    code: "scientific_validation",
+    message: "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr.",
+  } });
+});

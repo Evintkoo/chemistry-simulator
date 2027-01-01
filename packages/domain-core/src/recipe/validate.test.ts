@@ -266,6 +266,16 @@ describe("quantum", () => {
     expectAccepted(h2(), options({ max_iterations: 1 }), QUANTUM);
   });
 
+  it("refuses a molecule farther than 1,000,000 bohr from the origin", () => {
+    const moved = (x: number) => {
+      const s = structuredClone(h2()) as unknown as { atoms: { xyz_bohr: number[] }[] };
+      for (const atom of s.atoms) atom.xyz_bohr[0] = x;
+      return s as unknown as CanonicalStructure;
+    };
+    expectAccepted(moved(1e6), scf(), QUANTUM);
+    expectRefused(moved(1000000.5), scf(), "scientific_validation", "/structure/atoms/0", QUANTUM, [], "coordinate_range");
+  });
+
   it("limits the screening threshold", () => {
     const screening = (screening_threshold: number) => scf({ integrals: { provider: "dense", screening_threshold } });
     for (const value of [-1e-12, 1.01e-8, 1e-6, 0.1]) {

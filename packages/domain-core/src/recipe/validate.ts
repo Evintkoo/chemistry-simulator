@@ -3,7 +3,7 @@ import { validateContract } from "@bstudio/contracts";
 import type { AttemptState, CanonicalStructure, EditionCapabilities, Issue, RecipeInput, RunConfig, Validity } from "@bstudio/contracts";
 import { canonicalize, err, ok } from "../base/index.ts";
 import type { DomainError, ErrorCode, Json, Result } from "../base/index.ts";
-import { closePair, MAX_MATERIALS_ATOMS, MAX_QUANTUM_ATOMS, MIN_NUCLEAR_DISTANCE, validateStructure } from "../structure/validate.ts";
+import { closePair, FAR_ATOM_MESSAGE, farAtom, MAX_MATERIALS_ATOMS, MAX_QUANTUM_ATOMS, MIN_NUCLEAR_DISTANCE, validateStructure } from "../structure/validate.ts";
 import { buildConfig, RESERVED_KEYS } from "./compose.ts";
 import { aoCount, estimateConfig } from "./estimate.ts";
 import type { AnyConfig } from "./types.ts";
@@ -209,6 +209,8 @@ function moleculeRules(s: Molecule): void {
   atoms.forEach((a, i) => {
     if (a.z < 1 || a.z > 10) unsupported(`/structure/atoms/${i}/z`, "only H to Ne are supported");
   });
+  const far = farAtom(atoms.map((a) => a.xyz_bohr));
+  if (far !== -1) science(`/structure/atoms/${far}`, FAR_ATOM_MESSAGE, "coordinate_range");
 }
 
 function quantumRules(config: AnyConfig, inputs: Inputs): void {

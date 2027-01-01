@@ -8,6 +8,13 @@ const MAX_ID = 4294967295;
 const MAX_WRAP = 1e6;
 export const MIN_MATERIALS_DISTANCE = 1e-8; // sigma
 export const MIN_NUCLEAR_DISTANCE = 0.1; // bohr
+/** Per coordinate. Farther out, the quantum engine loses the accuracy of the energy; it refuses the same. */
+export const MAX_COORDINATE = 1e6; // bohr
+export const FAR_ATOM_MESSAGE = "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr.";
+
+/** The index of the first atom with a coordinate beyond the limit, or -1. */
+export const farAtom = (positions: readonly (readonly number[])[]): number =>
+  positions.findIndex((p) => p.some((x) => Math.abs(x) > MAX_COORDINATE));
 
 type Vec3 = readonly number[];
 
@@ -111,6 +118,8 @@ function quantumIssues(s: QuantumStructure): Issue[] {
   if (!positions.every(finite3)) {
     issues.push(issue("/atoms", "non_finite", "positions must be finite"));
   } else {
+    const far = farAtom(positions);
+    if (far !== -1) issues.push(issue(`/atoms/${far}`, "coordinate_range", FAR_ATOM_MESSAGE));
     const pair = closePair(positions, MIN_NUCLEAR_DISTANCE, null);
     if (pair !== null) {
       issues.push(issue("/atoms", "overlapping_atoms", `nuclei ${s.atoms[pair[0]].id} and ${s.atoms[pair[1]].id} are closer than ${MIN_NUCLEAR_DISTANCE} bohr`));

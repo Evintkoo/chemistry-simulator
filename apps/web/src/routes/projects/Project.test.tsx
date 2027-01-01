@@ -74,3 +74,29 @@ it("keeps the records behind History and renames with If-Match", async () => {
   await userEvent.click(page.getByRole("button", { name: "Save" }));
   await expect.poll(async () => (await sent(app, "PATCH", path))[0]).toMatchObject({ body: { name: "Hot" }, headers: { "if-match": String(projectDetail.rowVersion) } });
 });
+
+it("archives, unarchives, ignores an empty name and closes its sheets without acting", async () => {
+  const archived = { ...projectDetail, archivedAt: "2026-12-30T00:00:00Z", edition: "quantum" as const };
+  const app = await renderApp(<ProjectRoute projectId={projectDetail.id} hasEditionPages onNavigate={() => {}} />, {
+    [`GET ${path}`]: [{ status: 200, json: archived }],
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
+    [`PATCH ${path}`]: [{ status: 200, json: archived }],
+  });
+  await expect.element(page.getByRole("link", { name: "Molecule" })).toBeVisible();
+  const menu = async (entry: string) => {
+    await userEvent.click(page.getByRole("button", { name: `Actions for ${projectDetail.name}` }));
+    await userEvent.click(page.getByRole("button", { name: entry }));
+  };
+  await menu("Unarchive");
+  await expect.poll(async () => (await sent(app, "PATCH", path)).length).toBe(1);
+  await menu("History");
+  await menu("Hide history");
+  expect(page.getByRole("heading", { name: "Setups" }).query()).toBeNull();
+  await menu("Rename");
+  await userEvent.fill(page.getByRole("textbox", { name: "Simulation name" }), " ");
+  await userEvent.click(page.getByRole("button", { name: "Save" }));
+  await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close" }));
+  await menu("Delete");
+  await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close" }));
+  expect((await app.requests()).filter((r) => r.method !== "GET")).toHaveLength(1);
+});

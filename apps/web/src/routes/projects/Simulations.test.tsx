@@ -140,3 +140,129 @@ it("can compare a simulation whose newest run is far down the list, and says why
   await click("Compare");
   await expect.poll(() => seen).toEqual([["materials", expect.arrayContaining([id(9), id(5)])]]);
 });
+
+const refused = { status: 422, json: { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] } };
+const listed = (items: unknown[], jobs: unknown[] = []) => ({
+  "GET /api/v1/projects": [{ status: 200, json: { items, nextCursor: null } }],
+  "GET /api/v1/jobs": [{ status: 200, json: { items: jobs, nextCursor: null } }],
+});
+const changes = async (app: { requests(): Promise<{ method: string; path: string; body: unknown }[]> }) =>
+  (await app.requests()).filter((r) => r.method !== "GET").map((r) => [r.method, r.path, r.body]);
+
+it("acts on one simulation from its menu, cancels a rename and closes a delete without deleting", async () => {
+  const [one] = projects;
+  const path = `/api/v1/projects/${one!.id}`;
+  const done = { status: 200, json: { ...projectDetail, id: one!.id } };
+  const app = await renderApp(element({}, []), { ...listed([one]), [`PATCH ${path}`]: [done], "POST /api/v1/projects": [{ status: 201, json: projectDetail }], [`DELETE ${path}`]: [{ status: 204 }] });
+  const menu = async (entry: string) => {
+    await click("Actions for Melt 1");
+    await click(entry);
+  };
+  await menu("Rename");
+  await userEvent.click(page.getByRole("textbox", { name: "Simulation name" }));
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => page.getByRole("textbox", { name: "Simulation name" }).query()).toBeNull();
+  await menu("Duplicate");
+  await expect.poll(async () => (await changes(app)).length).toBe(1);
+  await menu("Archive");
+  await expect.poll(async () => (await changes(app)).length).toBe(2);
+  await menu("Delete");
+  await expect.element(page.getByText("It can be restored for 30 days.")).toBeVisible();
+  await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close" }));
+  expect(await changes(app)).toHaveLength(2);
+  await menu("Delete");
+  await userEvent.click(page.getByRole("dialog", { name: "Delete Melt 1?" }).getByRole("button", { name: "Delete" }));
+  await expect.poll(async () => (await changes(app)).map((c) => c[0])).toEqual(["POST", "PATCH", "DELETE"]);
+});
+
+it("restores, unarchives and stops at the first refusal", async () => {
+  const deleted = projects.map((p) => ({ ...p, deletedAt: "2026-12-30T00:00:00Z", purgeAt: "2027-01-29T00:00:00Z" }));
+  const restore = (n: number) => `/api/v1/projects/${id(n)}/restore`;
+  const app = await renderApp(element({ show: "deleted" }, []), { ...listed(deleted), [`POST ${restore(1)}`]: [refused], [`POST ${restore(2)}`]: [refused] });
+  await click("Select");
+  await expect.element(page.getByRole("button", { name: "Restore", exact: true }).first()).toBeDisabled();
+  await click("Select all");
+  await userEvent.click(page.getByRole("group", { name: "Selected simulations" }).getByRole("button", { name: "Restore" }));
+  await expect.element(page.getByText("unsupported")).toBeVisible();
+  expect(await changes(app)).toHaveLength(1);
+  await click("Select");
+  await click("Actions for Melt 2");
+  await click("Restore");
+  await expect.poll(async () => (await changes(app)).at(-1)?.[1]).toBe(restore(2));
+  await cleanupApp();
+
+  const archived = [{ ...projects[0]!, archivedAt: "2026-12-30T00:00:00Z" }];
+  const path = `/api/v1/projects/${id(1)}`;
+  const second = await renderApp(element({ show: "archived" }, []), { ...listed(archived), [`PATCH ${path}`]: [{ status: 200, json: projectDetail }] });
+  await click("Select");
+  await userEvent.click(page.getByRole("checkbox", { name: "Select Melt 1" }));
+  await userEvent.click(page.getByRole("checkbox", { name: "Select Melt 1" }));
+  await expect.element(page.getByText("0 selected")).toBeVisible();
+  await userEvent.click(page.getByRole("checkbox", { name: "Select Melt 1" }));
+  await click("Unarchive");
+  await expect.poll(async () => (await changes(second))[0]?.[2]).toEqual({ archived: false });
+  await click("Actions for Melt 1");
+  await click("Unarchive");
+  await expect.poll(async () => (await changes(second)).length).toBe(2);
+});
+
+it("runs a failed run again and continues a stopped one", async () => {
+  const states = ["failed", "cancelled"] as const;
+  const jobs = states.map((state, i) => ({ ...runs[i]!, attempt: { ...runs[i]!.attempt, state } }));
+  const reply = [{ status: 202, json: { jobId: job.jobId, attempt: job.attempt } }];
+  const app = await renderApp(element({}, []), { ...listed(projects, jobs), [`POST /api/v1/attempts/${id(5)}/retry`]: reply, [`POST /api/v1/attempts/${id(6)}/resume`]: reply });
+  await click("Runs of Melt 1");
+  await userEvent.click(page.getByRole("button", { name: "Run again", exact: true }).first());
+  await click("Runs of Melt 2");
+  await userEvent.click(page.getByRole("button", { name: "Continue", exact: true }).first());
+  await expect.poll(async () => (await changes(app)).map((c) => c[1])).toEqual([`/api/v1/attempts/${id(5)}/retry`, `/api/v1/attempts/${id(6)}/resume`]);
+});
+
+it("says why a choice cannot be compared, and what an empty list means in each view", async () => {
+  await renderApp(element({}, []), listed([projects[0]!, { ...projects[1]!, edition: "quantum" as const }], runs));
+  await click("Select");
+  await click("Select all");
+  await expect.element(page.getByText("Choose simulations of one kind to compare.")).toBeVisible();
+  await cleanupApp();
+  await renderApp(element({}, []), listed(projects, [runs[0]!]));
+  await click("Select");
+  await click("Select all");
+  await expect.element(page.getByText("Melt 2 has not run, so there is nothing to compare.")).toBeVisible();
+  await cleanupApp();
+  for (const [search, words] of [
+    [{ show: "deleted" }, "Nothing to restore."], [{ show: "archived" }, "Nothing is archived."], [{ only: "running" }, "Nothing is running."],
+    [{ only: "problems" }, "No run has a problem."], [{}, "No simulations yet. Start one from an example on Home."],
+  ] as const) {
+    await renderApp(element(search, []), listed([]));
+    await expect.element(page.getByText(words)).toBeVisible();
+    await cleanupApp();
+  }
+});
+
+it("reports the search, kind and list it is asked for, and shows a list that cannot be read", async () => {
+  const seen: unknown[] = [];
+  await renderApp(element({ kind: "materials", cursor: "x" }, seen), { "GET /api/v1/projects": [refused], "GET /api/v1/jobs": routes["GET /api/v1/jobs"] });
+  await expect.element(page.getByText("unsupported")).toBeVisible();
+  await userEvent.fill(page.getByRole("searchbox", { name: "Search" }), "a");
+  await userEvent.click(page.getByRole("radio", { name: "Molecule" }));
+  expect(seen).toEqual([{ q: "a", kind: "materials" }, { kind: "quantum" }]);
+  await cleanupApp();
+  const back: unknown[] = [];
+  await renderApp(element({ view: "runs" }, back), listed([]));
+  await userEvent.click(page.getByRole("radio", { name: "Simulations" }));
+  await userEvent.selectOptions(page.getByRole("combobox", { name: "State" }), "failed");
+  expect(back[0]).toEqual({});
+  expect(back[1]).toMatchObject({ view: "runs" });
+});
+
+it("shows fifty at a time", async () => {
+  const many = Array.from({ length: 101 }, (_, i) => ({ ...base, id: `0190f000-0000-7000-8000-000000000${String(100 + i)}`, name: `Box ${i}`, edition: "materials" as const }));
+  const seen: unknown[] = [];
+  await renderApp(element({ cursor: "1" }, seen), listed(many));
+  await click("Previous");
+  await click("Next");
+  await cleanupApp();
+  await renderApp(element({ cursor: "2" }, seen), listed(many));
+  await click("Previous");
+  expect(seen).toEqual([{}, { cursor: "2" }, { cursor: "1" }]);
+});

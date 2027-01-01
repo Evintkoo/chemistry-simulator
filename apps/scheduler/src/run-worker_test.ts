@@ -15,6 +15,7 @@ import {
 } from "./run-worker.ts";
 import { storeEvent } from "./supervisor.ts";
 import { makeWorld } from "../../../tests/backend/helpers/world.ts";
+import { reapSlot } from "./limits.ts";
 
 const base = { protocol: "1.0", job_id: "j", attempt_id: "a" };
 const phase = (seq: number, name = "compute") => ({ ...base, type: "event", seq, kind: "phase", phase: name, progress: null });
@@ -285,4 +286,105 @@ Deno.test("outcomeOf takes the first rule that matches", () => {
   for (const [runOf, facts, state, code] of table) {
     assert.deepEqual(outcomeOf(runOf, { ...none, ...facts }), { state, code });
   }
+});
+
+/** `runWorker` on a real command with some of the spec replaced. */
+async function withSpec(
+  argv: string[],
+  over: Partial<WorkerSpec>,
+  onEvent: (e: WorkerEvent) => Promise<void> = async () => {},
+  cancel?: AbortSignal,
+) {
+  const inDir = await Deno.makeTempDir();
+  try {
+    return await runWorker(
+      {
+        argv,
+        options: { stdin: "piped", stdout: "piped", stderr: "piped" },
+        request: { type: "request" },
+        jobId: "j",
+        attemptId: "a",
+        timeoutMs: 10_000,
+        inDir,
+        ...over,
+      },
+      onEvent,
+      cancel,
+    );
+  } finally {
+    await Deno.remove(inDir, { recursive: true });
+  }
+}
+
+const noFacts = { oomCounterRose: false, overOutput: false, cancelRequested: false };
+const script = (code: string) => [Deno.execPath(), "eval", code];
+
+Deno.test("a program that cannot be started is start_failed", async () => {
+  const result = await withSpec(["/nonexistent/worker"], {});
+  assert.ok(result.ok && result.value.spawnError);
+  assert.deepEqual(outcomeOf(result.value, noFacts), { state: "failed", code: "start_failed" });
+});
+
+Deno.test("a cancel or a kill that was asked before the start still stops the worker", async () => {
+  const aborted = AbortSignal.abort();
+  const cancelled = await withSpec(["/bin/sleep", "30"], { graceMs: 100 }, undefined, aborted);
+  assert.ok(cancelled.ok && cancelled.value.killed);
+  const killed = await withSpec(["/bin/sleep", "30"], { kill: aborted });
+  assert.ok(killed.ok && killed.value.killed);
+  assert.equal(killed.value.signal, "SIGKILL");
+});
+
+Deno.test("linux: a reap that cannot empty its slot marks the slot dirty", async () => {
+  // With no time at all the slot cannot be proven empty.
+  const result = await withSpec(["/bin/true"], { reap: () => reapSlot(1, 0) });
+  assert.ok(result.ok && result.value.slotDirty);
+});
+
+Deno.test("an event that cannot be stored for a reason of ours ends the run with an error, not an outcome", async () => {
+  const world = await makeWorld(import.meta.url);
+  try {
+    const { attemptId } = await world.seedResult([], { state: "running" });
+    await world.sql.end();
+    const result = await withSpec(
+      script(`console.log(${JSON.stringify(JSON.stringify(phase(1)))}); console.log(${JSON.stringify(JSON.stringify(phase(2)))});
+        await new Promise((done) => setTimeout(done, 30_000));`),
+      {},
+      (e) => storeEvent(world.sql, attemptId, e),
+    );
+    assert.deepEqual(result, { ok: false, error: { code: "unavailable", message: "a worker event could not be stored" } });
+  } finally {
+    await world.close();
+  }
+});
+
+Deno.test("what follows a refused line is read and thrown away", async () => {
+  let stored = 0;
+  // A grandchild still holds the pipe when the worker is killed, and writes a good line after the bad one.
+  const late = `echo x; (sleep 0.3; echo '${JSON.stringify(phase(1))}') & wait`;
+  const result = await withSpec(["/bin/sh", "-c", late], { drainMs: 30_000 }, async () => void stored++);
+  assert.ok(result.ok);
+  assert.equal(result.value.violation?.code, "bad_json");
+  assert.equal(stored, 0);
+});
+
+Deno.test("a last line without its newline counts when the worker ended by itself", async () => {
+  const result = await run(["/usr/bin/printf", "%s", JSON.stringify(terminal(1))]);
+  assert.equal(result.terminal?.seq, 1);
+  assert.equal(result.violation, null);
+});
+
+Deno.test("half a line is dropped when a signal ended the worker", async () => {
+  const result = await run(script(`await Deno.stdout.write(new TextEncoder().encode('{"ha')); Deno.kill(Deno.pid, "SIGKILL");`));
+  assert.equal(result.violation, null);
+  assert.deepEqual(outcomeOf(result, noFacts), { state: "interrupted", code: "worker_killed" });
+});
+
+Deno.test("a line that grows past the limit without ever ending is refused while the worker still runs", async () => {
+  const result = await run(script(`const bytes = new Uint8Array(300_000).fill(120);
+    for (let done = 0; done < bytes.length;) done += await Deno.stdout.write(bytes.subarray(done));
+    await new Promise((done) => setTimeout(done, 30_000));`));
+  assert.equal(result.violation?.code, "line_too_long");
+  assert.equal(result.violation?.line, 1);
+  assert.equal(result.killed, true);
+  assert.equal(result.timedOut, false);
 });

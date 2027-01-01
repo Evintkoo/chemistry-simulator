@@ -260,7 +260,7 @@ export async function runWorker(
       try {
         await onEvent(event);
       } catch (e) {
-        if (REJECTED_BY_DATABASE.includes((e as { code?: string }).code ?? "")) {
+        if (REJECTED_BY_DATABASE.includes(String((e as { code?: string }).code))) {
           await violate("db_rejected", lines.lines);
         } else {
           failure = e;
@@ -387,7 +387,7 @@ export type Facts = {
   readonly cancelRequested: boolean;
 };
 
-function classify(run: WorkerRun, facts: Facts): Outcome {
+function classify(run: WorkerRun, facts: Omit<Facts, "cancelRequested">): Outcome {
   const { terminal, signal } = run;
   if (run.timedOut || signal === "SIGXCPU") return { state: "interrupted", code: "wall_timeout" };
   if (facts.overOutput || signal === "SIGXFSZ") return { state: "failed", code: "disk_exceeded" };
@@ -399,9 +399,10 @@ function classify(run: WorkerRun, facts: Facts): Outcome {
   if (run.spawnError) return { state: "failed", code: "start_failed" };
   if (terminal === null) {
     if (signal === null) return { state: "failed", code: "protocol_violation" };
-    return facts.cancelRequested ? { state: "cancelled", code: null } : { state: "interrupted", code: "worker_killed" };
+    return { state: "interrupted", code: "worker_killed" };
   }
-  if (terminal.outcome === "cancelled" && !facts.cancelRequested) return { state: "failed", code: "protocol_violation" };
+  // Nobody asked for a cancel: `outcomeOf` has answered every run where somebody did.
+  if (terminal.outcome === "cancelled") return { state: "failed", code: "protocol_violation" };
   return { state: terminal.outcome, code: terminal.error?.code ?? null };
 }
 

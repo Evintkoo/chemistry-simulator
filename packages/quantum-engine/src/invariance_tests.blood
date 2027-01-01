@@ -91,7 +91,7 @@ test "energy_is_translation_and_order_invariant" {
             try {
                 core.testkit.close(energy(hydrogen(shift, bits >> 48 & 1 == 1))?, reference, 1.0e-8, 0.0)
             } catch {
-                _ => false,
+                _ => ?,
             }
         }
     }

@@ -352,7 +352,7 @@ test "field_cancel" {
             false
         } catch {
             qc.job.Cancelled { .. } => true,
-            _ => false,
+            _ => ?,
         }
         assert cancelled
         assert !std.sys.Fs.exists(std.path.join(dir.path(), "field/field.bsar"))?
@@ -423,21 +423,21 @@ priv fn nuclei() -> str {
     out
 }
 
-priv fn mismatch(summary_json: str) -> str {
+priv fn mismatch(summary_json: str) -> str fails { core.errors.SimError } {
     try {
         same_molecule(summary_json, hydrogens(), 2)?
         ""
     } catch {
         core.errors.SimError.InputIntegrity { at } => at.clone(),
-        _ => "other",
+        _ => ?,
     }
 }
 
 test "an_scf_summary_that_does_not_name_the_same_nuclei_and_electrons_is_refused" {
     let good = nuclei()
-    assert mismatch(good) == ""
-    assert mismatch("{") == "nuclei"
-    assert mismatch("{}") == "nuclei"
+    assert mismatch(good)? == ""
+    assert mismatch("{")? == "nuclei"
+    assert mismatch("{}")? == "nuclei"
     for (old, new, at) in [
         ("\"n_electrons\":{\"value\":2.0", "\"n_electrons\":{\"other\":2.0", "nuclei"),
         ("\"n_electrons\":{\"value\":2.0", "\"n_electrons\":{\"value\":\"2\"", "nuclei"),
@@ -448,7 +448,7 @@ test "an_scf_summary_that_does_not_name_the_same_nuclei_and_electrons_is_refused
     ] {
         let changed = good.replace(old, new)
         assert changed != good
-        assert mismatch(changed) == at
+        assert mismatch(changed)? == at
     }
 }
 
@@ -459,7 +459,7 @@ priv fn bytes_artifact(name: str, bytes: [u8]) -> core.protocol.Artifact {
     }
 }
 
-priv fn refused_array(dir: str, a: core.protocol.Artifact, name: str, shape: [u64]) -> bool needs { std.sys.Fs } {
+priv fn refused_array(dir: str, a: core.protocol.Artifact, name: str, shape: [u64]) -> bool needs { std.sys.Fs } fails { core.errors.SimError } {
     let m = core.protocol.Manifest {
         schema: "manifest/1", engine: engine(), config_sha256: "ab", inputs: [], seed: .None, backend: "scalar",
         threads: 1, outcome: core.protocol.Outcome.Succeeded, validity: "accepted", artifacts: [a.clone()],
@@ -470,7 +470,7 @@ priv fn refused_array(dir: str, a: core.protocol.Artifact, name: str, shape: [u6
         false
     } catch {
         core.errors.SimError.InputIntegrity { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
@@ -481,11 +481,11 @@ test "an_scf_array_that_is_not_the_expected_one_is_refused" {
         let good = core.arrayio.encode_f64("density", "1", [2], [1.0, 2.0])?
         std.sys.Fs.write(std.path.join(t.path(), "density.bsar"), good)?
         std.sys.Fs.write(std.path.join(t.path(), "text.bsar"), std.bytes.of_str("x"))?
-        assert !refused_array(t.path(), bytes_artifact("density", good), "density", [2])
-        assert refused_array(t.path(), bytes_artifact("density", good), "overlap", [2])
-        assert refused_array(t.path(), bytes_artifact("density", good), "density", [2, 1])
-        assert refused_array(t.path(), bytes_artifact("density", good), "density", [3])
-        assert refused_array(t.path(), bytes_artifact("text", std.bytes.of_str("x")), "text", [1])
+        assert !refused_array(t.path(), bytes_artifact("density", good), "density", [2])?
+        assert refused_array(t.path(), bytes_artifact("density", good), "overlap", [2])?
+        assert refused_array(t.path(), bytes_artifact("density", good), "density", [2, 1])?
+        assert refused_array(t.path(), bytes_artifact("density", good), "density", [3])?
+        assert refused_array(t.path(), bytes_artifact("text", std.bytes.of_str("x")), "text", [1])?
     }
 }
 
@@ -554,5 +554,21 @@ test "every_file_that_cannot_be_written_is_an_io_error" {
             let text = app.bqchem.config.sample_field(h2()?, quantity, 0, app.bqchem.config.SAMPLE_AXES, "[2,2,2]")
             assert field(t.path(), "after-$scf", text, scf)?.code == 1
         }
+    }
+}
+
+test "a_field_cannot_be_written_from_an_scf_config" {
+    provide { std.sys.Host } {
+        let c = app.bqchem.config.decode(std.bytes.of_str(h2()?))?
+        let run = app.bqchem.artifacts.Run { out_dir: "unused", config_sha256: "", inputs: [], engine: engine() }
+        let ctx = qc.job.Ctx.new(core.cancel.Poll.never(), .None)
+        let refused = try {
+            let _ = write_field(run, c, "unused", "", mut ctx)?
+            false
+        } catch {
+            core.errors.SimError.UnsupportedModel { .. } => true,
+            _ => ?,
+        }
+        assert refused
     }
 }

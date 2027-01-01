@@ -774,7 +774,7 @@ pub fn run_live(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<cor
             if p.out_ready {
                 p.records.push(mat.outputs.error_record(e, p.phase, p.step))
                 // Best effort: the failure being reported may be the directory itself.
-                try { let _ = mat.outputs.put_diagnostics(req.out_dir, p.records)?; } catch { _ => {} }
+                let _: Option<core.protocol.Artifact> = try mat.outputs.put_diagnostics(req.out_dir, p.records)
             }
             fail e.clone()
         },

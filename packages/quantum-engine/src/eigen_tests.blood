@@ -2,10 +2,10 @@ namespace qc.eigen
 
 priv fn matrix(n: u64, move data: Vec<f64>) -> core.matrix.Matrix fails { core.errors.SimError } { core.matrix.Matrix.from_vec(n, n, move data)? }
 
-priv fn refused(a: core.matrix.Matrix, limit: u64) -> bool {
+priv fn refused(a: core.matrix.Matrix, limit: u64) -> bool fails { core.errors.SimError } {
     try { symmetric_limited(a, limit)?; false } catch {
         core.errors.SimError.NonFinite { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
@@ -76,7 +76,7 @@ test "eig_degenerate_identity" {
 }
 
 test "eig_rejects_nan" {
-    assert refused(matrix(2, [1.0, std.f64.NAN, std.f64.NAN, 1.0])?, 100)
+    assert refused(matrix(2, [1.0, std.f64.NAN, std.f64.NAN, 1.0])?, 100)?
 }
 
 test "eig_sign_convention" {
@@ -95,7 +95,7 @@ test "rotation_huge_theta" {
 }
 
 test "eig_sweep_limit" {
-    assert refused(matrix(2, [2.0, 1.0, 1.0, 2.0])?, 0)
+    assert refused(matrix(2, [2.0, 1.0, 1.0, 2.0])?, 0)?
     let e = symmetric_limited(matrix(2, [2.0, 1.0, 1.0, 2.0])?, 100)?
     assert (e.values[0] - 1.0).abs() <= 1.0e-12
     assert (e.values[1] - 3.0).abs() <= 1.0e-12

@@ -22,10 +22,10 @@ priv fn water_entry() -> qc.basis.Snapshot fails { core.errors.SimError } {
     qc.basis.Snapshot { name: s.name.clone(), version: s.version.clone(), source: s.source.clone(), sha256: s.sha256.clone(), shells }
 }
 
-priv fn refused(s: qc.basis.Snapshot) -> bool {
+priv fn refused(s: qc.basis.Snapshot) -> bool fails { core.errors.SimError } {
     try { verify(s, [8u64, 1u64, 1u64])?; false } catch {
         core.errors.SimError.UnsupportedModel { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
@@ -90,32 +90,32 @@ test "pinned_digest_matches" {
 
 test "poisoned_basis_rejected" {
     let good = water_entry()?
-    assert !refused(good)
+    assert !refused(good)?
 
     let s = good.clone()
     let i = shell_at(s, 8, 0)
     s.shells[i].exponents[0] = s.shells[i].exponents[0] * 1.000001
-    assert refused(s)
+    assert refused(s)?
 
     let s = good.clone()
     let i = shell_at(s, 8, 0)
     s.shells[i].coefficients[0] = s.shells[i].coefficients[0] * 1.000001
-    assert refused(s)
+    assert refused(s)?
 
     let s = good.clone()
     let i = shell_at(s, 8, 2)
     s.shells[i].l = 0
-    assert refused(s)
+    assert refused(s)?
 
     // Oxygen's p shell, then a shell of an element the molecule does not use.
-    assert refused(without(good, shell_at(good, 8, 2)))
+    assert refused(without(good, shell_at(good, 8, 2)))?
     let whole = pinned("sto-3g")?
-    assert !refused(whole)
-    assert refused(without(whole, shell_at(whole, 6, 1)))
+    assert !refused(whole)?
+    assert refused(without(whole, shell_at(whole, 6, 1)))?
 
     let s = good.clone()
     s.shells.push(s.shells[shell_at(s, 1, 0)].clone())
-    assert refused(s)
+    assert refused(s)?
 
     let s = good.clone()
     let a = s.shells[shell_at(s, 8, 0)].clone()
@@ -124,26 +124,26 @@ test "poisoned_basis_rejected" {
     let j = shell_at(s, 8, 1)
     s.shells[i] = b
     s.shells[j] = a
-    assert refused(s)
+    assert refused(s)?
 
-    assert refused(without(good, shell_at(good, 1, 0)))
+    assert refused(without(good, shell_at(good, 1, 0)))?
 
     let s = good.clone()
     s.name = "6-31g"
-    assert refused(s)
+    assert refused(s)?
     let s = good.clone()
     s.version = "0"
-    assert refused(s)
+    assert refused(s)?
     let s = good.clone()
     s.source = "elsewhere"
-    assert refused(s)
+    assert refused(s)?
     let s = good.clone()
     s.sha256 = "00"
-    assert refused(s)
+    assert refused(s)?
 
     let unknown = try { pinned("cc-pvdz")?; false } catch {
         core.errors.SimError.UnsupportedModel { .. } => true,
-        _ => false,
+        _ => ?,
     }
     assert unknown
 }
@@ -163,13 +163,13 @@ test "contraction_renormalized" {
     assert (overlap - 1.0).abs() <= 1.0e-12
 }
 
-priv fn parsed(text: str) -> str {
+priv fn parsed(text: str) -> str fails { core.errors.SimError } {
     try {
         let _ = parse("n", "v", "s", "h", text)?
         ""
     } catch {
         core.errors.SimError.UnsupportedModel { at } => at.clone(),
-        _ => "other",
+        _ => ?,
     }
 }
 
@@ -184,27 +184,27 @@ test "basis_data_that_does_not_have_its_form_is_refused" {
     let good = "[\"1.0\"]"
     let rows = "[[\"1.0\"]]"
     for text in [
-        "{".clone(),
-        "{}".clone(),
+        "{",
+        "{}",
         hydrogen("[1]"),
-        "{\"elements\":{}}".clone(),
+        "{\"elements\":{}}",
         one_shell("[0]", "[1]", rows),
         one_shell("[0]", "[\"x\"]", rows),
         one_shell("[0]", good, "[]"),
         one_shell("[\"s\"]", good, rows),
         one_shell("[2]", good, rows),
     ] {
-        assert parsed(text) == "basis_data"
+        assert parsed(text)? == "basis_data"
     }
 }
 
 test "an_element_the_basis_lacks_or_a_momentum_it_cannot_do_is_refused" {
     let s = pinned("sto-3g")?
     let none = qc.basis.Snapshot { name: s.name.clone(), version: s.version.clone(), source: s.source.clone(), sha256: s.sha256.clone(), shells: [] }
-    let lacking = try { let _ = build(h2(), none)?; "" } catch { core.errors.SimError.UnsupportedModel { at } => at.clone(), _ => "other" }
+    let lacking = try { let _ = build(h2(), none)?; "" } catch { core.errors.SimError.UnsupportedModel { at } => at.clone(), _ => ? }
     assert lacking == "basis_element"
     let high = pinned("sto-3g")?
     for i in 0..high.shells.len() { high.shells[i].l = 2 }
-    let momentum = try { let _ = build(h2(), high)?; "" } catch { core.errors.SimError.UnsupportedModel { at } => at.clone(), _ => "other" }
+    let momentum = try { let _ = build(h2(), high)?; "" } catch { core.errors.SimError.UnsupportedModel { at } => at.clone(), _ => ? }
     assert momentum == "angular_momentum"
 }

@@ -10,14 +10,14 @@ fn ended(line: str) -> str {
     s
 }
 
-fn parse_outcome(line: str) -> str {
+fn parse_outcome(line: str) -> str fails { core.protocol.ProtocolError } {
     try {
         let _ = parse_request(std.bytes.of_str(line))?
         "ok"
     } catch {
         ProtocolError.BadRequest => "BadRequest",
         ProtocolError.LineTooLong { bytes } => "LineTooLong ${bytes}",
-        _ => "other",
+        _ => ?,
     }
 }
 
@@ -50,28 +50,28 @@ test "parses the run request of the program" {
 }
 
 test "unknown key is BadRequest" {
-    assert parse_outcome(CAPS_LINE) == "ok"
-    assert parse_outcome(r#"{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities","x":1}"#) == "BadRequest"
-    assert parse_outcome(r#"{"protocol":"2.0","type":"request","request_id":"r1","action":"capabilities"}"#) == "BadRequest"
-    assert parse_outcome(r#"{"protocol":"1.0","type":"event","request_id":"r1","action":"capabilities"}"#) == "BadRequest"
-    assert parse_outcome("not json") == "BadRequest"
+    assert parse_outcome(CAPS_LINE)? == "ok"
+    assert parse_outcome(r#"{"protocol":"1.0","type":"request","request_id":"r1","action":"capabilities","x":1}"#)? == "BadRequest"
+    assert parse_outcome(r#"{"protocol":"2.0","type":"request","request_id":"r1","action":"capabilities"}"#)? == "BadRequest"
+    assert parse_outcome(r#"{"protocol":"1.0","type":"event","request_id":"r1","action":"capabilities"}"#)? == "BadRequest"
+    assert parse_outcome("not json")? == "BadRequest"
 }
 
 test "line_exactly_262144_accepted" {
     let exact = padded(CAPS_LINE, 262144)
     assert exact.len() == 262144
-    assert parse_outcome(exact) == "ok"
-    assert parse_outcome(padded(CAPS_LINE, 262145)) == "LineTooLong 262145"
+    assert parse_outcome(exact)? == "ok"
+    assert parse_outcome(padded(CAPS_LINE, 262145))? == "LineTooLong 262145"
 }
 
-fn read_outcome() -> str needs { std.sys.Stdio } {
+fn read_outcome() -> str needs { std.sys.Stdio } fails { core.protocol.ProtocolError, std.sys.IoError } {
     try {
         let requests = read_requests()?
         "ok ${requests.len()}"
     } catch {
         ProtocolError.BadRequest => "BadRequest",
         ProtocolError.LineTooLong { bytes } => "LineTooLong ${bytes}",
-        _ => "other",
+        _ => ?,
     }
 }
 
@@ -87,7 +87,7 @@ test "stdin_1048576_read" {
     provide { std.sys.Stdio.Capture } {
         feed_four_full_lines()
         assert std.sys.Stdio.Capture.stdin_left() == 1048576
-        assert read_outcome() == "ok 4"
+        assert read_outcome()? == "ok 4"
     }
 }
 
@@ -95,7 +95,7 @@ test "stdin_1048577_refused" {
     provide { std.sys.Stdio.Capture } {
         feed_four_full_lines()
         std.sys.Stdio.Capture.feed_text("\n")
-        assert read_outcome() == "BadRequest"
+        assert read_outcome()? == "BadRequest"
     }
 }
 
@@ -139,7 +139,7 @@ test "nan metric is refused" {
             "sent"
         } catch {
             ProtocolError.NonFiniteValue => "NonFiniteValue",
-            _ => "other",
+            _ => ?,
         }
         assert got == "NonFiniteValue"
         assert std.sys.Stdio.Capture.stdout_text()? == ""
@@ -157,7 +157,7 @@ test "no event after terminal" {
             "sent"
         } catch {
             ProtocolError.AlreadyTerminated => "AlreadyTerminated",
-            _ => "other",
+            _ => ?,
         }
         assert got == "AlreadyTerminated"
         assert std.sys.Stdio.Capture.stdout_text()? == ""
@@ -257,15 +257,15 @@ test "every_event_after_the_terminal_line_is_refused" {
         let refused: u64 = 0
         try { e.metrics(1, .None, Map.new<str, f64>())? } catch {
             ProtocolError.AlreadyTerminated => refused = refused + 1,
-            _ => {},
+            _ => ?,
         }
         try { e.warning("c", "m")? } catch {
             ProtocolError.AlreadyTerminated => refused = refused + 1,
-            _ => {},
+            _ => ?,
         }
         try { e.terminal(Outcome.Failed, .None, .None)? } catch {
             ProtocolError.AlreadyTerminated => refused = refused + 1,
-            _ => {},
+            _ => ?,
         }
         assert refused == 3
     }
@@ -280,12 +280,12 @@ test "progress_is_a_finite_number_and_a_line_has_a_limit" {
         let refused: u64 = 0
         try { e.phase("compute", .Some(std.f64.INFINITY))? } catch {
             ProtocolError.NonFiniteValue => refused = refused + 1,
-            _ => {},
+            _ => ?,
         }
         let long = padded("x", MAX_LINE_BYTES)
         try { e.warning("c", long)? } catch {
             ProtocolError.LineTooLong { .. } => refused = refused + 1,
-            _ => {},
+            _ => ?,
         }
         assert refused == 2
         assert std.sys.Stdio.Capture.stdout_text()? == "" && e.seq == 1
@@ -300,20 +300,20 @@ test "a_request_that_is_not_utf8_or_not_a_request_is_bad" {
         "ok"
     } catch {
         ProtocolError.BadRequest => "BadRequest",
-        _ => "other",
+        _ => ?,
     }
     assert got == "BadRequest"
-    assert parse_outcome(RUN_LINE.replace("\"1.0\"", "\"2.0\"")) == "BadRequest"
-    assert parse_outcome(RUN_LINE.replace("\"type\":\"request\"", "\"type\":\"event\"")) == "BadRequest"
+    assert parse_outcome(RUN_LINE.replace("\"1.0\"", "\"2.0\""))? == "BadRequest"
+    assert parse_outcome(RUN_LINE.replace("\"type\":\"request\"", "\"type\":\"event\""))? == "BadRequest"
 }
 
 test "a_bad_line_on_stdin_refuses_the_whole_input" {
     provide { std.sys.Stdio.Capture } {
         std.sys.Stdio.Capture.feed_text("nonsense\n${CAPS_LINE}\n")
-        assert read_outcome() == "BadRequest"
+        assert read_outcome()? == "BadRequest"
     }
     provide { std.sys.Stdio.Capture } {
         std.sys.Stdio.Capture.feed_text("${CAPS_LINE}\nnonsense")
-        assert read_outcome() == "BadRequest"
+        assert read_outcome()? == "BadRequest"
     }
 }

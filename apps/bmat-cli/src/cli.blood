@@ -173,7 +173,7 @@ priv fn run_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio, std.sy
 }
 
 priv fn parent_dir(path: str) -> str {
-    try { std.path.parent(path)? } catch { _ => "." }
+    std.path.parent(path) ?? "."
 }
 
 // The manifest of a finished run and the digest of its bytes.
@@ -405,11 +405,9 @@ priv fn judged(case_name: str, worst: f64, input_sha256: str, reference_version:
 
 priv fn lammps_error(f: LammpsFixture) -> f64 {
     let c = f.convention
-    let got = try {
-        evaluate(f.cell, flatten(f.positions), c.sigma, c.epsilon, c.cutoff, c.cutoff_mode)?
-    } catch {
-        _ => return std.f64.INFINITY,
-    }
+    let evaluated: Option<mat.forces.ForceResult> =
+        try evaluate(f.cell, flatten(f.positions), c.sigma, c.epsilon, c.cutoff, c.cutoff_mode)
+    let .Some(got) = evaluated else { return std.f64.INFINITY }
     let want = flatten(f.forces)
     if want.len() != got.f.len() { return std.f64.INFINITY }
     let worst = std.f64.abs(got.potential - f.energy_total) / (ATOL + RTOL * std.f64.abs(f.energy_total))
@@ -422,11 +420,10 @@ priv fn lammps_error(f: LammpsFixture) -> f64 {
 priv fn lammps_case(dir: str, file: str, case_name: str) -> Checked needs { std.sys.Fs } {
     let .Some(bytes) = file_or_none(std.path.join(dir, file)) else { return not_run(case_name) }
     let digest = case_digest(bytes, case_name)
-    let f: LammpsFixture = try {
+    let decoded: Option<LammpsFixture> = try {
         std.json.decode<LammpsFixture>(std.text.from_utf8_slice(bytes)?)?
-    } catch {
-        _ => return judged(case_name, std.f64.INFINITY, digest, ""),
     }
+    let .Some(f) = decoded else { return judged(case_name, std.f64.INFINITY, digest, "") }
     judged(case_name, lammps_error(f), digest, f.engine.version)
 }
 
@@ -463,15 +460,14 @@ priv fn half_last_digit(printed: str) -> f64 fails { std.Malformed, std.Overflow
 }
 
 priv fn nist_error(row: NistRow, config: NistConfig) -> f64 {
-    try {
+    let error: Option<f64> = try {
         let got = evaluate(config.cell, flatten(config.positions), config.sigma, config.epsilon, row.cutoff,
                            row.cutoff_mode)?
         let u = std.f64.abs(got.potential - std.num.parse_f64(row.u_pair)?) / half_last_digit(row.u_pair)?
         let w = std.f64.abs(got.virial - std.num.parse_f64(row.w_pair)?) / half_last_digit(row.w_pair)?
         std.f64.max(u, w)
-    } catch {
-        _ => std.f64.INFINITY,
     }
+    error ?? std.f64.INFINITY
 }
 
 priv fn nist_cases(fixtures: str) -> Vec<Checked> needs { std.sys.Fs } fails { Failure } {
@@ -488,12 +484,10 @@ priv fn nist_cases(fixtures: str) -> Vec<Checked> needs { std.sys.Fs } fails { F
         let path = std.path.join(dir, "configs/${row.configuration}.json")
         if file_or_none(path) is .Some(file) {
             let digest = case_digest(file, case_name)
-            let worst = try {
+            let worst: Option<f64> = try {
                 nist_error(row, std.json.decode<NistConfig>(std.text.from_utf8_slice(file)?)?)
-            } catch {
-                _ => std.f64.INFINITY,
             }
-            out.push(judged(case_name, worst, digest, "SRD 173"))
+            out.push(judged(case_name, worst ?? std.f64.INFINITY, digest, "SRD 173"))
         } else {
             out.push(not_run(case_name))
         }
@@ -601,7 +595,7 @@ pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
             },
             .Engine => {
                 let line = "{\"code\":${std.json.encode(e.code)},\"at\":${std.json.encode(e.at)}}"
-                try { say(line)? } catch { _ => {} }
+                say(line) ?? ()
                 1u8
             },
         },

@@ -55,12 +55,8 @@ priv fn finish(mut ctx: qc.job.Ctx, outcome: core.protocol.Outcome, error: Optio
 {
     if ctx.emit.take() is .Some(x) {
         let e = x
-        try {
-            e.terminal(outcome, error, manifest_sha256)?
-            return 0
-        } catch {
-            _ => { return 1 }
-        }
+        let sent: Option<()> = try e.terminal(outcome, error, manifest_sha256)
+        return if sent.is_some() { 0 } else { 1 }
     }
     1
 }
@@ -114,11 +110,7 @@ priv fn attempt(in_dir: str, out_dir: str, live_dir: Option<str>, job_id: str, a
 }
 
 /// Worker protocol v1: requests on stdin, events and one terminal line per run on stdout.
-pub fn worker(in_dir: str, out_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
-    worker_live(in_dir, out_dir, .None)
-}
-
-/// `worker`, writing live frames into `live_dir` when there is one.
+/// Live frames go into `live_dir` when there is one.
 pub fn worker_live(in_dir: str, out_dir: str, live_dir: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     let requests = try {
         core.protocol.read_requests()?
@@ -133,11 +125,8 @@ pub fn worker_live(in_dir: str, out_dir: str, live_dir: Option<str>) -> u8 needs
     for request in requests {
         match request {
             core.protocol.Request.Capabilities { request_id, .. } => {
-                try {
-                    core.protocol.emit_capabilities(request_id, app.bqchem.artifacts.ENGINE_VERSION, ["scf", "field", "live"])?
-                } catch {
-                    _ => { status = 1 }
-                }
+                let sent: Option<()> = try core.protocol.emit_capabilities(request_id, app.bqchem.artifacts.ENGINE_VERSION, ["scf", "field", "live"])
+                if sent.is_none() { status = 1 }
             }
             core.protocol.Request.Run { job_id, attempt_id, config_ref, config_sha256, inputs, memory_budget_mib, .. } => {
                 let code = if ran {

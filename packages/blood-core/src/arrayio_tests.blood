@@ -153,7 +153,7 @@ test "ShapeMismatch in the file and in the encoder" {
         "accepted"
     } catch {
         BsarError.ShapeMismatch { expected, found } => "${expected} ${found}",
-        _ => "other",
+        _ => ?,
     }
     assert got == "3 2"
 }
@@ -177,7 +177,7 @@ test "TooLarge" {
         "accepted"
     } catch {
         BsarError.TooLarge => "TooLarge",
-        _ => "other",
+        _ => ?,
     }
     assert got == "TooLarge"
     assert element_count([1099511627776, 1099511627776, 0])? == 0
@@ -191,7 +191,7 @@ test "wrong_dtype_decode_refused" {
         "accepted"
     } catch {
         BsarError.BadDtype => "BadDtype",
-        _ => "other",
+        _ => ?,
     }
     assert got == "BadDtype"
 }
@@ -301,49 +301,49 @@ test "every_encoder_and_decoder_passes_a_refusal_on" {
         let _ = encode_f64("a", "u", [1099511627776, 1099511627776], [1.0])?
     } catch {
         BsarError.TooLarge => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = encode_f32("a", "u", [2], [1.0f32])?
     } catch {
         BsarError.ShapeMismatch { .. } => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = encode_u32("a", "u", [2], [1u32])?
     } catch {
         BsarError.ShapeMismatch { .. } => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = encode_i32("a", "u", [2], [1i32])?
     } catch {
         BsarError.ShapeMismatch { .. } => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = decode_f32(sample()?)?
     } catch {
         BsarError.BadDtype => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = decode_u32(sample()?)?
     } catch {
         BsarError.BadDtype => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = decode_i32(sample()?)?
     } catch {
         BsarError.BadDtype => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     try {
         let _ = decode_f64(std.bytes.of_str("short"))?
     } catch {
         BsarError.Truncated { .. } => refused = refused + 1,
-        _ => {},
+        _ => ?,
     }
     assert refused == 8
 }

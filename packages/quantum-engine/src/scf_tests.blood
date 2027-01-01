@@ -203,7 +203,7 @@ test "mix_weights" {
     assert mix(a, b, 0.25).get(0, 0) == 2.5
 }
 
-priv fn damping_refused(d: f64) -> bool {
+priv fn damping_refused(d: f64) -> bool fails { core.errors.SimError } {
     let o = options()
     o.damping = d
     try {
@@ -211,13 +211,13 @@ priv fn damping_refused(d: f64) -> bool {
         false
     } catch {
         core.errors.SimError.InvalidShape { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
 test "damping_out_of_range" {
-    assert damping_refused(1.0) && damping_refused(-0.1)
-    assert !damping_refused(0.0)
+    assert damping_refused(1.0)? && damping_refused(-0.1)?
+    assert !damping_refused(0.0)?
 }
 
 test "converged_each_criterion" {
@@ -239,23 +239,23 @@ test "final_gates_each" {
     assert !final_gates(1.0e-11, 1.0e-9, 1.0e-9, 1.0e-9, 1.0e-7, o)
 }
 
-priv fn rejected_at(step: u64, e: f64, delta_p: f64, residual: f64) -> bool {
+priv fn rejected_at(step: u64, e: f64, delta_p: f64, residual: f64) -> bool fails { core.errors.SimError } {
     try {
         finite_check(step, e, delta_p, residual)?
         false
     } catch {
         core.errors.SimError.NonFinite { at, step: found } => at == "scf" && found == step,
-        _ => false,
+        _ => ?,
     }
 }
 
 test "finite_check_rejects" {
     for bad in [std.f64.NAN, std.f64.INFINITY] {
-        assert rejected_at(3, bad, 0.0, 0.0)
-        assert rejected_at(4, 0.0, bad, 0.0)
-        assert rejected_at(5, 0.0, 0.0, bad)
+        assert rejected_at(3, bad, 0.0, 0.0)?
+        assert rejected_at(4, 0.0, bad, 0.0)?
+        assert rejected_at(5, 0.0, 0.0, bad)?
     }
-    assert !rejected_at(1, 0.0, 0.0, 0.0)
+    assert !rejected_at(1, 0.0, 0.0, 0.0)?
 }
 
 priv fn count(text: str, needle: str) -> u64 {
@@ -299,7 +299,7 @@ test "cancel_returns_cancelled" {
             false
         } catch {
             qc.job.Cancelled { .. } => true,
-            _ => false,
+            _ => ?,
         }
         assert cancelled
     }
@@ -364,7 +364,7 @@ test "final_gate_rejects_linear_h4" {
     }
 }
 
-priv fn screening_refused(threshold: f64) -> bool {
+priv fn screening_refused(threshold: f64) -> bool fails { core.errors.SimError } {
     let o = options()
     o.screening_threshold = threshold
     try {
@@ -372,11 +372,11 @@ priv fn screening_refused(threshold: f64) -> bool {
         false
     } catch {
         core.errors.SimError.InvalidShape { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
 test "screening_threshold_range" {
-    assert !screening_refused(0.0) && !screening_refused(1.0e-8)
-    assert screening_refused(1.01e-8) && screening_refused(1.0e-6) && screening_refused(0.1) && screening_refused(-1.0e-12)
+    assert !screening_refused(0.0)? && !screening_refused(1.0e-8)?
+    assert screening_refused(1.01e-8)? && screening_refused(1.0e-6)? && screening_refused(0.1)? && screening_refused(-1.0e-12)?
 }

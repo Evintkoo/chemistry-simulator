@@ -17,7 +17,7 @@ test "ctx_cancel_sends_cancelling_once" {
             for _ in 0..2u64 {
                 try { ctx.check()? } catch {
                     qc.job.Cancelled { .. } => { cancelled = cancelled + 1 },
-                    _ => {},
+                    _ => ?,
                 }
             }
             assert cancelled == 2

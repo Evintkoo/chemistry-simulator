@@ -361,11 +361,7 @@ priv fn write_oversized(mut events: core.protocol.Emitter) -> ()
     }
     let pad = std.bytes.Bytes.new()
     for _ in 0..(OVERSIZED_LINE_BYTES - std.json.encode(line).len()) { pad.push_byte('x') }
-    line.message = try {
-        pad.to_str()?
-    } catch {
-        std.Malformed { .. } => "",
-    }
+    line.message = pad.to_str() ?? ""
     let text = std.json.encode(line)
     std.sys.Stdio.write_out(std.bytes.of_str("$text\n"))?
 }

@@ -1,9 +1,9 @@
 namespace qc.memory
 
-priv fn refused(n: u64, budget_mib: u64) -> bool {
+priv fn refused(n: u64, budget_mib: u64) -> bool fails { core.errors.SimError } {
     try { preflight(n, qc.eri.Provider.Dense, budget_mib)?; false } catch {
         core.errors.SimError.BudgetExceeded { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
@@ -13,7 +13,7 @@ test "estimate_dense_64" {
     assert estimate(64u64, qc.eri.Provider.Dense)? == 64u64 * 1048576u64 + 8u64 * 16777216u64 + 8u64 * 64u64 * 64u64 * 28u64
 }
 
-test "preflight_rejects_dense_64" { assert refused(64u64, 128u64) }
+test "preflight_rejects_dense_64" { assert refused(64u64, 128u64)? }
 
 test "preflight_accepts_packed_64" {
     assert preflight(64u64, qc.eri.Provider.Packed, 128u64)? == 85340288u64
@@ -31,14 +31,14 @@ test "field_estimate" {
 }
 
 test "preflight_rejects_65" {
-    assert refused(65u64, 1048576u64)
-    assert !refused(64u64, 1048576u64)
+    assert refused(65u64, 1048576u64)?
+    assert !refused(64u64, 1048576u64)?
 }
 
 test "estimate_overflow_fails" {
     let failed = try { estimate(1099511627776u64, qc.eri.Provider.Dense)?; false } catch {
         core.errors.SimError.BudgetExceeded { .. } => true,
-        _ => false,
+        _ => ?,
     }
     assert failed
 }

@@ -72,7 +72,7 @@ test "coincident atoms rejected" {
         false
     } catch {
         core.errors.SimError.OverlappingAtoms { .. } => true,
-        _ => false,
+        _ => ?,
     }
     assert refused
 }
@@ -136,7 +136,7 @@ test "a force too large for a number is refused though the energy is one" {
         false
     } catch {
         core.errors.SimError.NonFinite { at, .. } => at == "energy",
-        _ => false,
+        _ => ?,
     }
     assert refused
 }

@@ -240,7 +240,7 @@ pub fn run(name: str, args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         std.Malformed { .. } => failed(name, "malformed"),
         std.Overflow => failed(name, "overflow"),
         std.json.Bad { .. } => failed(name, "bad_json"),
-        _ => failed(name, "blas"),
+        blas.Error.InvalidStride { .. } | blas.Error.InvalidLeadingDim { .. } | blas.Error.BufferTooSmall { .. } | blas.Error.DimensionOverflow => failed(name, "blas"),
     }
 }
 

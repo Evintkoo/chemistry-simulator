@@ -63,3 +63,16 @@ test "a_line_longer_than_the_protocol_allows_ends_the_worker_with_2" {
         assert served("/nonexistent", "/nonexistent", line.to_str()?).0 == 2
     }
 }
+
+test "an_empty_ref_and_each_input_name_under_a_wrong_path_are_refused" {
+    assert resolve_ref("/in", "") == .None
+    provide { std.sys.Host } {
+        let failed = served("/nonexistent", "/nonexistent", request_line("", "ab", "[]"))
+        assert failed.1.contains("\"code\":\"input_integrity\"")
+        for name in ["previous", "run", "pristine", "vacancy", "other"] {
+            let inputs = "[{\"name\":\"$name\",\"ref\":\"elsewhere/manifest.json\",\"sha256\":\"ab\"}]"
+            let r = served("/nonexistent", "/nonexistent", request_line("config.json", "ab", inputs))
+            assert r.1.contains("\"code\":\"input_integrity\"")
+        }
+    }
+}

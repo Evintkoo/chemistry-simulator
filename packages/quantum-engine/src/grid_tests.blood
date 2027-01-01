@@ -16,13 +16,13 @@ priv fn primitive(px: u64, py: u64, pz: u64) -> qc.basis.Ao {
     qc.basis.Ao { atom: 0, center: vec(0.0, 0.0, 0.0), powers: [px, py, pz], exps: [0.5], coefs: [1.0] }
 }
 
-priv fn refused(g: qc.grid.Grid) -> bool {
+priv fn refused(g: qc.grid.Grid) -> bool fails { core.errors.SimError } {
     try {
         validate(g)?
         false
     } catch {
         core.errors.SimError.InvalidShape { .. } => true,
-        _ => false,
+        _ => ?,
     }
 }
 
@@ -66,23 +66,23 @@ test "orbital_index_out_of_range" {
             false
         } catch {
             core.errors.SimError.InvalidShape { at } => at == "orbital_index",
-            _ => false,
+            _ => ?,
         }
         assert rejected
     }
 }
 
-test "zero_shape_rejected" { assert refused(cube([0, 2, 2])) }
+test "zero_shape_rejected" { assert refused(cube([0, 2, 2]))? }
 
 test "shape_129_rejected" {
-    assert refused(cube([2, 129, 2]))
-    assert !refused(cube([128, 1, 128]))
+    assert refused(cube([2, 129, 2]))?
+    assert !refused(cube([128, 1, 128]))?
 }
 
 test "zero_determinant_rejected" {
     let g = cube([2, 2, 2])
     g.axes = [vec(1.0, 0.0, 0.0), vec(2.0, 0.0, 0.0), vec(0.0, 0.0, 1.0)]
-    assert refused(g)
+    assert refused(g)?
 }
 
 test "negative_density_rejected" {
@@ -94,7 +94,7 @@ test "negative_density_rejected" {
             false
         } catch {
             core.errors.SimError.NonFinite { at, step: _ } => at == "density_negative",
-            _ => false,
+            _ => ?,
         }
         assert rejected
     }
@@ -127,7 +127,7 @@ test "check_counts_grid" {
             false
         } catch {
             qc.job.Cancelled { .. } => true,
-            _ => false,
+            _ => ?,
         }
         assert cancelled
     }
@@ -282,7 +282,7 @@ test "field_h2o_matches_pyscf" {
 }
 
 priv fn code_of_density(p: f64, g: qc.grid.Grid) -> str
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
 {
     let ctx = context()
     try {
@@ -290,7 +290,7 @@ priv fn code_of_density(p: f64, g: qc.grid.Grid) -> str
         "ok"
     } catch {
         core.errors.SimError.NonFinite { at, .. } => at.clone(),
-        _ => "other",
+        _ => ?,
     }
 }
 
@@ -306,7 +306,7 @@ test "a_field_that_is_not_a_number_or_is_negative_fails_the_run" {
             "ok"
         } catch {
             core.errors.SimError.NonFinite { at, .. } => at.clone(),
-            _ => "other",
+            _ => ?,
         }
         assert at == "orbital"
     }
@@ -315,8 +315,8 @@ test "a_field_that_is_not_a_number_or_is_negative_fails_the_run" {
 test "a_grid_without_volume_or_with_an_origin_at_infinity_is_refused" {
     let flat = cube([2, 2, 2])
     flat.axes[2u64] = vec(0.1, 0.0, 0.0)
-    assert refused(flat)
+    assert refused(flat)?
     let far = cube([2, 2, 2])
     far.origin = vec(std.f64.INFINITY, 0.0, 0.0)
-    assert refused(far)
+    assert refused(far)?
 }

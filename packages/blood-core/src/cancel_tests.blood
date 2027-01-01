@@ -40,7 +40,8 @@ test "rechecks_after_50ms" {
         let p = Poll.new(t.path(), 50000000)
         assert !p.requested()
         std.sys.write_text(std.path.join(t.path(), "cancel"), "")?
-        std.time.sleep(std.time.millis(60))
+        let due = std.perf.now_ns() + 60000000
+        while std.perf.now_ns() < due {}
         assert p.requested()
     }
 }

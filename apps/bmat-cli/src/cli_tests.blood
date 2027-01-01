@@ -1,22 +1,17 @@
 namespace app.bmat
 
-priv fn config_text(action: str, sampler: str, neighbors: str) -> str {
-    let structure = mat.structure.to_doc(mat.structure.build(mat.structure.Lattice.Fcc, [3u64, 3u64, 3u64], 0.8, 1.0) catch {
-        _ => mat.structure.Structure {
-            cell: mat.cell.Cell { lx: 1.0, ly: 1.0, lz: 1.0 }, mass: 1.0, ids: [], pos: [], images: [],
-            provenance: mat.structure.Provenance { kind: "import", params: "{}", parent_sha256: .None },
-        },
-    })
+priv fn config_text(action: str, sampler: str, neighbors: str) -> str fails { core.errors.SimError } {
+    let structure = mat.structure.to_doc(mat.structure.build(mat.structure.Lattice.Fcc, [3u64, 3u64, 3u64], 0.8, 1.0)?)
     "{\"schema_version\":\"1.0\",\"edition\":\"materials\",\"action\":\"$action\",\"units\":\"lj_reduced\",\"seed\":5,\"structure\":${std.json.encode(structure)},\"model\":{\"kind\":\"lj_12_6\",\"sigma\":1.0,\"epsilon\":1.0,\"cutoff\":2.0,\"cutoff_mode\":\"force_shift\"},\"neighbors\":$neighbors,\"initial_temperature\":1.2,\"remove_com\":true,\"sampler\":$sampler,\"sampling\":{\"warmup_steps\":0,\"thermo_stride\":1,\"trajectory_stride\":10},\"execution\":{\"backend\":\"scalar\",\"threads\":1,\"memory_budget_mib\":2048}}"
 }
 
-priv fn md_text() -> str {
-    config_text("md", "{\"kind\":\"nve\",\"dt\":0.002,\"steps\":100}", "{\"kind\":\"verlet\",\"skin\":0.3}")
+priv fn md_text() -> str fails { core.errors.SimError } {
+    config_text("md", "{\"kind\":\"nve\",\"dt\":0.002,\"steps\":100}", "{\"kind\":\"verlet\",\"skin\":0.3}")?
 }
 
-priv fn mc_text() -> str {
+priv fn mc_text() -> str fails { core.errors.SimError } {
     config_text("mc", "{\"kind\":\"mc_nvt\",\"temperature\":1.2,\"moves\":100,\"initial_step\":0.1,\"tune_moves\":false}",
-                "{\"kind\":\"direct\"}")
+                "{\"kind\":\"direct\"}")?
 }
 
 // The exit code and stdout of one command.
@@ -70,11 +65,11 @@ test "validate_and_estimate" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
-        let good = put(t.path(), "md.json", md_text())?
+        let good = put(t.path(), "md.json", md_text()?)?
         assert cli(["validate", "--config", good.clone()]).1 == "ok\n"
         let estimate = cli(["estimate", "--config", good.clone()])
         assert estimate.0 == 0 && estimate.1.starts_with("{\"atoms\":108,\"frames\":11,")
-        let bad = put(t.path(), "bad.json", md_text().replace("\"threads\":1", "\"threads\":4"))?
+        let bad = put(t.path(), "bad.json", md_text()?.replace("\"threads\":1", "\"threads\":4"))?
         let refused = cli(["validate", "--config", bad.clone()])
         assert refused.0 == 1
         assert refused.1 == "{\"code\":\"unsupported_model\",\"at\":\"threads\"}\n"
@@ -107,7 +102,7 @@ test "run_inspect_and_resume" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
-        let config = put(t.path(), "md.json", md_text())?
+        let config = put(t.path(), "md.json", md_text()?)?
         let first = std.path.join(t.path(), "first")
         let stopped = cli(["run", "--config", config.clone(), "--out", first.clone(), "--stop-after", "40"])
         assert stopped.0 == 0 && stopped.1.starts_with("{\"outcome\":\"cancelled\"")
@@ -123,7 +118,7 @@ test "inspect_rejects_tampered" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
-        let config = put(t.path(), "md.json", md_text())?
+        let config = put(t.path(), "md.json", md_text()?)?
         let out = std.path.join(t.path(), "out")
         assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
         std.sys.write_text(std.path.join(out, "thermo.bsar"), "x")?
@@ -150,7 +145,7 @@ test "analyze_defaults" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
-        let config = put(t.path(), "md.json", md_text())?
+        let config = put(t.path(), "md.json", md_text()?)?
         let out = std.path.join(t.path(), "out")
         assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
         let results = std.path.join(t.path(), "analysis")
@@ -170,8 +165,8 @@ test "analyze_rejects_other_config" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
-        let config = put(t.path(), "md.json", md_text())?
-        let other = put(t.path(), "mc.json", mc_text())?
+        let config = put(t.path(), "md.json", md_text()?)?
+        let other = put(t.path(), "mc.json", mc_text()?)?
         let out = std.path.join(t.path(), "out")
         assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
         let done = cli(["analyze", "--run", out.clone(), "--config", other.clone(), "--observables", "rdf", "--out", std.path.join(t.path(), "a")])
@@ -311,14 +306,14 @@ test "resume_and_inspect_refuse_what_is_not_there" {
     provide { std.sys.Host } {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
-        let config = put(t.path(), "md.json", md_text())?
+        let config = put(t.path(), "md.json", md_text()?)?
         let other = cli(["resume", "--checkpoint", std.path.join(t.path(), "state.bin"), "--config", config.clone(), "--out", "o"])
         assert other.0 == 1 && other.1.starts_with("{\"code\":\"incompatible_checkpoint\"")
         let missing = cli(["resume", "--checkpoint", std.path.join(t.path(), "checkpoint.bin"), "--config", config.clone(), "--out", "o"])
         assert missing.0 == 1 && missing.1.starts_with("{\"code\":\"io_error\"")
         let nowhere = cli(["inspect", "--run", std.path.join(t.path(), "none")])
         assert nowhere.0 == 1 && nowhere.1.starts_with("{\"code\":\"io_error\"")
-        let big = put(t.path(), "big.json", md_text().replace("\"steps\":100", "\"steps\":1000000000000"))?
+        let big = put(t.path(), "big.json", md_text()?.replace("\"steps\":100", "\"steps\":1000000000000"))?
         let refused = cli(["estimate", "--config", big])
         assert refused.0 == 1 && refused.1.starts_with("{\"code\":\"budget_exceeded\"")
         let many = cli(["benchmark", "--suite", "neighbor-scaling", "--atoms", "100000000", "--repeats", "1"])
@@ -331,7 +326,7 @@ test "analyze_refuses_an_unknown_observable_and_a_run_without_frames" {
         let t = std.r#test.TempDir.with_prefix("cli")?
         defer t.close() ?? ()
         let text = config_text("relax", "{\"kind\":\"relax\",\"force_tol\":1.0,\"energy_tol\":1e-9,\"max_steps\":5}",
-                               "{\"kind\":\"direct\"}")
+                               "{\"kind\":\"direct\"}")?
         let config = put(t.path(), "relax.json", text)?
         let out = std.path.join(t.path(), "out")
         assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
@@ -374,5 +369,16 @@ test "verify_judges_damaged_references_as_failed_or_not_run" {
         std.sys.write_text(std.path.join(nist, "cuboid.json"), "{}")?
         let bad = cli(["verify", "--suite", "lj-nist", "--fixtures", t.path()])
         assert bad.0 == 1 && bad.1.contains("\"at\":\"cuboid\"")
+    }
+}
+
+test "resume_takes_a_bare_checkpoint_name" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text()?)?
+        // No such file in the working folder: the name passes and the read is what fails.
+        let bare = cli(["resume", "--checkpoint", "checkpoint.bin", "--config", config.clone(), "--out", "o"])
+        assert bare.0 == 1 && bare.1.starts_with("{\"code\":\"io_error\"")
     }
 }

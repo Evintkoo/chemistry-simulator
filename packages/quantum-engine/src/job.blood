@@ -48,12 +48,9 @@ pub fn Ctx.phase(mut c: qc.job.Ctx, name: str) needs { std.sys.Fs, std.sys.Stdio
     }
     if c.emit.take() is .Some(x) {
         let e = x
-        let sent = try {
-            e.phase(name, .None)?
-            true
-        } catch { _ => false }
+        let sent: Option<()> = try e.phase(name, .None)
         c.emit = .Some(move e)
-        if !sent { fail core.errors.SimError.Io { at: "emit" } }
+        if sent.is_none() { fail core.errors.SimError.Io { at: "emit" } }
     }
 }
 
@@ -97,24 +94,18 @@ pub fn Ctx.iteration(mut c: qc.job.Ctx, rec: qc.job.IterationRecord) needs { std
         values.insert("delta_p", rec.delta_p)
         values.insert("residual", rec.residual)
         values.insert("diis_size", rec.diis_size.to_f64())
-        let sent = try {
-            e.metrics(rec.iter, .None, values)?
-            true
-        } catch { _ => false }
+        let sent: Option<()> = try e.metrics(rec.iter, .None, values)
         c.emit = .Some(move e)
-        if !sent { fail core.errors.SimError.Io { at: "emit" } }
+        if sent.is_none() { fail core.errors.SimError.Io { at: "emit" } }
     }
 }
 
 pub fn Ctx.warning(mut c: qc.job.Ctx, code: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError } {
     if c.emit.take() is .Some(x) {
         let e = x
-        let sent = try {
-            e.warning(code, code)?
-            true
-        } catch { _ => false }
+        let sent: Option<()> = try e.warning(code, code)
         c.emit = .Some(move e)
-        if !sent { fail core.errors.SimError.Io { at: "emit" } }
+        if sent.is_none() { fail core.errors.SimError.Io { at: "emit" } }
     }
 }
 

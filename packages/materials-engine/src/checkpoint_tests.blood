@@ -35,8 +35,8 @@ fn open(bytes: [u8]) -> Checkpoint fails { core.errors.SimError } {
     decode(bytes, config_hex(), "0.1.0", "macos-arm64")?
 }
 
-fn refused(bytes: [u8]) -> bool {
-    try { let _ = open(bytes)?; false } catch { core.errors.SimError.IncompatibleCheckpoint { .. } => true, _ => false }
+fn refused(bytes: [u8]) -> bool fails { core.errors.SimError } {
+    try { let _ = open(bytes)?; false } catch { core.errors.SimError.IncompatibleCheckpoint { .. } => true, _ => ? }
 }
 
 fn bits(xs: [f64]) -> Vec<u64> {
@@ -108,58 +108,58 @@ test "flipped_byte" {
     let bytes = encode(sample())
     let flipped: Vec<u8> = []
     for i in 0..bytes.len() { flipped.push(if i == 100 { bytes[i] ^ 1 } else { bytes[i] }) }
-    assert refused(flipped)
+    assert refused(flipped)?
 }
 
 test "truncated" {
     let bytes = encode(sample())
-    assert refused(bytes[0..bytes.len() - 1])
-    assert refused(bytes[0..10])
+    assert refused(bytes[0..bytes.len() - 1])?
+    assert refused(bytes[0..10])?
 }
 
 test "bad_fields" {
     // magic(4) version(2) reserved(2) digest(32) len+"0.1.0"(7) len+"macos-arm64"(13) action(1) step(8) rng(8) N(8)
     let unedited = edited(0, 66)
     assert open(unedited)?.n == 2
-    assert refused(edited(0, 88))       // magic
-    assert refused(edited(4, 1))        // format version
-    assert refused(edited(6, 1))        // reserved
-    assert refused(edited(60, 2))       // action
-    assert refused(edited(41, 255))     // string length past the end
-    assert refused(edited(84, 255))     // huge N
+    assert refused(edited(0, 88))?       // magic
+    assert refused(edited(4, 1))?        // format version
+    assert refused(edited(6, 1))?        // reserved
+    assert refused(edited(60, 2))?       // action
+    assert refused(edited(41, 255))?     // string length past the end
+    assert refused(edited(84, 255))?     // huge N
     let bytes = encode(sample())
-    assert refused(rehash(bytes[0..bytes.len() - 40]))  // cut before the trailer, rehashed
+    assert refused(rehash(bytes[0..bytes.len() - 40]))?  // cut before the trailer, rehashed
     let found = try { let _ = decode(bytes, other_hex(), "0.1.0", "macos-arm64")?; "" } catch {
-        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => ? }
     assert found == "config_sha256"
     let version = try { let _ = decode(bytes, config_hex(), "0.2.0", "macos-arm64")?; "" } catch {
-        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => ? }
     assert version == "engine_version"
     let wrong_target = try { let _ = decode(bytes, config_hex(), "0.1.0", "linux-amd64")?; "" } catch {
-        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => ? }
     assert wrong_target == "target"
 }
 
 test "a_checkpoint_cut_anywhere_is_refused_even_with_a_matching_digest" {
     let bytes = encode(sample())
     for k in 0..bytes.len() - 32 {
-        assert refused(rehash(bytes[0..k]))
+        assert refused(rehash(bytes[0..k]))?
     }
-    assert refused(bytes[0..31])
+    assert refused(bytes[0..31])?
     let short = try { let _ = decode(bytes, "ab", "0.1.0", "macos-arm64")?; "" } catch {
-        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => "other" }
+        core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(), _ => ? }
     assert short == "config_sha256"
 }
 
 test "each_magic_byte_the_version_text_and_the_drift_flag_are_checked" {
     for at in 0u64..4u64 {
-        assert refused(edited(at, 88))
+        assert refused(edited(at, 88))?
     }
-    assert refused(edited(42, 88))      // one character of the engine version
-    assert refused(edited(49, 88))      // one character of the target
+    assert refused(edited(42, 88))?      // one character of the engine version
+    assert refused(edited(49, 88))?      // one character of the target
     let bytes = encode(sample())
     // warned(1) rebuilds(8) warn_step(8) warn_dev(8) recompute(8), then the digest
-    assert refused(edited(bytes.len() - 32 - 33, 2))
+    assert refused(edited(bytes.len() - 32 - 33, 2))?
 }
 
 /// `bytes` with the digest at its end recomputed.
@@ -170,32 +170,32 @@ fn redigested(move bytes: Vec<u8>) -> Vec<u8> {
     bytes
 }
 
-fn refused_at(bytes: [u8], config: str, version: str, target: str) -> str {
+fn refused_at(bytes: [u8], config: str, version: str, target: str) -> str fails { core.errors.SimError } {
     try {
         let _ = decode(bytes, config, version, target)?
         ""
     } catch {
         core.errors.SimError.IncompatibleCheckpoint { at } => at.clone(),
-        _ => "other",
+        _ => ?,
     }
 }
 
 test "a_longer_name_a_bad_digest_text_or_an_atom_count_that_does_not_fit_is_refused" {
     let good = encode(sample())
-    assert refused_at(good, config_hex(), "0.1.0", "macos-arm64") == ""
-    assert refused_at(good, config_hex(), "0.1.0x", "macos-arm64") == "engine_version"
-    assert refused_at(good, config_hex(), "0.1.0", "macos-arm6") == "target"
+    assert refused_at(good, config_hex(), "0.1.0", "macos-arm64")? == ""
+    assert refused_at(good, config_hex(), "0.1.0x", "macos-arm64")? == "engine_version"
+    assert refused_at(good, config_hex(), "0.1.0", "macos-arm6")? == "target"
     // Text that is not hex gives no digest of the right bytes.
-    assert refused_at(good, "zz".repeat(32), "0.1.0", "macos-arm64") == "config_sha256"
+    assert refused_at(good, "zz".repeat(32), "0.1.0", "macos-arm64")? == "config_sha256"
     // The atom count is the last eight bytes before the positions.
     let n_at = good.len() - 32 - 105 - 2 * 108 - 8
     for n in [1u8, 3u8, 200u8] {
         let changed = good.clone()
         changed[n_at] = n
-        assert refused_at(redigested(changed), config_hex(), "0.1.0", "macos-arm64") == "atoms"
+        assert refused_at(redigested(changed), config_hex(), "0.1.0", "macos-arm64")? == "atoms"
     }
     // A body too short for the fixed part that follows the count.
     let short = good[0..n_at + 8 + 4].to_vec()
     for _ in 0..32 { short.push(0u8) }
-    assert refused_at(redigested(short), config_hex(), "0.1.0", "macos-arm64") == "atoms"
+    assert refused_at(redigested(short), config_hex(), "0.1.0", "macos-arm64")? == "atoms"
 }

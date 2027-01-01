@@ -123,7 +123,7 @@ test "msd_from_md_run" {
         let digest = write_run(std.path.join(t.path(), "inputs/run"), s, unwrapped, 40, 0.002)?
         let req = one_input(msd_of(s, digest, 20), t.path(), "walk", digest)
         let result = go(req)?
-        let m = manifest_of(req.out_dir, result)?
+        let _ = manifest_of(req.out_dir, result)?
         let msd = read_array(req.out_dir, "msd")?
         assert msd.0.len() == 2 && msd.0[0] == 21 && msd.0[1] == 2
         assert msd.1[2] == 40.0 * 0.002

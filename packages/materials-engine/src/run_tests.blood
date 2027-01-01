@@ -835,7 +835,7 @@ test "speeds_are_stored_for_every_trajectory_frame" {
         let t = std.r#test.TempDir.with_prefix("run")?
         defer t.close() ?? ()
         let req = request(small_md_config(3, 100, 0.002)?, t.path(), "out")
-        let m = manifest_of(req.out_dir, go(req)?)?
+        let _ = manifest_of(req.out_dir, go(req)?)?
         let speeds = read_speeds(req.out_dir)?
         assert speeds.0.len() == 2 && speeds.0[0] == 2 && speeds.0[1] == 108
         // The last frame is the last step, whose velocities are stored in full.
@@ -881,5 +881,20 @@ test "a_run_without_speeds_is_resumed_without_them" {
         assert done.outcome == core.protocol.Outcome.Succeeded
         assert !exists(req.out_dir, "speeds.bsar")?
         assert read_array(req.out_dir, "positions")?.0[0] == 4
+    }
+}
+
+test "drift_is_warned_on_the_protocol_too" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(small_md_config(3, 300, 0.02)?, t.path(), "out")
+        provide { std.sys.Stdio.Capture } {
+            let never = core.cancel.Poll.never()
+            let events: Option<core.protocol.Emitter> = .Some(core.protocol.Emitter.new("j", "a"))
+            let result = run(req, mut never, mut events)?
+            assert result.outcome == core.protocol.Outcome.Succeeded
+            assert std.sys.Stdio.Capture.stdout_text()?.contains("\"code\":\"nve_drift\"")
+        }
     }
 }

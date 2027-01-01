@@ -21,7 +21,7 @@ priv fn push_columns(mut out: str, key: str, columns: [str]) {
 /// The manifest's `summary` object; an empty column list leaves its key out.
 pub fn summary_json(scalars: [Scalar], thermo_columns: [str], trace_columns: [str]) -> str
     fails { core.errors.SimError } {
-    let out = "{".clone()
+    let out = "{"
     for i in 0..scalars.len() {
         if !scalars[i].value.is_finite() {
             fail core.errors.SimError.NonFinite { at: "summary", step: 0 }

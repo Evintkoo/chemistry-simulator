@@ -72,7 +72,7 @@ priv fn option(o: Map<str, str>, key: str) -> str { o.lookup(key) ?? "" }
 priv fn elements(list: str) -> Option<Vec<u64>> {
     let out: Vec<u64> = []
     for part in list.split(",") {
-        let z = try { std.num.parse_u64(part)? } catch { _ => { return .None } }
+        let z = std.num.parse_u64(part) ?? return .None
         out.push(z)
     }
     .Some(out)
@@ -316,7 +316,7 @@ pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.
         }
         "benchmark" => {
             let .Some(o) = options(args, ["--config", "--repeats"]) else { return usage() }
-            let repeats = try { std.num.parse_u64(option(o, "--repeats"))? } catch { _ => 0u64 }
+            let repeats = std.num.parse_u64(option(o, "--repeats")) ?? 0u64
             if repeats == 0 { return usage() }
             benchmark(option(o, "--config"), repeats)
         }

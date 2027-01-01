@@ -281,11 +281,11 @@ test "check_counts" {
         std.sys.write_text(dir.join("cancel")?, "")?
         let stopped: u64 = 0
         let a = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
-        try { let _ = build(t, Provider.Dense, 0.0, mut a)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => {} }
+        try { let _ = build(t, Provider.Dense, 0.0, mut a)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => ? }
         let b = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
-        try { jk(dense, t, p, mut j, mut k, mut b)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => {} }
+        try { jk(dense, t, p, mut j, mut k, mut b)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => ? }
         let c = qc.job.Ctx.new(core.cancel.Poll.new(dir.path(), 0), .None)
-        try { jk(direct, t, p, mut j, mut k, mut c)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => {} }
+        try { jk(direct, t, p, mut j, mut k, mut c)? } catch { qc.job.Cancelled { .. } => { stopped = stopped + 1 }, _ => ? }
         assert stopped == 3
     }
 }

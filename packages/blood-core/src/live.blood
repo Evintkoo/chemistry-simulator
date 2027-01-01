@@ -249,11 +249,8 @@ pub fn Writer.write(mut w: Writer, f: Frame) needs { std.sys.Fs } {
         w.due_ns = next_due(std.perf.now_ns(), w.due_ns, w.interval_ns)
         let bytes = encode(f, w.seq + 1)
         if bytes.len() > MAX_FRAME_BYTES { return }
-        try {
-            replace(dir, bytes)?
-            w.seq = w.seq + 1
-        } catch {
-            std.sys.IoError { .. } => {},
-        }
+        // A frame that cannot be written keeps its number for the next one.
+        let sent: Option<()> = try replace(dir, bytes)
+        if sent.is_some() { w.seq = w.seq + 1 }
     }
 }

@@ -6,7 +6,7 @@ priv struct Spoken { code: u8, out: str, err: str }
 priv fn speak(in_dir: str, out_dir: str, requests: str) -> Spoken needs { std.sys.Fs, std.sys.Clock } fails { std.Malformed } {
     provide { std.sys.Stdio.Capture } {
         std.sys.Stdio.Capture.feed_text(requests)
-        let code = worker(in_dir, out_dir)
+        let code = worker_live(in_dir, out_dir, .None)
         Spoken { code, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
     }
 }

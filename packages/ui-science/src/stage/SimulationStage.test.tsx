@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 import { cleanup, renderThemed } from "../../../ui/src/testdata/render.tsx";
 import { SimulationStage } from "./SimulationStage.tsx";
 import { densityData, liquidData, waterData } from "./testdata/data.ts";
@@ -167,3 +167,133 @@ it("shows surfaces that came with the system, and offers 3D again after a loss",
   await userEvent.click(button(view.container, "Retry 3D"));
   await expect.poll(() => view.container.textContent).not.toContain("Showing a flat view");
 });
+
+const pointer = (target: Element, type: string, x: number, y: number, more: PointerEventInit = {}) =>
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y, button: 0, buttons: 1, ...more }));
+
+it("turns, moves, zooms and picks with the pointer, the wheel and every key", async () => {
+  const capture = { current: null as (() => Promise<Blob>) | null };
+  const picked: (readonly number[])[] = [];
+  const { container } = renderThemed(sized(
+    <SimulationStage label="Test system" data={liquidData(0)} captureRef={capture} onSelect={(ids) => picked.push(ids)} height={480} still />));
+  await expect.poll(() => capture.current, { timeout: 30_000 }).not.toBeNull();
+  const canvas = container.querySelector("canvas")!;
+  const bytes = async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join();
+  const box = canvas.getBoundingClientRect();
+  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const changes = async (act: () => unknown) => {
+    const before = await bytes();
+    await act();
+    await expect.poll(bytes, { timeout: 30_000 }).not.toBe(before);
+  };
+  const drag = (more: PointerEventInit) => () => {
+    pointer(canvas, "pointerdown", x, y, more);
+    pointer(canvas, "pointermove", x + 60, y + 30, more);
+    pointer(canvas, "pointerup", x + 60, y + 30, more);
+  };
+  await changes(drag({}));
+  await changes(drag({ shiftKey: true }));
+  await changes(() => canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 400, bubbles: true, cancelable: true })));
+  // Two real fingers, from the browser's own input: a synthetic second pointer cannot be captured.
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = frame ? frame.width / innerWidth : 1;
+  const finger = (id: number, at: number) => ({ id, x: (frame?.left ?? 0) + at * scale, y: (frame?.top ?? 0) + y * scale });
+  const touch = (type: string, touchPoints: object[]) =>
+    (cdp() as unknown as { send(method: string, params: object): Promise<unknown> }).send("Input.dispatchTouchEvent", { type, touchPoints });
+  await changes(async () => {
+    await touch("touchStart", [finger(1, x - 40), finger(2, x + 40)]);
+    for (const reach of [80, 120, 160]) await touch("touchMove", [finger(1, x - 40), finger(2, x + reach)]);
+    await touch("touchEnd", []);
+  });
+  // A pointer that never went down changes nothing.
+  pointer(canvas, "pointermove", x, y, { pointerId: 3 });
+  pointer(canvas, "pointerup", x, y, { pointerId: 3 });
+  expect(picked).toEqual([]);
+  // A right button that is let go without moving picks nothing.
+  pointer(canvas, "pointerdown", x, y, { button: 2, buttons: 2 });
+  pointer(canvas, "pointerup", x, y, { button: 2, buttons: 0 });
+  expect(picked).toEqual([]);
+  stage(container).focus();
+  for (const key of ["ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "0"]) await changes(() => userEvent.keyboard(`{${key}}`));
+  await userEvent.keyboard("[[[[");
+  expect(picked).toEqual([[26], [25]]);
+  await userEvent.keyboard("{Control>}]{/Control}q");
+  expect(picked).toHaveLength(2);
+  await userEvent.keyboard("{Escape}");
+  // A tap on the middle of the box picks an atom, a second tap on it lets it go, a tap beside the system clears.
+  const tap = (at: number, across: number) => {
+    pointer(canvas, "pointerdown", at, across);
+    pointer(canvas, "pointerup", at, across);
+  };
+  tap(x, y);
+  await expect.poll(() => readout(container)).toContain("Atom");
+  tap(x, y);
+  expect(picked.at(-1)).toEqual([]);
+  tap(box.left + 3, box.top + 3);
+  expect(picked.at(-1)).toEqual([]);
+  await changes(() => userEvent.click(button(container, "Reset view")).then(() => canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, cancelable: true }))));
+  await userEvent.click(button(container, "Full screen"));
+  await expect.poll(() => document.fullscreenElement === stage(container)).toBe(true);
+  stage(container).focus();
+  await userEvent.keyboard("f");
+  await expect.poll(() => document.fullscreenElement).toBeNull();
+}, 120_000);
+
+it("keeps the chosen view options, and the quality for the next stage", async () => {
+  localStorage.removeItem("bsim-stage-quality");
+  const capture = { current: null as (() => Promise<Blob>) | null };
+  const first = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} captureRef={capture} height={480} still />));
+  await expect.poll(() => capture.current, { timeout: 30_000 }).not.toBeNull();
+  const bytes = async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join();
+  await userEvent.click(first.container.querySelector<HTMLElement>("summary")!);
+  const select = (label: string) => [...first.container.querySelectorAll("label")].find((l) => l.textContent!.startsWith(label))!;
+  const before = await bytes();
+  await userEvent.selectOptions(select("Atom size").querySelector("select")!, "small");
+  await expect.poll(bytes, { timeout: 30_000 }).not.toBe(before);
+  expect(first.container.textContent).toContain("Atoms drawn small (radius");
+  await userEvent.selectOptions(select("Quality").querySelector("select")!, "fast");
+  for (const name of ["Floor", "Motion trails"]) {
+    const check = select(name).querySelector("input")!;
+    const was = check.checked;
+    await userEvent.click(check);
+    expect(check.checked).toBe(!was);
+  }
+  first.unmount();
+  const second = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} still />));
+  expect([...second.container.querySelectorAll("select")].map((s) => s.value)).toContain("fast");
+  localStorage.removeItem("bsim-stage-quality");
+}, 90_000);
+
+const pair = {
+  kind: "structure" as const, cell: null, unit: "angstrom",
+  atoms: [1, 2, 3].map((id) => ({ id, species: "C", colorIndex: 6, radius: 0.7, position: [id * 1.4, id === 2 ? 1 : 0, 0] as [number, number, number] })),
+};
+
+it("describes what is picked, by its label and as a distance or an angle", async () => {
+  const view = renderThemed(sized(<SimulationStage label="Chain" data={pair} selectedIds={[2]} flat height={480} />));
+  await expect.poll(() => readout(view.container)).toBe("Atom 2 · C · at 2.80, 1.00, 0.00 angstrom");
+  view.rerender(sized(<SimulationStage label="Chain" data={pair} selectedIds={[1, 2, 3]} flat height={480} />));
+  await expect.poll(() => readout(view.container)).toMatch(/^Angle \d+\.\d°$/);
+  view.rerender(sized(<SimulationStage label="Chain" data={pair} selectedIds={[1, 2, 3, 1]} flat height={480} />));
+  await expect.poll(() => readout(view.container)).toBe("");
+  view.rerender(sized(<SimulationStage label="Chain" data={{ ...pair, atoms: [] }} flat height={480} />));
+  stage(view.container).focus();
+});
+
+it("picks only the atom tapped when its owner keeps the selection", async () => {
+  const picked: (readonly number[])[] = [];
+  const view = renderThemed(sized(<SimulationStage label="Chain" data={pair} pickOne selectedIds={[1]} onSelect={(ids) => picked.push(ids)} flat height={480} />));
+  stage(view.container).focus();
+  await userEvent.keyboard("]");
+  expect(picked).toEqual([[2]]);
+  const canvas = view.container.querySelector("canvas")!;
+  const box = canvas.getBoundingClientRect();
+  for (let x = box.left + 20; x < box.right - 20 && picked.length < 3; x += 8) {
+    for (let y = box.top + 20; y < box.bottom - 60 && picked.length < 3; y += 8) {
+      pointer(canvas, "pointerdown", x, y);
+      pointer(canvas, "pointerup", x, y);
+      if (picked.at(-1)!.length === 0) picked.pop();
+    }
+  }
+  expect(picked.slice(1).every((ids) => ids.length === 1)).toBe(true);
+}, 60_000);

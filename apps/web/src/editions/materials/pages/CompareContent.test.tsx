@@ -69,3 +69,30 @@ it("says when an analysis named in the URL has no result", async () => {
   });
   await expect.element(page.getByText("An RDF analysis has no result.", { exact: false }), { timeout: 30_000 }).toBeVisible();
 }, 60_000);
+
+const problem = { status: 422, json: { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] } };
+
+it("compares runs that stored no rows and no manifest, while the capabilities are unknown", async () => {
+  const bare = { ...runList, artifacts: [], manifest: null };
+  const routed = inRouter(<CompareContent comparison={comparison} names={[]} />);
+  await renderApp(routed.element, { ...runs, "GET /api/v1/capabilities": [problem],
+    [`GET /api/v1/attempts/${A}/artifacts`]: [{ status: 200, json: bare }], [`GET /api/v1/attempts/${B}/artifacts`]: [{ status: 200, json: bare }] });
+  await expect.element(page.getByRole("button", { name: "Compute RDF for all runs" }), { timeout: 30_000 }).toHaveAttribute("aria-disabled", "true");
+}, 60_000);
+
+it.each([
+  ["the job is refused", { [`POST /api/v1/projects/${P}/jobs`]: [problem] }],
+  ["the analysis cannot be watched", {
+    [`POST /api/v1/projects/${P}/jobs`]: [{ status: 202, json: { ...jobResponse, attempt: { ...jobResponse.attempt, id: "unwatched" } } }],
+    "GET /api/v1/attempts/unwatched": [problem],
+  }],
+])("shows why an RDF was not computed when %s", async (_, over) => {
+  const routed = inRouter(<CompareContent comparison={comparison} names={["A", "B"]} />);
+  const app = await renderApp(routed.element, {
+    ...runs, [`GET /api/v1/projects/${P}`]: [{ status: 200, json: project }],
+    [`POST /api/v1/projects/${P}/recipes`]: [{ status: 201, json: recipeRevision }], ...over,
+  });
+  await page.getByRole("button", { name: "Compute RDF for all runs" }).click({ timeout: 30_000 });
+  await expect.poll(() => app.container.textContent, { timeout: 30_000 }).toContain("unsupported");
+  expect(routed.history.location.search).toBe("");
+}, 90_000);

@@ -101,7 +101,6 @@ function Editor({ projectId, loaded, navigate }: Props) {
     : gate.enabled ? null : gate.reason;
 
   const estimate = checked?.ok ? estimateResources(checked.value) : null;
-  const budget = input ? (input.parameters.execution as { memory_budget_mib: number }).memory_budget_mib : undefined;
 
   const actions = designerActions(api, navigate);
 
@@ -136,7 +135,8 @@ function Editor({ projectId, loaded, navigate }: Props) {
           estimate={{
             loading: capabilities.isPending,
             estimate: estimate ? [
-              { label: "Memory", value: estimate.memoryMib, unit: "MiB", ...(budget === undefined ? {} : { limit: budget }) },
+              // An estimate is made from a request that parsed.
+              { label: "Memory", value: estimate.memoryMib, unit: "MiB", limit: (input!.parameters.execution as { memory_budget_mib: number }).memory_budget_mib },
               { label: "Output", value: estimate.outputBytes, unit: "bytes" },
               { label: "Wall limit", value: estimate.wallLimitS, unit: "s" },
             ] : null,
@@ -174,7 +174,7 @@ function Editor({ projectId, loaded, navigate }: Props) {
         </>
       )}
       staleDraft={stale !== null}
-      onApplyDraft={() => { if (stale) change(stale); }}
+      onApplyDraft={() => change(stale!)}
     />
   );
 }

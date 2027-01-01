@@ -55,3 +55,9 @@ it("stops counting a bad field when an undo puts a number back", async () => {
   view.rerender(editor(lattice()));
   await expect.poll(() => invalid.at(-1)).toBe(0);
 });
+
+it("waits while loading", async () => {
+  renderThemed(<PeriodicCellEditor loading structure={null} saveState="saved" canUndo={false} canRedo={false} deleteBlocked={null}
+    onChange={none} onInvalid={none} onDelete={none} onUndo={none} onRedo={none} onSave={none} onReload={none} />);
+  await expect.element(page.getByText("Loading")).toBeVisible();
+});

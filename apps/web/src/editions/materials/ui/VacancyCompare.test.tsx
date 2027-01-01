@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import type { ValidityState } from "@bstudio/contracts";
 import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
-import { VacancyCompare, type VacancyCompareProps } from "./VacancyCompare.tsx";
+import { RelaxResult, VacancyCompare, type VacancyCompareProps } from "./VacancyCompare.tsx";
 
 afterEach(cleanup);
 
@@ -41,4 +41,26 @@ it("shows both crystals side by side first and folds the traces and tables", asy
   await expect.element(page.getByText("Vacancy crystal")).toBeVisible();
   expect(view.container.querySelector(".vacancy-pair")!.children).toHaveLength(2);
   expect([...view.container.querySelectorAll("details")].map((d) => d.open)).toEqual([false, false]);
+});
+
+it("says how an analysis stands when it has no value", () => {
+  const text = (formation: VacancyCompareProps["formation"]) => renderThemed(<VacancyCompare {...props} formation={formation} />).container.textContent;
+  expect(text({ kind: "pending", state: "running" })).toContain("The analysis is running.");
+  expect(text({ kind: "failed", state: "failed" })).toContain("The analysis ended as failed; there is no value.");
+});
+
+it("shows displacements of two accepted relaxations without a reason, and saves them", async () => {
+  const run = (title: string) => ({ title, attemptId: title, validity: "accepted" as const, limitations: [], trace: null, geometry: null, viewport: null });
+  const saved: string[] = [];
+  const view = renderThemed(<VacancyCompare {...props} runs={[run("Pristine"), run("Vacancy")]} onCsv={(id, figure) => saved.push(`${id} ${figure}`)}
+    displacements={[{ id: 1, distance: 1, displacement: 0.2 }]} />);
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  expect(saved).toEqual(["Vacancy displacements"]);
+  expect(view.container.textContent).not.toContain("relaxation is not");
+});
+
+it("shows an unfolded relaxation without a stored geometry", async () => {
+  renderThemed(<RelaxResult run={{ title: "Relaxation", attemptId: "a", validity: "accepted", limitations: [], trace: null, geometry: null, viewport: null }}
+    onCsv={() => {}} onPng={() => {}} />);
+  await expect.element(page.getByText("This run stored no final geometry.")).toBeVisible();
 });

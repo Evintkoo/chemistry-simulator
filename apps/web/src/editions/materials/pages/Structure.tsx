@@ -95,14 +95,14 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
 
   const refuse = (found: readonly Issue[], set: (i: readonly Issue[]) => void) => {
     set(found);
-    api.log.debug("client_input_rejected", { code: found[0]?.code ?? "invalid", route: ROUTE });
+    api.log.debug("client_input_rejected", { code: found[0]!.code, route: ROUTE });
   };
 
   const generate = () => {
     const spec = parseLattice(lattice);
     if (!spec.ok) return refuse(spec.error, setLatticeIssues);
     const built = buildLattice(spec.value);
-    if (!built.ok) return refuse(built.error.issues ?? [], setLatticeIssues);
+    if (!built.ok) return refuse(built.error.issues!, setLatticeIssues);
     setLatticeIssues([]);
     setInvalid(0);
     apply({ type: "edit", next: built.value });
@@ -195,7 +195,8 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
           captureRef={capture}
           onChange={(next) => apply({ type: "edit", next })}
           onInvalid={setInvalid}
-          onDelete={(id) => { if (structure && loaded.base) apply({ type: "edit", next: removeAtom(structure, id, loaded.base.sha256) }); }}
+          // Offered only for an atom of a committed structure (`deleteBlocked`).
+          onDelete={(id) => apply({ type: "edit", next: removeAtom(structure!, id, loaded.base!.sha256) })}
           onUndo={() => apply({ type: "undo" })}
           onRedo={() => apply({ type: "redo" })}
           onSave={commit}
@@ -229,7 +230,7 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
       onCommit={commit}
       onUseServer={takeServer}
       onKeepMine={sync.keepMine}
-      onApplyDraft={() => { if (stale) apply({ type: "edit", next: stale }); }}
+      onApplyDraft={() => apply({ type: "edit", next: stale! })}
       onDownloadPng={() => void downloadPng()}
     />
   );

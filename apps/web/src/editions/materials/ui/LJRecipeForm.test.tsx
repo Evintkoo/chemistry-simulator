@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import type { LjRaw } from "../model/ljForm.ts";
 import { starterMc, starterNve } from "../model/templates.ts";
 import { LJRecipeForm, type LJRecipeFormProps } from "./LJRecipeForm.tsx";
 
@@ -49,4 +50,19 @@ it("keeps Run live and Validate together, in view beside the stage and in the fl
   // Below the stage it would float over the fields.
   await page.viewport(768, 900);
   expect(getComputedStyle(bar).position).toBe("static");
+});
+
+it("reports every choice and check box it changes", async () => {
+  const changes: LjRaw[] = [];
+  const view = renderThemed(<LJRecipeForm {...props} onChange={(v) => changes.push(v)} />);
+  await page.getByText("Advanced", { exact: true }).click();
+  await userEvent.selectOptions(page.getByLabelText("Cutoff treatment"), "truncate");
+  await userEvent.selectOptions(page.getByLabelText("Neighbor search"), "direct");
+  await page.getByRole("checkbox", { name: "Remove center of mass motion" }).click();
+  await userEvent.selectOptions(view.container.querySelector<HTMLSelectElement>(".ui-capability select, details select")!, "truncate");
+  expect(changes.map((c) => [c.cutoffMode, c.neighbors, c.removeCom]).slice(0, 3))
+    .toEqual([["truncate", "verlet", true], ["force_shift", "direct", true], ["force_shift", "verlet", false]]);
+  view.rerender(<LJRecipeForm {...props} value={starterMc} onChange={(v) => changes.push(v)} />);
+  await page.getByRole("checkbox", { name: "Tune the move size during warmup" }).click();
+  expect(changes.at(-1)!.tuneMoves).toBe(!starterMc.tuneMoves);
 });

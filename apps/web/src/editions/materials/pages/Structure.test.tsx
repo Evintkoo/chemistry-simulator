@@ -198,3 +198,76 @@ it("starts from the saved draft of the shown revision, and reads the project aga
   await expect.poll(() => atoms(app)).toBe(String(lattice().atoms.ids.length));
   await expect.element(page.getByRole("button", { name: "Delete atom" })).toBeDisabled();
 }, 60_000);
+
+const unsupported = { status: 422, json: { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: true, issues: [] } };
+
+it("commits the structure and starts over on the new revision", async () => {
+  const app = await open({ [`POST ${COMMIT}`]: [{ status: 201, json: structureRevision }] });
+  await click("Commit revision");
+  await expect.poll(async () => (await sent(app, "GET", `/api/v1/projects/${P}`)).length, { timeout: 30_000 }).toBeGreaterThan(1);
+}, 60_000);
+
+it("can commit again after the server refused, and shows a refused import", async () => {
+  const app = await open({ [`POST ${COMMIT}`]: [unsupported], [`POST /api/v1/projects/${P}/imports`]: [unsupported] });
+  await click("Commit revision");
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  await click("Commit revision");
+  await expect.poll(async () => (await sent(app, "POST", COMMIT)).length).toBe(2);
+  await userEvent.upload(app.container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["x"], "a.xyz"));
+  await expect.poll(() => app.container.textContent).toContain("unsupported");
+}, 60_000);
+
+it("uses an import once, however often it is pressed in one go", async () => {
+  const app = await open({ [`POST /api/v1/projects/${P}/imports`]: [{ status: 200, json: importPreview }] });
+  await userEvent.upload(app.container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["x"], "a.xyz"));
+  await expect.element(page.getByRole("group", { name: "Import preview" })).toBeVisible();
+  const use = page.getByRole("button", { name: "Use this structure" }).element() as HTMLButtonElement;
+  use.click();
+  use.click();
+  await expect.poll(async () => (await sent(app, "POST", COMMIT)).length).toBe(1);
+  await settle();
+  expect(await sent(app, "POST", COMMIT)).toHaveLength(1);
+}, 60_000);
+
+it("refuses a lattice with too many atoms, and does nothing on an undo with no history", async () => {
+  const app = await open();
+  for (const axis of ["x", "y", "z"]) await userEvent.fill(field(`Replicas ${axis}`), "100");
+  await click("Generate");
+  await expect.poll(() => app.container.textContent).toContain("are allowed");
+  const table = app.container.querySelector<HTMLInputElement>(".ui-geometry input")!;
+  table.focus();
+  await userEvent.keyboard("{Control>}z{/Control}");
+  expect(atoms(app)).toBe(String(lattice().atoms.ids.length));
+  expect(await sent(app, "PUT", DRAFT)).toHaveLength(0);
+}, 60_000);
+
+it("refuses to commit two atoms in one place", async () => {
+  const app = await open();
+  for (const axis of ["y", "z"]) {
+    await userEvent.fill(page.elementLocator(app.container.querySelector<HTMLInputElement>(`.ui-geometry input[id$="2-${axis}"]`)!), "0");
+  }
+  await userEvent.tab();
+  await click("Commit revision");
+  await expect.element(page.getByRole("list", { name: "Problems" })).toBeVisible();
+  expect(await sent(app, "POST", COMMIT)).toHaveLength(0);
+}, 60_000);
+
+it("takes the committed structure when the server's draft holds none", async () => {
+  await edit("0.25", { [`PUT ${DRAFT}`]: [problem(409, "conflict")],
+    [`GET ${DRAFT}`]: [{ status: 200, json: clean }, { status: 200, json: { ...clean, rowVersion: 7 } }] });
+  await save();
+  await click("Use server draft");
+  await expect.element(field("Cell x (σ)")).toHaveValue(String(lattice().cell[0]));
+}, 60_000);
+
+it("has nothing to take, delete or draw in a project without a structure", async () => {
+  await renderApp(<Structure projectId={P} />, routes({
+    [`GET /api/v1/projects/${P}`]: [{ status: 200, json: { ...projectDetail, structures: [] } }],
+    [`PUT ${DRAFT}`]: [problem(409, "conflict")],
+    [`GET ${DRAFT}`]: [{ status: 200, json: clean }, { status: 200, json: { ...clean, rowVersion: 7 } }],
+  }));
+  await click("Generate");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await click("Use server draft");
+  await expect.element(page.getByText("No structure yet. Generate a lattice or import a file.")).toBeVisible();
+}, 60_000);

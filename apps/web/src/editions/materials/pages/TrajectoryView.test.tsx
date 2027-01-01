@@ -119,3 +119,39 @@ it("says so when the run stored no frames", async () => {
   await renderApp(element, { [stored.artifacts]: [{ status: 200, json: { ...stored.list, artifacts: [] } }] });
   await expect.element(page.getByText("This run has no stored frames.")).toBeVisible();
 });
+
+it("reads a stored run that names its species, and says little about its units", async () => {
+  expect(frameArtifacts({ ...stored.list, artifacts: stored.list.artifacts.map((a) => ({ ...a, shape: null })) })).toBeNull();
+  const config = stored.list.config as { structure: object };
+  const bare = { ...stored.list, config: { ...config, structure: { ...config.structure, species: undefined } },
+    manifest: { ...stored.list.manifest, summary: { cell_x: { value: 4, units: "sigma" }, cell_y: { value: 4, units: "sigma" }, cell_z: { value: 4, units: "sigma" } } } };
+  const { element } = inRouter(<div style={{ width: 1000 }}><TrajectoryView run={{ ...stored.run, validity: "partial" }} /></div>);
+  const app = await renderApp(element, { [stored.artifacts]: [{ status: 200, json: bare }], ...stored.frames });
+  await expect.poll(() => app.container.textContent, { timeout: 30_000 }).toContain("Partial: the run did not finish");
+  expect(app.container.querySelector('[data-testid="frame_time"]')).toBeNull();
+}, 60_000);
+
+it("drops the read of a frame that is no longer wanted", async () => {
+  const { element, history } = inRouter(<div style={{ width: 1000 }}><TrajectoryView run={stored.run} /></div>);
+  const app = await renderApp(element, {
+    [stored.artifacts]: [{ status: 200, json: stored.list }], ...stored.frames,
+    // The positions of the first frame come, the next read never answers.
+    [`GET /api/v1/artifacts/${stored.files.positions.id}/data`]: [
+      stored.frames[`GET /api/v1/artifacts/${stored.files.positions.id}/data`]![0]!, { status: 200, hang: true }],
+  });
+  await expect.poll(() => app.container.querySelector('[data-testid="frame_step"]'), { timeout: 30_000 }).not.toBeNull();
+  const slider = page.getByRole("slider").element() as HTMLElement;
+  slider.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.poll(() => app.container.textContent).toContain("Loading frame");
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.poll(() => history.location.search).toContain("frame=2");
+}, 60_000);
+
+it("reads a failed artifact list again", async () => {
+  const problem = { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] };
+  const { element } = inRouter(<TrajectoryView run={stored.run} />);
+  const app = await renderApp(element, { [stored.artifacts]: [{ status: 422, json: problem }] });
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(async () => (await app.requests()).filter((r) => r.path.endsWith("/artifacts")).length).toBeGreaterThan(1);
+});

@@ -102,7 +102,7 @@ export function PeriodicCellEditor(p: PeriodicCellEditorProps) {
         ))}
       </fieldset>
       <Button variant="danger" disabled={blocked !== null} {...(blocked === null ? {} : { disabledReason: blocked })}
-        onPress={() => { if (only !== null) { setSelected([]); p.onDelete(only); } }}>
+        onPress={() => { setSelected([]); p.onDelete(only!); }}>
         Delete atom
       </Button>
       <StructureEditor

@@ -11,6 +11,7 @@ import { toRecipeInput } from "../model/ljForm.ts";
 import { lattice } from "../ui/testdata/lattice.ts";
 import { inRouter } from "./testdata/router.tsx";
 import { starterNve } from "../model/templates.ts";
+import { DesignerPanels, type DesignerPanelProps } from "../feature.ts";
 import { Designer, designerActions, DesignerPage } from "./Designer.tsx";
 
 afterEach(cleanupApp);
@@ -174,4 +175,47 @@ it("takes the server's settings in a conflict", async () => {
   await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "7");
   await click("Use server draft");
   await expect.element(page.getByRole("textbox", { name: "Seed" })).toHaveValue("41");
+}, 90_000);
+
+it("does not send settings that do not parse, and sends a run only once", async () => {
+  const app = await designer({
+    [`POST /api/v1/projects/${P}/recipes`]: [{ status: 201, json: recipeRevision }],
+    [`POST /api/v1/projects/${P}/jobs`]: [{ status: 202, json: jobResponse }],
+  });
+  await page.getByText("Advanced", { exact: true }).click({ timeout: 30_000 });
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "x");
+  await click("Validate");
+  expect(await sent(app, "POST", `/api/v1/projects/${P}/recipes/validate`)).toHaveLength(0);
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "3");
+  const run = page.getByRole("button", { name: "Run live" });
+  await expect.element(run).not.toHaveAttribute("aria-disabled", "true");
+  (run.element() as HTMLButtonElement).click();
+  (run.element() as HTMLButtonElement).click();
+  await expect.poll(() => app.history.location.pathname, { timeout: 30_000 }).toBe(`/materials/runs/${jobResponse.attempt.id}`);
+  expect(await sent(app, "POST", `/api/v1/projects/${P}/jobs`)).toHaveLength(1);
+}, 90_000);
+
+it("starts from the plain settings when the server's draft holds none", async () => {
+  await designer({ [`PUT ${DRAFT}`]: [problem(409, "conflict")],
+    [`GET ${DRAFT}`]: [{ status: 200, json: clean }, { status: 200, json: { ...clean, rowVersion: 7 } }] });
+  await page.getByText("Advanced", { exact: true }).click({ timeout: 30_000 });
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "7");
+  await click("Use server draft");
+  await expect.element(page.getByRole("textbox", { name: "Seed" })).toHaveValue(starterNve.seed);
+}, 90_000);
+
+it("hands the study panels the settings, parsed or not", async () => {
+  const seen: { ok: boolean; seed: number }[] = [];
+  const Panel = (p: DesignerPanelProps) => { seen.push({ ok: p.parameters.ok, seed: p.seed }); return <p>panel</p>; };
+  const routed = inRouter(<DesignerPanels.Provider value={[Panel]}><DesignerPage projectId={P} navigate={() => {}} /></DesignerPanels.Provider>);
+  await renderApp(routed.element, {
+    [`GET /api/v1/projects/${P}`]: [{ status: 200, json: { ...projectDetail, structures: [] } }],
+    [`GET ${DRAFT}`]: [{ status: 200, json: clean }],
+    [`PUT ${DRAFT}`]: [{ status: 200, json: { ...clean, rowVersion: 4 } }],
+  });
+  await page.getByText("Advanced", { exact: true }).click({ timeout: 30_000 });
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "x");
+  await expect.poll(() => seen.at(-1)).toEqual({ ok: false, seed: 0 });
+  await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "5");
+  await expect.poll(() => seen.at(-1)).toEqual({ ok: true, seed: 5 });
 }, 90_000);

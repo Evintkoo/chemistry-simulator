@@ -40,7 +40,7 @@ export function frameFlow(a: FrameArtifacts, index: number): Flow<Frame> {
     if (failed && !failed.ok) return { error: failed.error };
     const next = wanted[replies.length];
     if (next) return { effect: { call: "rows", args: [next, index, 1] } };
-    const [positions, images, steps] = replies.map((r) => (r.ok ? r.value : null)) as [Float64Array, Int32Array, Uint32Array];
+    const [positions, images, steps] = replies.map((r) => (r as { value: unknown }).value) as [Float64Array, Int32Array, Uint32Array];
     return { done: { positions, images, step: steps[0]! } };
   };
 }

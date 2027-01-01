@@ -25,3 +25,14 @@ it("offers both ways out of a conflict and shows the import preview", async () =
   await expect.element(page.getByTestId("preview-count")).toHaveAttribute("data-value", String(importPreview.atomCount));
   expect(seen).toEqual(["server", "mine", "use"]);
 });
+
+it("lists the problems of the structure and offers no import preview before a file", async () => {
+  renderThemed(
+    <MaterialsEditorView
+      editor={null} lattice={null}
+      importing={{ cell: ["", "", ""], preview: null, cellError: null, rejected: null, busy: false, onCell: () => {}, onFile: () => {}, onReject: () => {}, onUse: () => {} }}
+      issues={[{ path: "/cell", code: "invalid_value", message: "the cell is too small" }]} notice={null} conflict={false} staleDraft={false} commitBlocked={null}
+      committing={false} onCommit={() => {}} onUseServer={() => {}} onKeepMine={() => {}} onApplyDraft={() => {}} onDownloadPng={() => {}} />,
+  );
+  await expect.element(page.getByRole("list", { name: "Problems" })).toHaveTextContent("the cell is too small");
+});

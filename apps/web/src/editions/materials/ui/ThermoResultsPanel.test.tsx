@@ -21,3 +21,17 @@ it("shows mean, standard error, tau_int and blocks, and says when the error is m
 it("has no time, momentum or kinetic energy for Monte Carlo", () => {
   expect(panel(mc).textContent).not.toMatch(/time|momentum|kinetic|velocity/i);
 });
+
+it("says which values are no numbers, and saves a chart under its name", async () => {
+  const table = { x: md.x, y: md.y.map((c) => (c.id === "potential" ? { ...c, values: [Number.NaN, -4.5] } : c.id === "total" ? { ...c, values: [-3, null] } : c)) };
+  const saved: string[] = [];
+  const view = renderThemed(<ThermoResultsPanel table={table} summary={summary} validity="accepted" limitations={[]}
+    onExportCsv={(figure) => saved.push(`${figure} csv`)} onExportPng={(figure) => saved.push(`${figure} png`)} />);
+  expect(view.container.textContent).toContain("potential: 1 non-finite values are drawn as gaps");
+  expect(view.container.querySelector('[data-testid="total_last"]')).toBeNull();
+  const presses = (name: string) => [...view.container.querySelectorAll("button")].filter((b) => b.textContent === name);
+  await expect.poll(() => presses("Download PNG").length).toBeGreaterThan(0);
+  presses("Download CSV")[0]!.click();
+  presses("Download PNG")[0]!.click();
+  expect(saved).toEqual(["energy csv", "energy png"]);
+});

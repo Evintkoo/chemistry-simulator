@@ -1,6 +1,6 @@
 import { chromium, expect, test, type Page } from "@playwright/test";
 import { api, submit, settle, unwrap } from "../../integration/helpers/api.ts";
-import { openRun } from "../../integration/helpers/page.ts";
+import { openRun, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { baseUrl } from "../../integration/helpers/stack.ts";
 import { apiRun, chunks, csvRows, downloaded, NVE, openView, RUN_MS, seed, summaryOf, tableRow } from "./runs.ts";
 import { oracle, raw, shown, webglOff } from "./world.ts";
@@ -20,7 +20,7 @@ async function stored(aid: string, frame: number) {
 }
 
 async function frameCsv(page: Page): Promise<number[][]> {
-  const file = await downloaded(page, page.getByRole("button", { name: "Export frame CSV" }));
+  const file = await downloaded(page, view(page).getByRole("button", { name: "Download CSV" }));
   return csvRows(file.bytes.toString());
 }
 
@@ -28,7 +28,7 @@ test("T-M-D04 T-M-S06 T-M-A17 the viewer shows the stored frames", async ({ page
   const s = await seed();
   const aid = await apiRun(s, "md", NVE);
   await openView(page, aid, "Trajectory");
-  await expect(slider(page)).toHaveAttribute("aria-valuetext", /^Frame 1 of 160, /);
+  await expect(slider(page)).toHaveAttribute("aria-valuetext", "Frame 1 of 160");
 
   for (const frame of [0, 79, 159]) {
     await slider(page).fill(String(frame));
@@ -64,7 +64,7 @@ test("T-M-D04 T-M-S06 T-M-A17 the viewer shows the stored frames", async ({ page
   const periodic = await oracle<number>("periodic_distance", JSON.stringify(a), JSON.stringify(b), JSON.stringify(cell));
   await expect.poll(async () => Math.abs((await shown(page.getByTestId("distance"))) / periodic - 1)).toBeLessThanOrEqual(1e-12);
 
-  await page.getByRole("checkbox", { name: "Unwrap positions" }).check();
+  await page.getByRole("checkbox", { name: "Show atoms leaving the box" }).check();
   const unwrapped = last.positions.map((p, i) => p.map((x, axis) => x + last.images[i]![axis]! * cell[axis]!));
   expect(await tableRow(positionsTable(page), wrapped + 1)).toEqual([wrapped + 1, ...unwrapped[wrapped]!]);
   expect(await frameCsv(page)).toEqual(ids.map((id) => [id, ...unwrapped[id - 1]!]));
@@ -77,9 +77,9 @@ test("T-M-D04 T-M-S06 T-M-A17 the viewer shows the stored frames", async ({ page
 
   await test.step("reload keeps the frame and the toggles", async () => {
     await page.reload();
-    await page.getByRole("tab", { name: "Trajectory" }).click();
+    await openAnalysis(page, "Trajectory");
     await expect(slider(page)).toHaveValue("159");
-    await expect(page.getByRole("checkbox", { name: "Unwrap positions" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Show atoms leaving the box" })).toBeChecked();
     await expect(page.getByLabel("Distance mode")).toHaveValue("minimum_image");
   });
 
@@ -89,7 +89,7 @@ test("T-M-D04 T-M-S06 T-M-A17 the viewer shows the stored frames", async ({ page
     try {
       const flat = await browser.newPage({ baseURL: baseUrl });
       await flat.goto(`${baseUrl}/materials/runs/${aid}?view=trajectory&frame=159`);
-      await expect(flat.getByText("3D view is not available in this browser.")).toBeVisible();
+      await expect(view(flat).getByText("3D view is not available in this browser.")).toBeVisible(); // The stage above says the same of itself. await expect(flat.getByText("3D view is not available in this browser.")).toHaveCount(2);
       await expect(step(flat)).toHaveAttribute("data-value", String(last.step));
       expect(await tableRow(positionsTable(flat), 256)).toEqual([256, ...last.positions[255]!]);
     } finally {
@@ -115,7 +115,7 @@ test("T-M-A17 a corrupted positions file is refused and nothing is drawn", async
   await raw.corrupt(aid, "positions.bsar");
   await openRun(page, "materials", aid);
   const refused = page.waitForResponse((r) => /\/api\/v1\/artifacts\/[^/]+\/data/.test(r.url()) && r.status() === 500);
-  await page.getByRole("tab", { name: "Trajectory" }).click();
+  await openAnalysis(page, "Trajectory");
   expect(((await (await refused).json()) as { code: string }).code).toBe("integrity");
   await expect(view(page).getByRole("alert")).toContainText("integrity");
   await expect(view(page).locator("canvas")).toHaveCount(0);

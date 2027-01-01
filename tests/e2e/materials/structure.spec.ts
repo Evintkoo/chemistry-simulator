@@ -115,8 +115,11 @@ async function expectJourney(page: Page): Promise<void> {
     const before = (await revisions(pid)).length;
     await page.locator('input[type="file"]').setInputFiles(fixture("short_count.xyz"));
     await expect(page.getByRole("alert").first()).toContainText(/line \d+/);
+    // A plain XYZ file is asked for its cell before anything else about it is judged.
+    for (const axis of ["x", "y", "z"]) await page.getByLabel(`Import cell ${axis}`).fill("5");
     await page.locator('input[type="file"]').setInputFiles(fixture("two_species.xyz"));
     await expect(page.getByRole("alert").first()).toContainText(/species/);
+    for (const axis of ["x", "y", "z"]) await page.getByLabel(`Import cell ${axis}`).fill("");
     expect(await revisions(pid)).toHaveLength(before);
   });
 
@@ -165,7 +168,8 @@ test("T-M-D01 T-M-S02 structure lab: lattices, vacancy, import and draft", async
 test("T-M-D01 structure lab with WebGL disabled", async () => {
   const browser = await chromium.launch(webglOff);
   try {
-    const page = await browser.newPage();
+    // A context of its own: the journey opens a second tab, which `browser.newPage()` does not allow.
+    const page = await (await browser.newContext({ baseURL: baseUrl })).newPage();
     await expectJourney(page);
     await expect(page.getByText("3D view is not available in this browser.")).toBeVisible();
   } finally {

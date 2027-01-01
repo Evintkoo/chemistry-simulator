@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import type { ReferenceRow } from "@bstudio/contracts";
 import { api, newProject, settle, submit, unwrap } from "../../integration/helpers/api.ts";
-import { openRun } from "../../integration/helpers/page.ts";
+import { openRun, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { baseUrl, engineExec, setReferences } from "../../integration/helpers/stack.ts";
 import { referenceRows } from "./references.ts";
 import { NVE, seed, tableRow } from "./runs.ts";
@@ -51,9 +51,11 @@ async function open(page: Page): Promise<void> {
 async function pageShows(page: Page, rows: ReferenceRow[]): Promise<void> {
   const lines = page.getByRole("table", { name: "Reference checks" }).locator("tbody tr");
   await expect(lines).toHaveCount(rows.length);
-  for (const [i, row] of rows.entries()) {
+  for (const row of rows) {
     const status = { pass: "Passed", fail: "Failed", not_run: "Not run" }[row.status];
-    await expect(lines.nth(i).locator("td")).toHaveText(
+    // The page lists them as the database orders them, so each row is found by what it says.
+    const line = lines.filter({ hasText: row.gate }).filter({ hasText: row.datasetVersion }).filter({ hasText: row.inputSha256 });
+    await expect(line.locator("td")).toHaveText(
       [row.gate, row.datasetVersion, status, row.measured === null ? "—" : String(row.measured), String(row.tolerance), `${row.citation} ${row.inputSha256}`],
     );
   }
@@ -82,7 +84,8 @@ test("T-M-D08 the verification can fail @dev-stack", async () => {
   for (const row of failed) expect(row.measured!).toBeGreaterThan(row.tolerance);
 
   const convention = await verify((dir) => {
-    const path = join(dir, "lammps", "pair2.4_truncate_rc2.5.json");
+    // 256 atoms: pairs lie between the two cutoffs. The two-atom cases have none there, so theirs changes nothing.
+    const path = join(dir, "lammps", "fcc256_truncate_rc2.5.json");
     const fixture = JSON.parse(readFileSync(path, "utf8")) as { convention: { cutoff: number } };
     fixture.convention.cutoff = 3;
     writeFileSync(path, JSON.stringify(fixture));
@@ -146,9 +149,10 @@ test("T-M-D08 the downloaded two-particle example gives the analytic pair", asyn
   expect((await settle(attempt.id, 300_000)).state).toBe("succeeded");
 
   await openRun(page, "materials", attempt.id);
-  const title = await page.getByRole("group", { name: "energy_potential_final", exact: true }).locator(".num").getAttribute("title");
-  expect(Math.abs(Number(title!.split(" ")[0]) + 1)).toBeLessThanOrEqual(1e-10);
-  await page.getByRole("tab", { name: "Relaxation" }).click();
+  const energy = page.getByRole("group", { name: "Final potential energy" }).locator(".ui-stat-value");
+  await expect(energy).toContainText("ε");
+  expect(Math.abs(Number(await energy.getAttribute("title")) + 1)).toBeLessThanOrEqual(1e-10);
+  await openAnalysis(page, "Relaxation");
   const positions = page.getByRole("group", { name: "Relaxation final positions" });
   const [, ...first] = await tableRow(positions, 1);
   const [, ...second] = await tableRow(positions, 2);

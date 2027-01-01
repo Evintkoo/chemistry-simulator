@@ -17,13 +17,13 @@ function lattice(): MaterialsStructure {
   return built.value;
 }
 
-/** `bmat validate` on the run config made of these parts; `text` may carry 1e999, which JSON cannot build. */
+/** `bmat validate` (or `estimate`, which alone checks the memory budget) on the run config made of these parts; `text` may carry 1e999, which JSON cannot build. */
 async function validate(structure: MaterialsStructure, action: "md" | "mc", parameters: Parameters,
-  text: (config: string) => string = (c) => c): Promise<string> {
+  text: (config: string) => string = (c) => c, command: "validate" | "estimate" = "validate"): Promise<string> {
   const file = join(mkdtempSync(join(tmpdir(), "parity-")), "config.json");
   const config = { schema_version: "1.0", edition: "materials", action, units: "lj_reduced", seed: 1, structure, ...parameters };
   writeFileSync(file, text(JSON.stringify(config)));
-  return (await engineExec(["bmat", "validate", "--config", "config.json"], { put: { "config.json": file } })).stdout.trim();
+  return (await engineExec(["bmat", command, "--config", "config.json"], { put: { "config.json": file } })).stdout.trim();
 }
 
 async function project(structure: MaterialsStructure): Promise<{ pid: string; structureId: string }> {
@@ -72,20 +72,20 @@ const CASES: { name: string; field: string; value: string; path: string; code: s
 for (const c of CASES) {
   test(`parity: ${c.name}`, async ({ page }) => {
     const made = await designer(page);
-    await page.getByText("Advanced", { exact: true }).click();
     await page.getByLabel(c.field, { exact: true }).fill(c.value);
     await expect(run(page)).toHaveAttribute("aria-disabled", "true");
     const error = await refused(made, "md", c.parameters);
     const issue = error.issues.find((i) => i.path === c.path);
     expect(issue, JSON.stringify(error.issues)).toBeDefined();
     await expect(problems(page)).toContainText(issue!.message);
-    expect(await validate(lattice(), "md", c.parameters)).toContain(`"${c.code}"`);
+    const command = c.code === "budget_exceeded" ? "estimate" : "validate";
+    expect(await validate(lattice(), "md", c.parameters, undefined, command)).toContain(`"${c.code}"`);
   });
 }
 
 test("parity: a non-finite number", async ({ page, request }) => {
   const made = await designer(page);
-  await page.getByLabel("Sigma", { exact: true }).fill("1e999");
+  await page.getByLabel("Atom width σ", { exact: true }).fill("1e999");
   await expect(run(page)).toHaveAttribute("aria-disabled", "true");
   await expect(problems(page)).toContainText("/model/sigma is not a finite number");
   const marked = { ...NVE, model: { ...MODEL, sigma: 123456789 } };
@@ -118,11 +118,13 @@ test("parity: two species (the form is the structure import)", async ({ page }) 
   two.atoms.species_index[0] = 1;
   const pid = (await newProject("materials")).id;
   await page.goto(`${baseUrl}/materials/projects/${pid}/structure`);
+  for (const axis of ["x", "y", "z"]) await page.getByLabel(`Import cell ${axis}`).fill("5");
   await page.locator('input[type="file"]').setInputFiles(new URL("fixtures/two_species.xyz", import.meta.url).pathname);
   await expect(page.getByRole("alert").first()).toContainText(/species/);
   const reply = await api().createStructure(pid, { source: "inline", structure: two, parentId: null });
   expect(reply.ok ? "" : JSON.stringify(reply.error.issues)).toContain("species");
-  expect(await validate(two, "md", NVE)).toContain('"invalid_shape"');
+  // One species is a limit of the model, not a malformed file: the engine says so.
+  expect(await validate(two, "md", NVE)).toContain('"unsupported_model"');
 });
 
 test("parity: a pair at 0.3 sigma", async ({ page }) => {

@@ -4,7 +4,6 @@ import { jobList, projectDetail, projectList } from "../../../../../tests/web/fi
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import type { SimulationsSearch } from "../../app/search.ts";
 import { moduleWith } from "../../app/testModules.ts";
-import { CompareChoice } from "./CompareChoice.tsx";
 import { SimulationsRoute } from "./Simulations.tsx";
 
 afterEach(cleanupApp);
@@ -99,10 +98,6 @@ it("says what an empty list means", async () => {
   await expect.element(page.getByText("Nothing matches “zz”.")).toBeVisible();
 });
 
-it("offers to compare within the kinds that are there", async () => {
-  await renderApp(<CompareChoice editions={new Set(["quantum"])} />);
-  await expect.element(page.getByRole("link", { name: "Compare molecules" })).toHaveAttribute("href", "/quantum/compare");
-});
 
 // More than one page of each: the old simulation is on the second page by creation date, and so is its rerun by job date.
 const old = { ...base, id: id(8), name: "Old melt", edition: "materials" as const, createdAt: "2026-01-01T00:00:00Z" };

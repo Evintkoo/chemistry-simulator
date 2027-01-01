@@ -1,6 +1,7 @@
 # ADR 08: quantum workflows
 
-Status: proposed. Plan: `docs/superpowers/plans/2026-12-30-08-quantum-workflows.md`.
+Status: accepted as built (`tests/e2e/quantum/scan.spec.ts` uses the values proposed below); recorded on 2027-01-01. The owner has not
+reviewed the change to the plan's rule, and no result of that spec is saved. Plan: `docs/superpowers/plans/2026-12-30-08-quantum-workflows.md`.
 
 ## Q1: which scan point can be stopped by an iteration limit
 
@@ -18,7 +19,7 @@ tolerances as in the H2 starter, nuclei at 0 and d. Iterations per run:
 **The plan's rule has no answer:** no stretched candidate takes strictly more iterations than the other four distances, at damping
 0.5 or 0.9. The count falls as the bond gets longer, so only the most compressed point can be the strictly slowest one.
 
-**Proposed instead, to be confirmed:** damping 0.7 with distances 0.6, 0.74, 0.9, 1.5 and 2.0 angstrom; the limit is the largest count of
+**Used instead:** damping 0.7 with distances 0.6, 0.74, 0.9, 1.5 and 2.0 angstrom; the limit is the largest count of
 the last four (58), so only 0.6 angstrom (59) is stopped. `scan.spec.ts` asserts that this count is strictly largest and fails otherwise.
 
 Consequences: the stopped point is the first of the curve, not one between two neighbours, so the "no value between neighbours" check is

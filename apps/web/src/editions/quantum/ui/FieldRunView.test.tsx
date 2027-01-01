@@ -84,3 +84,13 @@ it("shows the picture before the numbers of the grid, the validity once, and nam
   expect(container.textContent).toContain("Orbital sign");
   expect(container.textContent).toContain("Step between points");
 });
+
+it("gets the two lobes of an orbital and the one mesh of a density from the worker", async () => {
+  const client = createMeshClient(spawnMeshWorker());
+  const log = createClientLog({ level: "info", now: () => 0 });
+  const ask = (kind: "signed" | "isosurface", data: typeof density) =>
+    computeMeshes(client, log, "a", { kind, field: data.values, grid: data.grid, iso: 0.02 }, new AbortController().signal);
+  expect((await ask("signed", orbital)).kind).toBe("lobes");
+  expect((await ask("isosurface", density)).kind).toBe("density");
+  client.dispose();
+}, 60_000);

@@ -44,9 +44,6 @@ Follow [manual-checks.md](manual-checks.md) against the shipped app (`docker com
 - Safari frame time with 10,000 atoms (id `F1`). Write `release/manual/safari.json`.
 - From another computer on the network, the app must not answer (id `N1`). Write `release/manual/second-machine.json`.
 
-Steps whose words no longer match the pages (the start page is Home, a "project" is a "simulation") are read with the
-new word. Note it in `note`.
-
 ## 5. Three testers
 
 Three people who have not seen the app, each on their own laptop, and you as the observer. Follow

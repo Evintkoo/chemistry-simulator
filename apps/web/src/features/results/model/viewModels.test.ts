@@ -53,3 +53,8 @@ it("names the live metrics in words", () => {
   const props = toMonitorProps(frozen({ ...view({}), series }));
   expect(props.lastMetrics.map((m) => m.label)).toEqual(["Total energy", "Potential energy", "Temperature"]);
 });
+
+it("says in the events that updates were missed", () => {
+  const got = toMonitorProps({ ...view({}), series: [{ seq: 1, gap: true }] } as never);
+  expect(got.events).toEqual([{ seq: 1, text: "Updates were missed" }]);
+});

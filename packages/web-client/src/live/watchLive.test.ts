@@ -109,3 +109,40 @@ describe("watchLive, the unusual stream", () => {
     expect(states).toEqual(["connecting"]);
   });
 });
+
+/** A real response whose body this test feeds, one message at a time. */
+const feeding = (chunks: readonly Uint8Array[], before: (at: number) => void = () => {}): typeof fetch => async () => {
+  let at = 0;
+  return new Response(new ReadableStream<Uint8Array>({
+    pull(controller) {
+      before(at);
+      const next = chunks[at++];
+      if (next) controller.enqueue(next.slice());
+      else controller.close();
+    },
+  }, { highWaterMark: 0 }));
+};
+
+describe("watchLive, one message at a time", () => {
+  it("delivers a repeated frame once and stays live over one it cannot read", async () => {
+    const bad = atomsFrame(2).slice();
+    bad[0] = 0;
+    const seen: number[] = [];
+    const states: LiveState[] = [];
+    watch = watchLive("a1", (f) => seen.push(f.header.seq), (s) => states.push(s),
+      { fetchImpl: feeding([message(atomsFrame(1)), message(atomsFrame(1)), message(bad), endMessage()]) });
+    await expect.poll(() => states.at(-1)).toBe("ended");
+    expect(seen).toEqual([1]);
+    expect(states).toEqual(["connecting", "live", "ended"]);
+  });
+
+  it("takes nothing that arrives after it was closed", async () => {
+    const seen: number[] = [];
+    let closed = false;
+    watch = watchLive("a1", (f) => seen.push(f.header.seq), () => {},
+      { fetchImpl: feeding([message(atomsFrame(1))], () => { watch!.close(); closed = true; }) });
+    await expect.poll(() => closed).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(seen).toEqual([]);
+  });
+});

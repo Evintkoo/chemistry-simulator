@@ -24,3 +24,7 @@ describe("controlStep", () => {
     expect(controlStep(paused, { type: "resume" })).toEqual(start);
   });
 });
+
+it("paces an action it does not know as molecular dynamics", () => {
+  expect(startControl("analyze")).toEqual(startControl("md"));
+});

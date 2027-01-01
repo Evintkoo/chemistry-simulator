@@ -32,3 +32,17 @@ it("watches nothing that is not running", async () => {
   await expect.element(page.getByLabelText("live")).toHaveTextContent('[null,{"paused":false,"stepsPerSecond":600},0,null]');
   expect((await app.requests()).filter((r) => r.path === "/api/v1/attempts/a1/live")).toEqual([]);
 });
+
+function Pausing() {
+  const run = useLiveRun(useApi(), "a1", "md", false);
+  return <><button onClick={() => run.send({ type: "pause" })}>Pause</button><output aria-label="live">{JSON.stringify([run.control.paused, run.error?.code ?? null])}</output></>;
+}
+
+it("goes back to the pace in force when the change is refused, and stays quiet about a run that ended", async () => {
+  const problem = (status: number, code: string) => ({ status, json: { type: "about:blank", title: "t", status, code, detail: "d", traceId: "tr", recoverable: false, issues: [] } });
+  await renderApp(<Pausing />, { "PUT /api/v1/attempts/a1/live-control": [problem(503, "unavailable"), problem(409, "conflict")] });
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect.element(page.getByLabelText("live")).toHaveTextContent('[false,"unavailable"]');
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect.element(page.getByLabelText("live")).toHaveTextContent("[true,null]");
+});

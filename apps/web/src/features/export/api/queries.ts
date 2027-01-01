@@ -13,7 +13,7 @@ export function useExport(api: Api, of = "") {
   const made = created?.of === of ? created.response : null;
   const polled = useQuery({
     queryKey: keys.item("all", "export", made?.id ?? "", 0),
-    queryFn: ({ signal }) => unwrap(api.getExport(made?.id ?? "", { signal })),
+    queryFn: ({ signal }) => unwrap(api.getExport(made!.id, { signal })),
     enabled: made !== null,
     refetchInterval: (query) => exportPollMs(query.state.data?.state ?? "queued"),
   });

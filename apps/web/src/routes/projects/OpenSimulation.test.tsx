@@ -42,3 +42,22 @@ it("History keeps the atoms, setups, studies and each run's record reachable", a
   await expect.element(page.getByRole("link", { name: /^Record of the run/ })).toHaveAttribute("href", "/materials/runs/0190f000-0000-7000-8000-0000000000e1?view=provenance");
   expect(router.state.location.pathname).toBe(base);
 });
+
+it("reads every page of runs before choosing the newest", async () => {
+  const module = moduleWith();
+  const router = createAppRouter(new Map([["materials", module]]), createMemoryHistory({ initialEntries: [base] }));
+  await renderApp(<RouterProvider router={router} />, {
+    "GET /api/v1/jobs?cursor=": [{ status: 200, json: { items: [run(3, "2026-12-31T10:00:00Z"), run(4, "2026-12-30T10:00:00Z")], nextCursor: "c2" } }],
+    "GET /api/v1/jobs?cursor=c2": [{ status: 200, json: { items: [run(5, "2026-12-29T10:00:00Z")], nextCursor: null } }],
+  });
+  await expect.poll(() => router.state.location.pathname).toBe("/materials/runs/0190f000-0000-7000-8000-0000000000e3");
+});
+
+it("says why a simulation whose runs cannot be read does not open", async () => {
+  const module = moduleWith();
+  const router = createAppRouter(new Map([["materials", module]]), createMemoryHistory({ initialEntries: [base] }));
+  await renderApp(<RouterProvider router={router} />, {
+    "GET /api/v1/jobs": [{ status: 422, json: { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] } }],
+  });
+  await expect.element(page.getByRole("heading", { level: 1, name: "Simulation" })).toBeVisible();
+});

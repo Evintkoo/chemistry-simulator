@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 import { UnitText } from "@bstudio/ui";
 import type { Api } from "@bstudio/web-client";
 import { artifactListMd, capabilities, preferences } from "../../../../tests/web/fixtures.ts";
-import { useApi, useArtifactClient, useCapabilities, useConnectivity } from "./providers.tsx";
+import { printing, useApi, useArtifactClient, useCapabilities, useConnectivity } from "./providers.tsx";
 import { render } from "../../../../packages/ui/src/testdata/render.tsx";
 import { cleanupApp, renderApp } from "./testdata/app.tsx";
 
@@ -101,4 +101,10 @@ it("counts a heartbeat that gets no answer as a failure", async () => {
 it("refuses to give services outside the app", async () => {
   render(<Caught><Probe /></Caught>);
   await expect.element(page.getByText("AppProviders is missing")).toBeVisible();
+});
+
+it("prints the log in a development build only", () => {
+  expect(Object.keys(printing(true))).toEqual(["print"]);
+  expect(printing(false)).toEqual({});
+  printing(true).print!({ event: "probe" });
 });

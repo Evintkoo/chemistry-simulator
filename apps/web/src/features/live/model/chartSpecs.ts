@@ -23,7 +23,7 @@ const LABELS: Record<string, string> = {
 export function storedSeries(table: SeriesTable, spec: ChartSpec): ChartSeries[] {
   return spec.ids.flatMap((id) => {
     const column = table.y.find((c) => c.id === id);
-    return column ? [{ id, label: LABELS[id] ?? id, values: column.values }] : [];
+    return column ? [{ id, label: LABELS[id]!, values: column.values }] : [];
   });
 }
 

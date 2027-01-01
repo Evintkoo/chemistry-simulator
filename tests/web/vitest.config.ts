@@ -49,7 +49,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "browser",
-          include: [`${WEB}/**/*.test.tsx`, "apps/web/src/**/*.test.tsx"],
+          include: [`${WEB}/**/*.test.tsx`, "apps/web/src/**/*.test.tsx", "apps/web/.storybook/*.test.tsx"],
           browser: browser(),
         },
       },

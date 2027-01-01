@@ -43,13 +43,16 @@ export const useCapabilities = (): UseQueryResult<CapabilitiesResponse, ApiError
 
 type Props = { readonly baseUrl?: string; readonly heartbeatMs?: number; onRefresh(): void; readonly children: ReactNode };
 
+/** A development build also writes the log to the console. */
+export const printing = (dev: boolean) => (dev ? { print: (e: object) => console.debug(e) } : {});
+
 export function AppProviders({ baseUrl = "", heartbeatMs = 5000, onRefresh, children }: Props) {
   const [outdated, setOutdated] = useState(false);
   const [connectivity, setConnectivity] = useState<Connectivity>({ status: "stale", lastConfirmedAt: null });
   const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
   const [services] = useState<Services>(() => {
     const dev = import.meta.env.DEV;
-    const log = createClientLog({ level: logLevel(dev), now: () => Date.now(), ...(dev ? { print: (e: object) => console.debug(e) } : {}) });
+    const log = createClientLog({ level: logLevel(dev), now: () => Date.now(), ...printing(dev) });
     const seen = new Set<string>();
     const api = createApi({
       baseUrl,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { jobList, projectDetail, projectList } from "../../../../../tests/web/fixtures.ts";
+import { jobList, projectDetail, projectDraft, projectList, structureRevision } from "../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp, sent } from "../../app/testdata/app.tsx";
 import type { SimulationsSearch } from "../../app/search.ts";
 import { moduleWith } from "../../app/testModules.ts";
@@ -265,4 +265,21 @@ it("shows fifty at a time", async () => {
   await renderApp(element({ cursor: "2" }, seen), listed(many));
   await click("Previous");
   expect(seen).toEqual([{}, { cursor: "2" }, { cursor: "1" }]);
+});
+
+it("creates a molecule and opens its setup, and says when the names cannot be read", async () => {
+  const seen: unknown[] = [];
+  await renderApp(element({}, seen), {
+    "GET /api/v1/projects": [{ status: 200, json: { items: [], nextCursor: null } }, { status: 200, json: { items: [], nextCursor: null } }, refused],
+    "GET /api/v1/jobs": [{ status: 200, json: { items: [], nextCursor: null } }],
+    "POST /api/v1/projects": [{ status: 201, json: projectDetail }],
+    [`POST /api/v1/projects/${projectDetail.id}/structures`]: [{ status: 201, json: structureRevision }],
+    [`PUT /api/v1/projects/${projectDetail.id}/draft`]: [{ status: 200, json: projectDraft }],
+  });
+  await click("New simulation");
+  await click("Atoms in a box");
+  await expect.poll(() => seen).toEqual([`/materials/projects/${projectDetail.id}/experiments/new`]);
+  await click("New simulation");
+  await click("Atoms in a box");
+  await expect.element(page.getByText("unsupported")).toBeVisible();
 });

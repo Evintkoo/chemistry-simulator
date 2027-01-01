@@ -50,3 +50,13 @@ it("changes the number format, and downloads the log and the chosen runs' diagno
     document.removeEventListener("click", note, true);
   }
 });
+
+it("offers older runs while there are more", async () => {
+  const app = await renderApp(<SettingsRoute />, {
+    "GET /api/v1/jobs?cursor=": [{ status: 200, json: { ...jobList, nextCursor: "c2" } }],
+    "GET /api/v1/jobs?cursor=c2": [{ status: 200, json: { items: [], nextCursor: null } }],
+  });
+  await userEvent.click(page.getByText("Choose runs to include…"));
+  await userEvent.click(page.getByRole("button", { name: "Show older runs" }));
+  await expect.poll(async () => (await sent(app, "GET", "/api/v1/jobs")).length).toBeGreaterThan(1);
+});

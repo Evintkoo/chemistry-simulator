@@ -39,3 +39,7 @@ it("draws temperatures over a range around their values, never a flat line stret
   expect([flat.low, flat.high].map((v) => Number(v!.toFixed(3)))).toEqual([1.08, 1.32]);
   expect(of([0, 0]).high).toBeGreaterThan(of([0, 0]).low!);
 });
+
+it("puts a single value at the end of the axis", () => {
+  expect(chartLayout([{ id: "a", label: "A", values: [2] }], "shared").paths[0]!.points[0]![0]).toBe(1);
+});

@@ -34,7 +34,7 @@ export function SimulationMenu({ edition, projectId, name, runs = [], onNavigate
       ]} />
       <ActionError error={action.error} onReload={action.reload} />
       <Sheet open={asked === "rename"} title="Rename" onClose={close}>
-        <form className="ui-stack" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) rename(); }}>
+        <form className="ui-stack" onSubmit={(e) => { e.preventDefault(); rename(); }}>
           <label className="ui-stack">Name<input className="ui-input" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
           <Button variant="primary" type="submit" busy={action.busy} disabled={!typed.trim()} onPress={() => {}}>Save name</Button>
         </form>

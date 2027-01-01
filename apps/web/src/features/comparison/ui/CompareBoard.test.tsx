@@ -110,3 +110,9 @@ it("calls runs identical only when every setup was read", async () => {
   view.rerender(board({ result, compared: "failed" }));
   await expect.element(page.getByText("Some setups could not be read, so differences in the atoms may be missing.")).toBeVisible();
 });
+
+it("says of a mean that rests on too few blocks that it is still settling", async () => {
+  const short = { ...result, series: result.series.map((s) => ({ ...s, summary: { temperature_mean: { value: 1, units: "epsilon/kB" }, temperature_blocks: { value: 2, units: "1" } } })) };
+  render(board({ result: short }));
+  await expect.element(page.getByText("Still settling: run longer for a reliable average").first()).toBeVisible();
+});

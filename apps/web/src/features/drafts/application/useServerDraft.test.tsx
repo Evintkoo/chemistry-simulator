@@ -29,3 +29,10 @@ it("binds the sync to the component and closes it on unmount", async () => {
   view.unmount();
   expect(leaving()).toBe(false);
 });
+
+it("has nothing to wait for once it is gone", async () => {
+  const view = render(<Probe />);
+  const { settled } = draft;
+  view.unmount();
+  await expect(settled()).resolves.toBe("saved");
+});

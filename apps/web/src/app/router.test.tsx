@@ -190,3 +190,20 @@ it("goes where Home, My simulations and a run page ask", async () => {
   await page.getByRole("button", { name: /^Set up ?: / }).first().click();
   await expect.poll(path).toBe(`/materials/projects/${projectDetail.id}/experiments/new`);
 });
+
+it("opens a comparison with nothing chosen, and leaves a simulation's records when it is deleted", async () => {
+  await page.viewport(1280, 800);
+  const detail = { ...projectDetail, id: projectList.items[0]!.id };
+  const { router, path } = await routed("/materials/compare", new Map([["materials", moduleWith()]]), {
+    "GET /api/v1/jobs": json({ items: [], nextCursor: null }),
+    "GET /api/v1/projects": json({ items: [], nextCursor: null }),
+    [`GET /api/v1/projects/${detail.id}`]: json(detail),
+    [`DELETE /api/v1/projects/${detail.id}`]: [{ status: 204 }],
+  });
+  await expect.element(page.getByText("Choose two or more runs to see what differs.")).toBeVisible();
+  router.history.push(`/materials/projects/${detail.id}?view=history`);
+  await page.getByRole("button", { name: `Actions for ${detail.name}` }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(path).toBe("/simulations");
+});

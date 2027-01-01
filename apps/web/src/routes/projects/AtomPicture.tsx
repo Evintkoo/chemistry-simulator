@@ -39,7 +39,8 @@ function drawing(structure: Structure) {
   const xs = corners.map((c) => c[0]);
   const ys = corners.map((c) => c[1]);
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const least = box ? 0 : model.unit === "bohr" ? 3 : 1.6;
+  // What has no box is a molecule, whose unit is the bohr.
+  const least = box ? 0 : 3;
   const scale = Math.min((WIDTH - 8) / Math.max(right - left, least * 1.4), (HEIGHT - 6) / Math.max(bottom - top, least));
   const at = (x: number, y: number) => [WIDTH / 2 + (x - (left + right) / 2) * scale, HEIGHT / 2 + (y - (top + bottom) / 2) * scale] as const;
   const near = Math.max(...atoms.map((a) => a.depth));

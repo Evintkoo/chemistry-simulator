@@ -36,7 +36,7 @@ export function FilterBar(p: FilterBarProps) {
   const filtersId = useId();
   const choices = [...(p.segments ?? []), ...(p.picks ?? [])];
   // Counted against the first option, so that a closed panel still says that something is filtered.
-  const set = choices.filter((c) => c.value !== (c.options[0]?.value ?? "")).length;
+  const set = choices.filter((c) => c.value !== c.options[0]!.value).length;
   return (
     <div className="ui-filterbar">
       {p.search && (

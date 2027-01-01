@@ -88,3 +88,8 @@ it("shows why a submit failed and stays on the page", async () => {
   await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toContain("queue_full, tr-1");
   expect(visited).toEqual([]);
 });
+
+it("draws an example that has no recorded picture from its starting structure", async () => {
+  const view = render(<ExampleGallery examples={[{ ...example, id: "new-one" }]} offline={null} busy={false} onRun={none} onSetUp={none} />);
+  await expect.poll(() => view.container.querySelector(".home-preview canvas, .home-preview img")).not.toBeNull();
+});

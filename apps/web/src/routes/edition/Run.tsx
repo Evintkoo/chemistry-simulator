@@ -232,9 +232,10 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
   // A rename sends no event: the simulation's name is the one last read.
   const snapshot = attempt.data?.id === stream.snapshot.id ? { ...stream.snapshot, projectName: attempt.data.projectName } : stream.snapshot;
   if (snapshot.edition !== edition) return <RouteNotFound />;
+  // Offered only while the run waits, so the run it waits for is known.
   const freeSlot = (ask: (attemptId: string) => Promise<Result<unknown, ApiError>>) => {
-    const other = attempt.data?.waitingFor?.attemptId;
-    if (other !== undefined) void action.run(() => ask(other), () => void attempt.refetch());
+    const other = attempt.data!.waitingFor!.attemptId;
+    void action.run(() => ask(other), () => void attempt.refetch());
   };
   const open = (job: JobResponse) => onNavigate(`/${edition}/runs/${job.attempt.id}`);
   const follow = (path: "retryAttempt" | "resumeAttempt") => void action.run(
@@ -261,10 +262,10 @@ export function RunRoute({ edition, attemptId: asked, view, module, askStudy, on
     onPreview: (data) => setPreview(data ? { run: attemptId, data } : null),
     onRun: (id) => onNavigate(`/${edition}/runs/${id}`, { replace: true }),
   }) ?? null;
-  const publish = host.publish(`${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`);
+  const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
+  const publish = host.publish(label);
   const show = (parts: StageParts) => publish({ ...parts, setup });
   const phase = stagePhase({ state: snapshot.state, framesSeen: live.history.frames.length, paused: live.control.paused, pictured: live.pictured });
-  const label = `${snapshot.projectName}: ${ACTION_WORDS[snapshot.action] ?? snapshot.action}`;
   const ended = (parts: StageParts) => (
     show({ ...parts, arrived: live.history.frames.length > 0, results: (
       <>

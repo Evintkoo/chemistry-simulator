@@ -13,3 +13,7 @@ it("places a step among the rows and finds the step at a place", () => {
   expect([placeOf(table.x.values, 0), placeOf(table.x.values, 25), placeOf(table.x.values, 40)]).toEqual([0, 0.5, 1]);
   expect([stepAt(table.x.values, -1), stepAt(table.x.values, 0.6), stepAt(table.x.values, 2)]).toEqual([0, 20, 40]);
 });
+
+it("marks the end of a run that stored one row", () => {
+  expect(placeOf([0], 5)).toBe(1);
+});

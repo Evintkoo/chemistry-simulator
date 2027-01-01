@@ -44,3 +44,8 @@ it("leads a field with its electrons, or with its orbital and keeps the zero int
   expect(orbital.last.map((r) => r.name)).toEqual(["grid_integral"]);
   expect(fieldNumbers(rows("").slice(1)).main).toHaveLength(2);
 });
+
+it("names no orbital when the run says none", () => {
+  const rows = ["grid_integral", "min"].map((name) => ({ name, label: name, value: 2, unit: "bohr", status: "accepted" as const }));
+  expect(fieldNumbers(rows, {}).main.map((r) => r.name)).toEqual(["min"]);
+});

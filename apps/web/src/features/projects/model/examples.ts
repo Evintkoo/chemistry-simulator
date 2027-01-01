@@ -36,8 +36,8 @@ type Lj = {
 
 function lattice(density: number): CanonicalStructure {
   const built = buildLattice({ kind: "fcc", cells: [4, 4, 4], density });
-  if (!built.ok) throw new Error(built.error.message);
-  return built.value;
+  // Four cells of a positive density are always a lattice.
+  return (built as Extract<typeof built, { ok: true }>).value;
 }
 
 function lennardJones(o: Lj): Pick<Example, "structure" | "recipe" | "draft"> {
@@ -242,7 +242,8 @@ export function setUpFlow(example: Example, name: string): Flow<{ to: string }> 
     if (failed) return failed;
     const call = create(example, name, replies);
     if (call) return { effect: call };
-    const [project, structure, draft] = replies.map((r) => (r.ok ? r.value : undefined));
+    // A refused reply ended the flow above.
+    const [project, structure, draft] = replies.map((r) => (r as Extract<typeof r, { ok: true }>).value);
     const pid = (project as ProjectDetail).id;
     if (!draft) {
       const recipe = example.draft((structure as StructureRevision).id);

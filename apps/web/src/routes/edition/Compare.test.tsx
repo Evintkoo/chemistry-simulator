@@ -118,3 +118,11 @@ it("reads older pages until a run named by the link is listed", async () => {
   await expect.element(page.getByRole("table", { name: "Results" })).toBeVisible();
   expect((await sent(app, "GET", "/api/v1/jobs")).length).toBeGreaterThanOrEqual(2);
 });
+
+it("says why an export was refused", async () => {
+  await renderApp(<Page start={ids} />, {
+    ...jobs(), "POST /api/v1/comparisons": [{ status: 200, json: comparison }], "POST /api/v1/exports": [{ status: 503, json: problemComparison }],
+  });
+  await page.getByRole("button", { name: "Export comparison" }).click();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+});

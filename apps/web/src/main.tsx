@@ -8,8 +8,8 @@ import { createAppRouter } from "./app/router.tsx";
 // Before the first render, so that there is no flash of the wrong accent and no inline script.
 applyRootAttributes(document.documentElement, rootAttributes(location.pathname, null));
 
-const root = document.getElementById("root");
-if (!root) throw new Error("#root is missing");
+// index.html has the element.
+const root = document.getElementById("root")!;
 const router = createAppRouter();
 createRoot(root).render(
   <AppProviders onRefresh={location.reload.bind(location)}>

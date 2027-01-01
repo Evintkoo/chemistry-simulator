@@ -59,3 +59,11 @@ describe("perform", () => {
     expect(reply).toMatchObject({ ok: false, error: { code: "unavailable", status: null } });
   });
 });
+
+it("reads rows without a signal of its own", async () => {
+  const seen: AbortSignal[] = [];
+  const client = { rows: async (_a: unknown, _o: number, _c: number, signal: AbortSignal) => { seen.push(signal); return { ok: false, error: "integrity" }; } };
+  const reply = await perform(api("http://127.0.0.1:1"), client as never, { call: "rows", args: [{} as never, 0, 1] } as never);
+  expect(reply).toMatchObject({ ok: false, error: { code: "integrity" } });
+  expect(seen[0]!.aborted).toBe(false);
+});

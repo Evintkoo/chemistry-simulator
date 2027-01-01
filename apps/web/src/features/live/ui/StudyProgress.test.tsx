@@ -40,3 +40,8 @@ it("says nothing of waiting while its own run holds the queue", async () => {
   await expect.element(page.getByText("1 of 2 runs done")).toBeVisible();
   expect(page.getByText(/Waiting for/).query()).toBeNull();
 });
+
+it("does not call a running run paused", async () => {
+  await renderApp(<StudyProgress points={[queued, accepted]} />, { [`GET /api/v1/attempts/${id(1)}`]: [waiting(id(9), false)] });
+  await expect.element(page.getByText(/Waiting for a live run of Argon to finish\./)).toBeVisible();
+});

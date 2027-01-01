@@ -24,3 +24,8 @@ it("says only that it waits when the server names no run", async () => {
   await expect.element(page.getByText("Waiting for a free slot. The run starts by itself.")).toBeVisible();
   expect(page.getByRole("button").query()).toBeNull();
 });
+
+it("does not call a running run paused", async () => {
+  renderThemed(<WaitingPanel waiting={{ ...waiting, paused: false }} onFullSpeed={() => {}} onCancel={() => {}} />);
+  await expect.element(page.getByText("Waiting for: Crystal melting into a liquid", { exact: true })).toBeVisible();
+});

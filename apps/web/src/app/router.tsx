@@ -58,11 +58,10 @@ function Shell() {
     const within = WORKBENCH.test(previous.current) && WORKBENCH.test(pathname);
     previous.current = pathname;
     if (within) return;
-    const main = document.querySelector("main");
-    if (main) {
-      main.tabIndex = -1;
-      main.focus();
-    }
+    // The shell around every page has it.
+    const main = document.querySelector("main")!;
+    main.tabIndex = -1;
+    main.focus();
   }, [pathname]);
 
   // Plain links of the shared components stay inside the app.

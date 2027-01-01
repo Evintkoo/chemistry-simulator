@@ -19,3 +19,7 @@ it("asks what a study waits for only while none of its runs is going", () => {
   expect(waitingPoint(study("sweep", [point("a", "running"), point("b", "queued")]))).toBeNull();
   expect(waitingPoint(study("sweep", [point("a", "succeeded")]))).toBeNull();
 });
+
+it("asks only the question of a study without a run to name it after", () => {
+  expect(studyTitle(study("bond_scan", []))).toBe("How does energy change with bond length?");
+});

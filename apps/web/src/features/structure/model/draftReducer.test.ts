@@ -25,3 +25,8 @@ it("tracks dirtiness through save and load", () => {
   expect([saved.base_revision, isDirty(saved)]).toEqual(["r2", false]);
   expect(run(edited, { type: "load", value: 5, revision: "r3" })).toEqual({ present: 5, saved: 5, past: [], future: [], base_revision: "r3" });
 });
+
+it("has nothing to redo before anything was undone", () => {
+  const start = createDraft("a", null);
+  expect(draftReducer(start, { type: "redo" })).toBe(start);
+});

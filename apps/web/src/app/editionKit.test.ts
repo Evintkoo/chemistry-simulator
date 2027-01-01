@@ -32,3 +32,7 @@ it("returns the issues of a failed result", () => {
 it("names a figure", () => {
   expect(figureName("a1", "rdf", "png")).toBe("a1-rdf.png");
 });
+
+it("reports no issues for a refusal that names none", () => {
+  expect(gateIssues({ ok: false, error: { code: "x", message: "m" } as never })).toEqual([]);
+});

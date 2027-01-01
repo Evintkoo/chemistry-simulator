@@ -38,8 +38,6 @@ type Props = {
 
 const PAGE = 50;
 
-const many = (n: number) => `${n} ${n === 1 ? "simulation" : "simulations"}`;
-
 export function SimulationsRoute(p: Props) {
   const toggle = (
     <SegmentedControl label="List" value={p.search.view ?? "simulations"}
@@ -236,10 +234,11 @@ function SimulationsPage({ search, modules, onSearch, onNavigate, onCompare, tog
           onNext={() => onSearch({ ...search, cursor: String(page + 1) })} />
       ) : null}
       <Sheet open={deleting !== null} side="center" onClose={() => setDeleting(null)}
-        title={deleting?.length === 1 ? `Delete ${deleting[0]!.name}?` : `Delete ${many(deleting?.length ?? 0)}?`}
+        title={deleting?.length === 1 ? `Delete ${deleting[0]!.name}?` : `Delete ${deleting?.length} simulations?`}
         footer={
           <button type="button" className="ui-btn" data-variant="danger" onClick={() => {
-            const rows = deleting ?? [];
+            // The button is there only while the sheet is open.
+            const rows = deleting!;
             setDeleting(null);
             each(rows, (s) => api.deleteProject(s.id));
           }}>

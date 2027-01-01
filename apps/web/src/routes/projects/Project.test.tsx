@@ -100,3 +100,13 @@ it("archives, unarchives, ignores an empty name and closes its sheets without ac
   await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close" }));
   expect((await app.requests()).filter((r) => r.method !== "GET")).toHaveLength(1);
 });
+
+it("reads older runs when asked", async () => {
+  const app = await renderApp(<ProjectRoute projectId={projectDetail.id} hasEditionPages onNavigate={() => {}} />, {
+    [`GET ${path}`]: [{ status: 200, json: projectDetail }],
+    "GET /api/v1/jobs?cursor=": [{ status: 200, json: { ...jobList, nextCursor: "c2" } }],
+    "GET /api/v1/jobs?cursor=c2": [{ status: 200, json: { items: [], nextCursor: null } }],
+  });
+  await userEvent.click(page.getByRole("button", { name: "Show older runs" }));
+  await expect.poll(async () => (await sent(app, "GET", "/api/v1/jobs")).length).toBeGreaterThan(1);
+});

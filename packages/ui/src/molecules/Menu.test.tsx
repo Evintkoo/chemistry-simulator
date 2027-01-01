@@ -52,3 +52,12 @@ test("closes on a press outside, on leaving and on following a link; a start lis
   await userEvent.click(container.querySelector("a")!);
   await closed();
 });
+
+test("closes on a press that lands on nothing", async () => {
+  const { container } = renderThemed(<Menu label="More" items={[{ id: "r", label: "Rename" }]} />);
+  await userEvent.click(container.querySelector("button")!);
+  container.querySelector("ul")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  expect(container.querySelector("ul")).not.toBeNull();
+  document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  await expect.poll(() => container.querySelector("ul")).toBeNull();
+});

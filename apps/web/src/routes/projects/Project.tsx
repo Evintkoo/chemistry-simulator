@@ -132,7 +132,7 @@ export function ProjectRoute({ projectId, hasEditionPages, showHistory, onNaviga
     const job = jobs.jobs?.items.find((j) => j.attempt.id === aid);
     return job !== undefined && rerunLive(job.attempt);
   };
-  const { onRename, onDuplicate, onArchive } = projectIntents(api, action, [detail]);
+  const { onRename, onDuplicate, onArchive } = projectIntents(api, action, detail);
   return (
     <ProjectView project={detail} jobs={jobs.jobs} results={results} onOlderRuns={jobs.older} hasEditionPages={hasEditionPages} showHistory={showHistory}
       retentionDays={capabilities.data.retentionDays} actionError={action.error} onReload={action.reload}

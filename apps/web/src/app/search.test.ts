@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCompareRouteSearch, parseCompareSearch, parseJobsSearch, parseProjectsSearch, parseRunRouteSearch, parseRunSearch } from "./search.ts";
+import { parseCompareRouteSearch, parseCompareSearch, parseJobsSearch, parseRunRouteSearch, parseRunSearch } from "./search.ts";
 import { moduleWith } from "./testModules.ts";
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
@@ -31,9 +31,6 @@ describe("search", () => {
     expect(parseJobsSearch({ state: "failed", edition: "quantum", cursor: "c1" })).toEqual({ state: "failed", edition: "quantum", cursor: "c1" });
   });
 
-  it("parses the projects search", () => {
-    expect(parseProjectsSearch({ q: 5, archived: "yes", deleted: true })).toEqual({ q: "", archived: false, deleted: true });
-  });
 
   it("keeps at most 16 distinct run ids", () => {
     expect(parseCompareSearch({ runs: ids }).runs).toEqual(ids.slice(0, 16));

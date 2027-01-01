@@ -16,3 +16,12 @@ it("marks the step on the stage and asks to go where the curve is pressed", asyn
   await userEvent.click(page.getByRole("img", { name: /^Temperature/ }), { position: { x: 1, y: 5 } });
   expect(sought).toEqual([0]);
 });
+
+it("draws no panel for a run without curves, and no mark where there is no stage to follow", () => {
+  const none = renderThemed(<StoredCharts action="field" table={table} />);
+  expect(none.container.querySelector(".live-charts")).toBeNull();
+  none.unmount();
+  const still = renderThemed(<StoredCharts action="md" table={table} />);
+  expect(still.container.querySelectorAll(".live-chart")).toHaveLength(2);
+  expect(still.container.querySelector(".live-playhead, [data-seek]")).toBeNull();
+});

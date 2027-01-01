@@ -17,3 +17,10 @@ it("names each curve with its newest value and says what its scale is", async ()
   await expect.element(page.getByText("Getting closer.")).toBeVisible();
   expect([...view.container.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Residual 0.01", "Change 0.1"]);
 });
+
+it("says when there are no values yet", async () => {
+  const view = renderThemed(<LiveChart title="Energy" unit="ε" series={[{ id: "a", label: "Total", unit: "ε", values: [null] }]} scale="linear" />);
+  await expect.element(page.getByRole("img", { name: "Energy: no values yet" })).toBeInTheDocument();
+  expect(view.container.querySelector("li")!.textContent).toBe("—");
+  expect([...view.container.querySelectorAll(".live-plot > span")].map((s) => s.textContent)).toEqual(["", ""]);
+});

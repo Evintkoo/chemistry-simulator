@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import { attemptSucceeded } from "../../../../../../tests/web/fixtures.ts";
 import { cleanup, renderThemed } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import type { MonitorProps } from "../../results/model/viewModels.ts";
-import { VerdictPanel } from "./ResultPanels.tsx";
+import { KeyNumbers, VerdictPanel } from "./ResultPanels.tsx";
 
 afterEach(cleanup);
 
@@ -31,4 +31,14 @@ it("retries a failed run", async () => {
 it("offers no new run while the server is away", () => {
   panel("succeeded", { canRetry: false, denyReason: "Server not reachable" });
   expect(page.getByRole("button", { name: "Run again" }).query()).toBeNull();
+});
+
+it("shows the first numbers with their hints and keeps the rest behind All numbers, and nothing without numbers", async () => {
+  const row = (name: string, value: number) => ({ name, label: name, value, unit: "" });
+  const view = renderThemed(<KeyNumbers rows={[]} />);
+  expect(view.container.textContent).toBe("");
+  view.unmount();
+  renderThemed(<KeyNumbers rows={[row("temperature_mean", 1.2), row("temperature_blocks", 3), ...Array.from({ length: 8 }, (_, i) => row(`other_${i}`, i))]} />);
+  await page.getByText("All numbers").click();
+  await expect.element(page.getByText("Still settling: run longer for a reliable average")).toBeVisible();
 });

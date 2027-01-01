@@ -60,3 +60,11 @@ it("stores the run's atoms when the project no longer lists its recipe", () => {
   const got = run(base, { getProject: ok({ recipes: [] }) });
   expect(names(got)).toEqual(["getProject", "createStructure", "createRecipe", "submitJob"]);
 });
+
+it("ends with what the project or the new atoms were refused with", () => {
+  for (const [refused, o] of [["getProject", base], ["createStructure", { ...base, structure: { cell: [2, 2, 2] } as never }]] as const) {
+    const got = run(o, { [refused]: err({ code: "unavailable" }) });
+    expect(got.end).toEqual({ error: { code: "unavailable" } });
+    expect(names(got)).toEqual([refused]);
+  }
+});

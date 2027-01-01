@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { projectDetail } from "../../../../../../tests/web/fixtures.ts";
 import { useApi } from "../../../app/providers.tsx";
 import { cleanupApp, renderApp, sent } from "../../../app/testdata/app.tsx";
@@ -53,4 +53,26 @@ it("lists the other runs above the actions, in the one menu", async () => {
   await expect.element(page.getByRole("button", { name: "Rename" })).toBeVisible();
   await page.getByRole("button", { name: "Run 1 · Accepted" }).click();
   expect(picked).toEqual(["a"]);
+});
+
+it("duplicates and goes to the copy, ignores an empty name and shows a rename it cannot read for", async () => {
+  const went: string[] = [];
+  const refused = { status: 422, json: { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] } };
+  const app = await renderApp(<SimulationMenu edition="materials" projectId={id} name="Melt" onNavigate={(to) => went.push(to)} />, {
+    [`GET /api/v1/projects/${id}`]: [refused],
+    "POST /api/v1/projects": [{ status: 201, json: projectDetail }],
+  });
+  const open = () => page.getByRole("button", { name: "Actions for Melt" }).click();
+  await open();
+  await page.getByText("Duplicate", { exact: true }).click();
+  await expect.poll(() => went).toEqual([`/materials/projects/${projectDetail.id}`]);
+  await open();
+  await page.getByText("Rename", { exact: true }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill(" ");
+  await userEvent.keyboard("{Enter}");
+  expect(await sent(app, "GET", `/api/v1/projects/${id}`)).toEqual([]);
+  await page.getByRole("textbox", { name: "Name" }).fill("Cold");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect.element(page.getByText("unsupported")).toBeInTheDocument();
+  expect(await sent(app, "PATCH", `/api/v1/projects/${id}`)).toEqual([]);
 });

@@ -49,3 +49,9 @@ it("leaves the fastest and slowest hundredth out of the colour range, so one out
   expect(high).toBeCloseTo(1.99, 1);
   expect(high).toBeLessThan(2);
 });
+
+it("ends with the first file that cannot be read, passes over files without rows and needs the column names", () => {
+  const files = { artifacts: [artifact("thermo.bsar", [2, 2]), { id: "x", name: "speeds.bsar", shape: null }], manifest: null } as never;
+  expect(storedFlow(files)([{ ok: false, error: { code: "unavailable" } } as never])).toEqual({ error: { code: "unavailable" } });
+  expect(run(files, { "thermo.bsar": new Float64Array([0, 1, 2, 3]) })).toEqual({ done: { curves: null, steps: null, speeds: null } });
+});

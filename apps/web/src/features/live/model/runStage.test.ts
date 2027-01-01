@@ -57,3 +57,9 @@ describe("verdictOf", () => {
     expect(verdictOf("running", null, null).title).toBe("No verdict until the run ends");
   });
 });
+
+it("says what to do about an interrupted run and about results that did not pass", () => {
+  expect(verdictOf("interrupted", null, null)).toMatchObject({ title: "Stopped early" });
+  expect(verdictOf("succeeded", "invalid", null)).toMatchObject({ title: "Do not use" });
+  expect(verdictOf("succeeded", "partial", null)).toMatchObject({ title: "Use with care" });
+});

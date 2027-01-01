@@ -34,8 +34,7 @@ test("T-Q-D08 interpretation", async ({ page }) => {
   for (const id of [again, larger, unfinished]) await settle(id, 600_000);
   const compare = async (ids: string[], allow: boolean) => {
     await page.goto(`/quantum/compare?runs=${encodeURIComponent(JSON.stringify(ids))}`);
-    if (allow) await page.getByLabel("Allow model differences").check();
-    await page.getByRole("button", { name: "Compare" }).click();
+    if (allow) await page.getByRole("button", { name: "Compare anyway" }).click();
   };
 
   await compare([first.attemptId, again], false);
@@ -47,13 +46,13 @@ test("T-Q-D08 interpretation", async ({ page }) => {
   await noText(page, FORBIDDEN);
 
   await compare([first.attemptId, larger], false);
-  await expect(page.getByRole("heading", { name: "These runs cannot be compared" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("use different models");
   await expect(page.locator("tr[data-run]")).toHaveCount(0);
   await compare([first.attemptId, larger], true);
   await expect(page.getByRole("heading", { name: "Different models: not a numerical error" })).toBeVisible();
-  await expect(page.getByRole("rowheader", { name: /^\/basis/ }).first()).toBeVisible();
+  await expect(page.locator('th[title^="/basis"]').first()).toBeVisible();
 
-  await compare([first.attemptId, unfinished], true);
-  await expect(page.getByRole("heading", { name: "These runs cannot be compared" })).toBeVisible();
+  await compare([first.attemptId, unfinished], false);
+  await expect(page.getByRole("alert")).toContainText("cannot be compared");
   await expect(page.locator("tr[data-run]")).toHaveCount(0);
 });

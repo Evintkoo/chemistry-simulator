@@ -6,7 +6,7 @@ const color = (t: number) => {
   writeColor(t, out, 0);
   return Array.from(out);
 };
-const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 5));
+const expectClose = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 5));
 
 /** Full color vision and the three dichromacies (Machado et al. 2009, on linear RGB). */
 const VISION: Record<string, number[]> = {

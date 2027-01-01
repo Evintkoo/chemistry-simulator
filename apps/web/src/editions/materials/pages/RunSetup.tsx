@@ -79,10 +79,10 @@ export function RunSetup({ run, onPreview, onRun }: SetupProps & { readonly run:
 
   const act = (chosen: SetupAction) => {
     if (chosen === "keep") return setEdited(null);
+    // Settings that do not parse are marked above and block both buttons, so a changed setup that gets here parses.
     let input = null;
     if (changed) {
-      if (!parsed.ok) return;
-      const { structureId: _, ...rest } = parsed.value;
+      const { structureId: _, ...rest } = (parsed as Extract<typeof parsed, { ok: true }>).value;
       input = rest;
     }
     const intent = JSON.stringify([chosen, run.id, input, now.atoms, now.density]);

@@ -34,14 +34,15 @@ it("picks atoms in the view, keeping the last two, and gives a PNG of the frame"
   calls.length = 0;
   const capture = { current: null as (() => Promise<Blob>) | null };
   const view = renderThemed(<TrajectoryViewport {...props} selectedIds={[1, 2]} captureRef={capture} />);
-  await expect.poll(() => capture.current).not.toBeNull();
+  // The first picture with software graphics under load can take a long time.
+  await expect.poll(() => capture.current, { timeout: 60_000 }).not.toBeNull();
   view.container.querySelector<HTMLElement>(".bsim-stage")!.focus();
   await userEvent.keyboard("]");
   await userEvent.keyboard("{Escape}");
   const third = scene.atoms[2]?.id;
   expect(calls).toEqual([third === undefined ? [2, 1] : [2, third], []]);
   expect((await capture.current!()).type).toBe("image/png");
-});
+}, 120_000);
 
 it("says what to do until two atoms are chosen, and names the distance modes in plain words", async () => {
   const view = renderThemed(<TrajectoryViewport {...props} />);

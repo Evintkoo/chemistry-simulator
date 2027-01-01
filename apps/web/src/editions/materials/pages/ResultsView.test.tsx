@@ -82,3 +82,41 @@ it("shows what an analysis run stored, or that it stored nothing", async () => {
   await renderApp(inRouter(<AnalysisRunView run={run} />).element, { [artifacts]: [{ status: 200, json: { ...list, artifacts: [] } }] });
   await expect.element(page.getByText("This analysis stored no RDF or MSD.")).toBeVisible();
 });
+
+const problem = { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] };
+
+it("saves the thermodynamics, and does not offer an analysis while the capabilities are unknown", async () => {
+  const app = await show({ "GET /api/v1/capabilities": [{ status: 422, json: problem }] });
+  const presses = (name: string) => [...app.container.querySelectorAll("button")].filter((b) => b.textContent === name);
+  await expect.poll(() => presses("Download PNG").length, { timeout: 30_000 }).toBeGreaterThan(0);
+  for (const name of ["Download CSV", "Download PNG"]) for (const button of presses(name)) button.click();
+  await expect.element(page.getByRole("button", { name: /^Compute/ }).first()).toHaveAttribute("aria-disabled", "true");
+}, 60_000);
+
+it("shows that an analysis could not be read", async () => {
+  const done = { ...jobResponse.attempt, id: "00000000-0000-4000-8000-0000000000bb", state: "succeeded" as const, validity: "accepted" as const };
+  const app = await show({
+    [`GET /api/v1/attempts/${done.id}`]: [{ status: 200, json: done }],
+    [`GET /api/v1/attempts/${done.id}/artifacts`]: [{ status: 422, json: problem }],
+  }, run, `/?rdf=${done.id}`);
+  await expect.poll(() => app.container.textContent, { timeout: 30_000 }).toContain("unsupported");
+}, 60_000);
+
+it.each([["results", ResultsView], ["analysis", AnalysisRunView]])("%s reads a failed artifact list again", async (_, View) => {
+  const app = await renderApp(inRouter(<View run={run} />).element, { [artifacts]: [{ status: 422, json: problem }] });
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(async () => (await sent(app, "GET", `/api/v1/attempts/${run.id}/artifacts`)).length).toBeGreaterThan(1);
+});
+
+it("shows the analysis an analysis run stored", async () => {
+  const msd = { ...thermo, id: "00000000-0000-4000-8000-0000000000dd", name: "msd.bsar", kind: "msd", shape: [2, 2] };
+  const analyze = { ...run, action: "analyze" as never };
+  const app = await renderApp(inRouter(<AnalysisRunView run={analyze} />).element, {
+    [artifacts]: [{ status: 200, json: { ...list, artifacts: [msd] } }],
+    [`GET /api/v1/attempts/${run.id}`]: [{ status: 200, json: analyze }],
+    ...rowsRoute(msd, Float64Array.from([0, 0, 1, 2])),
+  });
+  const presses = (name: string) => [...app.container.querySelectorAll("button")].filter((b) => b.textContent === name);
+  await expect.poll(() => presses("Download PNG").length, { timeout: 30_000 }).toBeGreaterThan(0);
+  for (const name of ["Download CSV", "Download PNG"]) for (const button of presses(name)) button.click();
+}, 60_000);

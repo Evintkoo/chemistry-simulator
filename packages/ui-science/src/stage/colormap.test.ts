@@ -28,10 +28,10 @@ describe("colormap", () => {
   });
 
   it("clamps to its ends and treats NaN as the low end", () => {
-    close(color(-3), hexRgb(STOPS[0]));
-    close(color(Number.NaN), hexRgb(STOPS[0]));
-    close(color(7), hexRgb(STOPS.at(-1)!));
-    close(color(0.5), hexRgb(STOPS[2]));
+    expectClose(color(-3), hexRgb(STOPS[0]));
+    expectClose(color(Number.NaN), hexRgb(STOPS[0]));
+    expectClose(color(7), hexRgb(STOPS.at(-1)!));
+    expectClose(color(0.5), hexRgb(STOPS[2]));
   });
 
   it("ignores outliers in the range", () => {

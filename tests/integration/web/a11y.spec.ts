@@ -56,7 +56,7 @@ async function activate(page: Page, name: string | RegExp, role: "button" | "lin
   await page.keyboard.press("Enter");
 }
 
-async function journey(page: Page): Promise<void> {
+async function expectKeyboardJourney(page: Page): Promise<void> {
   await page.goto("/");
   await activate(page, /^Set up ?: /);
   await expect(page).toHaveURL(/\/experiments\/new/);
@@ -78,10 +78,10 @@ async function journey(page: Page): Promise<void> {
 }
 
 test("W06-13 T-M-S10 T-Q-S10 keyboard only", async ({ page }) => {
-  await journey(page);
+  await expectKeyboardJourney(page);
 });
 
 test("W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled", async ({ page }) => {
   await page.addInitScript("HTMLCanvasElement.prototype.getContext = ((get) => function (type, ...rest) { return String(type).startsWith('webgl') ? null : get.call(this, type, ...rest); })(HTMLCanvasElement.prototype.getContext)");
-  await journey(page);
+  await expectKeyboardJourney(page);
 });

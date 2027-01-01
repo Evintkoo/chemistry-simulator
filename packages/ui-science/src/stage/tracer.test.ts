@@ -73,7 +73,7 @@ function scene(rand: () => number, count: number, side: number, radius: (i: numb
   });
 }
 
-function compare(rand: () => number, p: Packed, side: number, rays: number) {
+function expectSameHits(rand: () => number, p: Packed, side: number, rays: number) {
   let hits = 0;
   let misses = 0;
   for (let k = 0; k < rays; k += 1) {
@@ -99,13 +99,13 @@ function compare(rand: () => number, p: Packed, side: number, rays: number) {
 describe("the traced scene", () => {
   it.each([[1, 1, 4], [2, 2, 4], [3, 27, 4], [4, 256, 7], [5, 1000, 25]])("finds what a search of all atoms finds (scene %i: %i atoms)", (seed, count, side) => {
     const rand = random(seed);
-    compare(rand, scene(rand, count, side, () => 0.2 + 0.35 * rand()), side, 600);
+    expectSameHits(rand, scene(rand, count, side, () => 0.2 + 0.35 * rand()), side, 600);
   });
 
   it("does so for the largest traced system, dense and very thin", () => {
     const rand = random(11);
-    compare(rand, scene(rand, MAX_TRACED, 17, () => 0.55), 17, 250);
-    compare(rand, scene(rand, MAX_TRACED, 160, () => 0.55), 160, 400);
+    expectSameHits(rand, scene(rand, MAX_TRACED, 17, () => 0.55), 17, 250);
+    expectSameHits(rand, scene(rand, MAX_TRACED, 160, () => 0.55), 160, 400);
   });
 
   it("keeps every cell within what the shader reads, also with unlike sizes", () => {

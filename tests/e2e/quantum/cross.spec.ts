@@ -9,7 +9,8 @@ test("T-Q-D05 cross: a run that did not converge offers no field", async ({ page
   const run = await scfRun(H2, { maxIterations: "1" }, "nonconverged");
   await page.goto(`/quantum/runs/${run.attemptId}?view=fields`);
   await expect(page.getByRole("button", { name: "Compute field" })).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("Fields need a converged, accepted SCF run")).toBeVisible();
+  // Both the form and the field view say why.
+  await expect(page.getByText("Fields need a converged, accepted SCF run").first()).toBeVisible();
 });
 
 test("T-Q-D07 cross: a failed reference disables Submit @dev-stack", async ({ page }) => {

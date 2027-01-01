@@ -6,7 +6,7 @@ export type ArtifactMessage =
   | { type: "abort"; id: number };
 
 export function createArtifactHandler(
-  post: (m: unknown, transfer?: Transferable[]) => void,
+  post: (m: unknown, transfer: Transferable[]) => void,
   fetchImpl: typeof fetch,
 ): (e: MessageEvent) => void {
   const running = new Map<number, AbortController>();
@@ -30,7 +30,7 @@ export function createArtifactHandler(
       },
       () => {
         running.delete(id);
-        if (!controller.signal.aborted) post({ id, result: { ok: false, error: "http" } });
+        if (!controller.signal.aborted) post({ id, result: { ok: false, error: "http" } }, []);
       },
     );
   };

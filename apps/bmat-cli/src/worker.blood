@@ -136,6 +136,8 @@ pub fn worker(in_dir: str, out_dir: str, live_dir: Option<str> = .None) -> u8 ne
         core.protocol.ProtocolError.BadRequest => complain(2),
         core.protocol.ProtocolError.LineTooLong { .. } => complain(2),
         // Stdout failed.
-        _ => complain(1),
+        std.sys.IoError { .. } => complain(1),
+        core.protocol.ProtocolError.NonFiniteValue => complain(1),
+        core.protocol.ProtocolError.AlreadyTerminated => complain(1),
     }
 }

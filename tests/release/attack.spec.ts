@@ -95,6 +95,8 @@ async function cases(examples: Examples): Promise<Record<string, Case>> {
     "POST /api/v1/attempts/{aid}/cancel": { path: `${api1}/attempts/${md}/cancel` },
     "POST /api/v1/attempts/{aid}/retry": { path: `${api1}/attempts/${cancelledMd}/retry`, headers: key("retry") },
     "POST /api/v1/attempts/{aid}/resume": { path: `${api1}/attempts/${cancelledMd}/resume`, headers: key("resume") },
+    // The run is final, so the accepted request is answered 409.
+    "PUT /api/v1/attempts/{aid}/live-control": { path: `${api1}/attempts/${md}/live-control`, json: { paused: false, stepsPerSecond: 0 } },
     "POST /api/v1/comparisons": { path: `${api1}/comparisons`, json: { attemptIds: [h2Run, h2o], allowModelDifference: true } },
     "POST /api/v1/studies": { path: `${api1}/studies`, json: { projectId: quantum, recipeId: await recipeOf(h2Run), kind: "bond_scan", distancesBohr: [1.4] }, headers: key("study") },
     "POST /api/v1/exports": { path: `${api1}/exports`, json: { attemptIds: [md] }, headers: key("export") },
@@ -135,7 +137,7 @@ const unchanged = async (before: string): Promise<void> => {
 test("T-S12 foreign origin changes nothing", async () => {
   const examples = await seedExamples();
   const table = await cases(examples);
-  expect(operations()).toHaveLength(18);
+  expect(operations()).toHaveLength(19);
   expect(Object.keys(table).sort()).toEqual(operations().sort());
 
   const replies: Reply[] = [];

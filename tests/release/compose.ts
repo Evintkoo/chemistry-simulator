@@ -123,6 +123,8 @@ export async function journey(): Promise<Journey> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   await cloneTree(SHIP);
   await down();
+  // Without it `up` would test whatever images an earlier tree left behind.
+  await shipped(["build"]);
   await up();
   return async () => {
     if (process.env.BSTUDIO_KEEP !== "1") await down();

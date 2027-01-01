@@ -56,7 +56,9 @@ test("image pins match versions.json and the version default matches release/VER
   const { services } = await model();
   expect(services.postgres.image).toBe(versions.images.postgres);
   for (const [name, image] of [["app", "app"], ["engine", "engine"], ["init", "ops"], ["preflight", "ops"], ["ops", "ops"]]) {
-    expect(services[name].image).toBe(`localhost/bstudio-${image}:${VERSION}`);
+    // The clone under test gives its images the project's names (compose.ts); the shipped file keeps the plain ones.
+    expect(services[name].image).toBe(`localhost/${PROJECT}-${image}:${VERSION}`);
+    expect(read("compose.yaml")).toContain(`image: localhost/bstudio-${image}:\${BSTUDIO_VERSION:-${VERSION}}`);
   }
   expect(read("compose.yaml")).not.toMatch(/BSTUDIO_VERSION:-(?!0\.1\.0\})/);
   expect(VERSION).toBe("0.1.0");

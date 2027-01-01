@@ -13,16 +13,21 @@ priv fn member(v: std.json.Value, key: str) -> std.json.Value fails { core.error
     x.to_owned()
 }
 
-priv fn item(v: std.json.Value, i: u64) -> std.json.Value fails { core.errors.SimError } {
-    let .Some(x) = v.at_view(i) else { fail unsupported("basis_data") }
-    x.to_owned()
+/// The elements of an array; none for any other value.
+priv fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    match v {
+        .List { items } => { for i in 0..items.len() { out.push(items[i].clone()) } }
+        _ => {}
+    }
+    out
 }
 
 /// The strings of a BSE array, as numbers.
 priv fn numbers(v: std.json.Value) -> Vec<f64> fails { core.errors.SimError } {
     let out: Vec<f64> = []
-    for i in 0..v.len() {
-        let .Some(text) = item(v, i)?.as_str() else { fail unsupported("basis_data") }
+    for item in items(v) {
+        let .Some(text) = item.as_str() else { fail unsupported("basis_data") }
         out.push(try { std.num.parse_f64(text)? } catch { _ => { fail unsupported("basis_data") } })
     }
     out
@@ -32,15 +37,16 @@ priv fn numbers(v: std.json.Value) -> Vec<f64> fails { core.errors.SimError } {
 priv fn element_shells(z: u64, element: std.json.Value) -> Vec<qc.basis.Shell> fails { core.errors.SimError } {
     let list = member(element, "electron_shells")?
     let found: Vec<qc.basis.Shell> = []
-    for i in 0..list.len() {
-        let shell = item(list, i)?
+    for shell in items(list) {
         let momenta = member(shell, "angular_momentum")?
         let exponents = numbers(member(shell, "exponents")?)?
         let rows = member(shell, "coefficients")?
-        if rows.len() != momenta.len() { fail unsupported("basis_data") }
-        for k in 0..momenta.len() {
-            let .Some(l) = item(momenta, k)?.as_u64() else { fail unsupported("basis_data") }
-            found.push(qc.basis.Shell { z, l, exponents: exponents.clone(), coefficients: numbers(item(rows, k)?)? })
+        let ls = items(momenta)
+        let contractions = items(rows)
+        if ls.is_empty() || contractions.len() != ls.len() { fail unsupported("basis_data") }
+        for k in 0..ls.len() {
+            let .Some(l) = ls[k].as_u64() else { fail unsupported("basis_data") }
+            found.push(qc.basis.Shell { z, l, exponents: exponents.clone(), coefficients: numbers(contractions[k])? })
         }
     }
     let sorted: Vec<qc.basis.Shell> = []

@@ -19,7 +19,7 @@ exclusions:
     kind: unreachable
     reason: The CLI polls a cancel source that never cancels, so `Cancelled` cannot be raised.
   - path: packages/quantum-engine/src/basis.blood
-    lines: [69, 73]
+    lines: [75, 79]
     kind: unreachable
     reason: >
       The error exits of parsing the two pinned bases. Their text is a constant of the build, and

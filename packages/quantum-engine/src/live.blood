@@ -27,7 +27,8 @@ pub fn grid(atoms: [qc.domain.Atom]) -> qc.grid.Grid {
 }
 
 priv fn points(length: f64, h: f64) -> u64 {
-    std.num.min((length / h - 1.0e-9).ceil().to_u64() + 1, MAX_POINTS)
+    // h is the longest extent over MAX_POINTS - 1, so no axis has more than MAX_POINTS points.
+    (length / h - 1.0e-9).ceil().to_u64() + 1
 }
 
 @derive(std.Json)

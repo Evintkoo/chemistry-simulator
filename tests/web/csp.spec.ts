@@ -41,6 +41,9 @@ test("the app sends the policy and breaks none of it", async ({ page }) => {
     const response = await page.goto(route);
     expect(response?.headers()["content-security-policy"], route).toBe(POLICY);
     await expect(page.locator("h1, [role=status], [role=alert]").first()).toBeVisible();
+    // The first thing seen may be "Loading". Leaving then aborts the page's chunk, which Firefox reports as an error
+    // and the router answers with a reload that interrupts the next visit.
+    await page.waitForLoadState("networkidle");
   }
   check(seen, "http://localhost:8085");
 });

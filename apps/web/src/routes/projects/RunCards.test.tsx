@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { RunQueueProps } from "@bstudio/contracts";
-import { projectDetail } from "../../../../../tests/web/fixtures.ts";
+import { projectDetail, jobList } from "../../../../../tests/web/fixtures.ts";
 import { cleanup, render } from "../../../../../packages/ui/src/testdata/render.tsx";
 import { ProjectView } from "./Project.tsx";
 import { RunCards } from "./RunCards.tsx";
@@ -37,4 +37,14 @@ it("a project without runs says what to do", async () => {
   );
   await expect.element(page.getByText("Not run yet")).toBeVisible();
   await expect.element(page.getByText("Choose Set up a run to calculate it.")).toBeVisible();
+});
+
+it("a project shows its runs before any of their numbers are read", async () => {
+  const view = render(
+    <ProjectView project={projectDetail} jobs={jobList} hasEditionPages retentionDays={30} actionError={null}
+      onReload={none} onRename={none} onDuplicate={none} onArchive={none} onDelete={none}
+      onOpenRun={none} onCancelRun={none} onRetryRun={none} onResumeRun={none} />,
+  );
+  await expect.element(page.getByRole("button", { name: "Open" }).first()).toBeVisible();
+  expect(view.container.querySelector(".ui-stats")).toBeNull();
 });

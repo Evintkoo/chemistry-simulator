@@ -182,9 +182,9 @@ def test_refusals(tmp_path):
     in_dir, out_dir, digest = stage(tmp_path / "budget", md_config())
     lines, _ = spawn_worker(in_dir, out_dir, [run_request(digest, budget=1)])
     assert code_of(lines) == "budget_exceeded"
-    # Refused on the estimate: the phase that allocates the atoms is never entered, and no file is written.
+    # Refused on the estimate: the phase that allocates the atoms is never entered, and only the log is written.
     assert [l["phase"] for l in lines if "phase" in l] == ["validate"]
-    assert list(out_dir.iterdir()) == []
+    assert [f.name for f in out_dir.iterdir()] == ["diagnostics.jsonl"]
 
     bad = subprocess.run([str(bmat_path()), "worker", "--in", str(in_dir)], input="", capture_output=True, text=True, check=False)
     assert bad.returncode == 2

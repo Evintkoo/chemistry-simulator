@@ -43,7 +43,28 @@ Deno.test("without a length the read stops at the limit; a stalled body is given
   const post = (body: ReadableStream<Uint8Array>) => new Request("http://localhost/", { method: "POST", body });
   await assert.rejects(readLimited(post(endless), 10), (e: Refusal) => e.error.code === "payload_too_large");
   assert.equal(pulled, 3);
-  await assert.rejects(readLimited(post(new ReadableStream()), 10, 20), (e: Refusal) => e.error.code === "validation");
+  // A stall is not the request's fault as far as the server can tell: the client is told to come back.
+  await assert.rejects(readLimited(post(new ReadableStream()), 10, 20), (e: Busy) =>
+    e.error.code === "queue_full" && e.error.issues![0].code === "upload_stalled" && e.retryAfterS > 0);
+});
+
+Deno.test("time in which the server itself is busy does not count against the client", async () => {
+  // The client's next chunk is there only after the server has been blocked for longer than the idle limit.
+  const slow = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(1));
+      setTimeout(() => {
+        const until = performance.now() + 400;
+        while (performance.now() < until) { /* another request's work */ }
+        setTimeout(() => {
+          controller.enqueue(new Uint8Array(1));
+          controller.close();
+        }, 0);
+      }, 10);
+    },
+  });
+  const request = new Request("http://localhost/", { method: "POST", body: slow });
+  assert.equal((await readLimited(request, 10, 150)).length, 2);
 });
 
 Deno.test("multipart parts are views of the body with their exact bytes", async () => {

@@ -9,6 +9,30 @@ export const MAX_JSON_DEPTH = 32;
 
 /** A body that stops arriving this long gives up its place. */
 export const IDLE_MS = 30_000;
+const IDLE_TICKS = 30;
+const STALL_RETRY_AFTER_S = 5;
+
+/**
+ * `read`, or null once nothing has arrived for `idleMs` in which this server could have taken it. The limit is counted
+ * in ticks of the event loop: a stretch in which the loop was blocked is one tick, however long it was, and what
+ * arrived meanwhile is read before the next.
+ */
+async function unlessIdle<T>(read: Promise<T>, idleMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let left = IDLE_TICKS;
+  const idle = new Promise<null>((resolve) => {
+    const tick = () => {
+      if (left-- === 0) resolve(null);
+      else timer = setTimeout(tick, idleMs / IDLE_TICKS);
+    };
+    tick();
+  });
+  try {
+    return await Promise.race([read, idle]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * The whole body in one buffer, refused with 413 by its Content-Length before anything is read, or as soon as it
@@ -23,19 +47,16 @@ export async function readLimited(request: Request, limit: number, idleMs = IDLE
   let size = 0;
   const reader = request.body.getReader();
   for (;;) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const idle = new Promise<null>((resolve) => timer = setTimeout(() => resolve(null), idleMs));
     let step: ReadableStreamReadResult<Uint8Array> | null;
     try {
-      step = await Promise.race([reader.read(), idle]);
+      step = await unlessIdle(reader.read(), idleMs);
     } catch {
       refuse("validation", "the request body ended early");
-    } finally {
-      clearTimeout(timer);
     }
     if (step === null) {
       reader.cancel().catch(() => {});
-      refuse("validation", "the request body stopped arriving");
+      // Not a bad request: on a loaded machine the sender stalls as easily as on a bad line.
+      throw new Busy(STALL_RETRY_AFTER_S, "upload_stalled", "the request body stopped arriving; try again");
     }
     if (step.done) return all.subarray(0, size);
     if (size + step.value.length > all.length) {
@@ -88,11 +109,15 @@ export function multipartParts(body: Uint8Array<ArrayBuffer>, contentType: strin
 
 /** Refused because other large bodies are being read; the client may try again. */
 export class Busy extends Refusal {
-  constructor(readonly retryAfterS: number) {
+  constructor(
+    readonly retryAfterS: number,
+    code = "upload_busy",
+    message = "too many large requests at once",
+  ) {
     super({
       code: "queue_full",
-      message: "the server is busy with other large requests; try again",
-      issues: [{ path: "", code: "upload_busy", message: "too many large requests at once" }],
+      message: code === "upload_busy" ? "the server is busy with other large requests; try again" : message,
+      issues: [{ path: "", code, message }],
     });
   }
 }

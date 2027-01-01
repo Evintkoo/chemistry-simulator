@@ -1,11 +1,12 @@
 import { afterEach, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { artifactListMd, attemptSucceeded } from "../../../../../../tests/web/fixtures.ts";
 import type { Api } from "@bstudio/web-client";
 import { useApi } from "../../../app/providers.tsx";
 import { cleanupApp, renderApp } from "../../../app/testdata/app.tsx";
 import { frameArtifacts, frameFlow, TrajectoryView, usePlayback } from "./TrajectoryView.tsx";
+import * as stored from "./testdata/frames.ts";
 import { inRouter } from "./testdata/router.tsx";
 
 afterEach(async () => {
@@ -71,4 +72,50 @@ it("offers to read a failed frame again", async () => {
   const before = failed();
   await retry.click();
   await expect.poll(failed).toBeGreaterThan(before);
+});
+
+it("steps through the stored frames, measures two atoms and saves the table and a picture", async () => {
+  let api: Api | undefined;
+  const Log = () => { api = useApi(); return null; };
+  const exported = () => api!.log.entries().filter((e) => e.event === "client_figure_exported").length;
+  const { element, history } = inRouter(<><Log /><div style={{ width: 1000 }}><TrajectoryView run={stored.run} /></div></>);
+  const app = await renderApp(element, { [stored.artifacts]: [{ status: 200, json: stored.list }], ...stored.frames });
+  const value = (id: string) => app.container.querySelector(`[data-testid="${id}"]`)?.getAttribute("data-value");
+  await expect.poll(() => value("frame_step"), { timeout: 30_000 }).toBe("0");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => value("frame_step"), { timeout: 30_000 }).toBe("200");
+  await expect.element(page.getByRole("button", { name: "Play" })).toBeVisible();
+  // Play again starts from the first frame.
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => value("frame_step"), { timeout: 30_000 }).toBe("200");
+  await expect.element(page.getByRole("button", { name: "Play" })).toBeVisible();
+  const slider = page.getByRole("slider");
+  (slider.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Home}{ArrowRight}");
+  await expect.poll(() => value("frame_time"), { timeout: 20_000 }).toBe("0.2");
+  await userEvent.fill(page.getByRole("textbox", { name: "First atom" }), "1");
+  await expect.poll(() => app.container.textContent).toContain("Atom 1 is chosen");
+  await userEvent.fill(page.getByRole("textbox", { name: "Second atom" }), "4");
+  await expect.poll(() => app.container.textContent).toContain("From atom 1 to atom 4");
+  await userEvent.selectOptions(page.getByRole("combobox", { name: "Distance mode" }), "minimum_image");
+  await page.getByRole("checkbox", { name: "Show atoms leaving the box" }).click();
+  await expect.poll(() => history.location.search).toContain("unwrap");
+  await page.getByRole("checkbox", { name: "Show atoms leaving the box" }).click();
+  await page.getByRole("button", { name: /CSV/ }).click();
+  await expect.poll(exported).toBe(1);
+  await page.getByRole("button", { name: "Save frame picture" }).click();
+  await expect.poll(exported, { timeout: 30_000 }).toBe(2);
+}, 120_000);
+
+it("counts the moves of a Monte Carlo run, which has no time", async () => {
+  const { element } = inRouter(<TrajectoryView run={{ ...stored.run, action: "mc" }} />, "/?frame=2");
+  const app = await renderApp(element, { [stored.artifacts]: [{ status: 200, json: stored.list }], ...stored.frames });
+  await expect.poll(() => app.container.textContent, { timeout: 30_000 }).toContain("Move200");
+  expect(app.container.querySelector('[data-testid="frame_time"]')).toBeNull();
+});
+
+it("says so when the run stored no frames", async () => {
+  const { element } = inRouter(<TrajectoryView run={stored.run} />);
+  await renderApp(element, { [stored.artifacts]: [{ status: 200, json: { ...stored.list, artifacts: [] } }] });
+  await expect.element(page.getByText("This run has no stored frames.")).toBeVisible();
 });

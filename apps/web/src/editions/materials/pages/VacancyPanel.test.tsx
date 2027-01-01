@@ -1,11 +1,13 @@
 import { afterEach, expect, it } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { createApi, createClientLog } from "@bstudio/web-client";
-import { recipeRevision, study } from "../../../../../../tests/web/fixtures.ts";
+import { box } from "../../../../../../packages/domain-core/src/recipe/fixtures.ts";
+import { recipeRevision, structureRevision, study } from "../../../../../../tests/web/fixtures.ts";
 import { cleanupApp, renderApp } from "../../../app/testdata/app.tsx";
 import { toRecipeInput } from "../model/ljForm.ts";
 import { starterRelax } from "../model/templates.ts";
-import { vacancyActions, VacancyPanelView } from "./VacancyPanel.tsx";
+import { vacancyActions, VacancyPanel, VacancyPanelView } from "./VacancyPanel.tsx";
+import { inRouter } from "./testdata/router.tsx";
 
 afterEach(cleanupApp);
 
@@ -45,3 +47,26 @@ it("renders nothing for another ensemble", async () => {
     parameters={{ ok: true, value: { sampler: { kind: "nve" } } }} />);
   expect(view.container.querySelector("[aria-label='Vacancy study']")).toBeNull();
 });
+
+it("checks the atom asked for and starts the study from the page", async () => {
+  const grid = box(216);
+  const solid = { ...structureRevision, id: "s1", structure: { ...grid, cell: [6.6, 6.6, 6.6],
+    atoms: { ...grid.atoms, positions: grid.atoms.ids.map((_, i) => [i % 6, Math.floor(i / 6) % 6, Math.floor(i / 36)].map((v) => 1.1 * v)) } } };
+  const routed = inRouter(<VacancyPanel projectId="p" structureId="s1" seed={1} parameters={{ ok: true, value: input.parameters }} />);
+  const app = await renderApp(routed.element, {
+      "GET /api/v1/structures/s1": [{ status: 200, json: solid }],
+      "POST /api/v1/projects/p/recipes": [{ status: 201, json: recipeRevision }],
+      "POST /api/v1/studies": [{ status: 202, json: study }],
+    });
+  const atom = page.getByRole("textbox", { name: "Removed atom id" });
+  const start = page.getByRole("button", { name: "Start vacancy study" });
+  await expect.element(start, { timeout: 30_000 }).not.toHaveAttribute("aria-disabled", "true");
+  await userEvent.fill(atom, "one");
+  await expect.poll(() => app.container.textContent).toContain("give the id of one atom");
+  await userEvent.fill(atom, "9999");
+  await expect.element(start).toHaveAttribute("aria-disabled", "true");
+  await userEvent.fill(atom, "2");
+  await expect.element(start).not.toHaveAttribute("aria-disabled", "true");
+  await start.click();
+  await expect.poll(() => routed.history.location.pathname, { timeout: 20_000 }).toBe(`/materials/studies/${study.id}`);
+}, 90_000);

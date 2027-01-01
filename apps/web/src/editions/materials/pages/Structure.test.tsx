@@ -172,7 +172,7 @@ it.each([["Use server draft"], ["Keep mine"]])("settles a draft conflict with %s
 }, 60_000);
 
 it("says the draft could not be saved and saves it again when asked", async () => {
-  const app = await edit("0.25", { [`PUT ${DRAFT}`]: [problem(503, "unavailable"), { status: 200, json: { ...clean, rowVersion: 4 } }] });
+  const app = await edit("0.25", { [`PUT ${DRAFT}`]: [problem(422, "validation"), { status: 200, json: { ...clean, rowVersion: 4 } }] });
   await save();
   await expect.element(page.getByText("The draft could not be saved.")).toBeVisible();
   await click("Retry saving");

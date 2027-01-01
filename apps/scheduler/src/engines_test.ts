@@ -66,3 +66,34 @@ Deno.test("linux: a missing, hanging or garbage worker stops start-up", () =>
       await assert.rejects(registerEngines({ ...world.config, workDir: "/work" }, { timeoutMs: 1000 }), path);
     }
   }));
+
+Deno.test("the memory limit file may be absent; one that cannot be read is an error", async () => {
+  const all = Math.floor(Deno.systemMemoryInfo().total / 1048576);
+  assert.equal(await engineMemoryMib("/nowhere/memory.max"), all);
+  await assert.rejects(engineMemoryMib(Deno.cwd()));
+});
+
+Deno.test("a workers file that is not given or names no edition of ours stops start-up", () =>
+  withWorld(async (world) => {
+    await assert.rejects(registerEngines({ ...world.config, workersFile: null }), /BSTUDIO_WORKERS_FILE/);
+    await Deno.writeTextFile(world.env.BSTUDIO_WORKERS_FILE, JSON.stringify([{ edition: "biology", path: "/x" }]));
+    await assert.rejects(registerEngines(world.config), /unknown edition/);
+  }));
+
+Deno.test("linux: an edition listed twice, a reply that is no capabilities and an unusable work folder", () =>
+  withWorld(async (world) => {
+    const workers = async (list: { edition: string; path: string }[]) =>
+      await Deno.writeTextFile(world.env.BSTUDIO_WORKERS_FILE, JSON.stringify(list));
+    const config = { ...world.config, workDir: "/work" };
+    await workers([{ edition: "materials", path: PROBE }, { edition: "materials", path: PROBE }]);
+    await assert.rejects(registerEngines(config), /listed twice/);
+
+    const other = "/work/other-reply";
+    await Deno.writeTextFile(other, `#!/bin/sh\necho '{"protocol":"1.0","type":"progress"}'\n`);
+    await Deno.chmod(other, 0o755);
+    await workers([{ edition: "materials", path: other }]);
+    await assert.rejects(registerEngines(config, { timeoutMs: 1000 }), /not valid/);
+
+    await workers([{ edition: "materials", path: PROBE }]);
+    await assert.rejects(registerEngines({ ...world.config, workDir: world.env.BSTUDIO_WORKERS_FILE }));
+  }));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { lockStoreShared, objectPath } from "@bstudio/server-kit";
 import { commit } from "./commit.ts";
-import { sweep } from "./sweep.ts";
+import { prune, sweep } from "./sweep.ts";
 import { assertEvent } from "../../../tests/backend/helpers/logs.ts";
 import { makeWorld, type World } from "../../../tests/backend/helpers/world.ts";
 import { commitDeps, seedAttempt, sha, workerResult } from "./testdata/output.ts";
@@ -110,3 +110,21 @@ Deno.test("sweeping through 200 commits loses no referenced file", () =>
       rows.map((r) => object(r.sha256)).sort(),
     );
   }));
+
+Deno.test("a file that is gone when its turn comes is passed over; any other failure is not", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${dir}/a`, "a");
+    const removed = { count: 0, bytes: 0 };
+    // Its owner removes it between the look and the removal.
+    await prune(dir, (name) => (Deno.removeSync(`${dir}/${name}`), true), removed);
+    assert.deepEqual(removed, { count: 0, bytes: 0 });
+    await Deno.writeTextFile(`${dir}/b`, "b");
+    await assert.rejects(prune(dir, () => {
+      throw new Error("refused");
+    }, removed), /refused/);
+    await assert.rejects(prune(`${dir}/b`, () => true, removed), (e) => !(e instanceof Deno.errors.NotFound));
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

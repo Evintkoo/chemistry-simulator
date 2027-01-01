@@ -5,8 +5,8 @@ const IMPORT_AGE_MS = 24 * 60 * 60 * 1000;
 
 type Removed = { count: number; bytes: number };
 
-/** Removes the files below `dir` that `remove` chooses; a missing directory is empty. */
-async function prune(
+/** Removes what `remove` names under `dir`; a file or folder that is gone already is no error. */
+export async function prune(
   dir: string,
   remove: (name: string, info: Deno.FileInfo) => boolean,
   removed: Removed,
@@ -46,7 +46,7 @@ export async function sweep(sql: Sql, dataDir: string, now: Date, log?: Log): Pr
     await prune(`${dataDir}/tmp`, () => true, removed);
     await prune(
       `${dataDir}/imports`,
-      (_name, info) => now.getTime() - (info.mtime?.getTime() ?? 0) > IMPORT_AGE_MS,
+      (_name, info) => now.getTime() - info.mtime!.getTime() > IMPORT_AGE_MS,
       removed,
     );
   });

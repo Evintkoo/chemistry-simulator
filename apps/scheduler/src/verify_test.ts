@@ -9,7 +9,7 @@ type Manifest = ReturnType<typeof manifestOf>;
 async function verdict(o: {
   edit?: (m: Manifest, files: OutputFile[]) => void;
   after?: (outDir: string) => Promise<void>;
-  digest?: string;
+  digest?: string | null;
   action?: string;
 } = {}): Promise<string> {
   const outDir = await Deno.makeTempDir();
@@ -19,7 +19,7 @@ async function verdict(o: {
     o.edit?.(manifest, files);
     const digest = await writeOutput(outDir, files, manifest);
     await o.after?.(outDir);
-    const result = await verifyArtifacts(outDir, terminalLine("succeeded", o.digest ?? digest), {
+    const result = await verifyArtifacts(outDir, terminalLine("succeeded", o.digest === undefined ? digest : o.digest), {
       configSha256: CONFIG,
       action: o.action ?? "probe",
     });
@@ -37,6 +37,10 @@ Deno.test("untouched output verifies", async () => {
 
 Deno.test("each single edit is refused", async () => {
   const at = (m: Manifest, path: string) => m.artifacts.find((a) => a.path === path)!;
+  const replace = (m: Manifest, files: OutputFile[], bytes: Uint8Array<ArrayBuffer>) => {
+    files.find((f) => f.path === "forces.bsar")!.bytes = bytes;
+    Object.assign(at(m, "forces.bsar"), { bytes: bytes.length, sha256: sha(bytes) });
+  };
   const flip = async (path: string) => {
     const bytes = await Deno.readFile(path);
     bytes[bytes.length - 1] ^= 1;
@@ -79,6 +83,29 @@ Deno.test("each single edit is refused", async () => {
       },
     }, /not a regular file/],
     ["a required file of md is missing", { action: "md" }, /required file/],
+    ["no manifest named", { digest: null }, /names no manifest/],
+    ["manifest too large", { after: (dir) => Deno.truncate(`${dir}/manifest.json`, 8 * 1024 * 1024 + 1) }, /manifest too large/],
+    ["manifest not JSON", {
+      digest: sha(new TextEncoder().encode("not json")),
+      after: (dir) => Deno.writeTextFile(`${dir}/manifest.json`, "not json"),
+    }, /not JSON/],
+    // An array file whose header is not one, and one that ends inside the header it announces.
+    ["no array header", { edit: (m, files) => replace(m, files, new Uint8Array(4)) }, /header|magic|short/i],
+    ["cut header", {
+      edit: (m, files) => replace(m, files, files.find((f) => f.path === "forces.bsar")!.bytes.slice(0, 14)),
+    }, /header|magic|short|truncat/i],
   ];
   for (const [name, edit, expected] of cases) assert.match(await verdict(edit), expected, name);
+});
+
+Deno.test("an output folder that cannot be looked into is an error of the host, not a verdict on the worker", async () => {
+  const file = await Deno.makeTempFile();
+  try {
+    await assert.rejects(
+      verifyArtifacts(file, terminalLine("succeeded", CONFIG), { configSha256: CONFIG, action: "probe" }),
+      (e) => e instanceof Error && !(e instanceof Deno.errors.NotFound),
+    );
+  } finally {
+    await Deno.remove(file);
+  }
 });

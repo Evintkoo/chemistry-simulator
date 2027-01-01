@@ -124,3 +124,12 @@ Deno.test("200 cancels racing a claim end cancelled or flagged; start honours th
     assert.equal(await start(world.sql, plain.id), "running");
     assert.equal(await start(world.sql, plain.id), "lost");
   }));
+
+Deno.test("with only the quantum engine registered its runs are claimed with its version", () =>
+  withLock(async (world, lock) => {
+    const run = await queue(world, { edition: "quantum" });
+    const onlyQuantum = world.engines.filter((e) => e.edition === "quantum");
+    assert.equal((await claim(lock, onlyQuantum, 4096, 4096))?.attemptId, run.id);
+    const [row] = await world.sql<{ engine_version: string }[]>`select engine_version from app.attempts where id = ${run.id}`;
+    assert.equal(row.engine_version, "0.1.0");
+  }));

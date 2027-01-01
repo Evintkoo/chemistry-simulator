@@ -26,8 +26,8 @@ export function useStudyPanel(api: Api, action: Action, study: StudyResponse,
     })),
     onFilter: setFilter,
     onRetry: (index) => {
-      const point = study.points.find((p) => p.index === index);
-      if (!point) return;
+      // Retry is offered on the listed points only.
+      const point = study.points.find((p) => p.index === index)!;
       const aid = point.attempt.id;
       void action.run(() => sendOnce(intents, `retry:${aid}`, (idempotencyKey) => api.retryAttempt(aid, { idempotencyKey })));
     },

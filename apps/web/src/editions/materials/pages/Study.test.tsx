@@ -24,3 +24,11 @@ it("shows the error of a failed read", async () => {
   await renderApp(<Study studyId={study.id} kinds={{}} />, { [path]: [{ status: 503, json: problem }] });
   await expect.element(page.getByRole("alert")).toBeVisible();
 });
+
+it("reads a failed study again, and stops asking once every point has ended", async () => {
+  const problem = { type: "about:blank", title: "t", status: 422, code: "unsupported", detail: "d", traceId: "tr", recoverable: false, issues: [] };
+  const ended = { ...study, points: study.points.map((p) => ({ ...p, attempt: { ...p.attempt, state: "succeeded" as const } })) };
+  await renderApp(<Study studyId={study.id} kinds={{}} />, { [path]: [{ status: 422, json: problem }, { status: 200, json: ended }] });
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.element(page.getByText("This kind of study has no view here.")).toBeVisible();
+});

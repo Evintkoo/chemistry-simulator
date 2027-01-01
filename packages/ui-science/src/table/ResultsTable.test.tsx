@@ -47,3 +47,13 @@ it("renders only the visible part of 100,000 rows", () => {
   expect(container.querySelector("table")?.getAttribute("aria-rowcount")).toBe("100001");
   expect(container.querySelectorAll("tbody tr").length).toBeLessThan(100);
 });
+
+it("keeps only the rows on screen, and keeps an empty table", async () => {
+  const long = { x: { ...table.x, values: Array.from({ length: 500 }, (_, i) => i) }, y: [] };
+  const view = renderThemed(<ResultsTable {...base} table={long} />);
+  view.container.querySelector('[role="group"]')!.scrollTop = 8000;
+  await expect.poll(() => view.container.querySelector('tr[aria-rowindex="2"]')).toBeNull();
+  expect(view.container.querySelectorAll("tbody tr").length).toBeLessThan(60);
+  view.rerender(<ResultsTable {...base} table={{ x: { ...table.x, values: [] }, y: [] }} />);
+  await expect.poll(() => view.container.querySelectorAll("tbody tr").length).toBe(0);
+});

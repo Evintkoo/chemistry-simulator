@@ -123,3 +123,10 @@ it("fills what an old config does not say from the starting values, and compares
   expect([got.raw.cutoffMode, got.raw.neighbors]).toEqual(["force_shift", "verlet"]);
   expect(changesOf({ ...full, raw: { ...full.raw, removeCom: false } }, full)).toHaveProperty("removeCom");
 });
+
+it("says that a density so low that the box passes 10,000,000 sigma is refused", () => {
+  const base = setupFromConfig(md());
+  expect(structureFor(base, { ...base, density: "1e-30" })).toMatchObject({
+    ok: false, error: { message: "The box is too large: each edge may be at most 10,000,000 sigma." },
+  });
+});

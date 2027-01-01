@@ -86,11 +86,10 @@ function Editor({ projectId, loaded, onCommitted }: { readonly projectId: string
   const apply = (step: DraftAction<MaterialsStructure | null>) => {
     const next = draftReducer(draft, step);
     setDraft(next);
-    if (next.present !== draft.present) {
-      sync.edit("structure", { baseRevisionId: baseId, value: next.present });
-      setIssues([]);
-      setStale(null);
-    }
+    // Every step changes the structure: undo and redo are offered only where there is one.
+    sync.edit("structure", { baseRevisionId: baseId, value: next.present });
+    setIssues([]);
+    setStale(null);
   };
 
   const refuse = (found: readonly Issue[], set: (i: readonly Issue[]) => void) => {

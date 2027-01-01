@@ -12,3 +12,8 @@ it("shows a missing record as a notice with no heading", async () => {
   expect(view.container.textContent).toContain("not_found");
   expect(view.container.querySelector("h1")).toBeNull();
 });
+
+it("says that a view could not be read for any other failure", async () => {
+  renderThemed(<ViewError error={{ code: "integrity", status: 500, traceId: null, message: "m", recoverable: false, issues: [] }} />);
+  await expect.element(page.getByText("This view could not be read")).toBeVisible();
+});

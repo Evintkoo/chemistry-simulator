@@ -142,3 +142,12 @@ it("offers the changes that were saved and never run", async () => {
   await button("Use my unfinished changes").click({ timeout: 30_000 });
   await expect.element(temperature()).toHaveValue("2.5");
 }, 60_000);
+
+it("promises no preview time for a Monte Carlo run", async () => {
+  const mc = { ...config, action: "mc", neighbors: { kind: "direct" }, sampler: { kind: "mc_nvt", temperature: 1.2, moves: 10000, initial_step: 0.1, tune_moves: true } };
+  await renderApp(<RunSetup run={{ ...run, action: "mc" }} onPreview={() => {}} onRun={() => {}} />,
+    { ...routes, [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: { ...artifactListMd, config: mc } }] });
+  await page.getByRole("textbox", { name: "Temperature (ε/kB)", exact: true }).fill("2");
+  await expect.element(button("Stop and run with changes")).toBeVisible();
+  expect(page.getByText("of preview at Normal speed").query()).toBeNull();
+});

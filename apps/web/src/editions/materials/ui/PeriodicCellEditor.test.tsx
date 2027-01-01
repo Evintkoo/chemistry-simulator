@@ -61,3 +61,10 @@ it("waits while loading", async () => {
     onChange={none} onInvalid={none} onDelete={none} onUndo={none} onRedo={none} onSave={none} onReload={none} />);
   await expect.element(page.getByText("Loading")).toBeVisible();
 });
+
+it("keeps the one species, whatever is typed for it", async () => {
+  const seen: MaterialsStructure[] = [];
+  const view = renderThemed(<Probe seen={seen} invalid={[]} />);
+  await userEvent.fill(page.elementLocator(view.container.querySelector<HTMLInputElement>("#geometry-1-species")!), "B");
+  expect(seen).toEqual([]);
+});

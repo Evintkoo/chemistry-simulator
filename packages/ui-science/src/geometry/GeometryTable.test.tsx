@@ -41,3 +41,18 @@ it("shows an error in its cell and marks the selection", async () => {
   await userEvent.click(container.querySelector('tr[data-id="2"] th')!);
   expect(picked).toEqual([[2]]);
 });
+
+it("selects a row with Enter, not from a field in it, and keeps only the rows on screen", async () => {
+  const picked: (readonly number[])[] = [];
+  const rows = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, species: "Ar", raw: ["0", "0", "0"] as [string, string, string] }));
+  const { container } = renderThemed(<GeometryTable {...base} rows={rows} onSelect={(ids) => picked.push(ids)} />);
+  container.querySelector<HTMLInputElement>("#geometry-1-x")!.focus();
+  await userEvent.keyboard("{Enter}");
+  container.querySelector<HTMLElement>('tr[data-id="2"]')!.focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("a");
+  expect(picked).toEqual([[2]]);
+  expect(container.querySelectorAll("tr[data-id]").length).toBeLessThan(200);
+  container.querySelector(".ui-geometry")!.scrollTop = 4000;
+  await expect.poll(() => container.querySelector('tr[data-id="1"]')).toBeNull();
+});

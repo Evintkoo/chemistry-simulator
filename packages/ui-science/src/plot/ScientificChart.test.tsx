@@ -1,6 +1,6 @@
 import * as echarts from "echarts/core";
 import { afterEach, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
 import { cleanup, renderThemed } from "../../../ui/src/testdata/render.tsx";
 import { ScientificChart } from "./ScientificChart.tsx";
 
@@ -83,4 +83,23 @@ it("shows a changed table at once, without animating from the old numbers", asyn
   rerender(<ScientificChart {...base} table={{ ...table, y: [{ ...table.y[0]!, values: [5, 6, 7, 8] }] }} />);
   const shown = () => option(container) as unknown as { animation: boolean; animationDurationUpdate: number };
   await expect.poll(() => [shown().animation, shown().animationDurationUpdate]).toEqual([false, 0]);
+});
+
+it("follows the theme and edition of the page, and shows a hidden curve again", async () => {
+  const root = document.documentElement;
+  const send = (params: object) => (cdp() as unknown as { send(m: string, p: object): Promise<unknown> }).send("Emulation.setEmulatedMedia", params);
+  await send({ features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  delete root.dataset.theme;
+  root.dataset.edition = "quantum";
+  const table = { x: { id: "x", label: "x", unit: "", values: [1, 2] }, y: [{ id: "y", label: "Curve", unit: "", values: [1, 2] }] };
+  const saved: Blob[] = [];
+  const view = renderThemed(<ScientificChart title="T" table={table} validity="accepted" limitations={[]} onDownloadCsv={() => {}} onDownloadPng={(b) => saved.push(b)} />);
+  const press = (name: string) => [...view.container.querySelectorAll("button")].find((b) => b.textContent!.includes(name))!.click();
+  await expect.poll(() => view.container.querySelector("canvas")).not.toBeNull();
+  press("Curve");
+  press("Curve");
+  press("Download PNG");
+  await expect.poll(() => saved.length).toBe(1);
+  delete root.dataset.edition;
+  await send({ features: [] });
 });

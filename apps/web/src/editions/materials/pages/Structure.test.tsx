@@ -271,3 +271,19 @@ it("has nothing to take, delete or draw in a project without a structure", async
   await click("Use server draft");
   await expect.element(page.getByText("No structure yet. Generate a lattice or import a file.")).toBeVisible();
 }, 60_000);
+
+it("refuses a density that gives no finite box, and draws a structure that was never committed", async () => {
+  const app = await renderApp(<Structure projectId={P} />, routes({
+    [`GET /api/v1/projects/${P}`]: [{ status: 200, json: { ...projectDetail, structures: [] } }],
+    [`PUT ${DRAFT}`]: [{ status: 200, json: { ...clean, rowVersion: 4 } }],
+  }));
+  await userEvent.fill(field("Density (atoms per σ³)"), "5e-324");
+  await click("Generate");
+  await expect.poll(() => app.container.textContent).toContain("no finite cell");
+  await userEvent.fill(field("Density (atoms per σ³)"), "0.8");
+  await click("Generate");
+  const png = [...app.container.querySelectorAll("button")].find((b) => b.textContent === "Download PNG")!;
+  png.click();
+  await expect.poll(() => app.container.querySelector("canvas")).not.toBeNull();
+  await click("Download PNG");
+}, 60_000);

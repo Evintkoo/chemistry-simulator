@@ -691,8 +691,8 @@ export class StageEngine {
 
   /** Tells the shaders how far each atom came since the last picture, so that its light can follow. */
   private follow(): void {
-    const attribute = this.spheres?.[0].geometry.getAttribute("iMotion") as InstancedBufferAttribute | undefined;
-    if (attribute === undefined) return;
+    // Drawn only with a model, whose atoms are built.
+    const attribute = this.spheres![0].geometry.getAttribute("iMotion") as InstancedBufferAttribute;
     const motion = attribute.array as Float32Array;
     const known = this.drawn.length === this.positions.length;
     for (let i = 0; i < motion.length; i += 1) {

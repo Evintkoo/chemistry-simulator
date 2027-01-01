@@ -84,3 +84,9 @@ it("previews every point, says why it may not be submitted, and submits the swee
   await expect.poll(() => routed.history.location.pathname, { timeout: 20_000 }).toBe(`/materials/studies/${study.id}`);
   expect(await sent(app, "POST", "/api/v1/studies")).toHaveLength(1);
 }, 90_000);
+
+it("says why the structure cannot be sampled as set", async () => {
+  await renderApp(<SweepPanelView projectId="p" structureId="s1" seed={1} navigate={() => {}} parameters={{ ok: true, value: input.parameters }} />,
+    { "GET /api/v1/structures/s1": [{ status: 200, json: { ...structureRevision, id: "s1" } }] });
+  await expect.element(page.getByText(/box side/), { timeout: 30_000 }).toBeVisible();
+});

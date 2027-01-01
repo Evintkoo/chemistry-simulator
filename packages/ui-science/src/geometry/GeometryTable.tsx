@@ -59,8 +59,8 @@ export function GeometryTable(p: GeometryTableProps) {
         <tbody>
           {before > 0 && <tr aria-hidden="true"><td style={{ height: before, padding: 0 }} /></tr>}
           {items.map((item) => {
-            const row = p.rows[item.index];
-            if (row === undefined) return null;
+            // The list is virtualized over these rows.
+            const row = p.rows[item.index]!;
             return (
               <tr
                 key={row.id}
@@ -76,7 +76,7 @@ export function GeometryTable(p: GeometryTableProps) {
               >
                 <th scope="row" style={cell}>{row.id}</th>
                 <td style={cell}>{field(row.id, "species", row.species)}</td>
-                {AXES.map((axis, i) => <td key={axis} style={cell}>{field(row.id, axis, row.raw[i] ?? "")}</td>)}
+                {AXES.map((axis, i) => <td key={axis} style={cell}>{field(row.id, axis, row.raw[i]!)}</td>)}
               </tr>
             );
           })}

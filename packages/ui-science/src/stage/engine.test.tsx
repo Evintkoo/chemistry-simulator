@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import { cdp } from "vitest/browser";
 import { FOV } from "./camera.ts";
 import { hexRgb, STOPS } from "./colormap.ts";
 import { DEFAULT_OPTIONS, StageEngine } from "./engine.ts";
@@ -109,3 +110,101 @@ it("refuses a browser without WebGL2 before three.js is asked, which would write
   }
   expect(errors).toEqual([]);
 });
+
+const calmly = (value: string) => (cdp() as unknown as { send(m: string, p: object): Promise<unknown> })
+  .send("Emulation.setEmulatedMedia", { features: value ? [{ name: "prefers-reduced-motion", value }] : [] });
+
+const ring = (count: number, shift = 0) => ({
+  kind: "structure" as const, unit: "sigma", cell: [[20, 0, 0], [0, 20, 0], [0, 0, 20]] as [[number, number, number], [number, number, number], [number, number, number]],
+  atoms: Array.from({ length: count }, (_, i) => ({ id: i + 1, species: "Ar", colorIndex: 0, radius: 0.4,
+    position: [(i % 10) + shift, Math.floor(i / 10) % 10, Math.floor(i / 100)] as [number, number, number] })),
+});
+
+it("takes calls before it has a model, a size or a surface with a point", () => {
+  const engine = start();
+  engine.setSize(0, 10, 1);
+  engine.paint("scalar");
+  engine.mark([0], []);
+  engine.draw();
+  engine.fit();
+  expect(engine.pick(1, 1)).toBe(-1);
+  const empty = { mesh: { positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0) }, color: "#ffffff", opacity: 1 };
+  engine.setGivenSurfaces([empty]);
+  engine.setGivenSurfaces([empty]);
+  engine.setModel(toModel({ ...ring(0), atoms: [] }), "species");
+  engine.draw();
+  expect(engine.canvas.getContext("webgl2")!.getError()).toBe(0);
+});
+
+it("colors a value that is no number, marks an angle, and follows atoms that jump or crowd", () => {
+  const engine = start();
+  engine.setModel(toModel({ kind: "trajectory", positions: Float64Array.of(0, 0, 0, 1, 0, 0, 2, 1, 0), cell: null, scalar: Float64Array.of(Number.NaN, 1, 2), scalarName: "speed" }), "scalar");
+  engine.mark([0, 1, 2], [0, 1, 2]);
+  engine.draw();
+  engine.setModel(toModel(ring(2100)), "species");
+  engine.draw();
+  engine.setModel(toModel(ring(2100, 0.5)), "species");
+  engine.setModel(toModel(ring(2100, 3)), "species");
+  engine.draw();
+  expect(engine.canvas.getContext("webgl2")!.getError()).toBe(0);
+}, 90_000);
+
+it("traces a molecule in angstrom with its bonds and a box of atoms, and fewer atoms after more", async () => {
+  const engine = start();
+  engine.setSize(96, 64, 1);
+  engine.setOptions({ ...DEFAULT_OPTIONS, quality: "high" });
+  engine.setModel(toModel({ kind: "molecule", unit: "angstrom", atoms: [{ z: 8, position: [0, 0, 0] }, { z: 1, position: [0.96, 0, 0] }] }), "species");
+  engine.settle(4);
+  for (const count of [900, 8, 900]) {
+    engine.setModel(toModel(ring(count)), "species");
+    engine.settle(4);
+  }
+  expect(engine.canvas.getContext("webgl2")!.getError()).toBe(0);
+}, 120_000);
+
+it("glides at once for a reader who asks for less motion", async () => {
+  await calmly("reduce");
+  try {
+    const engine = start();
+    engine.setModel(toModel(liquidData(0)), "scalar", performance.now() - 200);
+    engine.setModel(toModel(liquidData(1)), "scalar");
+    expect(engine.positions[0]).toBeCloseTo(toModel(liquidData(1)).positions[0]!, 5);
+  } finally {
+    await calmly("");
+  }
+});
+
+it("refuses graphics without float pictures", () => {
+  const real = WebGL2RenderingContext.prototype.getExtension;
+  WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+    return name === "EXT_color_buffer_float" ? null : (real as (this: WebGL2RenderingContext, n: string) => unknown).call(this, name);
+  } as typeof real;
+  try {
+    expect(() => new StageEngine(document.createElement("canvas"))).toThrow("float render targets are not supported");
+  } finally {
+    WebGL2RenderingContext.prototype.getExtension = real;
+  }
+});
+
+it("turns on its own on a graphics card after a rest, and lowers its quality when frames come slowly", async () => {
+  // The headless browser draws by processor; a card is what its name says.
+  const real = WebGL2RenderingContext.prototype.getParameter;
+  WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name: number) {
+    return name === 0x9246 ? "Apple GPU" : real.call(this, name);
+  } as typeof real;
+  try {
+    const canvas = document.body.appendChild(document.createElement("canvas"));
+    const engine = new StageEngine(canvas);
+    made.push({ engine, canvas });
+    engine.setSize(64, 48, 1);
+    engine.setModel(toModel(waterData), "species");
+    expect(engine.level).not.toBe(undefined);
+    const yaw = engine.camera.yaw;
+    engine.touch();
+    await expect.poll(() => engine.camera.yaw, { timeout: 30_000, interval: 200 }).toBeGreaterThan(yaw);
+    engine.mark([0], [0]);
+    engine.invalidate();
+  } finally {
+    WebGL2RenderingContext.prototype.getParameter = real;
+  }
+}, 60_000);

@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { createApi, createClientLog } from "@bstudio/web-client";
 import { box } from "../../../../../../packages/domain-core/src/recipe/fixtures.ts";
 import {
-  jobResponse, projectDetail, projectDraft, recipeRevision, recipeValidation, structureRevision,
+  capabilities, jobResponse, projectDetail, projectDraft, recipeRevision, recipeValidation, structureRevision,
 } from "../../../../../../tests/web/fixtures.ts";
 import type { Routes } from "../../../../../../tests/web/testServer.ts";
 import { cleanupApp, renderApp, sent } from "../../../app/testdata/app.tsx";
@@ -219,3 +219,8 @@ it("hands the study panels the settings, parsed or not", async () => {
   await userEvent.fill(page.getByRole("textbox", { name: "Seed" }), "5");
   await expect.poll(() => seen.at(-1)).toEqual({ ok: true, seed: 5 });
 }, 90_000);
+
+it("says why nothing can be submitted to a worker that does not offer it", async () => {
+  await designer({ "GET /api/v1/capabilities": [{ status: 200, json: { ...capabilities, editions: capabilities.editions.map((e) => ({ ...e, actions: ["analyze"] })) } }] });
+  await expect.element(page.getByRole("button", { name: "Run live" }), { timeout: 30_000 }).toHaveAttribute("aria-disabled", "true");
+}, 60_000);

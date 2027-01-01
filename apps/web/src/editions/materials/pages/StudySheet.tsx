@@ -73,7 +73,8 @@ export function StudySheet({ run, onStarted }: StudyProps & { readonly run: Atte
       {field("seeds", "Seeds")}
       {!parsed.ok && parsed.error.map((i) => <p key={i.path} role="alert">{i.message}</p>)}
       <Button variant="primary" busy={action.busy} disabled={!parsed.ok}
-        onPress={() => { if (parsed.ok) start({ kind: "sweep", ...parsed.value }); }}>{`Start ${count} runs`}</Button>
+        // Disabled while the values do not parse.
+        onPress={() => start({ kind: "sweep", ...(parsed as Extract<typeof parsed, { ok: true }>).value })}>{`Start ${count} runs`}</Button>
     </div>
   );
 }

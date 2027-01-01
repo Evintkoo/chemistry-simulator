@@ -23,3 +23,9 @@ it("shows the error and no matrix when the results cannot be read", async () => 
   await expect.element(page.getByRole("alert").first()).toBeVisible();
   expect(document.querySelector("[aria-label='Sweep matrix']")).toBeNull();
 });
+
+it("reads nothing while no point is accepted", async () => {
+  const none = { ...study, points: study.points.map((p) => ({ ...p, attempt: { ...p.attempt, state: "failed" as const, validity: null } })) };
+  await renderApp(<SweepStudy study={none} />, {});
+  await expect.element(page.getByRole("table", { name: "Sweep matrix" })).toBeVisible();
+});

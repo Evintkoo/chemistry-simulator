@@ -128,10 +128,9 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
   // Text that changes with every picture is written to the DOM directly.
   const refresh = useCallback((v: StageView) => {
     const { picked: at, model: m } = latest.current;
-    if (readout.current !== null) {
-      const text = m === null ? "" : describe(m, v.positions, at);
-      if (readout.current.textContent !== text) readout.current.textContent = text;
-    }
+    // The readout is drawn with every stage, before any view exists.
+    const text = m === null ? "" : describe(m, v.positions, at);
+    if (readout.current!.textContent !== text) readout.current!.textContent = text;
     if (low.current !== null && high.current !== null && v.range !== null) {
       low.current.textContent = short(v.range[0]);
       high.current.textContent = short(v.range[1]);
@@ -139,8 +138,8 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
   }, []);
 
   useEffect(() => {
-    const host = root.current;
-    if (host === null) return;
+    // Effects run with the refs of the drawn stage set.
+    const host = root.current!;
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     host.prepend(canvas);
@@ -181,7 +180,7 @@ export function SimulationStage(p: SimulationStageProps & Extra) {
     size();
     const resized = new ResizeObserver(size);
     resized.observe(host);
-    const seen = new IntersectionObserver((entries) => created.setVisible(entries.at(-1)?.isIntersecting ?? true));
+    const seen = new IntersectionObserver((entries) => created.setVisible(entries.at(-1)!.isIntersecting));
     seen.observe(host);
     const wheel = (e: WheelEvent) => {
       e.preventDefault();

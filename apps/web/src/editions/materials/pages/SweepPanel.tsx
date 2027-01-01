@@ -59,7 +59,7 @@ function Sweep({ projectId, structureId, input, navigate }: Props) {
   const base = worker && solid ? validateRecipe(solid, input, worker, []) : null;
   const count = parsed.ok ? parsed.value.temperatures.length * parsed.value.densities.length * parsed.value.seeds.length : 0;
   const limit = capabilities.data ? sweepBlocked(count, capabilities.data.queue, capabilities.data.limits.maxStudyPoints) : null;
-  const rows = parsed.ok && base?.ok && solid && count <= (capabilities.data?.limits.maxStudyPoints ?? 0)
+  const rows = parsed.ok && base?.ok && solid && count <= capabilities.data!.limits.maxStudyPoints
     ? sweepPreview(base.value, solid, parsed.value, projectId) : [];
 
   const blocked = !parsed.ok ? "Fix the sweep values"
@@ -68,8 +68,8 @@ function Sweep({ projectId, structureId, input, navigate }: Props) {
     : limit ?? (rows.some((r) => r.issue !== null) ? "Some points are refused" : null);
 
   const submit = () => {
-    if (!parsed.ok) return;
-    const spec: StudySpec = { kind: "sweep", ...parsed.value };
+    // The form is blocked while the values do not parse.
+    const spec: StudySpec = { kind: "sweep", ...(parsed as Extract<typeof parsed, { ok: true }>).value };
     const intent = JSON.stringify([input, spec]);
     void run.run(() => sendOnce(intents, intent, (key) => sweepActions(api, navigate).submit(projectId, input, spec, key)));
   };

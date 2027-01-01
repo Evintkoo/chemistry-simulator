@@ -49,8 +49,7 @@ export function StagePreview(p: StagePreviewProps) {
   const data = useStable(p.data);
 
   useEffect(() => {
-    const canvas = ref.current;
-    if (canvas === null) return;
+    const canvas = ref.current!;
     const model = toModel(data);
     let size = "";
     const paint = () => {

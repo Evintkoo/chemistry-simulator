@@ -42,3 +42,9 @@ it("draws a finished relaxation and saves its table and pictures", async () => {
   // The trace chart has a picture button of its own, above the one of the viewport.
   await expect.poll(() => { presses("Download PNG").at(-1)!.click(); return pictures(); }, { timeout: 30_000 }).toBeGreaterThan(0);
 }, 90_000);
+
+it("shows a relaxation that stored neither a manifest nor a geometry", async () => {
+  await renderApp(<RelaxView attemptId="r2" state="succeeded" validity="accepted" />,
+    { "GET /api/v1/attempts/r2/artifacts": [{ status: 200, json: { ...artifactListRelax, manifest: null, artifacts: [] } }] });
+  await expect.element(page.getByText("This run stored no final geometry.")).toBeVisible();
+});

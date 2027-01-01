@@ -55,3 +55,10 @@ it("says what to do until two atoms are chosen, and names the distance modes in 
   const modes = [...view.container.querySelectorAll("#measure-mode option")].map((o) => o.textContent);
   expect(modes).toEqual(["Straight line", "Shortest way, across the walls"]);
 });
+
+it("empties the fields when the selection is cleared from outside", async () => {
+  const view = renderThemed(<TrajectoryViewport {...props} selectedIds={[1, 2]} />);
+  await expect.element(page.getByLabelText("Second atom")).toHaveValue("2");
+  view.rerender(<TrajectoryViewport {...props} selectedIds={[]} />);
+  await expect.element(page.getByLabelText("First atom")).toHaveValue("");
+});

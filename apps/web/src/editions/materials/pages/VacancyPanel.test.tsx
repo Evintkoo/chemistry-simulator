@@ -70,3 +70,9 @@ it("checks the atom asked for and starts the study from the page", async () => {
   await start.click();
   await expect.poll(() => routed.history.location.pathname, { timeout: 20_000 }).toBe(`/materials/studies/${study.id}`);
 }, 90_000);
+
+it("says why the structure cannot be relaxed as set", async () => {
+  await renderApp(<VacancyPanelView projectId="p" structureId="s1" seed={1} navigate={() => {}} parameters={{ ok: true, value: input.parameters }} />,
+    { "GET /api/v1/structures/s1": [{ status: 200, json: { ...structureRevision, id: "s1" } }] });
+  await expect.element(page.getByText(/box side/), { timeout: 30_000 }).toBeVisible();
+});

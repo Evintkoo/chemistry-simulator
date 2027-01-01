@@ -297,3 +297,41 @@ it("picks only the atom tapped when its owner keeps the selection", async () => 
   }
   expect(picked.slice(1).every((ids) => ids.length === 1)).toBe(true);
 }, 60_000);
+
+it("shows large values whole, keeps its own picks of a large structure, and colors as asked", async () => {
+  const fast = liquidData(0) as Extract<ReturnType<typeof liquidData>, { kind: "frame" }>;
+  const data = { ...fast, frame: { ...fast.frame, arrays: { ...fast.frame.arrays, scalar: Float32Array.from({ length: 27 }, (_, i) => 100 + i) } } };
+  const view = renderThemed(sized(<SimulationStage label="Fast" data={data} colorBy="speed" overlay={<b>over</b>} height={480} />));
+  await expect.poll(() => view.container.querySelector(".bsim-range")?.textContent).toMatch(/^1\d\d1\d\d$/);
+  view.rerender(sized(<SimulationStage label="Fast" data={data} colorBy="energy" height={480} />));
+  await expect.poll(() => view.container.querySelector("figure")).toBeNull();
+  view.rerender(sized(<SimulationStage label="Fast" data={data} colorBy="species" />));
+  view.unmount();
+  const large = renderThemed(sized(<SimulationStage label="Large" data={argon(10_500)} height={480} still />));
+  stage(large.container).focus();
+  await userEvent.keyboard("[[");
+  await expect.poll(() => readout(large.container)).toContain("Atom 10499");
+  large.unmount();
+  const empty = renderThemed(sized(<SimulationStage label="Nothing" data={null} height={480} />));
+  expect(empty.container.textContent).toContain("Nothing to show yet.");
+  empty.unmount();
+  const none = renderThemed(sized(<SimulationStage label="None" data={argon(0)} height={480} />));
+  stage(none.container).focus();
+  await userEvent.keyboard("]");
+  expect(readout(none.container)).toBe("");
+});
+
+it("draws bonds again when asked back, and ignores two fingers at one point", async () => {
+  const view = renderThemed(sized(<SimulationStage label="Water" data={waterData} height={480} />));
+  const bonds = () => button(view.container, "Bonds");
+  await userEvent.click(bonds());
+  await userEvent.click(bonds());
+  expect(bonds().getAttribute("aria-pressed")).toBe("true");
+  const canvas = view.container.querySelector("canvas")!;
+  canvas.setPointerCapture = () => {};
+  pointer(canvas, "pointerdown", 10, 10);
+  pointer(canvas, "pointerdown", 10, 10, { pointerId: 2 });
+  pointer(canvas, "pointermove", 10, 10, { pointerId: 2 });
+  pointer(canvas, "pointercancel", 10, 10);
+  pointer(canvas, "pointercancel", 10, 10, { pointerId: 2 });
+});

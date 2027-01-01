@@ -54,8 +54,8 @@ export function ScientificChart(p: ScientificChartProps) {
   const intervals = intervalSummary(p.table);
 
   useEffect(() => {
-    const element = host.current;
-    if (element === null) return;
+    // Effects run with the refs of the drawn figure set.
+    const element = host.current!;
     const instance = echarts.init(element);
     chart.current = instance;
     const observer = new ResizeObserver(() => {
@@ -72,8 +72,10 @@ export function ScientificChart(p: ScientificChartProps) {
 
   useEffect(() => {
     const option = buildChartOption(p.table, { ...look, hidden });
-    const wrapped = wrappedTitle(title, chart.current?.getWidth() ?? width);
-    chart.current?.setOption(
+    // Made by the effect above, which runs first.
+    const instance = chart.current!;
+    const wrapped = wrappedTitle(title, instance.getWidth());
+    instance.setOption(
       {
         ...option,
         grid: { ...option.grid, top: option.grid.top + wrapped.extra },
@@ -85,7 +87,7 @@ export function ScientificChart(p: ScientificChartProps) {
 
   // Drawn apart from the page's chart, which has its legend and limits in HTML.
   const downloadPng = () => {
-    const image = pngExport(p.table, { ...look, hidden, title, limitations: p.limitations, width: host.current?.clientWidth ?? 0 });
+    const image = pngExport(p.table, { ...look, hidden, title, limitations: p.limitations, width: host.current!.clientWidth });
     const instance = echarts.init(document.createElement("div"), undefined, { width: image.width, height: image.height });
     instance.setOption(image.option);
     const url = instance.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: tokens.color[look.theme].canvas });

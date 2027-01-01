@@ -227,6 +227,8 @@ def test_images_bases_and_the_wrong_architecture(tmp_path):
     with pytest.raises(sbom.ScanError, match="exited 7"):
         sbom.run(["sh", "-c", "exit 7"])
     wrong = "amd64" if sbom.host_arch() == "arm64" else "arm64"
+    # scan_image only inspects, so a fresh machine needs the image first.
+    subprocess.run(["docker", "pull", "-q", "busybox:1.36"], check=True, capture_output=True)
     with pytest.raises(sbom.ScanError, match=f"not {wrong}"):
         sbom.scan_image(sbom.REPO, "busybox:1.36", wrong, tmp_path, tmp_path)
 

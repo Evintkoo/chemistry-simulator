@@ -68,7 +68,12 @@ export const summaryOf = async (attemptId: string): Promise<Summary> => (await r
 export async function tableRow(group: Locator, id: number): Promise<number[]> {
   const row = group.locator(`tbody tr:has(td:first-child[title="${id}"])`);
   for (let step = 0; step < 200 && (await row.count()) === 0; step++) {
-    await group.evaluate((element, reset) => { element.scrollTop = reset ? 0 : element.scrollTop + 200; }, step === 0);
+    // The rows are drawn a frame after the scroll (WebKit shows it): looking at once reads the old ones and scrolls on,
+    // past the row asked for.
+    await group.evaluate((element, reset) => new Promise<void>((drawn) => {
+      element.scrollTop = reset ? 0 : element.scrollTop + 200;
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(drawn, 0)));
+    }), step === 0);
   }
   await expect(row).toHaveCount(1);
   return row.locator("td").evaluateAll((cells) => cells.map((c) => Number(c.getAttribute("title"))));

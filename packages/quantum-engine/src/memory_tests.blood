@@ -84,3 +84,10 @@ test "an_ao_matrix_holds_64_functions" {
         assert refused
     }
 }
+
+test "admits_says_what_preflight_would" {
+    assert admits(64u64, qc.eri.Provider.Packed, 128u64)
+    assert !admits(64u64, qc.eri.Provider.Dense, 128u64)
+    assert !admits(65u64, qc.eri.Provider.Direct, 1048576u64)
+    assert !admits(2u64, qc.eri.Provider.Dense, std.u64.MAX)
+}

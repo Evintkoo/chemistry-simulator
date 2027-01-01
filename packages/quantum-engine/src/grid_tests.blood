@@ -343,7 +343,8 @@ test "a_cancelled_grid_stops_and_a_bad_grid_has_no_values" {
                     "done"
                 } catch {
                     qc.job.Cancelled { .. } => "cancelled",
-                    e => "refused",
+                    core.errors.SimError.InvalidShape { .. } => "refused",
+                    _ => ?,
                 }
                 assert got == want
             }

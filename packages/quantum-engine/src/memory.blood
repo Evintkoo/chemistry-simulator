@@ -50,6 +50,11 @@ pub fn square(n: u64) -> u64 fails { core.errors.SimError } {
 
 pub fn fits(need: u64, budget_bytes: u64) -> bool { need <= budget_bytes }
 
+/// Whether `preflight` would accept the run.
+pub fn admits(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> bool {
+    n_ao <= MAX_AO && budget_mib <= std.u64.MAX / MIB && fits(bytes_of(n_ao, provider), budget_mib * MIB)
+}
+
 /// The estimate, or `BudgetExceeded` above 64 AOs or above the budget.
 pub fn preflight(n_ao: u64, provider: qc.eri.Provider, budget_mib: u64) -> u64 fails { core.errors.SimError } {
     let need = estimate(n_ao, provider)?

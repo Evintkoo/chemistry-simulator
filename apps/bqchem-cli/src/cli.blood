@@ -120,12 +120,7 @@ priv struct Estimate { n_ao: u64, n_occ: u64, bytes: Bytes, admitted: bool }
 priv fn estimate(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { core.errors.SimError } {
     let (c, _) = load(path)?
     let (n_ao, n_occ) = check(c)?
-    let admitted = try {
-        let _ = qc.memory.preflight(n_ao, c.options.provider, c.budget_mib)?
-        true
-    } catch {
-        _ => false,
-    }
+    let admitted = qc.memory.admits(n_ao, c.options.provider, c.budget_mib)
     let need = qc.memory.estimates(n_ao)?
     let bytes = Bytes { dense: need[0u64], packed: need[1u64], direct: need[2u64] }
     print(std.json.encode(Estimate { n_ao, n_occ, bytes, admitted }))?

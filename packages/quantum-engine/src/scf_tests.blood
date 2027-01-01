@@ -382,11 +382,11 @@ test "screening_threshold_range" {
 }
 
 /// Runs with the cancellation put at check `at`: "cancelled", or the energy of a run it came too late for.
-priv fn cancelled_at(at: u64, o: qc.scf.Options, live: Option<str>) -> Option<f64>
+priv fn cancelled_at(at: u64, o: qc.scf.Options, watched: bool, dir: str) -> Option<f64>
     needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let ctx = context()
-    if live is .Some(dir) { ctx.watch(dir, dir, 2) }
+    if watched { ctx.watch(dir, dir, 2) }
     ctx.cancel_at = at
     try { .Some(solve(h2(), o, mut ctx)?.e_total) } catch {
         qc.job.Cancelled { .. } => .None,
@@ -401,13 +401,12 @@ test "a_cancellation_at_any_step_ends_the_run_as_cancelled" {
         let want = result(h2(), options())?.e_total
         for provider in [qc.eri.Provider.Dense, qc.eri.Provider.Direct] {
             for watched in [false, true] {
-                let live: Option<str> = if watched { .Some(dir.path().clone()) } else { .None }
                 let o = options()
                 o.provider = provider
                 let at: u64 = 1
                 let energy: Option<f64> = .None
                 while energy.is_none() && at < 200 {
-                    energy = cancelled_at(at, o, live.clone())?
+                    energy = cancelled_at(at, o, watched, dir.path())?
                     at = at + 1
                 }
                 // The integrals, each iteration and the final check all poll.

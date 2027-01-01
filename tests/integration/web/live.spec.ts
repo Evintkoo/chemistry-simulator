@@ -140,7 +140,11 @@ test("pause, play and speed react within 0.3 s", async ({ page }) => {
   await stop(page);
   watch.assertClean();
   // A pause shows as a picture that stops, so on a processor renderer the time to draw one counts against it. The
-  // 0.3 s limit is for a machine with a graphics card; without one the numbers above are measured, not passed.
-  test.skip(/swiftshader|llvmpipe|^none$/i.test(renderer), `pause measured, not passed, on ${renderer}: ${pauses.join(", ")} ms`);
-  expect(Math.max(...pauses), "pause").toBeLessThanOrEqual(REACT_MS);
+  // 0.3 s limit is for a machine with a graphics card. Without one the run says so and is no proof of that limit:
+  // it only has to stop within a second.
+  const software = /swiftshader|llvmpipe|^none$/i.test(renderer);
+  if (software) {
+    test.info().annotations.push({ type: "no proof of the 0.3 s pause", description: `on ${renderer}: ${pauses.join(", ")} ms` });
+  }
+  expect(Math.max(...pauses), "pause").toBeLessThanOrEqual(software ? 1000 : REACT_MS);
 });

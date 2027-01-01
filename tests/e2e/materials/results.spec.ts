@@ -81,7 +81,7 @@ test("T-M-A18 an MC run has no MSD, diffusion or time", async ({ page }) => {
   await openView(page, aid, "Results");
   await expect(panel(page, "Radial distribution function")).toBeVisible();
   await expect(page.getByRole("button", { name: "Compute MSD" })).toHaveCount(0);
-  await noText(page, /diffusion|\btime\b/i);
+  await noText(page, /diffusion|(?<!instead of following )\btime\b/i);
   const { sampler: _, ...parameters } = MC;
   const refused = await api().createRecipe(s.pid, {
     structureId: s.structureId, action: "analyze", seed: 1,

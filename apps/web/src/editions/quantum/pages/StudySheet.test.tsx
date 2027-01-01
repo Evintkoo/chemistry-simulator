@@ -47,3 +47,8 @@ it("shows a refusal", async () => {
   await userEvent.click(page.getByRole("button", { name: /^Start \d+ runs$/ }));
   await expect.element(page.getByText("unsupported")).toBeVisible();
 });
+
+it("offers no scan for a run whose setup names no molecule", async () => {
+  await sheet({ [artifacts]: [{ status: 200, json: { ...artifactListMd, config: {} } }] });
+  await expect.element(page.getByText("A bond length scan is offered for the hydrogen molecule (H₂) only.")).toBeVisible();
+});

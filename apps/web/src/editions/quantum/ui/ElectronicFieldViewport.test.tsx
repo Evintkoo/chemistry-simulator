@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { isosurface } from "@bstudio/ui-science";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
 import { atomsOf } from "../model/fieldPage.ts";
 import { surfaceState } from "../model/meshes.ts";
 import { density } from "../testdata/field.ts";
-import { ElectronicFieldViewport } from "./ElectronicFieldViewport.tsx";
+import { currentTheme, ElectronicFieldViewport, type ElectronicFieldViewportProps } from "./ElectronicFieldViewport.tsx";
 
 afterEach(cleanup);
 
@@ -66,4 +66,54 @@ it("shows the value under the cursor once, rounded, with its unit written out", 
 it("gives the slice slider a track", async () => {
   view();
   await expect.poll(() => page.getByRole("slider", { name: "Slice" }).element().getBoundingClientRect().width).toBeGreaterThan(100);
+});
+
+const props: ElectronicFieldViewportProps = {
+  atoms: atomsOf(density.nuclei), surfaces: surfaceState({ kind: "density", mesh: mesh.value }, false, "light"),
+  field: density.values, grid: density.grid, units: density.units, signed: false, validity: "accepted", axis: 2, slice: 4, theme: "light",
+  onAxis: () => {}, onSlice: () => {}, onFigure: () => {},
+};
+
+it("takes the theme of the page, or else the one the system prefers", async () => {
+  const theme = document.documentElement.dataset.theme;
+  for (const named of ["light", "dark"] as const) {
+    document.documentElement.dataset.theme = named;
+    expect(currentTheme()).toBe(named);
+  }
+  delete document.documentElement.dataset.theme;
+  const session = cdp() as unknown as { send(method: string, params: object): Promise<unknown> };
+  for (const value of ["dark", "light"] as const) {
+    await session.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+    expect(currentTheme()).toBe(value);
+  }
+  await session.send("Emulation.setEmulatedMedia", { features: [] });
+  if (theme !== undefined) document.documentElement.dataset.theme = theme;
+});
+
+it("keeps the cursor on other keys, says when there is no surface, and scales a signed picture both ways", async () => {
+  const figures: Blob[] = [];
+  const { container } = render(<ElectronicFieldViewport {...props} signed surfaces={{ kind: "ready", surfaces: [] }} onFigure={(_, data) => { figures.push(data); }} />);
+  await expect.element(page.getByText("No surface at this isovalue.")).toBeVisible();
+  page.getByRole("img", { name: "Field slice" }).element().dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+  expect(container.querySelector("[data-testid=readout] [data-value]")!.getAttribute("data-value")).toBe(String(density.values[4]));
+  await userEvent.click(page.getByRole("button", { name: "Save slice picture" }));
+  await expect.poll(() => figures.length).toBe(1);
+});
+
+it("lists the nuclei and still saves the picture where there is no 3D", async () => {
+  // A browser without WebGL: every context is refused, as the stage's own tests do it.
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: unknown) {
+    return kind === "2d" ? real.call(this, kind, options as never) : null;
+  } as typeof real;
+  try {
+    const figures: string[] = [];
+    render(<ElectronicFieldViewport {...props} onFigure={(name) => { figures.push(name); }} />);
+    const row = page.getByRole("row").nth(1);
+    await row.click();
+    await userEvent.click(page.getByRole("button", { name: "Save surface picture" }));
+    await expect.poll(() => figures).toEqual(["surface.png"]);
+  } finally {
+    HTMLCanvasElement.prototype.getContext = real;
+  }
 });

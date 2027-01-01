@@ -21,3 +21,8 @@ it("converts for display only, and back", () => {
   expect(Math.abs(toDisplay(1, "angstrom") - 0.529177210903)).toBeLessThan(1e-15);
   expect(Math.abs(toDisplay(1.4, "angstrom") / 0.529177210903 - 1.4)).toBeLessThan(1e-15);
 });
+
+it("gives an element outside the table no radius, so it bonds only through the other's", () => {
+  const pair = (z: number) => [{ id: 1, z, pos: [0, 0, 0] as Vec3 }, { id: 2, z, pos: [0, 0, 0.5] as Vec3 }];
+  expect(displayBonds(pair(11))).toEqual([]);
+});

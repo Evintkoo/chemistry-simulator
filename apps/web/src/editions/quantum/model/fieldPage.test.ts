@@ -183,3 +183,12 @@ it("stops when the recipe of the run is not in its project", () => {
   const end = submitFieldFlow({ ...run, recipeId: "gone" }, options, "k")([ok({ config: {} }), ok({ ...projectDetail, recipes: [] })]);
   expect("error" in end && end.error.message).toBe("the recipe of this run is not in its project");
 });
+
+it("finds no field in a run without a manifest, and says why the form is absent when the server is away", () => {
+  const run = { ...attemptSucceeded, edition: "quantum" as const, action: "field" };
+  expect(fieldFlow("f")([{ ok: true, value: run }, { ok: true, value: { artifacts: [], manifest: null, config: {} } }]))
+    .toMatchObject({ error: { code: "integrity" } });
+  const panel = sourcePanel({ ...run, action: "scf", state: "nonconverged" }, { state: "loading" }, capabilities,
+    { status: "offline", lastConfirmedAt: null }, {}, { busy: false, error: null, onReload: () => {}, onSubmit: () => {} });
+  expect(panel.blocked).toBe("Fields need a converged, accepted SCF run");
+});

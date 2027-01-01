@@ -66,3 +66,11 @@ it("reports a dead server", async () => {
   await made.runAgain("p", "r");
   expect(seen).toEqual({ errors: ["network"], to: [] });
 });
+
+it("reads a trace of no shape as empty, and names no columns without a manifest", () => {
+  const trace = { name: "scf_trace.bsar", shape: null };
+  const list = { config: {}, artifacts: [trace], manifest: null };
+  const flow = scfDataFlow("a");
+  expect(flow([ok(list)])).toEqual({ effect: { call: "rows", args: [trace, 0, 0] } });
+  expect(flow([ok(list), ok(new Float64Array(0))])).toEqual({ done: { list, trace: [], orbitalEnergies: null } });
+});

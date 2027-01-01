@@ -117,3 +117,19 @@ it("offers an older draft, and settles a conflict either way", async () => {
   await click("Use server draft");
   await expect.element(box("Charge")).toHaveValue("0");
 });
+
+it("drops a nucleus picked a second time, and never reuses an id of an older revision", async () => {
+  const shown = (viewProps.draft.state.structure as { value: QuantumStructure }).value;
+  const old = { ...shown, atoms: [...shown.atoms, { id: 7, z: 1, xyz_bohr: [0, 0, 3] as [number, number, number] }] };
+  const edits: { value: QuantumStructure }[] = [];
+  const view = render(<MoleculeView {...viewProps} data={{ state: "ready", value: { latest: null, revisions: [{ ...structureRevision, structure: old } as never] } }}
+    draft={{ ...viewProps.draft, edit: (_, value) => edits.push(value as never) }} />);
+  const stage = view.container.querySelector<HTMLElement>(".bsim-stage")!;
+  stage.focus();
+  // One at a time builds up a pair; the first picked again is dropped from it.
+  for (const key of ["]", "]", "[["]) await userEvent.keyboard(key);
+  await click("Delete selected");
+  expect(edits.at(-1)!.value.atoms.map((a) => a.id)).toEqual([1]);
+  await click("Add nucleus");
+  expect(edits.at(-1)!.value.atoms.map((a) => a.id)).toEqual([1, 8]);
+});

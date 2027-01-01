@@ -51,3 +51,10 @@ it("reports every setting it changes, and shows dashes where nothing is known", 
   await expect.poll(() => document.body.textContent).toContain("—");
   await expect.element(page.getByRole("list", { name: "Problems" })).toHaveTextContent("Too much");
 });
+
+it("shows a dash for counts that cannot be told for a known basis", async () => {
+  render(<BasisMethodForm {...formProps} aoCount={null} nOcc={null} />);
+  await page.getByText("Details", { exact: true }).click();
+  await expect.element(page.getByRole("group", { name: "Basis functions (AO)" }).or(page.getByText("Basis functions (AO)"))).toBeVisible();
+  await expect.poll(() => document.body.textContent).toMatch(/Occupied orbitals\s*—/);
+});

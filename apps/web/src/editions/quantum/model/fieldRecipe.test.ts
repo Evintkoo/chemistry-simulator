@@ -55,3 +55,10 @@ it("adds a point where rounding leaves the last one short of the box", () => {
   const grid = defaultGrid([[0, 0, 0], [0.1, 0.2, 0.3]], 0.1);
   grid.shape.forEach((n, d) => expect(grid.origin[d]! + (n - 1) * grid.axes[d]![d]!).toBeGreaterThanOrEqual([6.1, 6.2, 6.3][d]!));
 });
+
+it("adds a point when rounding would leave the last one short of the padding", () => {
+  // 5.2 bohr above the origin at -8.8 in steps of 0.4 lands one rounding step below the edge.
+  const g = defaultGrid([[0, 0, -2.8000000000000003], [0, 0, -0.8]], 0.4);
+  expect(g.shape[2]).toBe(37);
+  expect(g.origin[2] + (g.shape[2] - 1) * g.axes[2][2]).toBeGreaterThanOrEqual(-0.8 + 6);
+});

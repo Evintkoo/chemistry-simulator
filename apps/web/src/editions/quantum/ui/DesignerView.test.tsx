@@ -1,6 +1,9 @@
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "../../../../../../packages/ui/src/testdata/render.tsx";
+import { structureRevision } from "../../../../../../tests/web/fixtures.ts";
+import { moleculeOf } from "../model/molecules.ts";
+import { h2Structure } from "../model/starter.ts";
 import { designerProps } from "../testdata/basis.ts";
 import { DesignerView } from "./DesignerView.tsx";
 
@@ -88,4 +91,13 @@ it("shows what cannot be read, offers to try again and knows no basis without a 
   view.rerender(<DesignerView {...designerProps} capabilities={{ ...designerProps.capabilities!, editions: [] }} />);
   await expect.element(page.getByRole("button", { name: "Run live" })).toHaveAttribute("aria-disabled", "true");
   expect(reloads).toBe(1);
+});
+
+it("counts the p shells of a heavier atom, and gives no occupied count for an impossible spin", async () => {
+  const of = (structure: object) => ({ state: "ready" as const, value: { structure: { ...structureRevision, id: "s", structure }, draft: null, recipeBase: null, name: "W" } });
+  const view = render(<DesignerView {...designerProps} data={of(moleculeOf("water")) as never} />);
+  await page.getByText("Details", { exact: true }).click();
+  await expect.poll(() => view.container.textContent).toContain("s s p");
+  view.rerender(<DesignerView {...designerProps} data={of({ ...h2Structure, multiplicity: 2 }) as never} />);
+  await expect.poll(() => view.container.textContent).toMatch(/Occupied orbitals\s*—/);
 });

@@ -1,17 +1,15 @@
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { artifactListMd, attemptRunning, attemptSucceeded, jobResponse, projectDetail, recipeRevision } from "../../../../../../tests/web/fixtures.ts";
+import { artifactListMd, attemptRunning, jobResponse } from "../../../../../../tests/web/fixtures.ts";
 import { cleanupApp, rowsRoute, sent } from "../../../app/testdata/app.tsx";
 import type { StageParts } from "../../../features/live/ui/RunStage.tsx";
 import { renderPage } from "../testdata/renderPage.tsx";
-import { h2Structure } from "../model/starter.ts";
-import { gaussians, density } from "../testdata/field.ts";
-import { scfData } from "../testdata/scf.ts";
+import { gaussians } from "../testdata/field.ts";
+import { energies, field, fieldList, project, recipe, routes, run, scfList, summary, values } from "../testdata/fieldRoutes.ts";
 import Replay from "./Replay.tsx";
 
 afterEach(cleanupApp);
 
-const run = { ...attemptSucceeded, edition: "quantum" as const, action: "scf" as const };
 const list = { ...artifactListMd, artifacts: [], config: { structure: { atoms: [{ id: 1, z: 1, xyz_bohr: [0, 0, 0] }] } } };
 const show = (parts: StageParts) => <><p>{parts.data?.kind ?? parts.empty}</p>{parts.readouts}{parts.transport}</>;
 
@@ -42,29 +40,6 @@ it("keeps the last density selected at the end of a watched run, until another p
   await expect.element(page.getByText("molecule", { exact: true })).toBeVisible();
 });
 
-// A finished SCF run with two orbitals, and one field run of it whose values are served by rows.
-const energies = { ...artifactListMd.artifacts[0]!, id: "energies", name: "orbital_energies.bsar", dtype: "f64", shape: [2] };
-const values = { ...artifactListMd.artifacts[0]!, id: "values", name: "field.bsar", dtype: "f64", shape: [729], units: "bohr^-3" };
-const scfList = { ...artifactListMd, artifacts: [energies], manifest: scfData.list.manifest, config: { ...scfData.list.config, seed: 1 } };
-const s1 = (value: number, units = "1") => ({ value, units });
-const fieldList = {
-  ...artifactListMd, artifacts: [values],
-  manifest: { ...artifactListMd.manifest!, summary: { grid_integral: s1(2), min: s1(0), max: s1(0.4) }, limitations: [] },
-  config: { structure: h2Structure, basis: { name: "sto-3g", version: "1" }, method: "rhf", quantity: "density", orbital_index: 0, grid: density.grid },
-};
-const summary = (({ id, structureId, action, configSha256, createdAt }) => ({ id, structureId, action, configSha256, createdAt }))(recipeRevision);
-const recipe = { ...summary, id: run.recipeId, action: "scf" as const };
-const project = { ...projectDetail, recipes: [recipe] };
-const field = { ...run, id: "field-1", action: "field" as const, recipeId: "field-recipe" };
-const routes = {
-  [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: scfList }],
-  ...rowsRoute(energies, new Float64Array([-0.58, 0.67])),
-  [`GET /api/v1/projects/${run.projectId}`]: [{ status: 200, json: project }],
-  [`POST /api/v1/projects/${run.projectId}/recipes`]: [{ status: 201, json: recipeRevision }],
-  [`POST /api/v1/projects/${run.projectId}/jobs`]: [{ status: 202, json: { ...jobResponse, attempt: { ...jobResponse.attempt, id: "field-1" } } }],
-  "GET /api/v1/attempts/field-1/artifacts": [{ status: 200, json: fieldList }],
-  ...rowsRoute(values, gaussians(1)),
-};
 const radio = (name: string) => page.getByRole("radio", { name });
 
 it("computes the density on one click, shows it when the run ends, and asks for it only once", async () => {
@@ -128,4 +103,24 @@ it("offers a field run the pictures of the SCF run it came from, or says there i
     { ...common, "GET /api/v1/jobs": [{ status: 200, json: { items: [{ ...jobResponse, attempt: run }], nextCursor: null } }] });
   await expect.element(radio("Molecule"), { timeout: 30_000 }).toBeEnabled();
   await radio("Molecule").click({ force: true });
+}, 120_000);
+
+it("calls a picture no better than its field run, shows the stored curves, and saves nothing before the stage is drawn", async () => {
+  const trace = { ...energies, id: "trace", name: "scf_trace.bsar", shape: [2, 6] };
+  const other = { ...fieldList, config: { ...fieldList.config, quantity: "orbital", orbital_index: 5 } };
+  const app = await renderPage(<Replay run={run} autoPlay={false} last={null} show={(parts) => <>{show(parts)}{parts.panel}</>} />, {
+    ...routes,
+    [`GET /api/v1/attempts/${run.id}/artifacts`]: [{ status: 200, json: { ...scfList, artifacts: [energies, trace] } }],
+    ...rowsRoute(trace, new Float64Array([1, -1, 0, 0.5, 0.1, 0, 2, -1.1, 0.1, 1e-9, 1e-9, 0])),
+    "GET /api/v1/attempts/field-1": [{ status: 200, json: { ...field, validity: "partial" } }],
+    "GET /api/v1/attempts/field-1/artifacts": [{ status: 200, json: other }],
+  });
+  await expect.element(page.getByRole("group", { name: "Showing" })).toBeVisible();
+  await page.getByRole("button", { name: "Save picture" }).click();
+  await expect.element(page.getByRole("img", { name: /energy/i }).first(), { timeout: 30_000 }).toBeVisible();
+  await radio("Highest filled orbital").click({ force: true, timeout: 30_000 });
+  await expect.element(page.getByText("The field run", { exact: false }), { timeout: 30_000 }).toBeVisible();
+  // Neither the highest filled nor the lowest empty one: no choice is marked.
+  for (const name of ["Molecule", "Highest filled orbital", "Lowest empty orbital"]) await expect.element(radio(name)).not.toBeChecked();
+  expect(app.at().search).toMatchObject({ field: "field-1" });
 }, 120_000);

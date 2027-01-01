@@ -33,5 +33,29 @@ it("puts the molecule at the chosen distance beside the curve, and folds the tab
   await expect.element(page.getByRole("region", { name: "Molecule at the chosen distance" })).toBeVisible();
   await page.getByRole("slider", { name: "Frame" }).fill("0");
   await expect.poll(() => distance.element().textContent).not.toBe(lowest);
+  // The farthest point did not converge: its badge says so.
+  await page.getByRole("slider", { name: "Frame" }).fill("4");
+  await expect.poll(() => view.container.querySelector(".scan-numbers")!.textContent).toContain("Not converged");
   expect(view.container.querySelector("details")!.open).toBe(false);
+});
+
+it("shows no number for a point that may not be trusted, and relative energies can be turned off", async () => {
+  const chosen: string[] = [];
+  const saved: string[] = [];
+  // The nearest point failed and has no summary; the other converged, but nobody judged it.
+  const points = scan.study.points.slice(0, 2).map((p, i) => ({ ...p, attempt: { ...p.attempt, validity: null, state: i === 0 ? "failed" as const : "succeeded" as const } }));
+  const first = { ...scan, study: { ...scan.study, points: [points[0]!, scan.study.points[1]!] }, summaries: new Map([...scan.summaries].slice(1)) };
+  const view = render(<BondScan {...first} relativeTo="minimum" onRelativeTo={(to) => { chosen.push(to); }} onDownload={(_, ext) => { saved.push(ext); }} />);
+  await page.getByRole("slider", { name: "Frame" }).fill("0");
+  await expect.element(page.getByText("Not trusted, so not shown")).toBeVisible();
+  expect(view.container.querySelector('tr[data-point="1"] td[data-column="iterations"]')!.textContent).toBe("—");
+  await userEvent.click(page.getByLabelText("Energies relative to the lowest point"));
+  expect(chosen).toEqual(["none"]);
+  await userEvent.click(page.getByRole("button", { name: "Download PNG" }));
+  await expect.poll(() => saved).toEqual(["png"]);
+  view.rerender(<BondScan {...first} study={{ ...first.study, points }} relativeTo="none" onRelativeTo={() => {}} onDownload={() => {}} />);
+  await expect.element(page.getByRole("slider", { name: "Frame" })).toBeVisible();
+  view.rerender(<BondScan {...first} study={{ ...first.study, points: [] }} relativeTo="none" onRelativeTo={() => {}} onDownload={() => {}} />);
+  await expect.element(page.getByText("This study has no points.")).toBeVisible();
+  expect(page.getByRole("group", { name: "Distance" }).query()).toBeNull();
 });

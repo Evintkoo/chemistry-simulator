@@ -281,5 +281,5 @@ it("creates a molecule and opens its setup, and says when the names cannot be re
   await expect.poll(() => seen).toEqual([`/materials/projects/${projectDetail.id}/experiments/new`]);
   await click("New simulation");
   await click("Atoms in a box");
-  await expect.element(page.getByText("unsupported")).toBeVisible();
+  await expect.element(page.getByText("unsupported").first()).toBeVisible();
 });

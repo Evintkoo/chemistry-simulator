@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { settle } from "../../integration/helpers/api.ts";
-import { waitForState } from "../../integration/helpers/page.ts";
+import { waitForState, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { baseUrl } from "../../integration/helpers/stack.ts";
 import { apiRun, chunks, NVE, openView, RUN_MS, seed, summaryOf } from "./runs.ts";
 import { noText, oracle, raw, shown } from "./world.ts";
@@ -13,11 +13,11 @@ async function runFromTheUi(page: Page, template: "nve" | "mc") {
   await page.getByRole("button", { name: "Run live", exact: true }).click();
   await page.waitForURL(/\/materials\/runs\//);
   const aid = new URL(page.url()).pathname.split("/").at(-1)!;
-  await page.getByRole("tab", { name: "Data" }).click();
-  await expect(page.getByRole("group", { name: "Live metrics" })).toBeVisible({ timeout: RUN_MS });
+  await openAnalysis(page, "Data");
+  await expect(page.getByRole("group", { name: "Metrics" })).toBeVisible({ timeout: RUN_MS });
   await waitForState(page, "succeeded", RUN_MS);
   await settle(aid, RUN_MS);
-  await page.getByRole("tab", { name: "Results" }).click();
+  await openAnalysis(page, "Results");
   await expect(page.getByRole("region", { name: "Thermodynamics" }).getByText("Accepted").first()).toBeVisible();
   return aid;
 }
@@ -35,7 +35,7 @@ async function summaryMatches(page: Page, aid: string): Promise<void> {
   for (const quantity of ["potential", "temperature", "pressure"]) {
     for (const suffix of ["mean", "stderr", "tau_int", "blocks"]) {
       const name = `${quantity}_${suffix}`;
-      if (summary[name]) expect(await shown(page.getByTestId(name)), name).toBe(summary[name].value);
+      if (summary[name]) expect(await shown(page.getByTestId(name), { dimensionless: summary[name].units === "1" }), name).toBe(summary[name].value);
       else await expect(page.getByText(`${quantity[0]!.toUpperCase()}${quantity.slice(1)}: uncertainty not available`)).toBeVisible();
     }
   }
@@ -55,7 +55,7 @@ test("T-M-D03 T-M-S05 the NVE results are the stored ones", async ({ page }) => 
   expect(Math.abs((await shown(page.getByTestId("potential_last"))) / energy - 1)).toBeLessThanOrEqual(1e-10);
 
   const summary = await summaryOf(aid);
-  const drift = await shown(page.getByTestId("nve_max_energy_dev_over_max_e0_k0"));
+  const drift = await shown(page.getByTestId("nve_max_energy_dev_over_max_e0_k0"), { dimensionless: true });
   expect(drift).toBe(summary.nve_max_energy_dev_over_max_e0_k0!.value);
   expect(drift).toBeLessThanOrEqual(1e-3);
   await summaryMatches(page, aid);
@@ -68,12 +68,13 @@ test("T-M-D03 the MC results have no time and no momentum", async ({ page }) => 
   const aid = await runFromTheUi(page, "mc");
   expect((await thermo(aid)).rows).toHaveLength(586);
   await expect(table(page).locator("table")).toHaveAttribute("aria-rowcount", "587");
-  const acceptance = await shown(page.getByTestId("mc_acceptance"));
+  const acceptance = await shown(page.getByTestId("mc_acceptance"), { dimensionless: true });
   expect(acceptance).toBe((await summaryOf(aid)).mc_acceptance!.value);
   expect(acceptance).toBeGreaterThan(0);
   expect(acceptance).toBeLessThan(1);
   await summaryMatches(page, aid);
-  await noText(page, /time|momentum|kinetic|velocity/i);
+  // The one allowed mention is the sentence that says Monte Carlo does not follow time.
+  await noText(page, /(?<!instead of following )time|momentum|kinetic|velocity/i);
 });
 
 test("T-M-D03 direct pairs and the Verlet list give the same total energy", async ({ page }) => {

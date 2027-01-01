@@ -51,7 +51,8 @@ def rows_of(tmp_path: Path, fixtures: Path) -> dict:
 def test_math_within_ulp(tmp_path):
     rows = rows_of(tmp_path, cp.FIXTURES)
     assert rows.pop("code") == 0
-    assert set(rows) == set(cp.ROWS)
+    extra = cp.AMD64_ROWS if cp.host_target() == "linux-amd64" else ()
+    assert set(rows) == set(cp.ROWS + extra)
     assert all(rows.values())
 
 
@@ -65,6 +66,16 @@ def test_corrupted_fixture_fails(tmp_path):
     rows = rows_of(tmp_path, changed)
     assert rows["code"] == 1
     assert rows["math"] is False
+
+
+@pytest.mark.parametrize(("target", "host", "flags", "direct"), [
+    ("linux-amd64", "linux-amd64", (), True),
+    ("linux-amd64", "linux-amd64", ("--memory", "256m"), False),  # F11 on a Linux host
+    ("linux-arm64", "macos-arm64", (), False),
+    ("macos-arm64", "macos-arm64", (), True),
+])
+def test_when_the_probe_runs_in_a_container(target, host, flags, direct):
+    assert cp.runs_directly(target, host, flags) is direct
 
 
 def test_missing_row_fails():

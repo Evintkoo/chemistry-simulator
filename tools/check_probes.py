@@ -242,6 +242,11 @@ def host_target() -> str:
     return f"{system}-{machine}"
 
 
+def runs_directly(target: str, host: str, docker_flags: tuple[str, ...]) -> bool:
+    """Docker flags ask for a container, which a Linux host gives its own target too (F11)."""
+    return target == host and not (docker_flags and target.startswith("linux"))
+
+
 class Target:
     """How to start the probe binary of one target: directly, or in a container."""
 
@@ -249,10 +254,10 @@ class Target:
         self.target = target
         self.binary = binary.resolve()
         self.work = work.resolve()
-        self.native = target == host_target()
+        self.host = host_target()
 
     def argv(self, args: list[str], docker_flags: tuple[str, ...] = ()) -> list[str]:
-        if self.native:
+        if runs_directly(self.target, self.host, docker_flags):
             return [str(self.binary), *args]
         docker = ["docker", "run", "--rm", "-i", "--init",
                   "--platform", self.target.replace("-", "/", 1), *docker_flags,
@@ -385,8 +390,6 @@ def collect_alloc_unchecked(t: Target, _fixtures: Path) -> dict:
     linux = t.target.startswith("linux")
     mib = 1024 if linux else 2**40
     flags = ("--memory", "256m", "--memory-swap", "256m") if linux else ()
-    if linux and t.native:
-        raise LookupError("F11 needs a container: run this target from another host")
     done = t.run(["probe", "alloc-unchecked", "--mib", str(mib)], docker_flags=flags)
     return {**outcome(done), "mib": mib, "expect_exit": 137 if linux else None}
 
@@ -475,6 +478,10 @@ def run_row(name: str, collect) -> dict:
 
 
 def run_probes(target: str, binary: Path, fixtures: Path) -> list[dict]:
+    if target.startswith("linux"):
+        # A native build made no image, and the memory and processor rows run in one.
+        from build import image_command
+        subprocess.run(image_command(target), cwd=REPO, check=True, timeout=1800)
     with tempfile.TemporaryDirectory(prefix="bstudio-probes-") as work:
         t = Target(target, binary, Path(work))
         rows = [run_row(name, lambda c=COLLECTORS[name]: c(t, fixtures)) for name in ROWS]

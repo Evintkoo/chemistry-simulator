@@ -1,0 +1,307 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P09.FR-901
+  status: missing
+  reason: no passing evidence row for A10
+  tests:
+  - port taken
+- id: P09.FR-902
+  status: proven
+  tests:
+  - T-S11 no outbound packet
+  - the capture sees a packet that is sent out (F3)
+- id: P09.FR-903
+  status: proven
+  tests:
+  - test_missing_db_env_is_rebuilt_from_password
+- id: P09.FR-904
+  status: proven
+  tests:
+  - T-S11 no outbound packet
+  - the capture sees a packet that is sent out (F3)
+- id: P09.FR-905
+  status: proven
+  tests:
+  - low memory
+- id: P09.FR-906
+  status: proven
+  tests:
+  - a full backup volume migrates nothing (F6)
+  - T-S16 upgrade then undo
+  - a run that is live during an upgrade ends interrupted and can be retried
+- id: P09.FR-907
+  status: proven
+  tests:
+  - test_round_trip_equal
+  - test_backup_during_commits
+  - test_backup_during_sweep
+  - test_pre_restore_returns_data
+  - test_restore_refused_while_app_up
+  - test_ops_list_verify_delete and a flipped byte
+  - test_full_backup_volume_aborts_restore
+  - a damaged store is backed up with a warning and repaired by restore
+  - test_partial_directory_never_listed
+  - test_restore_2gib_under_t_restore
+- id: P09.FR-908
+  status: proven
+  tests:
+  - test_judge_table
+- id: P09.FR-909
+  status: proven
+  tests:
+  - T-FR-909 every shipped reference row passed on the running binaries
+- id: P09.FR-912
+  status: proven
+  tests:
+  - test_missing_db_env_is_rebuilt_from_password
+- id: P09.FR-910
+  status: proven
+  tests:
+  - the crawl reports exactly the dead controls of the fixture
+  - no control of the app is dead
+- id: P09.FR-911
+  status: proven
+  tests:
+  - test_marker_never_in_logs
+- id: P09.NFR-901
+  status: proven
+  tests:
+  - test_fails_over_threshold
+  - test_too_few_samples_is_fail
+  - test_min_laptop_doubles_wall_limits_only
+- id: P09.NFR-902
+  status: proven
+  tests:
+  - test_extra_step_is_not_possible
+  - test_different_digests_are_recorded_not_failed
+  - test_clean_clone_reaches_ready
+  - test_dind_is_limited_to_4g_4cpus
+  - test_each_bad_observation_exits_1
+- id: P09.H1
+  status: missing
+  reason: no passing evidence row for A10
+  tests:
+  - test_extra_step_is_not_possible
+  - test_different_digests_are_recorded_not_failed
+  - test_clean_clone_reaches_ready
+  - test_dind_is_limited_to_4g_4cpus
+  - test_each_bad_observation_exits_1
+- id: P09.H2
+  status: missing
+  reason: no passing evidence row for A08
+  tests:
+  - T-S11 no outbound packet
+  - the capture sees a packet that is sent out (F3)
+- id: P09.H3
+  status: proven
+  tests:
+  - T-S12 foreign origin changes nothing
+  - T-S12 foreign origin changes nothing from a real page
+  - only the local host names with the configured port pass
+  - a mutation needs the same origin
+  - port 80 also passes without a port; reads need no origin
+  - T-S12 hostile upload stores nothing
+  - T-S12 hostile upload stores nothing outside an export
+  - test_marker_never_in_logs
+- id: P09.H4
+  status: missing
+  reason: no passing evidence row for A26
+  tests:
+  - a full backup volume migrates nothing (F6)
+  - T-S16 upgrade then undo
+  - a run that is live during an upgrade ends interrupted and can be retried
+- id: P09.H5
+  status: missing
+  reason: no passing evidence row for A11
+  tests:
+  - test_dirty_commit_refused
+  - test_other_commit_refused
+  - test_missing_gate_is_not_run
+  - test_fail_row_exits_1
+  - test_required_gate_not_applicable_fails
+  - test_digest_must_match_image
+  - test_emulated_cpuinfo_refuses
+  - test_stage_holds_every_gate_input
+  - test_heavy_passes_through_in_stage
+- id: P09.H6
+  status: proven
+  tests:
+  - test_missing_db_env_is_rebuilt_from_password
+- id: P09.H7
+  status: missing
+  reason: no passing evidence row for A01, A02, A03, A04, A15, A25
+  tests:
+  - 'the judge: two slow runs of 20 fail p95, one passes'
+  - 'T-S13 finished app within budgets: start, feedback, route and event'
+  - 'T-S13 finished app within budgets: orbit and idle'
+  - 'T-S13 finished app within budgets: without WebGL the projection shows'
+- id: P09.H8
+  status: missing
+  reason: no passing evidence row for A09
+  tests:
+  - T-M-S14 T-Q-S14 scored sessions pass
+- id: P09.H9
+  status: missing
+  reason: no passing evidence row for A06
+- id: P09.H10
+  status: proven
+  tests:
+  - test_marker_never_in_logs
+- id: P09.F1
+  status: proven
+  tests:
+  - T-S11 no outbound packet
+  - the capture sees a packet that is sent out (F3)
+- id: P09.F2
+  status: proven
+  tests:
+  - T-S11 no outbound packet
+  - the capture sees a packet that is sent out (F3)
+- id: P09.F3
+  status: proven
+  tests:
+  - T-S11 no outbound packet
+  - the capture sees a packet that is sent out (F3)
+- id: P09.F4
+  status: proven
+  tests:
+  - test_low_memory
+  - test_schema_newer_names_restore
+  - test_new_install_makes_no_backup
+  - test_postgres_not_ready_is_database_reason
+  - test_failed_pre_upgrade_backup_migrates_nothing
+- id: P09.F5
+  status: proven
+  tests:
+  - test_round_trip_equal
+  - test_backup_during_commits
+  - test_backup_during_sweep
+  - test_pre_restore_returns_data
+  - test_full_backup_volume_aborts_restore
+  - test_restore_refuses
+  - test_failed_sql_leaves_database
+  - test_restore_refused_while_app_up
+  - test_ops_list_verify_delete
+  - test_partial_directory_never_listed
+  - test_restore_2gib_under_t_restore
+  - test_compare_refuses
+- id: P09.F6
+  status: proven
+  tests:
+  - a full backup volume migrates nothing (F6)
+  - T-S16 upgrade then undo
+  - a run that is live during an upgrade ends interrupted and can be retried
+- id: P09.F7
+  status: proven
+  tests:
+  - test_bad_checksum_unpacks_nothing
+  - test_amd64_uses_x86_64_archive
+  - test_preflight_decisions
+- id: P09.F8
+  status: proven
+  tests:
+  - test_judge_table
+- id: P09.F9
+  status: proven
+  tests:
+  - test_limit_table
+  - test_value_past_limit_fails
+  - test_mc_acceptance_off_by_one_fails
+  - test_missing_case_fails
+  - test_same_arch_refused
+  - test_same_digest_refused
+  - test_git_differs_refused
+- id: P09.F10
+  status: proven
+  tests:
+  - test_marker_never_in_logs
+- id: P09.F11
+  status: proven
+  tests:
+  - the crawl reports exactly the dead controls of the fixture
+  - no control of the app is dead
+- id: P09.F12
+  status: proven
+  tests:
+  - test_round_trip_equal
+  - test_backup_during_commits
+  - test_backup_during_sweep
+  - test_pre_restore_returns_data
+  - test_full_backup_volume_aborts_restore
+  - test_restore_refuses
+  - test_failed_sql_leaves_database
+  - test_restore_refused_while_app_up
+  - test_ops_list_verify_delete
+  - test_partial_directory_never_listed
+  - test_restore_2gib_under_t_restore
+  - test_compare_refuses
+- id: P09.F13
+  status: proven
+  tests:
+  - T-S11 worker cannot reach app
+- id: A01
+  status: missing
+  reason: no passing evidence row for A01
+- id: A02
+  status: missing
+  reason: no passing evidence row for A02
+- id: A03
+  status: missing
+  reason: no passing evidence row for A03
+- id: A04
+  status: missing
+  reason: no passing evidence row for A04
+- id: A05
+  status: missing
+  reason: no passing evidence row for A05
+- id: A06
+  status: missing
+  reason: no passing evidence row for A06
+- id: A07
+  status: missing
+  reason: no passing evidence row for A07
+- id: A08
+  status: missing
+  reason: no passing evidence row for A08
+- id: A09
+  status: missing
+  reason: no passing evidence row for A09
+- id: A10
+  status: missing
+  reason: no passing evidence row for A10
+- id: A11
+  status: missing
+  reason: no passing evidence row for A11
+- id: A12
+  status: missing
+  reason: no passing evidence row for A12
+- id: A13
+  status: missing
+  reason: no passing evidence row for A13
+- id: A14
+  status: missing
+  reason: no passing evidence row for A14
+- id: A15
+  status: missing
+  reason: no passing evidence row for A15
+- id: A16
+  status: missing
+  reason: no passing evidence row for A16
+- id: A21
+  status: missing
+  reason: no passing evidence row for A21
+- id: A22
+  status: missing
+  reason: no passing evidence row for A22
+- id: A23
+  status: not_applicable
+  reason: LOCAL
+- id: A24
+  status: missing
+  reason: no passing evidence row for A24
+- id: A25
+  status: missing
+  reason: no passing evidence row for A25
+- id: A26
+  status: missing
+  reason: no passing evidence row for A26

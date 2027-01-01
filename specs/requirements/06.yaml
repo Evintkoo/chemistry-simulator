@@ -1,0 +1,144 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P06.FR-601
+  status: proven
+  tests:
+  - E01 both editions register with the digest of the running binary
+  - F3 a workers entry that fails leaves the engine down @dev-stack
+  - E09 engineExec
+  - E10 references load, block only their engine, and clear @dev-stack
+  - every example run exists in its expected state
+- id: P06.FR-602
+  status: proven
+  tests:
+  - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
+  - E02 mc
+  - E02 relax and vacancy_formation
+  - E02 rdf
+  - E02 msd
+  - E02 an imported and an inline structure have the same canonical bytes
+  - F1 a flipped byte of positions.bsar is refused and logged
+  - E03 scf and field of ${name}
+  - E04 a nonconverged run stores no energy and feeds nothing
+- id: P06.FR-603
+  status: proven
+  tests:
+  - E05 T-M-S04 a cancelled md run resumes to the bytes of an uninterrupted one
+  - E05 a running direct scf of 64 AOs cancels in time
+  - E08 the CLI reproduces md and scf
+- id: P06.FR-604
+  status: proven
+  tests:
+  - E05 T-M-S04 a cancelled md run resumes to the bytes of an uninterrupted one
+  - E05 a running direct scf of 64 AOs cancels in time
+  - E08 the CLI reproduces md and scf
+- id: P06.FR-605
+  status: proven
+  tests:
+  - E06 T-M-S22 estimates cover real use
+  - E07 each worker succeeds with --as at the estimate plus 512 MiB
+- id: P06.FR-606
+  status: missing
+  reason: no existing test is named for this row
+- id: P06.FR-607
+  status: proven
+  tests:
+  - estimateViolations
+  - killRunValid
+  - logViolations
+- id: P06.NFR-601
+  status: missing
+  reason: no existing test is named for this row
+- id: P06.H1
+  status: waived
+  reason: 'no separate plan branches exist to merge in two orders: the owner ordered all work directly on main ("why
+    u do it on the worktree, do it in main"), so this cannot be produced honestly any more'
+- id: P06.H2
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.H3
+  status: proven
+  tests:
+  - killRunValid
+  - estimateViolations
+  - logViolations
+- id: P06.H4
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.H5
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.H6
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.H7
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.H8
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.H9
+  status: proven
+  tests:
+  - estimateViolations
+  - logViolations
+- id: P06.F1
+  status: proven
+  tests:
+  - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
+  - E02 mc
+  - E02 relax and vacancy_formation
+  - E02 rdf
+  - E02 msd
+  - E02 an imported and an inline structure have the same canonical bytes
+  - F1 a flipped byte of positions.bsar is refused and logged
+  - E03 scf and field of ${name}
+  - E04 a nonconverged run stores no energy and feeds nothing
+- id: P06.F2
+  status: proven
+  tests:
+  - killRunValid
+- id: P06.F3
+  status: proven
+  tests:
+  - E01 both editions register with the digest of the running binary
+  - F3 a workers entry that fails leaves the engine down @dev-stack
+  - E09 engineExec
+  - E10 references load, block only their engine, and clear @dev-stack
+  - every example run exists in its expected state
+- id: P06.F4
+  status: proven
+  tests:
+  - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
+  - E02 mc
+  - E02 relax and vacancy_formation
+  - E02 rdf
+  - E02 msd
+  - E02 an imported and an inline structure have the same canonical bytes
+  - F1 a flipped byte of positions.bsar is refused and logged
+  - E03 scf and field of ${name}
+  - E04 a nonconverged run stores no energy and feeds nothing
+- id: P06.F5
+  status: missing
+  reason: no existing test is named for this row
+- id: P06.F6
+  status: missing
+  reason: no existing test is named for this row
+- id: P06.F7
+  status: missing
+  reason: no existing test is named for this row
+- id: P06.F8
+  status: missing
+  reason: no existing test is named for this row

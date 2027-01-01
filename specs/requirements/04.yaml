@@ -1,0 +1,324 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P04.FR-401
+  status: proven
+  tests:
+  - only the local host names with the configured port pass
+  - a mutation needs the same origin
+  - port 80 also passes without a port; reads need no origin
+  - static files, cache headers and no way out of the directory
+  - folders, unreadable paths, unknown endings and a build that is not there
+  - healthy, then each failing check
+  - 'a nearly full disk is ready but reports disk: false'
+  - preferences use a row version
+  - two attempts give two entries with exactly the listed fields
+  - an id that is no id names nothing, and a run that never started has empty engine fields
+- id: P04.FR-402
+  status: proven
+  tests:
+  - every constraint and trigger refuses its violation
+  - migrations apply once, refuse changes and run safely together
+  - only numbered sql files are migrations, and each one applied is logged
+  - defaults and accepted values
+  - bad values are refused by name
+  - int8 is a safe integer or an error
+  - each error code has its HTTP status and a problem body
+  - refuse throws the domain error, with issues only when given
+  - log writes the event's fields only and drops debug at info
+  - without a writer a line goes to the console with a trace id of its own
+  - runs a child
+  - planted
+- id: P04.FR-403
+  status: proven
+  tests:
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+- id: P04.FR-404
+  status: proven
+  tests:
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+- id: P04.FR-405
+  status: proven
+  tests:
+  - only one holder of the scheduler lock
+  - killing the lock backend is reported as scheduler_lock_lost within 3 s
+  - freeMib subtracts the live budgets and never goes below zero
+  - recovery ends each live state and writes one terminal event
+  - claims are FIFO and never return one attempt twice
+  - a head that does not fit blocks; one larger than the machine fails
+  - a deleted project's head and an unregistered edition are passed over
+  - 200 cancels racing a claim end cancelled or flagged; start honours the flag
+  - parseMemoryMax reads a number of bytes; max is no limit
+  - 'linux: engines.json has every field of each worker'
+  - 'linux: a missing, hanging or garbage worker stops start-up'
+- id: P04.FR-406
+  status: proven
+  tests:
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+- id: P04.FR-407
+  status: proven
+  tests:
+  - untouched output verifies
+  - each single edit is refused
+  - a succeeded run stores every file under its digest, once
+  - what is kept depends on the state
+  - a manifest that says partial is stored as partial everywhere
+  - a file edited at C04 is artifact_mismatch and nothing is stored
+  - a bad digest with a cancel pending is cancelled, partial
+  - an attempt that already ended is stale and stays as it is
+  - 'a store that cannot be written ends only that attempt: commit_failed, or cancelled'
+  - an accepted cancel wins however the worker ends
+  - 200 cancels raced against commits never follow an accepted cancel with succeeded
+  - every pair of states outside the commit table is refused
+- id: P04.FR-408
+  status: proven
+  tests:
+  - verified range reads
+  - a plain file is read in bytes, a manifest is decoded, an unknown attempt is not found
+- id: P04.FR-409
+  status: proven
+  tests:
+  - a study creates all of its jobs or none, and comparisons are checked
+- id: P04.FR-410
+  status: proven
+  tests:
+  - only a due project is purged, with every child, and others keep theirs
+  - two due projects need two calls and a live attempt blocks
+  - the purge setting does not outlive its transaction
+  - a restore not yet committed makes the purge skip; a purge under way makes restore wait and miss
+- id: P04.FR-411
+  status: proven
+  tests:
+  - cursor keeps microseconds and refuses garbage
+  - create, rename, page, filter, duplicate, delete and restore
+  - filters, refusals and studies of a project
+- id: P04.FR-412
+  status: missing
+  reason: no existing test is named for this row
+- id: P04.FR-413
+  status: proven
+  tests:
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+- id: P04.NFR-401
+  status: proven
+  tests:
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+- id: P04.NFR-402
+  status: missing
+  reason: no passing evidence row for A25
+- id: P04.NFR-403
+  status: proven
+  tests:
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+- id: P04.H1
+  status: proven
+  tests:
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+- id: P04.H2
+  status: proven
+  tests:
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+- id: P04.H3
+  status: proven
+  tests:
+  - untouched output verifies
+  - each single edit is refused
+  - a succeeded run stores every file under its digest, once
+  - what is kept depends on the state
+  - a manifest that says partial is stored as partial everywhere
+  - a file edited at C04 is artifact_mismatch and nothing is stored
+  - a bad digest with a cancel pending is cancelled, partial
+  - an attempt that already ended is stale and stays as it is
+  - 'a store that cannot be written ends only that attempt: commit_failed, or cancelled'
+  - an accepted cancel wins however the worker ends
+  - 200 cancels raced against commits never follow an accepted cancel with succeeded
+  - every pair of states outside the commit table is refused
+- id: P04.H4
+  status: proven
+  tests:
+  - only the local host names with the configured port pass
+  - a mutation needs the same origin
+  - port 80 also passes without a port; reads need no origin
+  - static files, cache headers and no way out of the directory
+  - folders, unreadable paths, unknown endings and a build that is not there
+  - healthy, then each failing check
+  - 'a nearly full disk is ready but reports disk: false'
+  - preferences use a row version
+  - two attempts give two entries with exactly the listed fields
+  - an id that is no id names nothing, and a run that never started has empty engine fields
+- id: P04.H5
+  status: proven
+  tests:
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+  - planReplay
+  - events replay without loss, resync and close
+  - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
+  - the live mark of the queued event is not part of the stream
+  - seq has no gap under concurrency and nothing is written after a state change
+- id: P04.H6
+  status: proven
+  tests:
+  - untouched output verifies
+  - each single edit is refused
+  - a succeeded run stores every file under its digest, once
+  - what is kept depends on the state
+  - a manifest that says partial is stored as partial everywhere
+  - a file edited at C04 is artifact_mismatch and nothing is stored
+  - a bad digest with a cancel pending is cancelled, partial
+  - an attempt that already ended is stale and stays as it is
+  - 'a store that cannot be written ends only that attempt: commit_failed, or cancelled'
+  - an accepted cancel wins however the worker ends
+  - 200 cancels raced against commits never follow an accepted cancel with succeeded
+  - every pair of states outside the commit table is refused
+- id: P04.H7
+  status: proven
+  tests:
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+  - planReplay
+  - events replay without loss, resync and close
+  - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
+  - the live mark of the queued event is not part of the stream
+  - seq has no gap under concurrency and nothing is written after a state change
+  - one run purges every due project, expires exports and then sweeps their files
+  - 'every route: foreign origin changes nothing, a deleted project is gone'
+  - an analyze recipe needs an accepted run
+  - import, submit, events, data, export and resume through both processes
+  - 'H1: 20 held runs cancel within the limits'
+- id: P04.F1
+  status: proven
+  tests:
+  - F1 a flipped byte of positions.bsar is refused and logged
+- id: P04.F2
+  status: missing
+  reason: no existing test is named for this row
+- id: P04.F3
+  status: proven
+  tests:
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+- id: P04.F4
+  status: proven
+  tests:
+  - only one holder of the scheduler lock
+  - killing the lock backend is reported as scheduler_lock_lost within 3 s
+  - freeMib subtracts the live budgets and never goes below zero
+  - recovery ends each live state and writes one terminal event
+  - claims are FIFO and never return one attempt twice
+  - a head that does not fit blocks; one larger than the machine fails
+  - a deleted project's head and an unregistered edition are passed over
+  - 200 cancels racing a claim end cancelled or flagged; start honours the flag
+  - parseMemoryMax reads a number of bytes; max is no limit
+  - 'linux: engines.json has every field of each worker'
+  - 'linux: a missing, hanging or garbage worker stops start-up'
+- id: P04.F5
+  status: proven
+  tests:
+  - only the local host names with the configured port pass
+  - a mutation needs the same origin
+  - port 80 also passes without a port; reads need no origin
+  - static files, cache headers and no way out of the directory
+  - folders, unreadable paths, unknown endings and a build that is not there
+  - healthy, then each failing check
+  - 'a nearly full disk is ready but reports disk: false'
+  - preferences use a row version
+  - two attempts give two entries with exactly the listed fields
+  - an id that is no id names nothing, and a run that never started has empty engine fields
+- id: P04.F6
+  status: proven
+  tests:
+  - 'F6: a scheduler killed mid-run is followed by interrupted scheduler_restart'
+- id: P04.F7
+  status: proven
+  tests:
+  - untouched output verifies
+  - each single edit is refused
+  - a succeeded run stores every file under its digest, once
+  - what is kept depends on the state
+  - a manifest that says partial is stored as partial everywhere
+  - a file edited at C04 is artifact_mismatch and nothing is stored
+  - a bad digest with a cancel pending is cancelled, partial
+  - an attempt that already ended is stale and stays as it is
+  - 'a store that cannot be written ends only that attempt: commit_failed, or cancelled'
+  - an accepted cancel wins however the worker ends
+  - 200 cancels raced against commits never follow an accepted cancel with succeeded
+  - every pair of states outside the commit table is refused
+- id: P04.F8
+  status: proven
+  tests:
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+- id: P04.F9
+  status: missing
+  reason: no existing test is named for this row
+- id: P04.F10
+  status: missing
+  reason: no existing test is named for this row

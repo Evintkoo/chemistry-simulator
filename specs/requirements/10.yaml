@@ -1,0 +1,290 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P10.FR-1001
+  status: proven
+  tests:
+  - child
+  - test_each_language_gap_is_reported
+  - test_complete_data_passes
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_python_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_an_isolated_exclusion_needs_a_check_that_passes
+- id: P10.FR-1002
+  status: proven
+  tests:
+  - test_container_and_host_paths_join
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.FR-1003
+  status: proven
+  tests:
+  - test_plan_filter_uses_ownership
+- id: P10.FR-1004
+  status: missing
+  reason: no existing test is named for this row
+- id: P10.FR-1005
+  status: proven
+  tests:
+  - test_marker_fails
+  - test_python_marker_fails
+- id: P10.FR-1006
+  status: proven
+  tests:
+  - a
+  - a %i
+  - test_rule_table
+  - test_assertion_in_helper_counts
+  - test_complete_record_passes
+  - test_missing_review_fails
+  - test_review_with_two_mutants_fails
+  - test_review_without_code_change_needs_none
+  - test_review_of_tests_only_needs_logs_but_no_mutants
+  - test_red_log_that_passed_fails
+  - test_commit_must_be_an_ancestor
+  - test_no_tests_found_is_error
+- id: P10.FR-1007
+  status: proven
+  tests:
+  - test_constraint_inventory_gap_fails
+- id: P10.FR-1008
+  status: proven
+  tests:
+  - test_candidates_per_operator
+  - test_string_and_comment_untouched
+  - test_apply_changes_one_place
+  - test_same_seed_same_sample
+  - test_equivalent_needs_reason
+  - test_verdict_targets_and_equivalents
+  - test_survivor_is_reported
+  - test_broken_build_is_invalid_not_killed
+  - test_failing_baseline_stops
+  - test_always_passing_tests_exit_1
+  - test_working_tree_is_never_changed
+  - test_bad_arguments_exit_2
+- id: P10.FR-1009
+  status: missing
+  reason: release/evidence/10/coverage.json has not been written
+- id: P10.NFR-1001
+  status: missing
+  reason: no existing test is named for this row
+- id: P10.H1
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.H2
+  status: proven
+  tests:
+  - test_forms_match_expected
+  - test_missing_zero_case_is_reported
+  - test_never_called_function_is_missed
+  - test_private_and_test_only_functions_are_mapped
+  - test_generic_copies_are_joined
+  - test_convert_keeps_line_numbers
+  - test_solve_adds_needs_and_fails
+  - test_solve_without_progress_stops
+  - test_tape_test_is_refused
+  - test_failing_converted_test_stops
+  - test_two_runs_give_equal_results
+  - test_db_path_is_bound_to_output
+- id: P10.H3
+  status: proven
+  tests:
+  - test_forms_match_expected
+  - test_missing_zero_case_is_reported
+  - test_never_called_function_is_missed
+  - test_private_and_test_only_functions_are_mapped
+  - test_generic_copies_are_joined
+  - test_convert_keeps_line_numbers
+  - test_solve_adds_needs_and_fails
+  - test_solve_without_progress_stops
+  - test_tape_test_is_refused
+  - test_failing_converted_test_stops
+  - test_two_runs_give_equal_results
+  - test_db_path_is_bound_to_output
+- id: P10.H4
+  status: proven
+  tests:
+  - test_forms_match_expected
+  - test_missing_zero_case_is_reported
+  - test_never_called_function_is_missed
+  - test_private_and_test_only_functions_are_mapped
+  - test_generic_copies_are_joined
+  - test_convert_keeps_line_numbers
+  - test_solve_adds_needs_and_fails
+  - test_solve_without_progress_stops
+  - test_tape_test_is_refused
+  - test_failing_converted_test_stops
+  - test_two_runs_give_equal_results
+  - test_db_path_is_bound_to_output
+- id: P10.H5
+  status: proven
+  tests:
+  - test_two_processes_never_overlap
+  - test_nested_call_does_not_deadlock
+  - test_nested_exclusive_call_still_waits_for_the_load
+  - test_killed_holder_releases_lock
+  - test_lock_is_free_while_waiting_for_load
+  - test_first_come_first_served
+  - test_dead_waiter_is_skipped
+  - test_missing_double_dash_exits_2
+  - test_empty_command_exits_2
+  - test_wait_timeout_exits_75_and_does_not_run
+  - test_timeout_message_names_the_reason
+  - test_command_timeout_exits_124
+- id: P10.H6
+  status: missing
+  reason: release/evidence/10/coverage.json has not been written
+- id: P10.H7
+  status: missing
+  reason: release/evidence/10/mutate.json has not been written
+- id: P10.F1
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.F2
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.F3
+  status: proven
+  tests:
+  - test_forms_match_expected
+  - test_missing_zero_case_is_reported
+  - test_never_called_function_is_missed
+  - test_private_and_test_only_functions_are_mapped
+  - test_generic_copies_are_joined
+  - test_convert_keeps_line_numbers
+  - test_solve_adds_needs_and_fails
+  - test_solve_without_progress_stops
+  - test_tape_test_is_refused
+  - test_failing_converted_test_stops
+  - test_two_runs_give_equal_results
+  - test_db_path_is_bound_to_output
+- id: P10.F4
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.F5
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.F6
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.F7
+  status: proven
+  tests:
+  - test_each_language_gap_is_reported
+  - test_untested_file_is_zero_percent
+  - test_marker_fails
+  - test_empty_report_is_error
+  - test_missing_report_is_error
+  - test_unused_exclusion_fails
+  - test_exclusion_kind_must_be_known
+  - test_generated_file_must_match_its_generator
+  - test_container_and_host_paths_join
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+- id: P10.F8
+  status: proven
+  tests:
+  - test_missing_review_fails
+  - test_review_with_two_mutants_fails
+  - test_review_without_code_change_needs_none
+  - test_red_log_that_passed_fails
+  - test_assertion_in_helper_counts
+  - test_no_tests_found_is_error
+- id: P10.F9
+  status: proven
+  tests:
+  - test_missing_review_fails
+  - test_review_with_two_mutants_fails
+  - test_review_without_code_change_needs_none
+  - test_red_log_that_passed_fails
+  - test_assertion_in_helper_counts
+  - test_no_tests_found_is_error
+- id: P10.F10
+  status: proven
+  tests:
+  - test_candidates_per_operator
+  - test_string_and_comment_untouched
+  - test_survivor_is_reported
+  - test_broken_build_is_invalid_not_killed
+  - test_failing_baseline_stops
+  - test_always_passing_tests_exit_1
+  - test_working_tree_is_never_changed
+  - test_same_seed_same_sample
+  - test_equivalent_needs_reason

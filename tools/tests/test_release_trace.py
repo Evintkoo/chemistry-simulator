@@ -1,0 +1,78 @@
+"""release_trace.py on a small real tree; the tree is an input, not evidence."""
+from __future__ import annotations
+
+import json
+
+import yaml
+
+import release_trace
+import trace as trace_tool
+
+PLAN = """## Requirements
+- **FR-7** Every thing MUST work.
+- **FR-8** Nothing names a test for this one.
+| H1 | it works (M-G05) |
+| H2 | by its task |
+| H3 | needs a run |
+| F1 | one change | `a.test.ts` fails |
+
+### Task 1: a
+- [ ] Tests: `the task proves it`, `not a test anywhere`.
+**Acceptance:** H2, program F8.
+"""
+PROGRAM = "| F8 | one byte | refused |\n"
+
+
+def put(root, path, text):
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text(text, encoding="utf-8")
+
+
+def tree(root):
+    put(root, "docs/superpowers/plans/2026-12-30-02-x.md", PLAN)
+    put(root, "docs/superpowers/plans/2026-12-30-00-program.md", PROGRAM)
+    put(root, "src/a.test.ts", 'test("from the file", f)\ntest("M-G05 tagged", f)\n'
+        'test("the task proves it", f)\ntest("does FR-7", f)\n')
+
+
+def rows(root):
+    assert release_trace.main([], root=root) == 0
+    found = {}
+    for path in (root / "specs" / "requirements").glob("*.yaml"):
+        found |= {e["id"]: e for e in yaml.safe_load(path.read_text())["requirements"]}
+    return found
+
+
+def test_rows_get_the_tests_their_plan_names(tmp_path):
+    tree(tmp_path)
+    found = rows(tmp_path)
+    assert found["P02.H1"]["tests"] == ["M-G05 tagged"]
+    assert found["P02.H2"]["tests"] == ["the task proves it"]
+    assert found["P00.F8"]["tests"] == ["the task proves it"]
+    assert "from the file" in found["P02.F1"]["tests"]
+    assert found["P02.FR-8"] == {"id": "P02.FR-8", "status": "missing",
+                                 "reason": "no existing test is named for this row"}
+
+
+def test_the_written_files_pass_trace_and_fail_a_release(tmp_path, capsys):
+    tree(tmp_path)
+    rows(tmp_path)
+    assert trace_tool.check(tmp_path, release=False) == []
+    assert "P02.FR-8: not proven" in trace_tool.check(tmp_path, release=True)
+
+
+def test_a_gate_is_proven_only_by_passing_rows(tmp_path):
+    tree(tmp_path)
+    assert rows(tmp_path)["A06"]["status"] == "missing"
+    path = "release/evidence/09/recovery/product-gates.json"
+    put(tmp_path, path, json.dumps([{"gate": "A06", "status": "pass"}]))
+    assert rows(tmp_path)["A06"] == {"id": "A06", "status": "proven", "evidence": [path]}
+    put(tmp_path, path, json.dumps([{"gate": "A06", "status": "fail"}]))
+    assert rows(tmp_path)["A06"]["status"] == "missing"
+
+
+def test_waived_and_superseded_rows_say_why(tmp_path):
+    tree(tmp_path)
+    found = rows(tmp_path)
+    assert found["P00.TASK-LOGS"]["status"] == "waived"
+    assert "directly on main" in found["P00.TASK-LOGS"]["reason"]

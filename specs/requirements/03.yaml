@@ -1,0 +1,346 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P03.QFR-01
+  status: proven
+  tests:
+  - odd_electron_rejected
+- id: P03.QFR-02
+  status: proven
+  tests:
+  - poisoned_basis_rejected
+- id: P03.QFR-03
+  status: proven
+  tests:
+  - p_order_xyz
+- id: P03.QFR-04
+  status: proven
+  tests:
+  - s_overlap_analytic
+  - s_kinetic_analytic
+  - s_attraction_analytic
+  - ssss_analytic
+  - self_overlap_is_one
+- id: P03.QFR-05
+  status: proven
+  tests:
+  - jk_identical_across_providers
+- id: P03.QFR-06
+  status: proven
+  tests:
+  - manifest_energy_adds_up
+- id: P03.QFR-07
+  status: proven
+  tests:
+  - max_iterations_one_is_nonconverged
+  - nonconverged_summary_has_no_energy
+- id: P03.QFR-08
+  status: proven
+  tests:
+  - preflight_rejects_dense_64
+- id: P03.QFR-09
+  status: proven
+  tests:
+  - field_matches_pyscf
+  - field_rejects_foreign_scf
+- id: P03.QFR-10
+  status: proven
+  tests:
+  - config_digest_mismatch
+  - field_cancel
+  - E05 a running direct scf of 64 AOs cancels in time
+- id: P03.QNFR-01
+  status: missing
+  reason: no passing evidence row for A15
+- id: P03.QNFR-02
+  status: missing
+  reason: no existing test is named for this row
+- id: P03.H1
+  status: proven
+  tests:
+  - e00_is_gaussian_prefactor
+  - e_product_identity
+  - s_overlap_analytic
+  - s_kinetic_analytic
+  - self_overlap_is_one
+  - p_overlap_kinetic_match_s_derivatives
+  - r_first_derivatives
+  - s_attraction_analytic
+  - p_attraction_matches_s_derivatives
+  - attraction_is_symmetric_negative_diagonal
+  - one_electron_matches_pyscf
+- id: P03.H2
+  status: proven
+  tests:
+  - test_digests_match_catalog
+  - test_basis_has_z_1_to_10
+  - test_boys_case_grid
+  - test_container_tests_pass
+  - boys_at_zero
+  - boys_matches_mpmath
+  - boys_f0_matches_erf
+  - boys_derivative
+  - boys_switch_continuous
+- id: P03.H3
+  status: proven
+  tests:
+  - test_all_cases_converged
+  - test_ao_map_is_permutation
+  - test_outputs_reproducible
+  - test_cases_output_records_input_hash
+  - e00_is_gaussian_prefactor
+  - e_product_identity
+  - s_overlap_analytic
+  - s_kinetic_analytic
+  - self_overlap_is_one
+  - p_overlap_kinetic_match_s_derivatives
+  - r_first_derivatives
+  - s_attraction_analytic
+- id: P03.H4
+  status: proven
+  tests:
+  - eig_2x2
+  - eig_tridiagonal
+  - eig_residual_and_orthogonality
+  - eig_degenerate_identity
+  - eig_rejects_nan
+  - eig_sign_convention
+  - rotation_huge_theta
+  - eig_sweep_limit
+  - orth_gives_identity
+  - orth_drops_dependent
+  - orth_too_few_fails
+  - orth_negative_fails
+- id: P03.H5
+  status: proven
+  tests:
+  - scf_reports_drops
+  - he_energy_closed_form
+  - h2_energy_closed_form
+  - converged_gates_hold
+  - max_iterations_one_is_nonconverged
+  - diis_and_plain_agree
+  - damping_reaches_same_energy
+  - mix_weights
+  - damping_out_of_range
+  - converged_each_criterion
+  - final_gates_each
+  - finite_check_rejects
+- id: P03.H6
+  status: proven
+  tests:
+  - test_all_cases_converged
+  - test_ao_map_is_permutation
+  - test_outputs_reproducible
+  - test_cases_output_records_input_hash
+  - energies_match_pyscf
+  - providers_agree
+  - translation_invariant
+  - rotation_invariant
+  - permutation_invariant
+- id: P03.H7
+  status: proven
+  tests:
+  - energies_match_pyscf
+  - providers_agree
+  - translation_invariant
+  - rotation_invariant
+  - permutation_invariant
+- id: P03.H8
+  status: proven
+  tests:
+  - ssss_analytic
+  - eightfold_symmetry
+  - schwarz_bound
+  - pair_index_enumerates_without_gaps
+  - p_eri_matches_s_derivatives
+  - jk_identical_across_providers
+  - jk_symmetric
+  - threshold_zero_skips_nothing
+  - screened_dimer_skips
+  - check_counts
+  - eri_matches_pyscf
+  - energies_match_pyscf
+- id: P03.H9
+  status: proven
+  tests:
+  - max_len_holds_64_ao
+  - providers_are_distinct
+  - density_trace_counts_electrons
+  - fock_exchange_half
+  - energy_one_orbital
+  - diis_identity_b
+  - diis_extrapolates
+  - diis_identical_errors_is_singular
+  - diis_zero_errors_is_none
+  - diis_caps_history
+  - extrapolate_pairs_f_with_c
+  - large_coefficient_drops
+- id: P03.H10
+  status: proven
+  tests:
+  - test_all_cases_converged
+  - test_ao_map_is_permutation
+  - test_outputs_reproducible
+  - test_cases_output_records_input_hash
+  - p_primitive_on_skewed_grid
+  - aligned_error_values
+  - orbital_index_out_of_range
+  - zero_shape_rejected
+  - field_h2o_matches_pyscf
+  - check_counts_grid
+  - grid_row_major_order
+  - shape_129_rejected
+- id: P03.H11
+  status: proven
+  tests:
+  - values
+  - capabilities_features
+  - config_ref_outside_in_refused
+  - second_run_refused
+  - request_budget_caps_config
+  - capabilities_then_run
+  - nonconverged_is_partial
+  - config_digest_mismatch
+  - field_job
+  - field_tampered_input_integrity
+  - bad_args_exit_2
+  - no_coordinates_in_output
+- id: P03.F1
+  status: proven
+  tests:
+  - scf_reports_drops
+  - he_energy_closed_form
+  - h2_energy_closed_form
+  - converged_gates_hold
+  - max_iterations_one_is_nonconverged
+  - diis_and_plain_agree
+  - damping_reaches_same_energy
+  - mix_weights
+  - damping_out_of_range
+  - converged_each_criterion
+  - final_gates_each
+  - finite_check_rejects
+- id: P03.F2
+  status: proven
+  tests:
+  - nuclear_repulsion_h2
+  - electron_count
+  - odd_electron_rejected
+  - triplet_rejected
+  - charge_removing_all_electrons_rejected
+  - coincident_rejected
+  - nan_rejected
+  - duplicate_id_rejected
+  - z11_rejected
+  - empty_atoms_rejected
+  - whole_catalog_entry_accepted
+  - ctx_cancel_sends_cancelling_once
+- id: P03.F3
+  status: proven
+  tests:
+  - nuclear_repulsion_h2
+  - electron_count
+  - odd_electron_rejected
+  - triplet_rejected
+  - charge_removing_all_electrons_rejected
+  - coincident_rejected
+  - nan_rejected
+  - duplicate_id_rejected
+  - z11_rejected
+  - empty_atoms_rejected
+  - whole_catalog_entry_accepted
+  - ctx_cancel_sends_cancelling_once
+- id: P03.F4
+  status: proven
+  tests:
+  - nuclear_repulsion_h2
+  - electron_count
+  - odd_electron_rejected
+  - triplet_rejected
+  - charge_removing_all_electrons_rejected
+  - coincident_rejected
+  - nan_rejected
+  - duplicate_id_rejected
+  - z11_rejected
+  - empty_atoms_rejected
+  - whole_catalog_entry_accepted
+  - ctx_cancel_sends_cancelling_once
+- id: P03.F5
+  status: proven
+  tests:
+  - density_trace_counts_electrons
+  - fock_exchange_half
+  - energy_one_orbital
+  - diis_identity_b
+  - diis_extrapolates
+  - diis_identical_errors_is_singular
+  - diis_zero_errors_is_none
+  - diis_caps_history
+  - extrapolate_pairs_f_with_c
+  - large_coefficient_drops
+  - error_vector_value
+  - estimate_dense_64
+- id: P03.F6
+  status: proven
+  tests:
+  - eig_2x2
+  - eig_tridiagonal
+  - eig_residual_and_orthogonality
+  - eig_degenerate_identity
+  - eig_rejects_nan
+  - eig_sign_convention
+  - rotation_huge_theta
+  - eig_sweep_limit
+  - orth_gives_identity
+  - orth_drops_dependent
+  - orth_too_few_fails
+  - orth_negative_fails
+- id: P03.F7
+  status: proven
+  tests:
+  - config_digest_mismatch
+- id: P03.F8
+  status: proven
+  tests:
+  - values
+  - capabilities_features
+  - config_ref_outside_in_refused
+  - second_run_refused
+  - request_budget_caps_config
+  - capabilities_then_run
+  - nonconverged_is_partial
+  - config_digest_mismatch
+  - field_job
+  - field_tampered_input_integrity
+  - bad_args_exit_2
+  - no_coordinates_in_output
+- id: P03.F9
+  status: proven
+  tests:
+  - values
+  - capabilities_features
+  - config_ref_outside_in_refused
+  - second_run_refused
+  - request_budget_caps_config
+  - capabilities_then_run
+  - nonconverged_is_partial
+  - config_digest_mismatch
+  - field_job
+  - field_tampered_input_integrity
+  - bad_args_exit_2
+  - no_coordinates_in_output
+- id: P03.F10
+  status: proven
+  tests:
+  - nuclear_repulsion_h2
+  - electron_count
+  - odd_electron_rejected
+  - triplet_rejected
+  - charge_removing_all_electrons_rejected
+  - coincident_rejected
+  - nan_rejected
+  - duplicate_id_rejected
+  - z11_rejected
+  - empty_atoms_rejected
+  - whole_catalog_entry_accepted
+  - ctx_cancel_sends_cancelling_once

@@ -1,0 +1,349 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P01.FR-1.1
+  status: proven
+  tests:
+  - test_line_format
+  - test_docker_timeout_is_fail
+  - test_docker_exit_status
+  - test_docker_missing_is_fail
+  - test_disk_boundary
+  - test_load_boundary
+  - test_swap_boundary
+  - test_parse_swap_used
+  - test_parse_swap_used_refuses_other_text
+  - test_read_swap_text
+  - test_unreadable_swap_is_fail
+  - test_blood_version_or_digest_mismatch_fails
+- id: P01.FR-1.2
+  status: proven
+  tests:
+  - test_docker_timeout_is_fail
+  - test_disk_boundary
+  - test_load_boundary
+  - test_swap_boundary
+  - test_parse_swap_used
+  - test_blood_version_or_digest_mismatch_fails
+  - test_need_filters_lines
+  - test_output_has_one_line_per_check
+  - test_any_fail_exits_1
+  - test_all_pass_exits_0
+  - test_versions_complete_and_pinned
+- id: P01.FR-1.3
+  status: proven
+  tests:
+  - test_ulp_distance
+  - test_math_within_ulp
+  - test_corrupted_fixture_fails
+  - test_missing_row_fails
+  - test_args_round_trip
+  - test_judge_rejects
+- id: P01.FR-1.4
+  status: proven
+  tests:
+  - values
+- id: P01.FR-1.5
+  status: proven
+  tests:
+  - canonicalize sorts keys
+  - rejects NaN and Infinity
+  - rejects lone surrogate
+  - matches RFC 8785 test vectors
+  - T-M-S24 T-Q-S24 canonicalize does not mutate its input
+  - canonical matches python rfc8785
+  - sha256Hex equals node:crypto
+  - decodeBsar rejects bad magic, version, truncated and unaligned payload
+  - httpStatus in program C5 order
+  - fingerprint("abc") == "ba7816bf8f01"
+  - rejects_non_json_values
+  - decodes_each_dtype
+- id: P01.FR-1.6
+  status: proven
+  tests:
+  - config_digest_mismatch
+  - digest_mismatch_fails
+- id: P01.FR-1.7
+  status: proven
+  tests:
+  - flipped_store_byte
+- id: P01.FR-1.8
+  status: proven
+  tests:
+  - off_axis_pair
+  - writes_artifacts_and_terminal
+  - digest_mismatch_fails
+  - cancel_during_hold
+  - config_ref_outside_in_refused
+  - failed_writes_no_manifest
+  - nonconverged_is_partial
+  - finish_cancelled_is_partial
+  - hold_1000_emits_steps_1_to_5_total_5
+  - unknown_key_refused
+  - hold_ms_600001_refused
+  - valid_input_accepted
+- id: P01.FR-1.9
+  status: proven
+  tests:
+  - hang_is_interrupted
+- id: P01.FR-1.10
+  status: proven
+  tests:
+  - no command exits 2
+  - each word of the command line is checked and --live is accepted
+  - validate_and_estimate
+  - usage_errors
+  - unreadable_config
+  - run_inspect_and_resume
+  - inspect_rejects_tampered
+  - build_removes_id
+  - analyze_defaults
+  - analyze_rejects_other_config
+  - version_prints_three_fields
+  - benchmark_prints_one_line_per_mode
+- id: P01.FR-1.11
+  status: proven
+  tests:
+  - test_two_processes_never_overlap
+  - test_nested_call_does_not_deadlock
+  - test_killed_holder_releases_lock
+  - test_lock_is_free_while_waiting_for_load
+  - test_first_come_first_served
+  - test_dead_waiter_is_skipped
+  - test_wait_timeout_exits_75_and_does_not_run
+  - test_command_timeout_exits_124
+  - test_exit_code_passes_through
+  - test_timeout_message_names_the_reason
+  - test_default_wait_timeout_is_14400
+  - test_child_env_has_marker
+- id: P01.NFR-1.1
+  status: proven
+  tests:
+  - cancel_during_hold
+- id: P01.NFR-1.2
+  status: proven
+  tests:
+  - test_ulp_distance
+  - test_math_within_ulp
+  - test_corrupted_fixture_fails
+  - test_missing_row_fails
+  - test_args_round_trip
+  - test_judge_rejects
+- id: P01.H1
+  status: proven
+  tests:
+  - test_ulp_distance
+  - test_math_within_ulp
+  - test_corrupted_fixture_fails
+  - test_missing_row_fails
+  - test_args_round_trip
+  - test_judge_rejects
+  - TooLarge
+  - every_variant_maps_to_its_code
+  - too_large_is_budget
+  - close_rejects_nan
+  - close_scaled_length
+  - close_table
+- id: P01.H2
+  status: proven
+  tests:
+  - values
+  - valid fixtures pass
+  - invalid fixtures fail at the expected path
+  - every object schema closes additionalProperties
+  - generated output is up to date
+  - constants match D18
+  - validator bundle has no runtime code generation
+  - every schema has a valid and an invalid fixture
+  - openapi paths equal ROUTES
+  - every request schema rejects an extra property
+  - valid and invalid request fixtures
+  - every api fixture matches its openapi component
+- id: P01.H3
+  status: proven
+  tests:
+  - BadMagic
+  - BadReserved
+  - BadHeader
+  - BadDtype
+  - Unaligned
+  - Truncated
+  - TooLarge
+  - wrong_dtype_decode_refused
+  - write_atomic_leaves_no_tmp
+  - write_atomic_into_a_file_fails
+  - line_exactly_262144_accepted
+  - stdin_1048576_read
+- id: P01.H4
+  status: proven
+  tests:
+  - test_analytic_by_hand
+  - test_judge_rejects_a_flipped_sign
+  - test_forces_match_formula
+  - test_main_passes
+  - test_summary_energy_matches_formula
+  - test_trap_exits_101
+  - test_exit_without_terminal
+  - test_oversized_line_length
+  - test_hang_ignores_cancel
+  - test_cancel_stops_within_5s
+  - test_closed_stdout_is_not_success
+  - test_flipped_force_sign_fails
+- id: P01.H5
+  status: proven
+  tests:
+  - BadMagic
+  - BadReserved
+  - BadHeader
+  - BadDtype
+  - Unaligned
+  - Truncated
+  - TooLarge
+  - wrong_dtype_decode_refused
+  - write_atomic_leaves_no_tmp
+  - write_atomic_into_a_file_fails
+  - line_exactly_262144_accepted
+  - stdin_1048576_read
+- id: P01.H6
+  status: proven
+  tests:
+  - si_round_trip
+  - lj_formulas_all_quantities
+  - parse_both_names
+  - unknown_unit_rejected
+  - bohr_conversions_have_direction
+  - vec3_ops
+  - test_changed_value_fails
+  - test_missing_test_reported
+  - test_test_without_source_allowed
+  - test_each_rule_fires
+  - test_output_has_one_line_per_check
+  - test_args_round_trip
+- id: P01.H7
+  status: proven
+  tests:
+  - test_two_processes_never_overlap
+  - test_nested_call_does_not_deadlock
+  - test_killed_holder_releases_lock
+  - test_lock_is_free_while_waiting_for_load
+  - test_first_come_first_served
+  - test_dead_waiter_is_skipped
+  - test_wait_timeout_exits_75_and_does_not_run
+  - test_command_timeout_exits_124
+  - test_exit_code_passes_through
+  - test_timeout_message_names_the_reason
+  - test_default_wait_timeout_is_14400
+  - test_child_env_has_marker
+- id: P01.H8
+  status: proven
+  tests:
+  - test_regeneration_is_identical
+  - test_entry_sha_matches_source_file
+  - test_elements_1_to_10
+  - test_l_order_and_sp_split
+  - test_ao_counts
+  - test_catalog_is_canonical
+  - test_mutated_exponent_detected
+  - test_sp_rows_match_source
+  - test_row_count_mismatch_fails
+  - test_output_has_one_line_per_check
+  - test_args_round_trip
+  - test_linux_target_builds_elf
+- id: P01.F2
+  status: proven
+  tests:
+  - test_analytic_by_hand
+  - test_judge_rejects_a_flipped_sign
+  - test_forces_match_formula
+  - test_main_passes
+  - test_summary_energy_matches_formula
+  - test_trap_exits_101
+  - test_exit_without_terminal
+  - test_oversized_line_length
+  - test_hang_ignores_cancel
+  - test_cancel_stops_within_5s
+  - test_closed_stdout_is_not_success
+  - test_flipped_force_sign_fails
+- id: P01.F3
+  status: proven
+  tests:
+  - stored_forces_decode_to_analytic_values
+  - stored_names_are_exact
+  - event_lines_and_manifest_are_schema_valid
+  - capabilities_reply_is_valid
+  - hang_is_interrupted
+  - tampered_output_is_integrity_and_nothing_stored
+  - flipped_store_byte
+  - blood_digest_of_canonical_config_matches
+- id: P01.F4
+  status: proven
+  tests:
+  - off_axis_pair
+  - writes_artifacts_and_terminal
+  - digest_mismatch_fails
+  - cancel_during_hold
+  - config_ref_outside_in_refused
+  - failed_writes_no_manifest
+  - nonconverged_is_partial
+  - finish_cancelled_is_partial
+  - hold_1000_emits_steps_1_to_5_total_5
+  - unknown_key_refused
+  - hold_ms_600001_refused
+  - valid_input_accepted
+- id: P01.F5
+  status: proven
+  tests:
+  - off_axis_pair
+  - writes_artifacts_and_terminal
+  - digest_mismatch_fails
+  - cancel_during_hold
+  - config_ref_outside_in_refused
+  - failed_writes_no_manifest
+  - nonconverged_is_partial
+  - finish_cancelled_is_partial
+  - hold_1000_emits_steps_1_to_5_total_5
+  - unknown_key_refused
+  - hold_ms_600001_refused
+  - valid_input_accepted
+- id: P01.F7
+  status: proven
+  tests:
+  - T-M-S24 does it
+  - test_missing_test_name_fails
+  - test_every_kind_of_test_source_counts
+  - test_unknown_id_fails
+  - test_program_and_local_ids_pass
+  - test_empty_tests_fails
+  - test_merge_two_files
+  - test_local_reason_required
+  - test_release_rejects_uncovered
+  - test_default_mode_allows_uncovered
+  - test_duplicate_id_fails
+  - test_both_statuses_fail_release
+- id: P01.F8
+  status: proven
+  tests:
+  - test_missing_test_reported
+  - test_test_without_source_allowed
+  - test_each_rule_fires
+- id: P01.F9
+  status: proven
+  tests:
+  - test_old_cpu_stops_build_with_message
+- id: P01.F10
+  status: proven
+  tests:
+  - test_ulp_distance
+  - test_math_within_ulp
+  - test_corrupted_fixture_fails
+  - test_missing_row_fails
+  - test_args_round_trip
+  - test_judge_rejects
+- id: P01.F11
+  status: proven
+  tests:
+  - test_ulp_distance
+  - test_math_within_ulp
+  - test_corrupted_fixture_fails
+  - test_missing_row_fails
+  - test_args_round_trip
+  - test_judge_rejects

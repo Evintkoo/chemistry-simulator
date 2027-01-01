@@ -1,0 +1,238 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P08.QFR-801
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QFR-802
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QFR-803
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QFR-804
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QFR-805
+  status: proven
+  tests:
+  - T-Q-D06 scan H2 only
+  - T-Q-D06 T-Q-A20 scan converged
+  - T-Q-A20 scan failed point
+  - T-Q-D06 scan cancelled point
+- id: P08.QFR-806
+  status: proven
+  tests:
+  - T-Q-D03 T-Q-S05 scf trace equals the stored trace
+  - T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cancelled
+- id: P08.QFR-807
+  status: proven
+  tests:
+  - T-Q-D04 T-Q-S06 T-Q-A17 field grid
+  - T-Q-A18 field surfaces
+- id: P08.QFR-808
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QFR-809
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QFR-810
+  status: proven
+  tests:
+  - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
+  - T-M-D08 the verification can fail @dev-stack
+  - T-M-D08 T-M-S17 loaded rows are shown, and a failed one blocks submitting @dev-stack
+  - T-M-D08 the downloaded two-particle example gives the analytic pair
+  - T-Q-D07 reference @dev-stack
+  - T-Q-D07 reference rows built into the image @shipped
+- id: P08.QFR-811
+  status: proven
+  tests:
+  - T-M-D02 T-M-S03 the NVE and MC templates submit the stated configs
+  - T-M-D02 the form and the API refuse the same cutoff and potential
+  - T-M-D02 a double click submits one job
+  - T-M-S03 the tutorial creates the 256-atom project and opens the designer
+  - T-Q-D02 T-Q-S03 designer shows catalog data and submits the basis by name
+  - T-Q-D02 designer inputs the API refuses add no recipe
+  - T-Q-D02 T-Q-S03 designer refuses more than 64 basis functions
+  - T-Q-D02 designer double click makes one job
+- id: P08.QFR-812
+  status: proven
+  tests:
+  - T-Q-D08 interpretation
+  - T-Q-S07 T-Q-S08 replay
+  - T-Q-S14 journey
+- id: P08.QNFR-801
+  status: proven
+  tests:
+  - is accepted by the registry
+  - offers views by action
+  - keeps only valid URL parameters
+  - reports a network error when the server is not there
+  - renders %s
+  - states both model limits
+  - has a titled step for each part of the tutorial
+  - points at the pages as they are now
+  - names no method or property the edition does not have
+  - states the model limits
+  - leaves out the engine phrases that a limit sentence already says
+  - creates the project, the lattice and the draft, then opens the designer
+- id: P08.QNFR-802
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.QNFR-803
+  status: proven
+  tests:
+  - T-Q-D08 interpretation
+  - T-Q-S07 T-Q-S08 replay
+  - T-Q-S14 journey
+- id: P08.H1
+  status: proven
+  tests:
+  - T-Q-D01 T-Q-S02 molecule import, distance and original file
+  - T-Q-D01 T-Q-S02 molecule without WebGL and without a mouse
+  - T-Q-D01 molecule water angle
+  - T-Q-D01 molecule rejects ${input.name} in the form and in the API
+  - T-Q-D01 molecule edit, undo, redo, autosave and conflict
+  - T-Q-D01 molecule charge, deletion and ids that never come back
+  - writes ten passing rows with what was observed
+  - fails a gate whose test is missing (F8)
+  - fails a gate with a %s test
+  - 'T-Q-D05 cross: a run that did not converge offers no field'
+  - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
+  - test_every_spec_is_in_a_chromium_step
+- id: P08.H2
+  status: proven
+  tests:
+  - writes ten passing rows with what was observed
+  - fails a gate whose test is missing (F8)
+  - fails a gate with a %s test
+  - 'T-Q-D05 cross: a run that did not converge offers no field'
+  - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
+  - test_every_spec_is_in_a_chromium_step
+  - test_every_step_name_is_a_spec
+  - test_every_file_named_by_a_step_exists
+  - 'parity: the starter is accepted by all three'
+  - 'parity: ${c.name}'
+  - 'parity: a non-finite number'
+  - 'parity: MC with a Verlet list (the form has no control for it)'
+- id: P08.H3
+  status: proven
+  tests:
+  - T-Q-D04 T-Q-S06 T-Q-A17 field grid
+  - T-Q-A18 field surfaces
+- id: P08.H4
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.H5
+  status: proven
+  tests:
+  - T-Q-D06 scan H2 only
+  - T-Q-D06 T-Q-A20 scan converged
+  - T-Q-A20 scan failed point
+  - T-Q-D06 scan cancelled point
+- id: P08.H6
+  status: proven
+  tests:
+  - T-Q-D08 interpretation
+  - T-Q-S07 T-Q-S08 replay
+  - T-Q-S14 journey
+- id: P08.H7
+  status: proven
+  tests:
+  - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
+  - T-M-D08 the verification can fail @dev-stack
+  - T-M-D08 T-M-S17 loaded rows are shown, and a failed one blocks submitting @dev-stack
+  - T-M-D08 the downloaded two-particle example gives the analytic pair
+  - T-Q-D07 reference @dev-stack
+  - T-Q-D07 reference rows built into the image @shipped
+- id: P08.H8
+  status: proven
+  tests:
+  - T-Q-D08 interpretation
+  - T-Q-S07 T-Q-S08 replay
+  - T-Q-S14 journey
+- id: P08.F1
+  status: proven
+  tests:
+  - T-Q-D04 T-Q-S06 T-Q-A17 field grid
+  - T-Q-A18 field surfaces
+- id: P08.F2
+  status: missing
+  reason: no existing test is named for this row
+- id: P08.F3
+  status: proven
+  tests:
+  - T-Q-D04 T-Q-S06 T-Q-A17 field grid
+  - T-Q-A18 field surfaces
+- id: P08.F4
+  status: proven
+  tests:
+  - converts angstrom to bohr and keeps bohr
+  - rejects %j
+  - takes 64 values and not 65
+  - scans two hydrogen nuclei only
+  - keeps a failed point as a gap and counts it
+  - is relative to the lowest point by name
+  - has no reference point when nothing succeeded
+  - sorts by distance with the energies aligned
+  - does not draw through a point that is not accepted
+  - has no energy where the summary lists something else under that name
+  - T-Q-D06 scan H2 only
+  - T-Q-D06 T-Q-A20 scan converged
+- id: P08.F5
+  status: proven
+  tests:
+  - has no energy change at iteration 1 from either source
+  - maps names, not positions, and keeps a gap
+  - writes the units of the trace columns
+  - takes log10 and counts what it cannot
+  - gives energies with their unit and marks a failed check
+  - shows no energy without a total energy
+  - reads no rows from a trace without columns, and skips checks a run did not write
+- id: P08.F6
+  status: proven
+  tests:
+  - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
+  - T-M-D08 the verification can fail @dev-stack
+  - T-M-D08 T-M-S17 loaded rows are shown, and a failed one blocks submitting @dev-stack
+  - T-M-D08 the downloaded two-particle example gives the analytic pair
+  - T-Q-D07 reference @dev-stack
+  - T-Q-D07 reference rows built into the image @shipped
+- id: P08.F7
+  status: proven
+  tests:
+  - counts basis functions
+  - sizes the integrals per provider
+  - makes the request with the basis by name only
+  - reports a number that is not finite at its field
+  - refuses what domain-core refuses
+  - refuses a screening threshold outside 0 to 1e-8
+  - estimates memory for each provider
+  - names a basis it does not have and one that lacks an element, and passes on an error without a list
+- id: P08.F8
+  status: proven
+  tests:
+  - writes ten passing rows with what was observed
+  - fails a gate whose test is missing (F8)
+  - fails a gate with a %s test
+  - 'T-Q-D05 cross: a run that did not converge offers no field'
+  - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
+  - test_every_spec_is_in_a_chromium_step
+  - test_every_step_name_is_a_spec
+  - test_every_file_named_by_a_step_exists
+  - 'parity: the starter is accepted by all three'
+  - 'parity: ${c.name}'
+  - 'parity: a non-finite number'
+  - 'parity: MC with a Verlet list (the form has no control for it)'
+- id: Q-A17
+  status: missing
+  reason: no passing evidence row for Q-A17
+- id: Q-A18
+  status: missing
+  reason: no passing evidence row for Q-A18
+- id: Q-A19
+  status: missing
+  reason: no passing evidence row for Q-A19
+- id: Q-A20
+  status: missing
+  reason: no passing evidence row for Q-A20

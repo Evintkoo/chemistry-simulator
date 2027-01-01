@@ -1,0 +1,355 @@
+# Written by tools/release_trace.py from the plans and the evidence; do not edit.
+requirements:
+- id: P05.FR-1
+  status: proven
+  tests:
+  - tokens hold the spec sizes and accents
+  - theme.css is the rendered tokens
+- id: P05.FR-2
+  status: proven
+  tests:
+  - text reaches 4.5:1 and controls reach 3:1
+- id: P05.FR-3
+  status: proven
+  tests:
+  - a value that overflows is kept and reported
+  - arrow keys add the step
+  - arrow keys do nothing while the number is incomplete, which shows after blur
+  - the field shows exactly the raw value
+- id: P05.FR-4
+  status: proven
+  tests:
+  - argument order is the route order
+- id: P05.FR-5
+  status: proven
+  tests:
+  - argument order is the route order
+- id: P05.FR-6
+  status: proven
+  tests:
+  - argument order is the route order
+- id: P05.FR-7
+  status: proven
+  tests:
+  - applies each event type
+  - drops duplicates and asks for a resync otherwise
+  - knows the terminal states
+  - T-M-S24 T-Q-S24 pure reconcile
+  - reaches the in-order snapshot whatever the delivery order
+- id: P05.FR-8
+  status: proven
+  tests:
+  - opens from 0 and rearms on each event
+  - goes stale when silence is followed by a failed snapshot
+  - reopens only when the fetched snapshot is ahead
+  - shows whichever of replay and snapshot is further
+  - adopts the snapshot after a server resync and marks the gap
+  - reopens once for a gap
+  - needs three stream errors in a row to poll
+  - polls, and backs off while polls fail
+  - returns to the stream on retry
+  - polls without EventSource
+  - closes while offline and reopens online
+  - 'stops for good: %o'
+- id: P05.FR-9
+  status: proven
+  tests:
+  - is deterministic and keeps the selection
+  - keeps everything within the budget
+- id: P05.FR-10
+  status: proven
+  tests:
+  - decodes a PNG data URL and refuses anything else
+  - downloads the CSV, shows limitations and hides a series from the legend
+  - hands out a PNG
+  - makes the PNG taller than the chart on screen, for its legend and limits
+  - takes the width of the stack it stands in
+  - shows a long title whole on a narrow page and reads out the intervals
+  - shows a changed table at once, without animating from the old numbers
+- id: P05.FR-11
+  status: proven
+  tests:
+  - binds the sync to the component and closes it on unmount
+- id: P05.FR-12
+  status: proven
+  tests:
+  - finds a probe edition and ignores a directory without index.ts
+  - ${m.text()} ${m.location().url}
+  - docs and about render, survive reload and go back
+  - the skip link is first and an unknown path shows not found
+  - validates the run search with the shared keys and the edition extras
+  - 'applies the edition from the path and renders into #root'
+  - lists both modules under the entry chunk
+- id: P05.FR-13
+  status: proven
+  tests:
+  - parses without changing the input
+  - the default is auto and a provider replaces it
+- id: P05.FR-14
+  status: proven
+  tests:
+  - offers to continue what runs, else what finished within a day with a verdict
+  - shows the two kinds of examples and the questions, and nothing to go back to on the first visit
+  - shows the last three runs with one chip each and the way to all of them
+  - on a phone keeps two examples of a kind until more are asked for
+  - says why an example could not start, on its card
+  - disables everything that creates when the server is gone
+  - sets up a simulation under a free name and goes where the flow says
+- id: P05.FR-15
+  status: superseded
+  section: docs/specs/2026-12-31-ux-redesign.md §2
+  reason: 'the queue page is gone: /jobs redirects to My simulations, where Continue is'
+- id: P05.FR-16
+  status: proven
+  tests:
+  - schedules 2000 ms after an edit
+  - keeps one put in flight and sends nothing in conflict
+  - sends both sections with the new row version
+  - resolves a conflict only on request
+  - keeps mine without reverting a section this tab never touched
+  - flushes, retries and reads on a refusal
+  - turns an early edit of a stored section into a conflict
+  - never loses the last edit (H12)
+  - applies a matching section and only offers a stale one
+  - fails visibly against a dead server and warns on leaving
+  - saves when the autosave delay passes, and resolves once nothing is on its way
+  - reads the server draft after a refusal, takes either side, and logs the change
+- id: P05.FR-17
+  status: superseded
+  section: docs/specs/2026-12-31-ux-redesign.md §5
+  reason: deleted simulations are restored on My simulations, not on the start page
+- id: P05.FR-18
+  status: proven
+  tests:
+  - is outdated only when the server names another version
+- id: P05.FR-19
+  status: superseded
+  section: docs/specs/2026-12-31-ux-redesign.md §4
+  reason: Home shows examples and the last three runs, not recent projects
+- id: P05.FR-20
+  status: proven
+  tests:
+  - shows the retention days and changes the theme with If-Match
+  - states the retention days
+- id: P05.NFR-1
+  status: proven
+  tests:
+  - W06-11 policy and headers from the real server
+  - ${m.text()} ${m.location().url}
+  - the app sends the policy and breaks none of it
+  - every harness view runs under the policy
+- id: P05.NFR-2
+  status: proven
+  tests:
+  - W06-11 policy and headers from the real server
+  - ${m.text()} ${m.location().url}
+  - the app sends the policy and breaks none of it
+  - every harness view runs under the policy
+- id: P05.NFR-3
+  status: missing
+  reason: no existing test is named for this row
+- id: P05.NFR-4
+  status: proven
+  tests:
+  - glides between states and draws only on demand
+  - 'T-S13 finished app within budgets: orbit and idle'
+- id: P05.NFR-5
+  status: missing
+  reason: release/evidence/10/coverage.json has not been written
+- id: P05.H1
+  status: proven
+  tests:
+  - tokens hold the spec sizes and accents
+  - theme.css is the rendered tokens
+  - without a theme attribute the system setting applies
+  - contrast ratio of black on white
+  - every pair is listed
+  - text reaches 4.5:1 and controls reach 3:1
+  - the dark stage is as legible as the page
+  - orbital colors per theme
+  - species colors cycle and neighbours differ
+  - density color per theme
+  - scripted replies come in order and the last one repeats; requests are recorded
+  - openStreams drops to 0 when the client closes
+- id: P05.H2
+  status: proven
+  tests:
+  - parses without changing the input
+  - the default is auto and a provider replaces it
+- id: P05.H3
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile
+- id: P05.H4
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile
+- id: P05.H5
+  status: proven
+  tests:
+  - is accurate and closed
+  - stays outward on left-handed axes
+  - keeps the volume on skewed axes
+  - places an off-centre ellipsoid on an uneven grid
+  - separates the two phases of an odd field
+  - refuses bad input and too many triangles
+  - posts one surface with its three arrays transferred
+  - posts both lobes
+  - meshes both kinds and keeps the caller's field
+  - reports a NaN field
+  - rejects only the aborted request
+  - rejects what is pending on dispose
+- id: P05.H6
+  status: proven
+  tests:
+  - reads one frame with one row request
+  - uses the API's chunk limit
+  - plans windows that cover each row once
+  - joins windows at their boundary
+  - caps a read at 256 MiB
+  - refuses a range outside the array
+  - returns nothing when the source is 8 bytes short
+  - reads from an unaligned subarray
+  - checks the headers and tells integrity from other failures
+  - posts the frames with their buffer transferred
+  - posts an integrity failure
+  - posts nothing after an abort
+- id: P05.H7
+  status: proven
+  tests:
+  - falls back to the flat view when the context is lost
+  - logs one entry for a lost context
+- id: P05.H8
+  status: proven
+  tests:
+  - W06-11 policy and headers from the real server
+  - ${m.text()} ${m.location().url}
+  - the app sends the policy and breaks none of it
+  - every harness view runs under the policy
+- id: P05.H9
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile
+- id: P05.H10
+  status: proven
+  tests:
+  - finds a probe edition and ignores a directory without index.ts
+- id: P05.H11
+  status: proven
+  tests:
+  - decodes a PNG data URL and refuses anything else
+  - downloads the CSV, shows limitations and hides a series from the legend
+  - hands out a PNG
+  - makes the PNG taller than the chart on screen, for its legend and limits
+  - takes the width of the stack it stands in
+  - shows a long title whole on a narrow page and reads out the intervals
+  - shows a changed table at once, without animating from the old numbers
+- id: P05.H12
+  status: proven
+  tests:
+  - binds the sync to the component and closes it on unmount
+- id: P05.H13
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile
+- id: P05.F1
+  status: proven
+  tests:
+  - contrast ratio of black on white
+  - every pair is listed
+  - text reaches 4.5:1 and controls reach 3:1
+  - the dark stage is as legible as the page
+- id: P05.F2
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile
+- id: P05.F3
+  status: proven
+  tests:
+  - reads one frame with one row request
+  - uses the API's chunk limit
+  - plans windows that cover each row once
+  - joins windows at their boundary
+  - caps a read at 256 MiB
+  - refuses a range outside the array
+  - returns nothing when the source is 8 bytes short
+  - reads from an unaligned subarray
+  - checks the headers and tells integrity from other failures
+  - posts the frames with their buffer transferred
+  - posts an integrity failure
+  - posts nothing after an abort
+- id: P05.F4
+  status: proven
+  tests:
+  - reads one frame with one row request
+  - uses the API's chunk limit
+  - plans windows that cover each row once
+  - joins windows at their boundary
+  - caps a read at 256 MiB
+  - refuses a range outside the array
+  - returns nothing when the source is 8 bytes short
+  - reads from an unaligned subarray
+  - checks the headers and tells integrity from other failures
+  - posts the frames with their buffer transferred
+  - posts an integrity failure
+  - posts nothing after an abort
+- id: P05.F5
+  status: proven
+  tests:
+  - falls back to the flat view when the context is lost
+  - logs one entry for a lost context
+- id: P05.F6
+  status: proven
+  tests:
+  - finds a probe edition and ignores a directory without index.ts
+- id: P05.F7
+  status: proven
+  tests:
+  - W06-11 policy and headers from the real server
+  - ${m.text()} ${m.location().url}
+  - the app sends the policy and breaks none of it
+  - every harness view runs under the policy
+- id: P05.F8
+  status: proven
+  tests:
+  - reports a component without a story and accepts a titled one
+  - rejects a title without its ID, and a required ID without a story
+  - reports views and package components without a story, and a story without a component
+  - reports a story Storybook would not run, or one with the accessibility check off
+  - has a story for every component and every design-system ID
+  - runs every story with the accessibility check as an error
+- id: P05.F9
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile
+- id: P05.F10
+  status: proven
+  tests:
+  - W06-11 policy and headers from the real server
+  - ${m.text()} ${m.location().url}
+  - the app sends the policy and breaks none of it
+  - every harness view runs under the policy
+- id: P05.F11
+  status: proven
+  tests:
+  - schedules 2000 ms after an edit
+  - keeps one put in flight and sends nothing in conflict
+  - sends both sections with the new row version
+  - resolves a conflict only on request
+  - keeps mine without reverting a section this tab never touched
+  - flushes, retries and reads on a refusal
+  - turns an early edit of a stored section into a conflict
+  - never loses the last edit (H12)
+  - applies a matching section and only offers a stale one
+  - fails visibly against a dead server and warns on leaving
+  - saves when the autosave delay passes, and resolves once nothing is on its way
+  - reads the server draft after a refusal, takes either side, and logs the change
+- id: P05.F12
+  status: proven
+  tests:
+  - parses without changing the input
+  - the default is auto and a provider replaces it
+- id: P05.F13
+  status: proven
+  tests:
+  - T-M-S24 T-Q-S24 pure reconcile

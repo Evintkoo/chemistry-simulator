@@ -8,3 +8,19 @@ exclusions:
       lines above, is set by the first handler on that status, so only a call from a microtask that
       runs between the two can get here. No test can place one there; the `try` stays because a
       throw from the wall-limit timer would end the scheduler.
+# Changes `tools/mutate.py` makes that no test can see.
+equivalent:
+  - path: apps/scheduler/src/lock.ts
+    line: 12
+    old: "null"
+    new: "null as any"
+    reason: A type assertion; the JavaScript that runs is the same.
+    refuted_by: Type assertions are erased before the code runs.
+  - path: apps/scheduler/src/lock.ts
+    line: 16
+    old: "1000"
+    new: "1001"
+    reason: The default heartbeat of one second, one millisecond longer.
+    refuted_by: >
+      lock_test.ts sees a lost lock within 3 s either way; 1 ms is below what a timer and a database
+      round trip can be told apart by.

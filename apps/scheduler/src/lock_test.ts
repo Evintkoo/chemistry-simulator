@@ -117,3 +117,30 @@ Deno.test("a question answered, or lost, after the watch was stopped changes not
     await world.close();
   }
 });
+
+/** The lock connection's last statement, as the server saw it. */
+const lastQuery = async (world: Awaited<ReturnType<typeof makeWorld>>, pid: number) =>
+  (await world.sql<{ query: string }[]>`select query from pg_stat_activity where pid = ${pid}`)[0].query;
+
+Deno.test("the lock is asked again and again, and not at all once the watch is stopped", async () => {
+  const world = await makeWorld(import.meta.url);
+  try {
+    const lock = await acquireLock(world.sql);
+    assert.ok(lock);
+    const [{ pid }] = await lock<{ pid: number }[]>`select pg_backend_pid() as pid`;
+
+    watchLock(lock, world.log, () => {}, 200)(); // stopped before the first question
+    await pause(500);
+    assert.match(await lastQuery(world, pid), /pg_backend_pid/);
+
+    let lost = 0;
+    const stop = watchLock(lock, world.log, () => lost++, 20);
+    await pause(300); // several questions have been answered
+    await world.sql`select pg_terminate_backend(${pid})`;
+    for (let i = 0; i < 300 && lost === 0; i++) await pause(10);
+    stop();
+    assert.equal(lost, 1);
+  } finally {
+    await world.close();
+  }
+});

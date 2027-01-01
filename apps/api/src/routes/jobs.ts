@@ -202,6 +202,15 @@ async function requireEngines(dataDir: string): Promise<void> {
   if (await readEngines(dataDir) === null) refuse("unavailable", "no engine has registered yet");
 }
 
+/** A recipe built before a reference check failed must not run on that engine either. */
+async function refuseUnverified(tx: Tx, dataDir: string, edition: string): Promise<void> {
+  const engine = (await readEngines(dataDir))?.engines.find((e) => e.edition === edition);
+  if (engine === undefined) return;
+  const [failed] = await tx`
+    select 1 from app.verifications where engine_digest = ${engine.digest} and status = 'fail' limit 1`;
+  if (failed !== undefined) refuse("unsupported", "this engine build failed a reference check");
+}
+
 /** Logs a refused queue insert; the transaction has already rolled back. */
 export function logRefusal(deps: Deps, c: Ctx, edition: string, action: string, e: unknown): void {
   if (e instanceof Refusal && e.error.code === "queue_full") {
@@ -238,6 +247,7 @@ async function submit(deps: Deps, c: Ctx) {
     if (recipe.archived_at !== null) refuse("conflict", "the project is archived");
     about.edition = recipe.edition;
     about.action = recipe.action;
+    await refuseUnverified(tx, config.dataDir, recipe.edition);
     await checkQueue(tx, config.dataDir, [recipe.output]);
     const speed = live === true ? await liveSpeed(config.dataDir, recipe.edition, recipe.action) : null;
     const { jobId, attemptId } = await submitJob(tx, { projectId, recipeId, key, requestSha256, live: speed !== null });
@@ -302,6 +312,7 @@ async function again(deps: Deps, c: Ctx, kind: "retry" | "resume") {
     }
     about.edition = source.edition;
     about.action = source.action;
+    await refuseUnverified(tx, config.dataDir, source.edition);
     await checkQueue(tx, config.dataDir, [source.output]);
     const speed = live === true ? await liveSpeed(config.dataDir, source.edition, source.action) : null;
     const id = await queueAttempt(tx, {

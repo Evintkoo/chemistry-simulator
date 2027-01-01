@@ -72,6 +72,8 @@ def test_water_is_out_of_every_axis_plane():
     # tolerance of the suites, so no p function of it vanishes by symmetry.
     for atom in water["atoms"][1:]:
         assert all(abs(v) > 1e-3 for v in atom["xyz_bohr"])
+    # The second hydrogen is far from all three planes, so every p direction counts fully.
+    assert all(abs(v) > 0.05 for v in water["atoms"][2]["xyz_bohr"])
 
 
 def test_reference_inputs_are_bohr():

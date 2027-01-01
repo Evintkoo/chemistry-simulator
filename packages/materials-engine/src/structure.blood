@@ -125,6 +125,9 @@ priv fn check_overlap(s: Structure, reach: f64) fails { core.errors.SimError } {
     }
 }
 
+/// The same text as `packages/domain-core` shows before a run.
+priv const TOO_FAR: str = "An atom is too far outside the box: a position may be at most 1,000,000 box lengths from it."
+
 /// Checks the wire form and wraps the positions into the cell.
 pub fn from_doc(d: StructureDoc) -> Structure fails { core.errors.SimError } {
     if d.schema != "structure.materials/1" { fail core.errors.SimError.UnsupportedModel { at: "schema" } }
@@ -147,6 +150,7 @@ pub fn from_doc(d: StructureDoc) -> Structure fails { core.errors.SimError } {
         if d.atoms.images[i].len() != 3 { fail shape("images") }
         let x = core.vec3.Vec3 { x: d.atoms.positions[i][0], y: d.atoms.positions[i][1], z: d.atoms.positions[i][2] }
         if !x.is_finite() { fail core.errors.SimError.NonFinite { at: "positions", step: 0 } }
+        if cell.too_far(x) { fail core.errors.SimError.UnsupportedModel { at: TOO_FAR } }
         for k in 0..3 { image[k] = d.atoms.images[i][k] }
         let w = cell.wrap(x, mut image)
         pos.push(w.x)

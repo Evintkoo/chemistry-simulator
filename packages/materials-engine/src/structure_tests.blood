@@ -224,3 +224,13 @@ test "a_lattice_too_large_to_count_or_to_measure_is_refused" {
     // A density so small that the edge is not a number.
     assert build_code(Lattice.Sc, [1u64, 1u64, 1u64].to_vec(), 5.0e-324) == "invalid_cell"
 }
+
+test "a_wire_position_a_million_boxes_away_is_refused_by_name" {
+    let d = to_doc(two(1.0, 10.0))
+    d.atoms.positions[0][1] = 1.0e7
+    let message: str = match try from_doc(d) {
+        .Ok(_) => "",
+        .Err(e) => e.worker_error().message.clone(),
+    }
+    assert message == "An atom is too far outside the box: a position may be at most 1,000,000 box lengths from it."
+}

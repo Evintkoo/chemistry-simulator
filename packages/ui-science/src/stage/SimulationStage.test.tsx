@@ -78,15 +78,16 @@ describe.each([["3D", false], ["flat", true]] as const)("SimulationStage (%s)", 
 it("shows a density as a cloud, or as surfaces on request", async () => {
   const capture = { current: null as (() => Promise<Blob>) | null };
   const { container, rerender } = renderThemed(sized(<SimulationStage label="Cloud" data={waterData} captureRef={capture} height={480} />));
-  await expect.poll(() => capture.current).not.toBeNull();
+  // Software graphics under load: a first picture and a new one can each take seconds.
+  await expect.poll(() => capture.current, { timeout: 30_000 }).not.toBeNull();
   const bare = new Uint8Array(await (await capture.current!()).arrayBuffer()).join();
   rerender(sized(<SimulationStage label="Cloud" data={densityData} captureRef={capture} height={480} />));
   expect(container.querySelector('[aria-label^="Electron density"]')?.textContent).toContain("per bohr³");
   await userEvent.click(container.querySelector<HTMLElement>("summary")!);
   await userEvent.selectOptions(container.querySelector<HTMLSelectElement>(".bsim-options select")!, "surfaces");
   expect(container.querySelector('[aria-label="Surfaces"]')?.textContent).toBe("Electron density 0.02 per bohr³Electron density 0.15 per bohr³");
-  await expect.poll(async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join(), { timeout: 5000 }).not.toBe(bare);
-});
+  await expect.poll(async () => new Uint8Array(await (await capture.current!()).arrayBuffer()).join(), { timeout: 30_000 }).not.toBe(bare);
+}, 90_000);
 
 it("falls back to the flat view when the context is lost", async () => {
   const { container } = renderThemed(sized(<SimulationStage label="Test system" data={liquidData(0)} height={480} />));

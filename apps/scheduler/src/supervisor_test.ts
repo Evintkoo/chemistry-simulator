@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import type { Claim, Deps, WorkerResult } from "./supervisor.ts";
-import { directoryBytes, OOM_EVENTS_PATH, parseOomKills, parseVmHwm, readOr, supervise } from "./supervisor.ts";
+import {
+  directoryBytes,
+  OOM_EVENTS_PATH,
+  parseOomKills,
+  parseVmHwm,
+  readOr,
+  storeEvent,
+  supervise,
+} from "./supervisor.ts";
 import { cancelAttempt, writeLiveControl } from "@bstudio/server-kit";
 import { pidsRunningAs, slotId } from "./limits.ts";
 import { queueRun, states, until } from "../../../tests/backend/helpers/queue.ts";
@@ -211,4 +219,129 @@ Deno.test("linux: staged inputs equal their sources and a damaged one is input_i
 
     await Deno.writeTextFile(`${world.dataDir}/objects/${sha(data).slice(0, 2)}/${sha(data)}`, "changed");
     assert.deepEqual(ended(await supervise(await resume(), deps())), { state: "failed", code: "input_integrity" });
+  }));
+
+Deno.test("only what is gone counts as gone: other failures to read are errors", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await assert.rejects(readOr(dir, "gone"), /os error 21/);
+    await Deno.writeTextFile(`${dir}/file`, "");
+    const empty = await Deno.open(`${dir}/file`);
+    try {
+      assert.equal(await readOr(empty, "gone"), ""); // at its end, which is not the same as gone
+    } finally {
+      empty.close();
+    }
+    await assert.rejects(directoryBytes(`${dir}/file`), Deno.errors.NotADirectory);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+/** A new revision like the run's own, with these inputs or digest; the run's job then points at it. */
+async function reRecipe(world: World, attemptId: string, o: { inputs?: unknown; configSha256?: string }) {
+  const [{ id, job_id }] = await world.sql<{ id: string; job_id: string }[]>`
+    insert into app.recipe_revisions (project_id, structure_id, action, config, config_sha256, inputs, estimate, memory_budget_mib)
+    select r.project_id, r.structure_id, r.action, r.config, coalesce(${o.configSha256 ?? null}::text, r.config_sha256),
+           coalesce(${o.inputs === undefined ? null : JSON.stringify(o.inputs)}::text::jsonb, r.inputs), r.estimate, r.memory_budget_mib
+      from app.recipe_revisions r join app.jobs j on j.recipe_id = r.id join app.attempts a on a.job_id = j.id
+     where a.id = ${attemptId}
+    returning id, (select job_id from app.attempts where id = ${attemptId}) as job_id`;
+  await world.sql`update app.jobs set recipe_id = ${id} where id = ${job_id}`;
+}
+
+Deno.test("linux: an input that cannot be staged whole and unchanged is input_integrity", () =>
+  withWorld(async ({ world, deps }) => {
+    const manifest = new TextEncoder().encode(JSON.stringify({ artifacts: [{ path: "absent.bin" }] }));
+    const empty = await world.seedResult([], { state: "cancelled" });
+    const short = await world.seedResult([{ name: "manifest.json", bytes: manifest }], { state: "cancelled" });
+    const table: [string, (id: string) => Promise<unknown>][] = [
+      ["a config that differs from its digest", (id) => reRecipe(world, id, { configSha256: "0".repeat(64) })],
+      ["an input of an unknown name", (id) => reRecipe(world, id, { inputs: [{ name: "..", attemptId: empty.attemptId }] })],
+      ["a source run without a manifest", (id) => reRecipe(world, id, { inputs: [{ name: "run", attemptId: empty.attemptId }] })],
+      ["a listed file that was not stored", (id) => reRecipe(world, id, { inputs: [{ name: "run", attemptId: short.attemptId }] })],
+    ];
+    const integrity = { state: "failed", code: "input_integrity" };
+    for (const [name, damage] of table) {
+      const job = await claimed(world);
+      await damage(job.attemptId);
+      assert.deepEqual(ended(await supervise(job, deps())), integrity, name);
+    }
+    const unknown = { ...await claimed(world), attemptId: crypto.randomUUID() };
+    assert.deepEqual(ended(await supervise(unknown, deps())), integrity, "an attempt that is not there");
+  }));
+
+Deno.test("linux: a run that cannot be started does not start a worker", () =>
+  withWorld(async ({ world, deps }) => {
+    const noEngine = await supervise(await claimed(world), { ...deps(), engines: [] });
+    assert.deepEqual(ended(noEngine), { state: "failed", code: "start_failed" });
+
+    const cancelled = await claimed(world);
+    await world.sql`update app.attempts set cancel_requested_at = clock_timestamp() where id = ${cancelled.attemptId}`;
+    assert.deepEqual(ended(await supervise(cancelled, deps())), { state: "cancelled", code: null });
+
+    const moved = await claimed(world);
+    await world.sql`update app.attempts set state = 'interrupted', validity = 'invalid' where id = ${moved.attemptId}`;
+    assert.deepEqual(ended(await supervise(moved, deps())), { state: "failed", code: "start_failed" });
+
+    // A work directory left over from before is not written into.
+    const taken = await claimed(world);
+    await Deno.mkdir(`${deps().config.workDir}/${taken.attemptId}`);
+    await assert.rejects(supervise(taken, deps()), Deno.errors.AlreadyExists);
+    assert.deepEqual(await pidsRunningAs(slotId(0)), []);
+  }));
+
+Deno.test("a warning of the worker is stored as its code alone", () =>
+  withWorld(async ({ world }) => {
+    const { attemptId } = await world.seedResult([], { state: "running" });
+    await storeEvent(world.sql, attemptId, {
+      protocol: "1.0",
+      type: "event",
+      job_id: "j",
+      attempt_id: attemptId,
+      seq: 1,
+      kind: "warning",
+      code: "w",
+      message: "free text",
+    });
+    const [{ body }] = await world.sql<{ body: unknown }[]>`
+      select body from app.events where attempt_id = ${attemptId} and kind = 'warning'`;
+    assert.deepEqual(body, { type: "warning", code: "w" });
+  }));
+
+Deno.test("linux: a live folder filled past its limit ends the run as disk_exceeded", () =>
+  withWorld(async ({ world, deps }) => {
+    const job = await claimed(world, { finish: "hang" });
+    await writeLiveControl(world.dataDir, job.attemptId, { paused: false, stepsPerSecond: 0 });
+    const engines = world.engines.map((e) => ({ ...e, features: [...e.features, "live"] }));
+    const run = supervise(job, { ...deps(), engines });
+    await running(world, job.attemptId);
+    await workerPid();
+    await Deno.writeFile(`${deps().config.workDir}/${job.attemptId}/live/junk`, new Uint8Array(9 << 20));
+    assert.deepEqual(ended(await run), { state: "failed", code: "disk_exceeded" });
+  }));
+
+Deno.test("linux: an output folder that cannot be measured kills the run and gives no outcome", () =>
+  withWorld(async ({ world, deps }) => {
+    const job = await claimed(world, { finish: "hang" });
+    const run = supervise(job, deps());
+    const failed = assert.rejects(run, Deno.errors.NotADirectory);
+    await running(world, job.attemptId);
+    await workerPid();
+    const out = `${deps().config.workDir}/${job.attemptId}/out`;
+    await Deno.remove(out, { recursive: true });
+    await Deno.writeTextFile(out, "");
+    await failed;
+    assert.deepEqual(await pidsRunningAs(slotId(0)), []);
+  }));
+
+Deno.test("linux: an event the database cannot take for a reason of ours gives no outcome", () =>
+  withWorld(async ({ world, deps }) => {
+    await world.sql.unsafe(`create function app.refuse_for_test() returns trigger language plpgsql as
+      $$ begin raise exception 'refused by the test'; end $$`);
+    await world.sql.unsafe(`create trigger refuse_for_test before insert on app.events for each row
+      when (new.kind = 'metrics') execute function app.refuse_for_test()`);
+    const job = await claimed(world, { holdMs: 60_000 });
+    await assert.rejects(supervise(job, deps()), /a worker event could not be stored/);
+    assert.deepEqual(await pidsRunningAs(slotId(0)), []);
   }));

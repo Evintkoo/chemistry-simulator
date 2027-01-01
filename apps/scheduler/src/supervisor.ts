@@ -66,6 +66,12 @@ export async function readOr(file: string | Deno.FsFile, fallback: string): Prom
   }
 }
 
+/** For a file or folder that may go while we look: gone counts nothing, every other failure is passed on. */
+function nothingIfGone(e: unknown): 0 {
+  if (!(e instanceof Deno.errors.NotFound)) throw e;
+  return 0;
+}
+
 /**
  * Bytes of every regular file below `dir`; links are not followed. The worker renames and deletes while we look:
  * an entry that is gone counts nothing and the walk goes on. See `limitArgv` for what a walk cannot see.
@@ -76,16 +82,10 @@ export async function directoryBytes(dir: string): Promise<number> {
     for await (const entry of Deno.readDir(dir)) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory) total += await directoryBytes(path);
-      else if (entry.isFile) {
-        try {
-          total += (await Deno.lstat(path)).size;
-        } catch (e) {
-          if (!(e instanceof Deno.errors.NotFound)) throw e;
-        }
-      }
+      else if (entry.isFile) total += await Deno.lstat(path).then((info) => info.size, nothingIfGone);
     }
   } catch (e) {
-    if (!(e instanceof Deno.errors.NotFound)) throw e; // `dir` itself is gone
+    nothingIfGone(e); // `dir` itself is gone
   }
   return total;
 }
@@ -289,8 +289,9 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
       select cancel_requested_at is not null as requested,
              exists (select 1 from app.attempts where state = 'queued') as waiting
         from app.attempts where id = ${claim.attemptId}`;
-    waiting = row?.waiting ?? false;
-    if (row?.requested) {
+    // A live attempt's row is never deleted; if it ever were, this throws and the run is abandoned.
+    waiting = row.waiting;
+    if (row.requested) {
       cancelRequested = true;
       cancel.abort();
     }
@@ -302,7 +303,8 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
       overOutput = true;
       kill.abort();
     }
-    if (pid !== null) rss = parseVmHwm(await readOr(`/proc/${pid}/status`, "")) ?? rss;
+    // Before the spawn and after the exit there is no such file, and the last reading stays.
+    rss = parseVmHwm(await readOr(`/proc/${pid}/status`, "")) ?? rss;
   };
   const schedule = () => {
     timer = setTimeout(() => {
@@ -389,7 +391,7 @@ export async function supervise(claim: Claim, deps: Deps): Promise<WorkerResult>
   if (await directoryBytes(staged.outDir) > staged.outputBytes) overOutput = true;
   const [row] = await deps.sql<{ requested: boolean }[]>`
     select cancel_requested_at is not null as requested from app.attempts where id = ${claim.attemptId}`;
-  cancelRequested ||= row?.requested === true;
+  cancelRequested ||= row.requested;
 
   if (run.violation !== null) {
     deps.log({ event: "worker_protocol_error", ...run.violation, attempt_id: claim.attemptId });

@@ -50,7 +50,7 @@ requirements:
   - returns to the stream on retry
   - polls without EventSource
   - closes while offline and reopens online
-  - 'stops for good: %o'
+  - 'stops for good:'
 - id: P05.FR-9
   status: proven
   tests:
@@ -74,7 +74,6 @@ requirements:
   status: proven
   tests:
   - finds a probe edition and ignores a directory without index.ts
-  - ${m.text()} ${m.location().url}
   - docs and about render, survive reload and go back
   - the skip link is first and an unknown path shows not found
   - validates the run search with the shared keys and the edition extras
@@ -135,16 +134,16 @@ requirements:
   status: proven
   tests:
   - W06-11 policy and headers from the real server
-  - ${m.text()} ${m.location().url}
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
+  - an inline style planted in the harness is caught
 - id: P05.NFR-2
   status: proven
   tests:
   - W06-11 policy and headers from the real server
-  - ${m.text()} ${m.location().url}
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
+  - an inline style planted in the harness is caught
 - id: P05.NFR-3
   status: missing
   reason: no existing test is named for this row
@@ -169,8 +168,8 @@ requirements:
   - orbital colors per theme
   - species colors cycle and neighbours differ
   - density color per theme
+  - an index that is no number takes the first color
   - scripted replies come in order and the last one repeats; requests are recorded
-  - openStreams drops to 0 when the client closes
 - id: P05.H2
   status: proven
   tests:
@@ -223,9 +222,9 @@ requirements:
   status: proven
   tests:
   - W06-11 policy and headers from the real server
-  - ${m.text()} ${m.location().url}
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
+  - an inline style planted in the harness is caught
 - id: P05.H9
   status: proven
   tests:
@@ -306,9 +305,9 @@ requirements:
   status: proven
   tests:
   - W06-11 policy and headers from the real server
-  - ${m.text()} ${m.location().url}
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
+  - an inline style planted in the harness is caught
 - id: P05.F8
   status: proven
   tests:
@@ -326,9 +325,9 @@ requirements:
   status: proven
   tests:
   - W06-11 policy and headers from the real server
-  - ${m.text()} ${m.location().url}
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
+  - an inline style planted in the harness is caught
 - id: P05.F11
   status: proven
   tests:

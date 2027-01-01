@@ -75,22 +75,22 @@ requirements:
   - test_every_step_name_is_a_spec
   - test_every_file_named_by_a_step_exists
   - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
+  - 'parity: a non-finite number'
 - id: P07.H2
   status: proven
   tests:
   - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
   - 'parity: a non-finite number'
   - 'parity: MC with a Verlet list (the form has no control for it)'
   - 'parity: two species (the form is the structure import)'
   - 'parity: a pair at 0.3 sigma'
-  - 'parity: ${row.name}'
   - 'parity: an unknown basis cannot be chosen, and is refused'
   - 'parity: one valid input of each kind is accepted by all three'
-  - materials ${theme} at ${size.width}x${size.height}@${size.deviceScaleFactor}
-  - quantum pages are accessible in the ${theme} theme
-  - W06-13 ${theme} at ${size.width}x${size.height}@${size.deviceScaleFactor}
+  - quantum pages are accessible in the
+  - W06-13 T-M-S10 T-Q-S10
+  - W06-13 focus moves to main on navigation
+  - W06-13 T-M-S10 T-Q-S10 keyboard only
+  - W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled
 - id: P07.H3
   status: proven
   tests:
@@ -98,14 +98,14 @@ requirements:
   - T-M-D04 the frames of a cancelled run are marked Partial
   - T-M-A17 a corrupted positions file is refused and nothing is drawn
   - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
   - 'parity: a non-finite number'
   - 'parity: MC with a Verlet list (the form has no control for it)'
   - 'parity: two species (the form is the structure import)'
   - 'parity: a pair at 0.3 sigma'
-  - 'parity: ${row.name}'
   - 'parity: an unknown basis cannot be chosen, and is refused'
   - 'parity: one valid input of each kind is accepted by all three'
+  - quantum pages are accessible in the
+  - W06-13 T-M-S10 T-Q-S10
 - id: P07.H4
   status: proven
   tests:
@@ -116,15 +116,15 @@ requirements:
   - T-M-D06 T-M-A19 the formation energy is the engine's and matches the formula
   - T-M-D06 a nonconverged pair gives no number
   - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
   - 'parity: a non-finite number'
   - 'parity: MC with a Verlet list (the form has no control for it)'
   - 'parity: two species (the form is the structure import)'
   - 'parity: a pair at 0.3 sigma'
-  - 'parity: ${row.name}'
   - 'parity: an unknown basis cannot be chosen, and is refused'
   - 'parity: one valid input of each kind is accepted by all three'
-  - materials ${theme} at ${size.width}x${size.height}@${size.deviceScaleFactor}
+  - quantum pages are accessible in the
+  - W06-13 T-M-S10 T-Q-S10
+  - W06-13 focus moves to main on navigation
 - id: P07.H6
   status: proven
   tests:
@@ -132,14 +132,14 @@ requirements:
   - T-M-D07 a Monte Carlo sweep sets the sampler temperature
   - T-M-D07 a 65-point grid is refused by the form and by the API
   - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
   - 'parity: a non-finite number'
   - 'parity: MC with a Verlet list (the form has no control for it)'
   - 'parity: two species (the form is the structure import)'
   - 'parity: a pair at 0.3 sigma'
-  - 'parity: ${row.name}'
   - 'parity: an unknown basis cannot be chosen, and is refused'
   - 'parity: one valid input of each kind is accepted by all three'
+  - quantum pages are accessible in the
+  - W06-13 T-M-S10 T-Q-S10
 - id: P07.H7
   status: proven
   tests:
@@ -152,13 +152,13 @@ requirements:
   - T-Q-S14 journey
   - a label that is not on screen makes the journey fail
   - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
   - 'parity: a non-finite number'
   - 'parity: MC with a Verlet list (the form has no control for it)'
   - 'parity: two species (the form is the structure import)'
   - 'parity: a pair at 0.3 sigma'
-  - 'parity: ${row.name}'
   - 'parity: an unknown basis cannot be chosen, and is refused'
+  - 'parity: one valid input of each kind is accepted by all three'
+  - quantum pages are accessible in the
 - id: P07.F1
   status: proven
   tests:

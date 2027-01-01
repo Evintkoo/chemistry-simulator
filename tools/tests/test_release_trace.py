@@ -76,3 +76,12 @@ def test_waived_and_superseded_rows_say_why(tmp_path):
     found = rows(tmp_path)
     assert found["P00.TASK-LOGS"]["status"] == "waived"
     assert "directly on main" in found["P00.TASK-LOGS"]["reason"]
+
+
+def test_a_template_title_is_named_by_its_ids_or_its_words():
+    assert release_trace.stable("W06-13 T-M-S10 ${theme} at ${width}") == "W06-13 T-M-S10"
+    assert release_trace.stable("stale after the server is ${done}") == "stale after the server is"
+    assert release_trace.stable("parity: ${c.name}") is None
+    assert release_trace.stable("${m.text()} ${url}") is None
+    assert release_trace.stable("adds %i to a list") is None
+    assert release_trace.stable("a plain title") == "a plain title"

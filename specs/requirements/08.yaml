@@ -64,18 +64,7 @@ requirements:
 - id: P08.QNFR-801
   status: proven
   tests:
-  - is accepted by the registry
-  - offers views by action
-  - keeps only valid URL parameters
-  - reports a network error when the server is not there
-  - renders %s
-  - states both model limits
-  - has a titled step for each part of the tutorial
-  - points at the pages as they are now
-  - names no method or property the edition does not have
-  - states the model limits
-  - leaves out the engine phrases that a limit sentence already says
-  - creates the project, the lattice and the draft, then opens the designer
+  - T-Q-D01
 - id: P08.QNFR-802
   status: missing
   reason: no existing test is named for this row
@@ -88,33 +77,11 @@ requirements:
 - id: P08.H1
   status: proven
   tests:
-  - T-Q-D01 T-Q-S02 molecule import, distance and original file
-  - T-Q-D01 T-Q-S02 molecule without WebGL and without a mouse
-  - T-Q-D01 molecule water angle
-  - T-Q-D01 molecule rejects ${input.name} in the form and in the API
-  - T-Q-D01 molecule edit, undo, redo, autosave and conflict
-  - T-Q-D01 molecule charge, deletion and ids that never come back
-  - writes ten passing rows with what was observed
-  - fails a gate whose test is missing (F8)
-  - fails a gate with a %s test
-  - 'T-Q-D05 cross: a run that did not converge offers no field'
-  - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
-  - test_every_spec_is_in_a_chromium_step
+  - T-Q-D01
 - id: P08.H2
   status: proven
   tests:
-  - writes ten passing rows with what was observed
-  - fails a gate whose test is missing (F8)
-  - fails a gate with a %s test
-  - 'T-Q-D05 cross: a run that did not converge offers no field'
-  - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
-  - test_every_spec_is_in_a_chromium_step
-  - test_every_step_name_is_a_spec
-  - test_every_file_named_by_a_step_exists
-  - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
-  - 'parity: a non-finite number'
-  - 'parity: MC with a Verlet list (the form has no control for it)'
+  - T-Q-D01
 - id: P08.H3
   status: proven
   tests:
@@ -168,7 +135,6 @@ requirements:
   status: proven
   tests:
   - converts angstrom to bohr and keeps bohr
-  - rejects %j
   - takes 64 values and not 65
   - scans two hydrogen nuclei only
   - keeps a failed point as a gap and counts it
@@ -179,6 +145,7 @@ requirements:
   - has no energy where the summary lists something else under that name
   - T-Q-D06 scan H2 only
   - T-Q-D06 T-Q-A20 scan converged
+  - T-Q-A20 scan failed point
 - id: P08.F5
   status: proven
   tests:
@@ -212,18 +179,7 @@ requirements:
 - id: P08.F8
   status: proven
   tests:
-  - writes ten passing rows with what was observed
-  - fails a gate whose test is missing (F8)
-  - fails a gate with a %s test
-  - 'T-Q-D05 cross: a run that did not converge offers no field'
-  - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
-  - test_every_spec_is_in_a_chromium_step
-  - test_every_step_name_is_a_spec
-  - test_every_file_named_by_a_step_exists
-  - 'parity: the starter is accepted by all three'
-  - 'parity: ${c.name}'
-  - 'parity: a non-finite number'
-  - 'parity: MC with a Verlet list (the form has no control for it)'
+  - T-Q-D01
 - id: Q-A17
   status: missing
   reason: no passing evidence row for Q-A17

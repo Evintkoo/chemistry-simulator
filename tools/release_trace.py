@@ -103,6 +103,22 @@ QUOTED = re.compile(r"`([^`\n]+)`")
 TAG = re.compile(r"\b(?:T-)?[MQ]-[A-HSD]\d{2}\b|\bE-[MQ]\d{2}\b")
 
 
+PLACEHOLDER = re.compile(r"\$\{|\$[A-Za-z]|%[sdio#j]")
+TEST_ID = re.compile(r"(?:(?:[A-Z]\d{2}-\d{2}|T-[A-Z]+-[A-Z]?\d+|[EFK]\d{2}(?:-[EFK]\d{2})?)\s+)+")
+
+
+def stable(title: str) -> str | None:
+    """The part of a title that a row can name. A template title changes whenever its parameters do:
+    its test IDs stay, else the words before the first parameter; with neither it is no name at all."""
+    found = PLACEHOLDER.search(title)
+    if not found:
+        return title
+    if ids := TEST_ID.match(title):
+        return ids[0].strip()
+    words = title[:found.start()].rsplit(" ", 1)[0].strip()
+    return words if " " in words else None
+
+
 def titles_by_file(root: Path) -> dict[str, list[str]]:
     found = {}
     for path in sorted(root.rglob("*")):
@@ -111,7 +127,8 @@ def titles_by_file(root: Path) -> dict[str, list[str]]:
                 or any(p in trace_tool.SKIP_DIRS or p.startswith(".") for p in relative.parts)):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        found[relative.as_posix()] = list(dict.fromkeys(m[2] for pattern in TITLE for m in pattern.finditer(text)))
+        found[relative.as_posix()] = list(dict.fromkeys(
+            name for pattern in TITLE for m in pattern.finditer(text) if (name := stable(m[2]))))
     return found
 
 

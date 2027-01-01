@@ -36,7 +36,6 @@ requirements:
   status: proven
   tests:
   - a
-  - a %i
   - test_rule_table
   - test_assertion_in_helper_counts
   - test_complete_record_passes
@@ -47,6 +46,7 @@ requirements:
   - test_red_log_that_passed_fails
   - test_commit_must_be_an_ancestor
   - test_no_tests_found_is_error
+  - test_bad_arguments_exit_2
 - id: P10.FR-1007
   status: proven
   tests:

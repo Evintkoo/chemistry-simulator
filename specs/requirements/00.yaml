@@ -41,13 +41,13 @@ requirements:
   - test_no_plan_runs_every_step
   - test_branch_sets_plan
   - test_plan_filter_skips_foreign_steps
+  - test_the_backend_has_longer_than_an_ordinary_step
   - test_edition_vitest_selected_for_07_and_08
   - test_bundle_check_selected_for_07
   - test_unit_builds_binaries_first
   - test_only_web_playwright_config_is_globbed
   - test_heavy_marked_pytest_runs_under_lock
   - test_no_heavy_tests_is_pass
-  - test_timing_and_science_tests_run_in_unit
 - id: P00.H3
   status: missing
   reason: no passing evidence row for A06
@@ -75,13 +75,13 @@ requirements:
   - test_no_plan_runs_every_step
   - test_branch_sets_plan
   - test_plan_filter_skips_foreign_steps
+  - test_the_backend_has_longer_than_an_ordinary_step
   - test_edition_vitest_selected_for_07_and_08
   - test_bundle_check_selected_for_07
   - test_unit_builds_binaries_first
   - test_only_web_playwright_config_is_globbed
   - test_heavy_marked_pytest_runs_under_lock
   - test_no_heavy_tests_is_pass
-  - test_timing_and_science_tests_run_in_unit
 - id: P00.F2
   status: proven
   tests:
@@ -90,13 +90,13 @@ requirements:
   - test_no_plan_runs_every_step
   - test_branch_sets_plan
   - test_plan_filter_skips_foreign_steps
+  - test_the_backend_has_longer_than_an_ordinary_step
   - test_edition_vitest_selected_for_07_and_08
   - test_bundle_check_selected_for_07
   - test_unit_builds_binaries_first
   - test_only_web_playwright_config_is_globbed
   - test_heavy_marked_pytest_runs_under_lock
   - test_no_heavy_tests_is_pass
-  - test_timing_and_science_tests_run_in_unit
 - id: P00.F3
   status: proven
   tests:
@@ -176,8 +176,11 @@ requirements:
   tests:
   - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
 - id: M-S10
-  status: missing
-  reason: no existing test is named for this row
+  status: proven
+  tests:
+  - W06-13 T-M-S10 T-Q-S10
+  - W06-13 T-M-S10 T-Q-S10 keyboard only
+  - W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled
 - id: M-S11
   status: proven
   tests:
@@ -224,7 +227,7 @@ requirements:
 - id: M-S21
   status: proven
   tests:
-  - W06-03 T-M-S21 stale and resume after the server is ${done}
+  - W06-03 T-M-S21
 - id: M-S22
   status: proven
   tests:
@@ -277,8 +280,11 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: Q-S10
-  status: missing
-  reason: no existing test is named for this row
+  status: proven
+  tests:
+  - W06-13 T-M-S10 T-Q-S10
+  - W06-13 T-M-S10 T-Q-S10 keyboard only
+  - W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled
 - id: Q-S11
   status: proven
   tests:
@@ -386,11 +392,11 @@ requirements:
 - id: Q-D01
   status: proven
   tests:
+  - T-Q-D01
   - T-Q-D01 T-Q-S02 molecule import, distance and original file
   - T-Q-D01 T-Q-S02 molecule without WebGL and without a mouse
   - T-Q-D01 molecule charge, deletion and ids that never come back
   - T-Q-D01 molecule edit, undo, redo, autosave and conflict
-  - T-Q-D01 molecule rejects ${input.name} in the form and in the API
   - T-Q-D01 molecule water angle
 - id: Q-D02
   status: proven

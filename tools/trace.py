@@ -38,7 +38,15 @@ def test_text(root: Path) -> str:
 
 def named_in(name: str, text: str) -> bool:
     """`name` as a whole identifier: `foo` is not found in `foo_bar`."""
-    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text) is not None
+    # str.find instead of a lookbehind pattern, which scans the whole tree once for every name.
+    part = re.compile(r"[\w-]")
+    at = text.find(name)
+    while at >= 0:
+        end = at + len(name)
+        if not (at and part.match(text[at - 1])) and not (end < len(text) and part.match(text[end])):
+            return True
+        at = text.find(name, at + 1)
+    return False
 
 
 def plan_rows(root: Path) -> dict[str, list[str]]:

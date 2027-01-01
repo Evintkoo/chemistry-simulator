@@ -24,20 +24,22 @@ requirements:
   - int8 is a safe integer or an error
   - each error code has its HTTP status and a problem body
   - refuse throws the domain error, with issues only when given
+  - must gives the value of a result or throws its error as a refusal
   - log writes the event's fields only and drops debug at info
   - without a writer a line goes to the console with a trace id of its own
   - runs a child
-  - planted
 - id: P04.FR-403
   status: proven
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.FR-404
   status: proven
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.FR-405
   status: proven
   tests:
@@ -57,6 +59,7 @@ requirements:
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.FR-407
   status: proven
   tests:
@@ -102,6 +105,7 @@ requirements:
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.NFR-401
   status: proven
   tests:
@@ -198,6 +202,7 @@ requirements:
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
   - planReplay
   - events replay without loss, resync and close
   - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
@@ -223,6 +228,7 @@ requirements:
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
   - planReplay
   - events replay without loss, resync and close
   - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
@@ -232,7 +238,6 @@ requirements:
   - 'every route: foreign origin changes nothing, a deleted project is gone'
   - an analyze recipe needs an accepted run
   - import, submit, events, data, export and resume through both processes
-  - 'H1: 20 held runs cancel within the limits'
 - id: P04.F1
   status: proven
   tests:

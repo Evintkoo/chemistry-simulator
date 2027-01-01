@@ -18,7 +18,7 @@ requirements:
   - E02 msd
   - E02 an imported and an inline structure have the same canonical bytes
   - F1 a flipped byte of positions.bsar is refused and logged
-  - E03 scf and field of ${name}
+  - E03
   - E04 a nonconverged run stores no energy and feeds nothing
 - id: P06.FR-603
   status: proven
@@ -104,7 +104,7 @@ requirements:
   - E02 msd
   - E02 an imported and an inline structure have the same canonical bytes
   - F1 a flipped byte of positions.bsar is refused and logged
-  - E03 scf and field of ${name}
+  - E03
   - E04 a nonconverged run stores no energy and feeds nothing
 - id: P06.F2
   status: proven
@@ -128,7 +128,7 @@ requirements:
   - E02 msd
   - E02 an imported and an inline structure have the same canonical bytes
   - F1 a flipped byte of positions.bsar is refused and logged
-  - E03 scf and field of ${name}
+  - E03
   - E04 a nonconverged run stores no energy and feeds nothing
 - id: P06.F5
   status: missing

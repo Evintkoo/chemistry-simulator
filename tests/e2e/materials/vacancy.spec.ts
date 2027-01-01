@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { api, newProject, settle, unwrap } from "../../integration/helpers/api.ts";
-import { openRun } from "../../integration/helpers/page.ts";
+import { openRun, openView as openAnalysis } from "../../integration/helpers/page.ts";
 import { baseUrl } from "../../integration/helpers/stack.ts";
 import { oracle, raw, seedStructure, shown } from "./world.ts";
 
@@ -85,7 +85,7 @@ test("T-M-D06 T-M-A19 the formation energy is the engine's and matches the formu
 
   await test.step("the relaxation view shows the stored trace and geometry", async () => {
     await openRun(page, "materials", s.vacancy);
-    await page.getByRole("tab", { name: "Relaxation" }).click();
+    await openAnalysis(page, "Relaxation");
     const trace = await raw.rows(s.vacancy, "relax_trace.bsar");
     const rows = page.getByRole("group", { name: "Relaxation trace" }).locator("tbody tr:not([aria-hidden])");
     const cells = await rows.first().locator("td").evaluateAll((tds) => tds.map((c) => Number(c.getAttribute("title"))));
@@ -114,7 +114,7 @@ test("T-M-D06 a nonconverged pair gives no number", async ({ page }) => {
   expect(refused.ok).toBe(false);
 
   await openRun(page, "materials", s.vacancy);
-  await page.getByRole("tab", { name: "Relaxation" }).click();
+  await openAnalysis(page, "Relaxation");
   await expect(page.getByRole("group", { name: /Relaxation trace/ })).toBeVisible();
   await expect(page.getByRole("group", { name: /Relaxation final positions/ })).toBeVisible();
 });

@@ -264,3 +264,26 @@ describe("createDraftSync against a server", () => {
     expect(t.sent("PUT")[1]!.body).toEqual({ structure: { a: 2 }, recipe: null });
   });
 });
+
+it("ignores replies that arrive when nothing is being saved, and keeps its own edit over a loaded one", () => {
+  for (const e of [{ type: "error" }, { type: "rejected" }, { type: "ok", draft: draft(2) }] as SyncEvent[]) {
+    expect(run(saved, [e])).toEqual({ state: saved, effects: [] });
+  }
+  const loaded = run(saved, [edit, { type: "loaded", draft: draft(3, null, { b: 2 }), edited: new Set(["recipe"]) }]);
+  expect(loaded.state.structure).toBeNull();
+  expect(loaded.state.recipe).toBeNull();
+});
+
+it("lets the page close once everything is saved, and does not load again while it has the server's draft", async () => {
+  const server = await startTestServer({ "GET /api/v1/projects/p/draft": [{ status: 200, json: { ...draft(1), projectId: "p" } }] });
+  const target = new EventTarget();
+  const states: SyncState[] = [];
+  const api = createApi({ baseUrl: server.url, fetchImpl: (url, init) => fetch(url, init), log: createClientLog({ level: "info", now: () => 0 }), onServerVersion: () => {} });
+  const sync = createDraftSync({ api, projectId: "p", target, timers: { set: () => 1, clear: () => {} }, onState: (s) => states.push(s) });
+  await expect.poll(() => states.length).toBe(1);
+  expect(target.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  target.dispatchEvent(new Event("online"));
+  expect(server.requests).toHaveLength(1);
+  sync.close();
+  await server.close();
+});

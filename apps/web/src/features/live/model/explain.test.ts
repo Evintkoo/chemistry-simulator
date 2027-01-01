@@ -21,3 +21,9 @@ it("describes the method, and says more only where the data shows it", () => {
   expect(seeing("relax", history("relax", [{ max_force: 20 }, { max_force: 0.5 }]))).toContain("fallen from 20 to 0.5");
   expect(seeing("mc", emptyHistory)).toContain("random moves");
 });
+
+it("judges the drift only where totals were recorded, without a kinetic energy too", () => {
+  expect(driftWords(history("md", [{ kinetic: 1 }, { total: -1 }]))).toBeNull();
+  expect(driftWords(history("md", [{ total: -1 }, { total: -1 }]))).toContain("stayed within");
+  expect(seeing("analyze", history("analyze", [{}]))).toBe("");
+});

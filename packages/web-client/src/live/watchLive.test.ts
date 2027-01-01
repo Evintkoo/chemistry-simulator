@@ -78,3 +78,34 @@ describe("watchLive", () => {
     expect(states).toEqual(["connecting", "reconnecting", "live", "ended"]);
   });
 });
+
+describe("watchLive, the unusual stream", () => {
+  it("waits for the rest of a message that is cut", () => {
+    const read = createLiveReader();
+    const bytes = message(atomsFrame(1));
+    expect(read(bytes.subarray(0, 10))).toEqual({ messages: 0, frame: null, controls: [], ended: false });
+    expect(read(bytes.subarray(10)).messages).toBe(1);
+  });
+
+  it("delivers a frame once and keeps saying live when a later one cannot be read", async () => {
+    const bad = atomsFrame(2).slice();
+    bad[0] = 0;
+    const bytes = join(message(atomsFrame(1)), message(atomsFrame(1)));
+    const { seen, states } = await start([
+      { status: 200, bytes: [...bytes.subarray(0, 10)] },
+      { status: 200, bytes: [...bytes] },
+      { status: 200, bytes: [...join(message(atomsFrame(1)), message(bad))] },
+      { status: 200, bytes: [...join(message(bad), endMessage())] },
+    ]);
+    await expect.poll(() => states.at(-1)).toBe("ended");
+    expect(seen).toEqual([1]);
+  });
+
+  it("says nothing more once closed", async () => {
+    const { states } = await start([{ status: 200, hang: true }]);
+    await expect.poll(() => server!.requests.length).toBe(1);
+    watch!.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(states).toEqual(["connecting"]);
+  });
+});

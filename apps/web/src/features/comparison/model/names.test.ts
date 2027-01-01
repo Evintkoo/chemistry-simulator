@@ -78,3 +78,25 @@ it("marks the mean of a run with fewer than 8 blocks", () => {
   const [row] = keyRows({ series: [run("a", summary(1)), run("b", summary(20))] } as never);
   expect(row!.settling).toEqual([true, false]);
 });
+
+it("names molecules it has no formula for, atom by atom", () => {
+  const molecule = (...zs: number[]) => ({ structure: { atoms: zs.map((z, i) => ({ z, xyz_bohr: [i, 0, 0] })) } });
+  expect(allDifferences([], [molecule(1, 1, 99), molecule(3)])).toContainEqual({ path: "molecule", values: ["H₂Z99", "Li"] });
+});
+
+it("reads a run with no structure, a path with no name and settings that are not groups", () => {
+  expect(settingWords("/")).toBe("/");
+  expect(allDifferences([], [{}, { structure: { charge: 1 } }])).toEqual([{ path: "start", values: ["Different starting positions", "Different starting positions"] }]);
+  expect(allDifferences([], [{ note: "a" }, {}])).toContainEqual({ path: "/note", values: ["a", "not set"] });
+  expect(allDifferences([], [{ scf: { mixing: 1 } }, { scf: {} }])).toContainEqual({ path: "/scf/mixing", values: [1, "not set"] });
+});
+
+it("leads with its first results when a run has none of the four, and tolerates one without a value", () => {
+  const series = (summary: Record<string, { value: number; units?: string } | undefined>) => ({ ...comparison.series[0]!, summary });
+  const rows = keyRows({ ...comparison, series: [
+    series({ e_total: { value: 1 }, gap: { value: 2 }, e_total_blocks: { value: 3 }, only_first: undefined }),
+    series({ e_total: { value: 4 }, gap: { value: 5 } }),
+  ] as unknown as typeof comparison.series });
+  expect(rows.filter((r) => r.key).map((r) => r.name)).toEqual(["e_total", "gap", "only_first"]);
+  expect(rows.find((r) => r.name === "only_first")).toMatchObject({ values: [null, null], unit: "", difference: null });
+});

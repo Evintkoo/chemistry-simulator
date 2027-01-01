@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendFrame, emptyHistory, historyTable, tiles, type FrameFacts } from "./liveData.ts";
+import { appendFrame, emptyHistory, historyTable, progressTiles, tiles, type FrameFacts } from "./liveData.ts";
 
 const md = (seq: number, step: number): FrameFacts => ({
   seq, kind: "atoms", action: "md", step, total: 1000, time: step * 0.002,
@@ -54,4 +54,12 @@ describe("tiles", () => {
     expect(at("scf", "density", { e_total: -74.9, delta_e: 1e-3, residual: 0.02 }))
       .toEqual(["Iteration", "Total energy", "Change from the last", "Residual"]);
   });
+});
+
+it("names the step of an action it does not know, and shows no numbers for it", () => {
+  expect(tiles({ seq: 1, kind: "atoms", action: "analyze", step: 3, total: null, values: { total: 1 } }))
+    .toEqual([{ id: "step", label: "Step", value: 3, unit: "" }]);
+  expect(progressTiles("analyze", null)).toEqual([]);
+  expect(progressTiles("analyze", { step: 2, total: null })).toEqual([{ id: "step", label: "Step", value: 2, unit: "" }]);
+  expect(progressTiles("mc", { step: 2, total: 9 })).toEqual([{ id: "step", label: "Sweep", value: 2, unit: "of 9" }]);
 });

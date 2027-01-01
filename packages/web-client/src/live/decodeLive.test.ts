@@ -31,3 +31,9 @@ describe("decodeLive", () => {
     expect(decodeLive(bytes)).toEqual({ ok: false, error });
   });
 });
+
+it("refuses a header without its fields and bytes left over", () => {
+  expect(decodeLive(liveFrame({ kind: "atoms", seq: 1 }, []))).toEqual({ ok: false, error: "header" });
+  const longer = liveFrame({ kind: "atoms", seq: 1, step: 1, arrays: [] }, [new Float32Array(1)]);
+  expect(decodeLive(longer)).toEqual({ ok: false, error: "length" });
+});

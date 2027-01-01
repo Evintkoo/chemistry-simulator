@@ -55,6 +55,11 @@ def test_container_is_read_only_on_the_stack_network(tmp_path):
     assert "/coverage" not in joined
 
 
+def test_the_seed_of_a_crash_run_reaches_the_container():
+    assert run.passed_through({"CRASH_SEED": "63907", "HOME": "/h"}) == {"CRASH_SEED": "63907"}
+    assert run.passed_through({"HOME": "/h"}) == {}
+
+
 def test_target_follows_the_machine():
     assert run.linux_target("arm64") == "linux-arm64"
     assert run.linux_target("x86_64") == "linux-amd64"

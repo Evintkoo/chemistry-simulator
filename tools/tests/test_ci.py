@@ -147,6 +147,11 @@ def test_plan_filter_skips_foreign_steps(root, capsys):
     assert "integration backend" not in out
 
 
+def test_the_backend_has_longer_than_an_ordinary_step(root, capsys):
+    tool(root, "tests/backend/run.py")
+    assert f"--timeout-s {ci.BACKEND_TIMEOUT_S} " in line(listing(root, capsys, "integration"), "integration backend")
+
+
 @pytest.mark.parametrize("plan, edition, other", [("07", "materials", "quantum"),
                                                   ("08", "quantum", "materials")])
 def test_edition_vitest_selected_for_07_and_08(root, capsys, plan, edition, other):

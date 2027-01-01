@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -39,6 +41,11 @@ def container_url(url: str) -> str:
 def relative_lcov(text: str) -> str:
     """SF: paths relative to the repository."""
     return text.replace("SF:file:///repo/", "SF:").replace("SF:/repo/", "SF:")
+
+
+def passed_through(environ: Mapping[str, str]) -> dict[str, str]:
+    """What of the caller's environment the tests get: the seed that repeats a crash run."""
+    return {key: environ[key] for key in ("CRASH_SEED",) if key in environ}
 
 
 def image_name(project: str) -> str:
@@ -88,7 +95,7 @@ def run_tests(root: Path, project: str, stack: list[str], coverage: Path | None,
     lines = devstack(root, stack, "env").splitlines()
     state = dict(line.split("=", 1) for line in lines if "=" in line)
     env = {"DATABASE_URL": container_url(state["DATABASE_URL"]), "DENO_DIR": "/tmp/deno",
-           "LOG_LEVEL": "debug"}
+           "LOG_LEVEL": "debug", **passed_through(os.environ)}
     inner = ["deno", "test", "--frozen", "-A"]
     if coverage is not None:
         coverage.mkdir(parents=True, exist_ok=True)

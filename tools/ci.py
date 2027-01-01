@@ -20,6 +20,8 @@ STAGES = ("guard", "build", "lint", "unit", "probe", "integration", "coverage", 
 # The integration sequence, run by this file inside one hold of the heavy lock.
 BACKEND = "backend-run"
 STEP_TIMEOUT_S = 1200
+# 100 crash trials and the race proofs: 21 minutes on a loaded laptop.
+BACKEND_TIMEOUT_S = 3600
 FULL_COVERAGE_TIMEOUT_S = 7200
 BUNDLE_LIMIT = 358400
 BUNDLE_PLANS = ("05", "06", "07", "08")
@@ -205,7 +207,8 @@ class Planner:
             return []
         argv = [sys.executable, str(Path(__file__).resolve()), BACKEND,
                 "--root", str(self.tree.root)]
-        return [self._when("integration", "backend", "tests/backend/run.py", argv, heavy=True)]
+        return [self._when("integration", "backend", "tests/backend/run.py", argv, heavy=True,
+                           timeout_s=BACKEND_TIMEOUT_S)]
 
     def coverage(self) -> list[Step]:
         plan = ["--plan", self.plan] if self.plan else []

@@ -148,3 +148,35 @@ def test_the_script_passes_on_an_empty_tree(tmp_path):
     (tmp_path / "specs" / "requirements").mkdir(parents=True)
     done = subprocess.run([sys.executable, str(script), "--root", str(tmp_path)], check=False)
     assert done.returncode == 0
+
+
+def test_waived_superseded_and_missing_need_their_reason(tmp_path, capsys):
+    source(tmp_path, "docs/specs/s.md", "x\n")
+    requirements(tmp_path, "05.yaml",
+                 "id: P05.H1, status: waived, reason: ordered",
+                 "id: P05.FR-19, status: superseded, reason: new home, section: docs/specs/s.md §4",
+                 "id: P05.F-M1, status: missing, reason: no test")
+    assert run(tmp_path) == 0
+    requirements(tmp_path, "05.yaml", "id: P05.H1, status: waived",
+                 "id: P05.FR-19, status: superseded, reason: new home, section: docs/specs/none.md §4")
+    assert run(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "waived needs a reason" in err and "superseded needs" in err
+
+
+def test_proven_by_evidence_needs_the_file(tmp_path):
+    requirements(tmp_path, "09.yaml", "id: A06, status: proven, evidence: [release/evidence/09/x.json]")
+    assert run(tmp_path) == 1
+    source(tmp_path, "release/evidence/09/x.json", "[]\n")
+    assert run(tmp_path) == 0
+
+
+def test_release_refuses_an_unproven_row_and_an_unlisted_plan_row(tmp_path, capsys):
+    source(tmp_path, "tools/tests/test_x.py", "def test_one(): pass\n")
+    source(tmp_path, "docs/superpowers/plans/2026-12-30-02-x.md",
+           "- **FR-M01** x\n| H1 | x |\n| F-M2 | x |\n")
+    requirements(tmp_path, "00.yaml", *[proven(i, "test_one") for i in program_ids()])
+    requirements(tmp_path, "02.yaml", proven("P02.FR-M01", "test_one"), "id: P02.H1, status: missing, reason: r")
+    assert run(tmp_path, "--release") == 1
+    assert capsys.readouterr().err == ("trace: P02.H1: not proven\n"
+                                       "trace: P02.F-M2: a plan row that no requirements file lists\n")

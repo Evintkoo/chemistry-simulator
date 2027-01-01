@@ -199,3 +199,25 @@ test "a_longer_name_a_bad_digest_text_or_an_atom_count_that_does_not_fit_is_refu
     for _ in 0..32 { short.push(0u8) }
     assert refused_at(redigested(short), config_hex(), "0.1.0", "macos-arm64")? == "atoms"
 }
+
+test "a_count_that_no_run_can_reach_is_a_damaged_checkpoint" {
+    let limit = std.u32.MAX.to_u64()
+    for which in 0..7u64 {
+        for (value, fine) in [(limit, true), (limit + 1, false), (std.u64.MAX, false)] {
+            let c = sample()
+            if which == 0 { c.step = value }
+            if which == 1 { c.mc.attempted = value }
+            if which == 2 { c.mc.accepted = value }
+            if which == 3 { c.mc.window_accepted = value }
+            if which == 4 { c.rebuilds = value }
+            if which == 5 { c.warn_step = value }
+            if which == 6 { c.recompute_warnings = value }
+            let at: str = match try open(encode(c)) {
+                .Ok(_) => "",
+                .Err(e) => e.worker_error().message.clone(),
+            }
+            let want: str = if fine { "" } else { "counters" }
+            assert at == want
+        }
+    }
+}

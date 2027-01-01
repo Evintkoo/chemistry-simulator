@@ -212,6 +212,11 @@ pub fn decode(bytes: [u8], expect_config: str, expect_version: str, expect_targe
     let warn_step = r.word(bytes)
     let warn_dev = r.real(bytes)
     let recompute_warnings = r.word(bytes)
+    // A run has at most u32::MAX steps, and none of these counts grows faster than its steps. A
+    // larger one is damage, and a resume that adds to it could overflow.
+    for count in [step, attempted, accepted, window_accepted, rebuilds, warn_step, recompute_warnings] {
+        if count > std.u32.MAX.to_u64() { fail bad("counters") }
+    }
     mat.checkpoint.Checkpoint {
         config_sha256: expect_config.clone(),
         engine_version: expect_version.clone(),

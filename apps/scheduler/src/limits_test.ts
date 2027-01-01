@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CLEAN_SCANS, cleanScans, isGone, limitArgv, pidsRunningAs, reapSlot, runsAs, scanSlot, secureScratch, slotId, spawnOptions } from "./limits.ts";
+import { CLEAN_SCANS, cleanScans, isGone, limitArgv, pidsRunningAs, reapSlot, runsAs, scanSlot, secureScratch, signal, slotId, spawnOptions } from "./limits.ts";
 import { PROBE } from "../../../tests/backend/helpers/world.ts";
 
 Deno.test("limitArgv is exactly the prlimit call", () => {
@@ -78,6 +78,22 @@ Deno.test("only three scans in a row that found and lost nothing make a slot emp
   ];
   for (const [name, scans, expected] of table) assert.equal(run(scans), expected, name);
   assert.equal(CLEAN_SCANS, 3);
+});
+
+Deno.test("a zombie without a thread count is not a running process", () => {
+  assert.equal(runsAs("State:\tZ (zombie)\nUid:\t65532\t65532\t65532\t65532\n", 65532), false);
+});
+
+Deno.test("a process that cannot be read is an error; one that is gone is not", async () => {
+  const proc = await Deno.makeTempDir();
+  try {
+    signal(7, 65532, "SIGKILL", proc); // gone before the signal: nothing to do
+    await Deno.mkdir(`${proc}/7/status`, { recursive: true }); // reading it fails, and not as "no such process"
+    assert.throws(() => signal(7, 65532, "SIGKILL", proc), /os error 21/);
+    assert.throws(() => scanSlot(65532, proc), /os error 21/);
+  } finally {
+    await Deno.remove(proc, { recursive: true });
+  }
 });
 
 // The tests below need Linux, root and the engine image.
@@ -163,4 +179,11 @@ Deno.test("linux: the CPU, memory and file size limits kill", async () => {
   assert.notEqual((await inSlot(0, [PROBE, "probe", "alloc-unchecked", "--mib", "1024"], limits)).code, 0);
   const big = await inSlot(0, ["/bin/sh", "-c", "exec head -c 2M /dev/zero > f"], { ...limits, wallLimitS: 30 });
   assert.equal(big.signal, "SIGXFSZ");
+});
+
+Deno.test("linux: a slot that is not proven empty within the limit stays closed", async () => {
+  const child = new Deno.Command("sleep", { args: ["60"], uid: slotId(1), gid: slotId(1) }).spawn();
+  await assert.rejects(reapSlot(1, 0), /slot 1 is not proven empty: 1 processes/);
+  await reapSlot(1);
+  assert.equal((await child.status).signal, "SIGKILL");
 });

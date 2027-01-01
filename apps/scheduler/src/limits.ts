@@ -99,10 +99,10 @@ export function cleanScans(before: number, scan: Scan): number {
 }
 
 /** Signals `pid` only while it still runs as `uid`, read just before, so a reused pid is never hit. */
-function signal(pid: number, uid: number, what: Deno.Signal): void {
+export function signal(pid: number, uid: number, what: Deno.Signal, procDir = "/proc"): void {
   try {
     // Synchronous: nothing else runs between the check and the signal.
-    if (runsAs(Deno.readTextFileSync(`/proc/${pid}/status`), uid)) Deno.kill(pid, what);
+    if (runsAs(Deno.readTextFileSync(`${procDir}/${pid}/status`), uid)) Deno.kill(pid, what);
   } catch (e) {
     if (!isGone(e)) throw e;
   }

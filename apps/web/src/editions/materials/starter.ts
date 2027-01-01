@@ -14,7 +14,7 @@ export function tutorialFlow(): Flow<{ to: string }> {
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const [project, structure, draft] = replies.map((r) => (r.ok ? r.value : undefined));
+    const [project, structure, draft] = replies.map((r) => (r as { ok: true; value: unknown }).value);
     if (!project) return { effect: { call: "createProject", args: [{ name: crystal.name, edition: "materials" }] } };
     const pid = (project as ProjectDetail).id;
     if (!structure) {

@@ -19,3 +19,9 @@ it("stops at an error", () => {
   const error = { code: "not_found" as const, status: 404, traceId: null, message: "no", recoverable: false, issues: [] };
   expect(compareFlow(comparison)([{ ok: false, error }])).toEqual({ error });
 });
+
+it("has no limitations from a run that stored no manifest", () => {
+  const replies: Reply[] = comparison.series.map(() => ({ ok: true as const, value: { config: {}, manifest: null } }));
+  const end = compareFlow(comparison)(replies);
+  expect("done" in end && end.done.limitations).toEqual([]);
+});

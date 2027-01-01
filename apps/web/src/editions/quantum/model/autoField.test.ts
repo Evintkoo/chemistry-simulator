@@ -20,3 +20,7 @@ it("says which choice a stored field is", () => {
   expect(shownOf({ quantity: "orbital", orbital: 5 }, water)).toBe("homo");
   expect(shownOf({ quantity: "orbital", orbital: 2 }, water)).toBeNull();
 });
+
+it("names the lowest empty orbital", () => {
+  expect(shownOf({ quantity: "orbital", orbital: 6 }, water)).toBe("lumo");
+});

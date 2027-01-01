@@ -115,3 +115,11 @@ it("estimates the preview time at normal speed", () => {
 it.each([[33, "33 s"], [89, "89 s"], [90, "2 min"], [1667, "28 min"], [5399, "90 min"], [5400, "2 h"]])("says %s seconds as %s", (seconds, words) => {
   expect(previewWords(seconds)).toBe(words);
 });
+
+it("fills what an old config does not say from the starting values, and compares switches as they are", () => {
+  const bare = { ...md(), model: undefined, neighbors: undefined, sampling: undefined, execution: undefined };
+  const got = setupFromConfig(bare);
+  const full = setupFromConfig(md());
+  expect([got.raw.cutoffMode, got.raw.neighbors]).toEqual(["force_shift", "verlet"]);
+  expect(changesOf({ ...full, raw: { ...full.raw, removeCom: false } }, full)).toHaveProperty("removeCom");
+});

@@ -40,3 +40,7 @@ it("names the axis in words and shows no unit for a count", () => {
   const table = thermoTable(["step", "potential"], Float64Array.of(1, -5));
   expect(table.x).toMatchObject({ label: "Step", unit: "" });
 });
+
+it("refuses a table without columns", () => {
+  expect(() => thermoTable([], new Float64Array(0))).toThrow("thermo table needs columns");
+});

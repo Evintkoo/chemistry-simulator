@@ -17,7 +17,7 @@ export function relaxFlow(attemptId: string): Flow<RelaxData> {
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const [first, ...rows] = replies.map((r) => (r.ok ? r.value : undefined));
+    const [first, ...rows] = replies.map((r) => (r as { ok: true; value: unknown }).value);
     if (!first) return { effect: { call: "listArtifacts", args: [attemptId] } };
     const list = first as ArtifactListResponse;
     const stored = ARTIFACTS.map((name) => list.artifacts.find((a) => a.name === name)).filter((a) => a !== undefined);

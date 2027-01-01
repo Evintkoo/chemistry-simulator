@@ -56,3 +56,10 @@ it("finds the newest analysis of exactly these inputs", () => {
   expect(findFormation(candidates, "p", "v")).toBe("new");
   expect(findFormation(candidates, "v", "p")).toBeNull();
 });
+
+it("has nothing to compare when no atom was removed, and skips runs that are no vacancy analysis", () => {
+  const frame = { ids: Uint32Array.from([1]), positions: Float64Array.from([0, 0, 0]) } as unknown as Parameters<typeof displacements>[0];
+  expect(displacements(frame, frame, { x: 1, y: 1, z: 1 })).toEqual([]);
+  const other = { attemptId: "a", createdAt: "2026", config: { action: "md" } as unknown as Parameters<typeof findFormation>[0][number]["config"] };
+  expect(findFormation([other], "p", "v")).toBeNull();
+});

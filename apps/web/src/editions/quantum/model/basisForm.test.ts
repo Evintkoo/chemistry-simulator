@@ -4,6 +4,7 @@ import catalogJson from "@bstudio/domain-core/data/basis-catalog.json" with { ty
 import { frozen } from "../../../app/testModules.ts";
 import { aoCount, eriBytes, providerMemory, recipeIssues, toRecipeInput } from "./basisForm.ts";
 import { h2Structure, type QcRaw } from "./starter.ts";
+import { starterH2 } from "./starter.ts";
 
 const sets = frozen((catalogJson as BasisCatalog).entries);
 const shells = (name: string) => sets.find((s) => s.name === name)!.shells;
@@ -70,4 +71,15 @@ it("estimates memory for each provider", () => {
   expect(Object.keys(memory)).toEqual(["dense", "packed", "direct"]);
   expect(memory.dense).toBeGreaterThanOrEqual(memory.direct);
   expect(providerMemory({ ...h2Structure, charge: 1 }, input.value, caps)).toBeNull();
+});
+
+it("names a basis it does not have and one that lacks an element, and passes on an error without a list", () => {
+  const raw = (basis: string): QcRaw => ({ ...starterH2, memoryMib: "512", basis });
+  const codes = (r: ReturnType<typeof toRecipeInput>) => (r.ok ? [] : r.error.map((i) => i.path));
+  expect(codes(toRecipeInput(raw("nonsense"), "s", sets, [1, 1]))).toEqual(["/basis"]);
+  expect(codes(toRecipeInput(raw("sto-3g"), "s", sets, [1, 92]))).toEqual(["/basis"]);
+  const input = toRecipeInput(raw("sto-3g"), "s", sets, [1, 1]);
+  if (!input.ok) throw new Error("the starting values must be valid");
+  const wrongStructure = { ...h2Structure, atoms: [] };
+  expect(recipeIssues(wrongStructure, input.value, { actions: ["scf"], basisSets: [...sets] }).length).toBeGreaterThan(0);
 });

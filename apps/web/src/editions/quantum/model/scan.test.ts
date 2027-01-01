@@ -76,3 +76,9 @@ describe("scanSeries", () => {
     expect(option.series[0]!.connectNulls).not.toBe(true);
   });
 });
+
+it("has no energy where the summary lists something else under that name", () => {
+  const p = point(0, 1.4, "succeeded");
+  const { table } = scanSeries(study([p]), new Map([[p.attempt.id, { e_total: ["x"] } as unknown as ResultManifest["summary"]]]), "minimum");
+  expect(table.y[0]!.values).toEqual([null]);
+});

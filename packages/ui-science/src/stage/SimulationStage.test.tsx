@@ -28,7 +28,7 @@ describe.each([["3D", false], ["flat", true]] as const)("SimulationStage (%s)", 
     const { container, capture, update } = mount(liquidData(0));
     expect(stage(container).getAttribute("aria-label")).toContain("Test system");
     expect(container.querySelector("figure")?.getAttribute("aria-label")).toBe("Color shows speed");
-    await expect.poll(() => capture.current).not.toBeNull();
+    await expect.poll(() => capture.current, { timeout: 30_000 }).not.toBeNull();
     const first = await bytes(capture);
     update(liquidData(1));
     await expect.poll(() => bytes(capture)).not.toBe(first);

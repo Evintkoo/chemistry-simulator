@@ -30,3 +30,10 @@ it("takes the run's own molecule for unchanged, in whatever order the server sto
   const raw = molSetupFromConfig(config).raw;
   expect(structureChanged({ structure: stored, raw }, { structure: moleculeOf("water"), raw })).toBe(false);
 });
+
+it("names a basis without words of its own by its stored name", () => {
+  const read = molSetupFromConfig(config);
+  const base = { ...read, raw: { ...read.raw, basis: "cc-pvdz" } };
+  const now = { ...base, raw: { ...base.raw, basis: "sto-3g", damping: "0.5" } };
+  expect(molChanges(base, now)).toMatchObject({ basis: "cc-pvdz", damping: base.raw.damping });
+});

@@ -24,3 +24,7 @@ it("puts each energy beside its model", () => {
 it.each([["/basis/sha256", true], ["/method", true], ["/seed", false], ["/basis_x", false]])("%s: models differ %s", (path, expected) => {
   expect(modelsDiffer(comparison([path], []))).toBe(expected);
 });
+
+it("leaves empty what a run without a stored config cannot say", () => {
+  expect(compareRows(comparison([], [{}]), new Map())).toMatchObject([{ basis: "", basisVersion: "", method: "", eTotal: null, units: "hartree" }]);
+});

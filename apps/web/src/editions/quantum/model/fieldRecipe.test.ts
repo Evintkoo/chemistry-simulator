@@ -50,3 +50,8 @@ describe("fieldRecipeInput", () => {
     expect(fieldRecipeInput(scf, "s", "a", { quantity: "orbital", orbital: 2, grid }).parameters.orbital_index).toBe(1);
   });
 });
+
+it("adds a point where rounding leaves the last one short of the box", () => {
+  const grid = defaultGrid([[0, 0, 0], [0.1, 0.2, 0.3]], 0.1);
+  grid.shape.forEach((n, d) => expect(grid.origin[d]! + (n - 1) * grid.axes[d]![d]!).toBeGreaterThanOrEqual([6.1, 6.2, 6.3][d]!));
+});

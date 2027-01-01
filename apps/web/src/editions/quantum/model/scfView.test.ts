@@ -47,3 +47,8 @@ it("gives energies with their unit and marks a failed check", () => {
 it("shows no energy without a total energy", () => {
   expect(energyView({ e_nuclear: s(0.7, "hartree") } as unknown as ResultManifest["summary"]).energies).toEqual([]);
 });
+
+it("reads no rows from a trace without columns, and skips checks a run did not write", () => {
+  expect(scfRowsFromTrace([], new Float64Array(0))).toEqual([]);
+  expect(energyView({ e_total: s(-1, "hartree") }).checks).toEqual([]);
+});

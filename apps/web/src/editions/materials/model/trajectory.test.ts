@@ -40,3 +40,7 @@ it.each([
 ])("playback: %s", (_, state, next) => {
   expect(nextFrame({ ...state, count: 4, loaded: new Set([0, 1, 3]) })).toBe(next);
 });
+
+it("names a step without a time when the run has no timestep", () => {
+  expect(frameLabel("nve", 5, null)).toEqual({ step: "Step 5", time: null });
+});

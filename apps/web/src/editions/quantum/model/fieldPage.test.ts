@@ -6,6 +6,7 @@ import { frozen } from "../../../app/testModules.ts";
 import {
   fieldFigure, fieldFlow, fieldGate, fieldIdOf, fieldPanel, fieldPoll, originFlow, sourceFlow, submitFieldFlow, viewOf,
 } from "./fieldPage.ts";
+import { atomsOf, meshRequest, sourcePanel, type FieldData } from "./fieldPage.ts";
 
 const run = frozen({ ...attemptSucceeded, edition: "quantum" as const, action: "scf" });
 const ok = (value: unknown): Reply => ({ ok: true, value });
@@ -152,4 +153,33 @@ it("finds the electronic structure run a field came from: same structure, same b
   expect(play(originFlow(run, undefined), []).end).toEqual({ done: run });
   expect(play(originFlow(field, undefined), []).end).toEqual({ done: null });
   expect(play(originFlow(field, "sto-3g"), [{ ok: false, error }]).end).toEqual({ error });
+});
+
+it("draws a nucleus it has no element for, and asks for the surface of a loaded field", () => {
+  expect(atomsOf([{ id: 1, z: 92, xyz_bohr: [0, 0, 0] }])[0]).toMatchObject({ species: "92" });
+  const data = { quantity: "orbital", values: new Float64Array(8), grid } as unknown as FieldData;
+  expect(meshRequest(data, 0.1).kind).toBe("signed");
+  expect(meshRequest({ ...data, quantity: "density" }, 0.1).kind).toBe("isosurface");
+  const ready = { state: "ready" as const, value: { attempt: run, data } };
+  expect(fieldPanel("f", ready, {}).request?.kind).toBe("signed");
+  expect(fieldPanel("f", ready, { iso: 0.3 }).iso).toBe(0.3);
+});
+
+it("offers the form only to a finished, accepted SCF run, and says why not", () => {
+  const actions = { busy: false, error: null, onReload() {}, onSubmit() {} };
+  const panel = (r: typeof run, source: Parameters<typeof sourcePanel>[1], caps = capabilities as never) =>
+    sourcePanel(r, source, caps, net, {}, actions);
+  const loading = { state: "loading" as const };
+  expect(panel({ ...run, action: "field" }, loading)).toEqual({ error: null, form: null, blocked: null });
+  expect(panel({ ...run, state: "failed" as const }, loading).blocked).toBe("Fields need a converged, accepted SCF run");
+  expect(panel(run, { state: "error", error }).error).toEqual(error);
+  expect(panel(run, loading).form).toBeNull();
+  expect(panel(run, { state: "ready", value: null }).form).toBeNull();
+  expect(panel(run, { state: "ready", value: { nuclei: [], orbitals: [] } }).form).toMatchObject({ nuclei: [] });
+});
+
+it("stops when the recipe of the run is not in its project", () => {
+  const options = { quantity: "density" as const, orbital: 1, grid: grid as never };
+  const end = submitFieldFlow({ ...run, recipeId: "gone" }, options, "k")([ok({ config: {} }), ok({ ...projectDetail, recipes: [] })]);
+  expect("error" in end && end.error.message).toBe("the recipe of this run is not in its project");
 });

@@ -32,7 +32,7 @@ export const h2Structure: QuantumStructure = {
 export const starterFlow: Flow<{ to: string }> = (replies) => {
   const failed = replies.find((r) => !r.ok);
   if (failed && !failed.ok) return { error: failed.error };
-  const [project, structure, draft] = replies.map((r) => (r.ok ? r.value : null));
+  const [project, structure, draft] = replies.map((r) => (r as { ok: true; value: unknown }).value);
   if (project === undefined) {
     return { effect: { call: "createProject", args: [{ name: hydrogen.name, edition: "quantum" }] } };
   }

@@ -4,6 +4,8 @@ import { frozen } from "../../../app/testModules.ts";
 import {
   addAtom, angleDeg, atomRows, editAtom, electrons, emptyMolecule, formIssues, measure, nextAtomId, removeAtoms,
 } from "./moleculeForm.ts";
+import { moleculeOf } from "./molecules.ts";
+import { moleculeScene, symbolOf } from "./moleculeForm.ts";
 
 const h2: QuantumStructure = frozen({
   schema: "structure.quantum/1", charge: 0, multiplicity: 1,
@@ -60,4 +62,12 @@ it("gives a distance for two nuclei and an angle for three", () => {
   const bent = addAtom(h2, 3, 1, [1.4, 0, 0]);
   expect(measure(bent, [2, 1, 3])).toEqual({ kind: "angle", degrees: 90 });
   expect(measure(h2, [1])).toBeNull();
+});
+
+it("reads bohr as it is, sets the y axis, and draws an element it does not know", () => {
+  const got = editAtom(moleculeOf("h2"), 1, "y", "2", "bohr");
+  expect(got.ok && got.value.atoms[0]!.xyz_bohr[1]).toBe(2);
+  const odd = { ...moleculeOf("h2"), atoms: [{ id: 1, z: 92, xyz_bohr: [0, 0, 0] as [number, number, number] }] };
+  expect(symbolOf(92)).toBe("Z92");
+  expect(moleculeScene(odd, "bohr").atoms[0]).toMatchObject({ species: "Z92", radius: 0.6 });
 });

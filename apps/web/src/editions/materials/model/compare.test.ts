@@ -50,3 +50,8 @@ it("never puts an MC and an MD table on one x axis", () => {
   const model = compareModel(comparison, new Map([[a, curve("step", [1, 1])], [b, curve("move", [2, 2])]]), new Map(), ["A", "B"]);
   expect(model.thermo.map((t) => [t.title, t.table.x.id])).toEqual([["Temperature, run A", "step"], ["Temperature, run B", "move"]]);
 });
+
+it("names nothing for a curve of a run that is not compared", () => {
+  const model = compareModel(comparison, new Map([["elsewhere", curve("step", [1, 1])]]), new Map(), ["A", "B"]);
+  expect(model.thermo.flatMap((t) => t.table.y.map((c) => c.label)).join()).not.toContain("run A");
+});

@@ -80,3 +80,7 @@ describe("commitFlow", () => {
     });
   });
 });
+
+it("refuses to remove an atom the structure does not hold", () => {
+  expect(() => removeAtom(lattice(), 999, "a".repeat(64))).toThrow("there is no atom 999");
+});

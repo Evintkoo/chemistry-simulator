@@ -30,3 +30,9 @@ it("says which molecule a run calculated and in how much detail", () => {
   expect(runLine({ structure: { ...moleculeOf("water"), charge: 2 } })).toBe("Your own molecule");
   expect(runLine({})).toBeNull();
 });
+
+it("keeps a name that already says the molecule, and an unknown basis as it is written", () => {
+  expect(newName("Water 2", moleculeOf("h2"), water)).toBeNull();
+  expect(runLine({ structure: water, basis: { name: "cc-pvdz" } })).toMatch(/cc-pvdz$/);
+  expect(runLine({ structure: water })).not.toContain("·");
+});

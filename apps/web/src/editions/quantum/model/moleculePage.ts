@@ -17,7 +17,7 @@ export function moleculeFlow(projectId: string): Flow<MoleculeData> {
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const values = replies.map((r) => (r.ok ? r.value : null));
+    const values = replies.map((r) => (r as { ok: true; value: unknown }).value);
     if (values.length === 0) return { effect: { call: "getProject", args: [projectId] } };
     const project = values[0] as ProjectDetail;
     const summaries = [...project.structures].sort((a, b) => a.createdAt.localeCompare(b.createdAt));

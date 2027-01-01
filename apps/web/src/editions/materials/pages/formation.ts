@@ -10,7 +10,7 @@ export function analysisFlow(projectId: string, pristineSha256: string, vacancyS
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const values = replies.map((r) => (r.ok ? r.value : undefined));
+    const values = replies.map((r) => (r as { ok: true; value: unknown }).value);
     // Every page of the project's runs comes first, then the artifacts of each analysis among them.
     const pages: JobListResponse[] = [];
     do {

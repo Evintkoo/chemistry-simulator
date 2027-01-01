@@ -18,7 +18,7 @@ export function designerFlow(projectId: string): Flow<DesignerData> {
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const [project, draft, structure] = replies.map((r) => (r.ok ? r.value : null));
+    const [project, draft, structure] = replies.map((r) => (r as { ok: true; value: unknown }).value);
     if (project === undefined) return { effect: { call: "getProject", args: [projectId] } };
     if (draft === undefined) return { effect: { call: "getDraft", args: [projectId] } };
     const { structures, recipes, name } = project as ProjectDetail;
@@ -39,7 +39,7 @@ export function submitFlow(projectId: string, input: RecipeInput, idempotencyKey
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const [recipe, job] = replies.map((r) => (r.ok ? r.value : null));
+    const [recipe, job] = replies.map((r) => (r as { ok: true; value: unknown }).value);
     if (recipe === undefined) return { effect: { call: "createRecipe", args: [projectId, input] } };
     if (job === undefined) {
       const body = { recipeId: (recipe as RecipeRevision).id, live: true };

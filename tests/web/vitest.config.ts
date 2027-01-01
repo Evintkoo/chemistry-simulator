@@ -64,7 +64,6 @@ export default defineConfig({
         "**/testdata/**",
         "**/*.config.ts",
         "**/*.css",
-        "apps/web/src/editions/**",
       ],
     },
   },

@@ -11,7 +11,7 @@ export function scfDataFlow(attemptId: string): Flow<ScfData> {
   return (replies) => {
     const failed = replies.find((r) => !r.ok);
     if (failed && !failed.ok) return { error: failed.error };
-    const [listed, trace, orbitals] = replies.map((r) => (r.ok ? r.value : null));
+    const [listed, trace, orbitals] = replies.map((r) => (r as { ok: true; value: unknown }).value);
     if (listed === undefined) return { effect: { call: "listArtifacts", args: [attemptId] } };
     const list = listed as ArtifactListResponse;
     const read = (a: ArtifactInfo) => ({ effect: { call: "rows" as const, args: [a, 0, a.shape?.[0] ?? 0] } });

@@ -64,3 +64,14 @@ test("every harness view runs under the policy", async ({ page }) => {
   }
   check(seen, HARNESS);
 });
+
+// F10: the instrument must be able to fail.
+test("an inline style planted in the harness is caught", async ({ page }) => {
+  const seen = await watch(page);
+  await page.goto(`${HARNESS}/?view=about`);
+  await expect(page.locator("[data-ready]")).toBeAttached();
+  check(seen, HARNESS);
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<p style="color:red">planted</p>'));
+  await expect.poll(() => seen.violations.join()).toContain("style-src");
+  expect(() => check(seen, HARNESS)).toThrow();
+});

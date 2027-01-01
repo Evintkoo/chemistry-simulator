@@ -17,7 +17,8 @@ priv fn mul(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.
 priv fn add(a: u64, b: u64) -> u64 fails { core.errors.SimError } { core.matrix.checked_add(a, b)? }
 
 // The frame and thermo rows kept for `steps` at a stride, counting row 0.
-priv fn rows_at(steps: u64, stride: u64) -> u64 fails { core.errors.SimError } { add(steps / stride, 1)? }
+// `steps` is at most u32::MAX here and `stride` at least 1.
+priv fn rows_at(steps: u64, stride: u64) -> u64 { steps / stride + 1 }
 
 // Step numbers of frames are stored as u32 (`steps.bsar`), so a longer run cannot be written.
 priv fn step_limit(steps: u64) -> u64 fails { core.errors.SimError } {
@@ -39,11 +40,14 @@ priv fn pairs_per_atom(c: mat.config.MatConfig, n: u64) -> u64 fails { core.erro
 // Bytes per atom of a kept frame: positions and images, and for md the speeds.
 priv fn run_estimate(c: mat.config.MatConfig, n: u64, steps: u64, frames: u64, rows: u64, mc: bool, md: bool) -> Estimate fails { core.errors.SimError } {
     let nb = pairs_per_atom(c, n)?
-    let frame_bytes = mul(mul(if md { 40u64 } else { 36 }, n)?, frames)?
+    // n <= MAX_ATOMS (32768) and nb <= 10^12 + 1, and md and mc have at most 2^32 frames: the
+    // plain products stay below 2^63. Only a relaxation's rows and pair count have no such bound.
+    let frame_bytes = (if md { 40u64 } else { 36 }) * n * frames
     let thermo_bytes = mul(96, rows)?
-    let memory = add(add(add(add(BASE_BYTES, mul(256, n)?)?, mul(mul(6, n)?, nb)?)?, frame_bytes)?, thermo_bytes)?
-    let disk = add(add(frame_bytes, thermo_bytes)?, mul(128, n)?)?
-    let evals = if mc { mul(steps, n - 1)? } else { mul(mul(steps, n)?, nb)? }
+    let memory = add(BASE_BYTES + 256 * n + 6 * n * nb + frame_bytes, thermo_bytes)?
+    // Below `memory`, which has just been computed.
+    let disk = frame_bytes + thermo_bytes + 128 * n
+    let evals = if mc { steps * (n - 1) } else { mul(mul(steps, n)?, nb)? }
     Estimate { atoms: n, frames, memory_bytes: memory, disk_bytes: disk, pair_evals: evals }
 }
 
@@ -70,8 +74,8 @@ pub fn estimate(c: mat.config.MatConfig, input_bytes: u64) -> Estimate fails { c
     let trajectory = c.sampling.trajectory_stride
     if thermo == 0 || trajectory == 0 { fail core.errors.SimError.InvalidShape { at: "sampling" } }
     let e = match c.sampler {
-        .Some(.Nve { steps, .. }) => run_estimate(c, n, step_limit(steps)?, rows_at(steps, trajectory)?, rows_at(steps, thermo)?, false, true)?,
-        .Some(.McNvt { moves, .. }) => run_estimate(c, n, step_limit(moves)?, rows_at(moves, trajectory)?, rows_at(moves, thermo)?, true, false)?,
+        .Some(.Nve { steps, .. }) => run_estimate(c, n, step_limit(steps)?, rows_at(steps, trajectory), rows_at(steps, thermo), false, true)?,
+        .Some(.McNvt { moves, .. }) => run_estimate(c, n, step_limit(moves)?, rows_at(moves, trajectory), rows_at(moves, thermo), true, false)?,
         .Some(.Relax { max_steps, .. }) => run_estimate(c, n, max_steps, 1, max_steps, false, false)?,
         .None => Estimate { atoms: n, frames: 0, memory_bytes: analyze_bytes(c.definition, input_bytes)?, disk_bytes: 0, pair_evals: 0 },
     }

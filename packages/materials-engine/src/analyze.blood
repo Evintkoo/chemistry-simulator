@@ -299,13 +299,13 @@ priv fn run_analysis(req: Request, c: mat.config.MatConfig, mut cancel: core.can
     let validity = core.manifest.validity(outcome)
     if inherited != "accepted" && (validity == "accepted" || inherited == "invalid") { validity = inherited.clone() }
     let done = finish(req, c.seed, outcome, validity, move artifacts, scalars, [], [], move limitations)?
-    log_end(p, outcome, frames, 0)?
+    log_end(p, outcome, frames, 0)
     done
 }
 
 /// The analyze action without cancellation or protocol events.
 pub fn analyze(req: Request) -> Result
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let none: Option<core.protocol.Emitter> = .None
     let never = core.cancel.Poll.never()

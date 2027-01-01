@@ -57,7 +57,8 @@ priv fn slope(x: [f64], y: [f64]) -> f64 {
 priv fn unavailable(reason: str) -> Diffusion { Diffusion.Unavailable(reason.clone()) }
 
 /// Fit of msd = c + 6 D t over lags [0.1 t_hi, t_hi], with the error from 5 segments.
-/// MD input only; `frame_times` has one entry per frame. `Unavailable("cancelled")` after a cancel request.
+/// MD input only; `frame_times` has one entry per frame. `Unavailable("cancelled")` after a cancel request
+/// seen while the curve is computed; a caller that can be cancelled asks again afterwards.
 pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_lag: u64, sigma: f64,
                  mut cancel: core.cancel.Poll) -> Diffusion needs { std.sys.Fs }
 {
@@ -92,8 +93,8 @@ pub fn diffusion(unwrapped: [f64], frames: u64, n: u64, frame_times: [f64], max_
     let parts: Vec<f64> = Vec.new<f64>()
     let width = segment * n * 3
     for s in 0..5 {
+        // A cancel from here on leaves a curve half done; the caller asks again and drops the fit.
         curve(unwrapped[s * width..(s + 1) * width], segment, n, m_hi, mut msd, mut cancel)
-        if cancel.requested() { return unavailable("cancelled") }
         parts.push(slope(times, msd[m_lo..m_hi + 1]) / 6.0)
     }
     let stderr = std.f64.sqrt(core.stats.variance(parts) / 5.0)

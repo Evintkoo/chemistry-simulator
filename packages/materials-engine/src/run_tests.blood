@@ -70,7 +70,7 @@ priv fn input(name: str, digest: str) -> core.protocol.InputRef {
     core.protocol.InputRef { name: name.clone(), path: "inputs/$name/manifest.json", sha256: digest.clone() }
 }
 
-priv fn go(req: Request) -> Result needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError } {
+priv fn go(req: Request) -> Result needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError } {
     let never = core.cancel.Poll.never()
     let none: Option<core.protocol.Emitter> = .None
     run(req, mut never, mut none)?
@@ -82,10 +82,6 @@ priv fn code_of(req: Request) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.
         let _ = go(req)?
         "accepted"
     } catch {
-        core.protocol.ProtocolError.BadRequest => "protocol",
-        core.protocol.ProtocolError.LineTooLong { .. } => "protocol",
-        core.protocol.ProtocolError.NonFiniteValue => "protocol",
-        core.protocol.ProtocolError.AlreadyTerminated => "protocol",
         e => mat.outputs.code_name(e.code()),
     }
 }
@@ -221,7 +217,7 @@ test "mc_has_no_time" {
 }
 
 priv fn assert_resume(c: mat.config.MatConfig, root: str, stop: u64, files: [str])
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, std.sys.IoError }
 {
     let whole = request(c, root, "whole")
     let full = go(whole)?
@@ -592,7 +588,7 @@ test "image_count_overflow_is_an_error_not_a_trap" {
 }
 
 priv fn run_reporting(req: Request) -> (core.protocol.Outcome, str)
-    needs { std.sys.Fs, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError, std.Malformed }
+    needs { std.sys.Fs, std.sys.Clock } fails { core.errors.SimError, std.sys.IoError, std.Malformed }
 {
     provide { std.sys.Stdio.Capture } {
         let never = core.cancel.Poll.never()
@@ -619,7 +615,7 @@ test "relax_reports_progress_and_honours_stop_after" {
 
 /// A run of `c` stopped after `stop`, left where a resume looks for it, with its manifest.
 priv fn stopped_run(c: mat.config.MatConfig, root: str, stop: u64) -> (str, core.protocol.Manifest)
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let first = request(c, root, "inputs/previous")
     first.stop_after = .Some(stop)
@@ -714,7 +710,7 @@ test "only_one_input_called_previous_can_be_resumed_from" {
 }
 
 priv fn cancelled_from_the_start(c: mat.config.MatConfig, root: str) -> (core.protocol.Outcome, str)
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError, std.sys.IoError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, std.sys.IoError }
 {
     std.sys.write_text(std.path.join(root, "cancel"), "")?
     let req = request(c, root, "out")
@@ -896,5 +892,190 @@ test "drift_is_warned_on_the_protocol_too" {
             assert result.outcome == core.protocol.Outcome.Succeeded
             assert std.sys.Stdio.Capture.stdout_text()?.contains("\"code\":\"nve_drift\"")
         }
+    }
+}
+
+// The exits below cannot be reached through a validated config: the actions are called as the
+// run calls them, with an input that fails at that point.
+priv fn progress(req: Request) -> Progress {
+    Progress { emit: .None, log: req.log.clone(), phase: "validate", step: 0, out_ready: false, last_metrics_ns: 0,
+               records: [], live: .None }
+}
+
+priv fn action_code(kind: str, req: Request, c: mat.config.MatConfig) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let never = core.cancel.Poll.never()
+    let p = progress(req)
+    try {
+        let _ = if kind == "md" {
+            run_md(req, c, mut never, mut p)?
+        } else if kind == "mc" {
+            run_mc(req, c, mut never, mut p)?
+        } else {
+            run_relax(req, c, mut never, mut p)?
+        }
+        "accepted"
+    } catch {
+        e => mat.outputs.code_name(e.code()),
+    }
+}
+
+priv fn config_of(kind: str) -> mat.config.MatConfig fails { core.errors.SimError } {
+    if kind == "md" {
+        small_md_config(3, 20, 0.002)?
+    } else if kind == "mc" {
+        small_mc_config(3, 200)?
+    } else {
+        relax_config(lattice(3, 0.8)?, 5)
+    }
+}
+
+test "every_file_of_a_run_that_cannot_be_written_is_an_io_error" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let md = ["thermo.bsar", "positions.bsar", "images.bsar", "steps.bsar", "velocities_final.bsar", "speeds.bsar",
+                  "checkpoint.bin", "diagnostics.jsonl", "manifest.json"]
+        let mc = ["thermo.bsar", "checkpoint.bin", "diagnostics.jsonl", "manifest.json"]
+        let relax = ["relax_trace.bsar", "positions.bsar", "ids.bsar", "diagnostics.jsonl", "manifest.json"]
+        for (kind, files) in [("md", md.to_vec()), ("mc", mc.to_vec()), ("relax", relax.to_vec())] {
+            let c = config_of(kind)?
+            for name in files {
+                let req = request(c, t.path(), "$kind-$name")
+                // A folder where the file belongs.
+                std.sys.Fs.make_dir_all(std.path.join(req.out_dir, name))?
+                assert action_code(kind, req, c) == "io_error"
+            }
+            let req = request(c, t.path(), "$kind-whole")
+            std.sys.Fs.make_dir_all(req.out_dir)?
+            assert action_code(kind, req, c) == "accepted"
+        }
+    }
+}
+
+test "an_action_with_a_bad_model_structure_or_sampler_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        for kind in ["md", "mc", "relax"] {
+            let c = config_of(kind)?
+            let req = request(c, t.path(), kind.clone())
+            c.model.sigma = -1.0
+            assert action_code(kind, req, c) == "invalid_shape"
+            let d = config_of(kind)?
+            d.structure.schema = "structure.materials/2"
+            assert action_code(kind, req, d) == "unsupported_model"
+            let other: str = if kind == "md" { "mc" } else { "md" }
+            assert action_code(kind, req, config_of(other)?) == "invalid_shape"
+        }
+    }
+}
+
+test "atoms_on_top_of_each_other_and_a_negative_temperature_stop_a_run" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        for kind in ["md", "mc", "relax"] {
+            let c = config_of(kind)?
+            for k in 0..3u64 { c.structure.atoms.positions[1][k] = c.structure.atoms.positions[0][k] }
+            let req = request(c, t.path(), kind.clone())
+            std.sys.Fs.make_dir_all(req.out_dir)?
+            assert action_code(kind, req, c) != "accepted"
+        }
+        // Almost on top: the energy is not finite and the first step of the minimizer fails.
+        let near = config_of("relax")?
+        for k in 0..3u64 { near.structure.atoms.positions[1][k] = near.structure.atoms.positions[0][k] }
+        near.structure.atoms.positions[1][0] = near.structure.atoms.positions[0][0] + 1.0e-30
+        near.structure.atoms.positions[0][0] = 0.0
+        near.structure.atoms.positions[1][0] = 1.0e-30
+        let req = request(near, t.path(), "near")
+        std.sys.Fs.make_dir_all(req.out_dir)?
+        assert action_code("relax", req, near) != "accepted"
+        let hot = config_of("md")?
+        hot.initial_temperature = -1.0
+        assert action_code("md", request(hot, t.path(), "hot"), hot) != "accepted"
+    }
+}
+
+test "a_resume_from_positions_that_overlap_or_from_damaged_speeds_is_refused" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        for kind in ["md", "mc"] {
+            let c = config_of(kind)?
+            let sha = request(c, t.path(), "x").config_sha256
+            let root = std.path.join(t.path(), "overlap-$kind")
+            let (dir, m) = stopped_run(c, root, 10)?
+            let ck = mat.checkpoint.decode(std.sys.Fs.read(std.path.join(dir, "checkpoint.bin"))?, sha, "0.1.0", "macos-arm64")?
+            for k in 0..3u64 {
+                ck.pos[3 + k] = ck.pos[k]
+                ck.ref_pos[3 + k] = ck.ref_pos[k]
+            }
+            let digest = replaced(dir, mut m, "checkpoint", "checkpoint.bin", mat.checkpoint.encode(ck))?
+            assert resume_code(c, root, "out", digest) != "accepted"
+            assert resume_code(c, root, "bad-previous", "ab") != "accepted"
+        }
+        let c = config_of("md")?
+        for (i, bytes) in [(0u64, std.bytes.of_str("x")),
+                           (1u64, core.arrayio.encode_f32("speeds", "sigma/tau", [1], [0.0f32])?)] {
+            let root = std.path.join(t.path(), "speeds-$i")
+            let (dir, m) = stopped_run(c, root, 10)?
+            let digest = replaced(dir, mut m, "speeds", "speeds.bsar", bytes)?
+            assert resume_code(c, root, "out", digest) == (if i == 0 { "invalid_shape" } else { "input_integrity" })
+        }
+        let root = std.path.join(t.path(), "speeds-gone")
+        let (dir, m) = stopped_run(c, root, 10)?
+        std.sys.Fs.remove(std.path.join(dir, "speeds.bsar"))?
+        assert resume_code(c, root, "out", commit_manifest(dir, m)?) != "accepted"
+        // Two previous runs: refused by the action itself, too.
+        for kind in ["mc", "relax"] {
+            let k = config_of(kind)?
+            let req = request(k, t.path(), "twice-$kind")
+            req.inputs = [input("previous", "ab"), input("previous", "ab")]
+            assert action_code(kind, req, k) == "invalid_shape"
+        }
+    }
+}
+
+test "a_summary_that_holds_no_number_is_not_written" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let req = request(config_of("md")?, t.path(), "out")
+        let scalars: Vec<core.manifest.Scalar> = []
+        mat.outputs.scalar(mut scalars, "dt", std.f64.NAN, "tau")
+        let code = try {
+            let _ = finish(req, 1, core.protocol.Outcome.Succeeded, "accepted", [], scalars, [], [], [])?
+            "accepted"
+        } catch {
+            e => mat.outputs.code_name(e.code()),
+        }
+        assert code == "non_finite"
+    }
+}
+
+test "a_run_nobody_listens_to_sends_no_metrics" {
+    provide { std.sys.Host } {
+        let p = progress(request(config_of("md")?, "", "out"))
+        let values: Map<str, f64> = Map.new()
+        send_metrics(mut p, 10, values)?
+        assert p.last_metrics_ns == 0
+    }
+}
+
+test "a_monte_carlo_frame_counts_the_sweep_it_is_in_and_none_is_written_without_energies" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("run")?
+        defer t.close() ?? ()
+        let c = config_of("mc")?
+        let system = c.system()?
+        let s = mat.mc.State.new(system.pos.clone(), system.images.clone(), c)?
+        s.move_index = 1
+        let lj = c.lj()?
+        let dirs = mat.frames.Dirs { control: t.path().clone(), frames: t.path().clone() }
+        let watch = mat.frames.Watch.open(.Some(move dirs), system.n())
+        assert mc_frame(s, system.cell, lj, 10, 1.2).is_some()
+        s.pos[0] = std.f64.NAN
+        write_mc(mut watch, s, system.cell, lj, 10, 1.2)
+        assert !exists(t.path(), "frame.bin")?
     }
 }

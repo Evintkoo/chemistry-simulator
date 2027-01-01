@@ -60,7 +60,7 @@ priv fn request_of(in_dir: str, out_dir: str, a: Attempt) -> mat.run.Request
 
 priv fn attempt(in_dir: str, out_dir: str, live_dir: Option<str>, a: Attempt,
                 mut events: Option<core.protocol.Emitter>) -> mat.run.Result
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let trace_id = a.attempt_id.clone()
     let req = match try request_of(in_dir, out_dir, a) {
@@ -111,22 +111,9 @@ priv fn serve(in_dir: str, out_dir: str, live_dir: Option<str>) -> () needs { st
                         inputs: inputs.clone(),
                         budget: memory_budget_mib,
                     }
-                    let failure: Option<core.errors.SimError> = .None
-                    try {
-                        let done = attempt(in_dir, out_dir, live_dir, a, mut events)?
-                        finish(mut events, done.outcome, .None, .Some(done.manifest_sha256.clone()))?
-                    } catch {
-                        core.protocol.ProtocolError.BadRequest => fail core.protocol.ProtocolError.BadRequest,
-                        core.protocol.ProtocolError.LineTooLong { bytes } =>
-                            fail core.protocol.ProtocolError.LineTooLong { bytes },
-                        core.protocol.ProtocolError.NonFiniteValue => fail core.protocol.ProtocolError.NonFiniteValue,
-                        core.protocol.ProtocolError.AlreadyTerminated =>
-                            fail core.protocol.ProtocolError.AlreadyTerminated,
-                        std.sys.IoError { path, kind } => fail std.sys.IoError { path: path.clone(), kind },
-                        e => { failure = .Some(e.clone()) },
-                    }
-                    if failure is .Some(e) {
-                        finish(mut events, core.protocol.Outcome.Failed, .Some(e.worker_error()), .None)?
+                    match try attempt(in_dir, out_dir, live_dir, a, mut events) {
+                        .Ok(done) => finish(mut events, done.outcome, .None, .Some(done.manifest_sha256.clone()))?,
+                        .Err(e) => finish(mut events, core.protocol.Outcome.Failed, .Some(e.worker_error()), .None)?,
                     }
                 }
             },
@@ -148,8 +135,7 @@ pub fn worker(in_dir: str, out_dir: str, live_dir: Option<str> = .None) -> u8 ne
     } catch {
         core.protocol.ProtocolError.BadRequest => complain(2),
         core.protocol.ProtocolError.LineTooLong { .. } => complain(2),
-        core.protocol.ProtocolError.NonFiniteValue => complain(1),
-        core.protocol.ProtocolError.AlreadyTerminated => complain(1),
-        std.sys.IoError { .. } => complain(1),
+        // Stdout failed.
+        _ => complain(1),
     }
 }

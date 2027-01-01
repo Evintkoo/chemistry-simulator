@@ -160,7 +160,7 @@ priv fn finish(
 }
 
 priv fn log_end(p: Progress, outcome: core.protocol.Outcome, frames: u64, rebuilds: u64) -> ()
-    needs { std.sys.Stdio } fails { core.errors.SimError }
+    needs { std.sys.Stdio }
 {
     let wall_ms = (std.perf.now_ns() - p.log.start_ns) / 1_000_000
     log_line(mat.outputs.run_end_line(p.log, outcome, wall_ms, frames, rebuilds))
@@ -320,6 +320,13 @@ priv fn mc_frame(s: mat.mc.State, cell: mat.cell.Cell, lj: mat.lj.Lj, sweeps: u6
     values.insert("acceptance", if s.attempted == 0 { 0.0 } else { s.accepted.to_f64() / s.attempted.to_f64() })
     let sweep = s.move_index / n + if s.move_index % n == 0 { 0u64 } else { 1 }
     mat.frames.mc(sweep, sweeps, values, cell, lj, s.pos)
+}
+
+// A state whose energies cannot be computed has no frame.
+priv fn write_mc(mut watch: mat.frames.Watch, s: mat.mc.State, cell: mat.cell.Cell, lj: mat.lj.Lj, sweeps: u64,
+                 temperature: f64) needs { std.sys.Fs }
+{
+    if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
 }
 
 priv fn relax_frame(fire: mat.relax.Fire, cell: mat.cell.Cell, pos: [f64], max_steps: u64) -> core.live.Frame {
@@ -497,7 +504,7 @@ priv fn run_md(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     let done = finish(req, c.seed, outcome, validity, move artifacts, scalars,
                       ["step", "time", "potential", "kinetic", "total", "temperature", "pressure", "px", "py", "pz"],
                       [], move limitations)?
-    log_end(p, outcome, frames, rebuilds)?
+    log_end(p, outcome, frames, rebuilds)
     done
 }
 
@@ -544,7 +551,7 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     let sweeps = moves / n + if moves % n == 0 { 0u64 } else { 1 }
     let watch = mat.frames.Watch.open(p.live, n)
     if watch.writer.active() {
-        if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
+        write_mc(mut watch, s, cell, lj, sweeps, temperature)
     }
     while s.move_index < moves {
         mat.mc.move_once(mut s, c)?
@@ -569,7 +576,7 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
         let stop = if req.stop_after is .Some(k) { s.move_index == k } else { false }
         let swept = s.move_index % n == 0 && s.move_index < moves
         if swept && watch.due() {
-            if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
+            write_mc(mut watch, s, cell, lj, sweeps, temperature)
         }
         let asked = if swept { watch.wait(mut cancel) } else { cancel.requested() }
         if stop || asked {
@@ -580,7 +587,7 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     }
 
     if watch.writer.active() {
-        if mc_frame(s, cell, lj, sweeps, temperature) is .Some(frame) { watch.writer.write(frame.clone()) }
+        write_mc(mut watch, s, cell, lj, sweeps, temperature)
     }
     enter(mut p, "commit")?
     let acceptance = if s.attempted == 0 { 0.0 } else { s.accepted.to_f64() / s.attempted.to_f64() }
@@ -635,7 +642,7 @@ priv fn run_mc(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel.Po
     let frames = samples.steps.len()
     let done = finish(req, c.seed, outcome, core.manifest.validity(outcome), move artifacts, scalars,
                       ["move", "potential", "temperature", "pressure", "acceptance", "step_size"], [], move limitations)?
-    log_end(p, outcome, frames, 0)?
+    log_end(p, outcome, frames, 0)
     done
 }
 
@@ -714,7 +721,7 @@ priv fn run_relax(req: Request, c: mat.config.MatConfig, mut cancel: core.cancel
     }
     let done = finish(req, c.seed, outcome, core.manifest.validity(outcome), move artifacts, scalars,
                       [], ["step", "energy", "max_force"], base_limitations(lj, c.action))?
-    log_end(p, outcome, 0, 0)?
+    log_end(p, outcome, 0, 0)
     done
 }
 
@@ -743,7 +750,7 @@ priv fn body(req: Request, mut cancel: core.cancel.Poll, mut p: Progress) -> Res
 /// Runs the action of the config into an empty `out_dir`. `emit` is handed back with its
 /// sequence number advanced, so that the caller writes the terminal line.
 pub fn run(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.protocol.Emitter>) -> Result
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let unwatched: Option<mat.frames.Dirs> = .None
     run_live(req, mut cancel, mut emit, move unwatched)?
@@ -753,7 +760,7 @@ pub fn run(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.pro
 /// speed of `live.control`. No artifact differs from an unwatched run's.
 pub fn run_live(req: Request, mut cancel: core.cancel.Poll, mut emit: Option<core.protocol.Emitter>,
                 move live: Option<mat.frames.Dirs>) -> Result
-    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, core.protocol.ProtocolError }
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError }
 {
     let p = Progress {
         emit: std.mem.take(mut emit),

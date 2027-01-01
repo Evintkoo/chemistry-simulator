@@ -129,10 +129,6 @@ priv fn Reader.u64(mut r: Reader, b: [u8]) -> u64 fails { core.errors.SimError }
     std.bytes.load_u64_le(b, r.skip(8)?)
 }
 
-priv fn Reader.f64(mut r: Reader, b: [u8]) -> f64 fails { core.errors.SimError } {
-    std.f64.from_bits(r.u64(b)?)
-}
-
 /// A length-prefixed field that must equal `want`.
 priv fn Reader.expect_str(mut r: Reader, b: [u8], want: str, at: str) fails { core.errors.SimError } {
     let len = r.u16(b)?.to_u64()
@@ -143,9 +139,21 @@ priv fn Reader.expect_str(mut r: Reader, b: [u8], want: str, at: str) fails { co
     }
 }
 
-priv fn Reader.f64s(mut r: Reader, b: [u8], count: u64) -> Vec<f64> fails { core.errors.SimError } {
+// The reads after the atom count: `decode` has checked that N accounts for exactly the bytes that
+// are left, so none of them can run past the end.
+priv fn Reader.take(mut r: Reader, len: u64) -> u64 {
+    let start = r.at
+    r.at = start + len
+    start
+}
+
+priv fn Reader.word(mut r: Reader, b: [u8]) -> u64 { std.bytes.load_u64_le(b, r.take(8)) }
+
+priv fn Reader.real(mut r: Reader, b: [u8]) -> f64 { std.f64.from_bits(r.word(b)) }
+
+priv fn Reader.reals(mut r: Reader, b: [u8], count: u64) -> Vec<f64> {
     let out: Vec<f64> = Vec.with_capacity(count)
-    for _ in 0..count { out.push(r.f64(b)?) }
+    for _ in 0..count { out.push(r.real(b)) }
     out
 }
 
@@ -180,30 +188,30 @@ pub fn decode(bytes: [u8], expect_config: str, expect_version: str, expect_targe
     if left < TAIL_BYTES || n > (left - TAIL_BYTES) / ATOM_BYTES || n * ATOM_BYTES + TAIL_BYTES != left {
         fail bad("atoms")
     }
-    let pos = r.f64s(bytes, 3 * n)?
+    let pos = r.reals(bytes, 3 * n)
     let images: Vec<i32> = Vec.with_capacity(3 * n)
     for _ in 0..3 * n {
-        let at = r.skip(4)?
+        let at = r.take(4)
         images.push(std.bytes.load_u32_le(bytes, at).to_i32())
     }
-    let vel = r.f64s(bytes, 3 * n)?
-    let force = r.f64s(bytes, 3 * n)?
-    let ref_pos = r.f64s(bytes, 3 * n)?
-    let step_size = r.f64(bytes)?
-    let energy = r.f64(bytes)?
-    let virial = r.f64(bytes)?
-    let attempted = r.u64(bytes)?
-    let accepted = r.u64(bytes)?
-    let window_accepted = r.u64(bytes)?
-    let e0 = r.f64(bytes)?
-    let k0 = r.f64(bytes)?
-    let max_rel_dev = r.f64(bytes)?
-    let warned = r.u8(bytes)?
+    let vel = r.reals(bytes, 3 * n)
+    let force = r.reals(bytes, 3 * n)
+    let ref_pos = r.reals(bytes, 3 * n)
+    let step_size = r.real(bytes)
+    let energy = r.real(bytes)
+    let virial = r.real(bytes)
+    let attempted = r.word(bytes)
+    let accepted = r.word(bytes)
+    let window_accepted = r.word(bytes)
+    let e0 = r.real(bytes)
+    let k0 = r.real(bytes)
+    let max_rel_dev = r.real(bytes)
+    let warned = bytes[r.take(1)]
     if warned > 1 { fail bad("drift_warned") }
-    let rebuilds = r.u64(bytes)?
-    let warn_step = r.u64(bytes)?
-    let warn_dev = r.f64(bytes)?
-    let recompute_warnings = r.u64(bytes)?
+    let rebuilds = r.word(bytes)
+    let warn_step = r.word(bytes)
+    let warn_dev = r.real(bytes)
+    let recompute_warnings = r.word(bytes)
     mat.checkpoint.Checkpoint {
         config_sha256: expect_config.clone(),
         engine_version: expect_version.clone(),

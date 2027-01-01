@@ -4,13 +4,16 @@ namespace app.bmat.cli
 pub const VERSION: str = "0.1.0"
 pub const BLOOD_VERSION: str = "0.0.27"
 
+// A clock set before 1970 gives 0.
+priv fn epoch_ms(wall_ns: i64) -> u64 { std.num.max(wall_ns, 0).to_u64() / 1_000_000 }
+
 /// The log context of one run. The lines themselves are built by `mat.outputs`.
 pub fn log_context(trace_id: str, debug: bool) -> mat.outputs.LogContext needs { std.sys.Clock } {
     let wall_ns = std.sys.Clock.wall().ns
     mat.outputs.LogContext {
         version: VERSION.clone(),
         trace_id: trace_id.clone(),
-        epoch_ms: std.num.max(wall_ns, 0).to_u64() / 1_000_000,
+        epoch_ms: epoch_ms(wall_ns),
         start_ns: std.perf.now_ns(),
         debug,
     }

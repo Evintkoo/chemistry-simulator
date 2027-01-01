@@ -99,15 +99,7 @@ priv fn request(move bytes: Vec<u8>, out_dir: str, debug: bool) -> mat.run.Reque
 priv fn execute(req: mat.run.Request) -> () needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { Failure } {
     let never = core.cancel.Poll.never()
     let none: Option<core.protocol.Emitter> = .None
-    let done = try {
-        mat.run.run(req, mut never, mut none)?
-    } catch {
-        core.protocol.ProtocolError.BadRequest => fail io_failure(),
-        core.protocol.ProtocolError.LineTooLong { .. } => fail io_failure(),
-        core.protocol.ProtocolError.NonFiniteValue => fail io_failure(),
-        core.protocol.ProtocolError.AlreadyTerminated => fail io_failure(),
-        e => fail engine_failure(e),
-    }
+    let done = try { mat.run.run(req, mut never, mut none)? } catch { e => fail engine_failure(e) }
     let outcome = mat.outputs.outcome_name(done.outcome)
     say("{\"outcome\":\"$outcome\",\"manifest_sha256\":\"${done.manifest_sha256}\"}")?
 }
@@ -495,6 +487,8 @@ priv fn nist_cases(fixtures: str) -> Vec<Checked> needs { std.sys.Fs } fails { F
     out
 }
 
+priv fn arch_of(target: str) -> str { if target.contains("arm64") { "arm64" } else { "amd64" } }
+
 priv fn row_of(c: Checked, digest: str) -> Row {
     let e = app.bmat.cli.engine_id()
     let digests: Map<str, str> = Map.new()
@@ -508,7 +502,7 @@ priv fn row_of(c: Checked, digest: str) -> Row {
         target: limit,
         commit: e.git.clone(),
         worker_digests: digests,
-        arch: if e.target.contains("arm64") { "arm64" } else { "amd64" },
+        arch: arch_of(e.target),
         case_name: c.case_name.clone(),
         measured: c.measured,
         tolerance: limit,

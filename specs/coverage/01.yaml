@@ -55,3 +55,11 @@ exclusions:
       A hanging worker never ends by itself, and a killed process records nothing. The check
       starts one and sees that it says no more until it is killed.
     check: [python3, -m, pytest, -q, -p, no:cacheprovider, tools/tests/test_check_probe_worker.py, -k, hanging]
+  - path: packages/contracts/src/generate.ts
+    lines: ["129-130"]
+    kind: isolated
+    reason: >
+      The command line entry of the generator runs only as a program of its own, which the
+      coverage of the tests does not follow. The check runs it; the build stage then compares
+      its output with the committed files.
+    check: [pnpm, --filter, "@bstudio/contracts", generate]

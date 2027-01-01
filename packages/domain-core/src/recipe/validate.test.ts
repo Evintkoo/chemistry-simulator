@@ -299,3 +299,18 @@ describe("quantum", () => {
     expectAccepted(h2(), field(), QUANTUM, [scfRun()]);
   });
 });
+
+it("refuses a basis with more than its name, too many atoms and too much output, each by name", () => {
+  expectRefused(h2(), scf({ basis: { name: "test", extra: 1 } }), "validation", "/basis", QUANTUM, [], "additionalProperties");
+  expectRefused(box(32769), md(), "scientific_validation", null, MATERIALS, [], "budget_exceeded");
+  // 32000 atoms at 2000 kept frames is 2.5 GiB of output, while the run itself fits its budget.
+  const long = md({ sampler: { kind: "nve", dt: 0.002, steps: 2000 }, sampling: { ...common.sampling, trajectory_stride: 1 },
+    execution: { ...common.execution, memory_budget_mib: 4096 } });
+  const got = validateRecipe(lattice(20, 0.8442), long, MATERIALS, []);
+  expect(got).toMatchObject({ ok: false, error: { message: "the run would write more than 2 GiB" } });
+}, 60_000);
+
+it("does not turn its own fault into a refusal", () => {
+  const broken = { ...QUANTUM, basisSets: null } as unknown as EditionCaps;
+  expect(() => validateRecipe(h2(), scf(), broken, [])).toThrow(TypeError);
+});

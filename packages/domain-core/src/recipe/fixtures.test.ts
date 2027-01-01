@@ -25,3 +25,7 @@ it("lets a change replace one parameter of a request", () => {
     expect(request({ extra: 7 }).parameters).toMatchObject({ extra: 7 });
   }
 });
+
+it("does not build a lattice that cannot be", () => {
+  expect(() => lattice(0, 0.5)).toThrow(Error);
+});

@@ -53,7 +53,7 @@ export function estimateBytes(config: AnyConfig, inputBytes = 0): { memoryBytes:
     const steps = config.action === "mc" ? config.sampler!.moves! : config.sampler!.steps!;
     frames = Math.floor(steps / config.sampling!.trajectory_stride) + 1;
     rows = Math.floor(steps / config.sampling!.thermo_stride) + 1;
-  } else if (config.action === "relax") {
+  } else { // relax
     rows = config.sampler!.max_steps!;
   }
   let output = 8 * MIB;

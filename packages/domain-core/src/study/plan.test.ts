@@ -114,3 +114,10 @@ it("does not turn a programming error into a refusal", () => {
   const request = { ...ids, kind: "sweep", temperatures: null } as unknown as StudyRequest;
   expect(() => planStudy(base(solid, md()), solid, request)).toThrow(TypeError);
 });
+
+it("refuses a study of a structure whose text has no canonical form", () => {
+  // A vacancy study keeps the pristine structure as given, lone surrogate and all.
+  const named = { ...solid, provenance: { ...solid.provenance, kind: "\ud800" } } as CanonicalStructure;
+  const got = planStudy(base(solid, relax()), named, { ...ids, kind: "vacancy", atomId: 1 }, PARENT);
+  expect(got).toMatchObject({ ok: false, error: { code: "validation", message: "string holds a lone surrogate" } });
+});

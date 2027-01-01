@@ -19,3 +19,8 @@ it("gives the mean and the 95% interval", () => {
 it("has no quantile without a whole number of degrees of freedom", () => {
   for (const df of [0, -1, 1.5]) expect(() => studentT975(df)).toThrow(RangeError);
 });
+
+it("matches the table of Student's t for 3 and 4 degrees of freedom", () => {
+  expect(studentT975(3)).toBeCloseTo(3.182446, 5);
+  expect(studentT975(4)).toBeCloseTo(2.776445, 5);
+});

@@ -382,3 +382,111 @@ test "resume_takes_a_bare_checkpoint_name" {
         assert bare.0 == 1 && bare.1.starts_with("{\"code\":\"io_error\"")
     }
 }
+
+// Every command without one of its options, with an option it does not have, and with a value
+// that is not a number.
+test "every_missing_unknown_and_unreadable_option_is_a_usage_error" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text()?)?
+        let out = std.path.join(t.path(), "out")
+        let commands = [
+            "validate --config c", "estimate --config c", "build --lattice sc --replicas 3,3,3 --density 0.8 --mass 1 --out o",
+            "run --config c --out o", "resume --checkpoint c/checkpoint.bin --config c --out o", "inspect --run r",
+            "analyze --run r --config c --observables rdf --out o", "benchmark --suite neighbor-scaling --atoms 256 --repeats 1",
+            "verify --suite lj-nist --fixtures f", "worker --in i --out o",
+        ]
+        for line in commands {
+            let words: Vec<str> = []
+            for w in line.split(" ") { words.push(w.clone()) }
+            let unknown = words.clone()
+            unknown.push("--nothing")
+            assert exit_of(unknown) == 2
+            let pairs = (words.len() - 1) / 2
+            for drop in 0..pairs {
+                // `resume` reads its checkpoint's name before the other options.
+                if words[0] == "resume" && drop != 0 { continue }
+                let fewer: Vec<str> = []
+                for i in 0..words.len() { if i != 2 * drop + 1 && i != 2 * drop + 2 { fewer.push(words[i].clone()) } }
+                assert exit_of(fewer) == 2
+            }
+        }
+        std.sys.write_text(std.path.join(t.path(), "checkpoint.bin"), "x")?
+        let checkpoint = std.path.join(t.path(), "checkpoint.bin")
+        assert exit_of(["resume", "--checkpoint", checkpoint.clone(), "--out", out.clone()]) == 2
+        assert exit_of(["resume", "--checkpoint", checkpoint.clone(), "--config", config.clone()]) == 2
+        assert exit_of(["build", "--lattice", "sc", "--replicas", "2,x,2", "--density", "0.8", "--mass", "1", "--out", "o"]) == 2
+        assert exit_of(["build", "--lattice", "sc", "--replicas", "3,3,3", "--density", "x", "--mass", "1", "--out", "o"]) == 2
+        assert exit_of(["build", "--lattice", "sc", "--replicas", "3,3,3", "--density", "0.8", "--mass", "x", "--out", "o"]) == 2
+        assert exit_of(["build", "--lattice", "sc", "--replicas", "3,3,3", "--density", "0.8", "--mass", "1", "--out", "o", "--remove-id", "x"]) == 2
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone(), "--log-level", "loud"]) == 2
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone(), "--log-level", "info"]) == 0
+        assert exit_of(["benchmark", "--suite", "neighbor-scaling", "--atoms", "x", "--repeats", "1"]) == 2
+        assert exit_of(["benchmark", "--suite", "neighbor-scaling", "--atoms", "256", "--repeats", "x"]) == 2
+    }
+}
+
+test "files_that_are_not_there_or_not_what_they_claim_are_engine_errors" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let config = put(t.path(), "md.json", md_text()?)?
+        let empty = put(t.path(), "empty.json", "{}")?
+        let absent = std.path.join(t.path(), "absent.json")
+        let out = std.path.join(t.path(), "out")
+        assert exit_of(["validate", "--config", empty.clone()]) == 1
+        assert exit_of(["estimate", "--config", empty.clone()]) == 1
+        assert exit_of(["run", "--config", absent.clone(), "--out", out.clone()]) == 1
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 0
+        // The folder already holds a run.
+        assert exit_of(["run", "--config", config.clone(), "--out", out.clone()]) == 1
+        // A checkpoint without a manifest beside it, and a run whose manifest is not one.
+        let lone = std.path.join(t.path(), "lone")
+        std.sys.Fs.make_dir_all(lone)?
+        let checkpoint = put(lone, "checkpoint.bin", "x")?
+        assert exit_of(["resume", "--checkpoint", checkpoint, "--config", config.clone(), "--out", "o"]) == 1
+        let _ = put(lone, "manifest.json", "x")?
+        assert exit_of(["inspect", "--run", lone.clone()]) == 1
+        let endless = std.path.join("x".repeat(5000), "checkpoint.bin")
+        assert exit_of(["resume", "--checkpoint", endless, "--config", config.clone(), "--out", "o"]) == 1
+        assert exit_of(["resume", "--checkpoint", std.path.join(out, "checkpoint.bin"), "--config", absent.clone(), "--out", "o"]) == 1
+        let results = std.path.join(t.path(), "a")
+        assert exit_of(["analyze", "--run", absent.clone(), "--config", config.clone(), "--observables", "rdf", "--out", results.clone()]) == 1
+        assert exit_of(["analyze", "--run", out.clone(), "--config", absent.clone(), "--observables", "rdf", "--out", results.clone()]) == 1
+        // The run names the digest of a config that does not decode.
+        let m = core.manifest.read_verified(out, core.protocol.sha256_hex(std.sys.Fs.read(std.path.join(out, "manifest.json"))?))?
+        m.config_sha256 = core.protocol.sha256_hex(std.bytes.of_str("{}"))
+        let _ = core.protocol.write_manifest(out, m)?
+        assert exit_of(["analyze", "--run", out.clone(), "--config", empty.clone(), "--observables", "rdf", "--out", results.clone()]) == 1
+    }
+}
+
+// A reference that cannot be evaluated fails its case; a table that is not text refuses the suite.
+test "damaged_reference_values_fail_their_case" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("cli")?
+        defer t.close() ?? ()
+        let nist = copy_nist(t.path())?
+        std.sys.Fs.make_dir_all(std.path.join(t.path(), "lammps"))?
+        let bytes: Vec<u8> = [255u8, 254u8].to_vec()
+        std.sys.Fs.write(std.path.join(t.path(), "lammps/pair1.2_truncate_rc2.5.json"), bytes)?
+        std.sys.Fs.write(std.path.join(nist, "configs/config4.json"), bytes)?
+        assert pair_status(t.path(), pair_fixture(1.0, 1.0, 1.0).replace("\"sigma\":1.0", "\"sigma\":-1.0"))? == "fail"
+        let table = std.sys.Fs.read_text(std.path.join(nist, "cuboid.json"))?
+        for (from, to) in [("-4.3515E+03", "abc"), ("-4.3515E+03", "-4351.5"), ("-4.3515E+03", "-4E+03"),
+                           ("-4.3515E+03", "-4.3515E+99999999999999999999"), ("-5.6867E+02", "abc"),
+                           ("-5.6867E+02", "-568")] {
+            std.sys.write_text(std.path.join(nist, "cuboid.json"), table.replace(from, to))?
+            let done = cli(["verify", "--suite", "lj-nist", "--fixtures", t.path(), "--json", "--worker-digest", fake_digest()]).1
+            assert done.contains("\"status\":\"fail\"") && done.contains("not_run")
+        }
+        std.sys.Fs.write(std.path.join(nist, "cuboid.json"), bytes)?
+        assert cli(["verify", "--suite", "lj-nist", "--fixtures", t.path()]).1.contains("\"at\":\"cuboid\"")
+    }
+}
+
+test "the_arch_of_a_row_follows_the_target" {
+    assert arch_of("linux-amd64") == "amd64"
+    assert arch_of("macos-arm64") == "arm64"
+}

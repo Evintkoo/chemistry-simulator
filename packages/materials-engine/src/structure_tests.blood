@@ -207,3 +207,20 @@ test "atoms_that_share_a_bin_are_still_told_apart" {
     let close = try validate(s, 1.0)
     assert close is .Err(.OverlappingAtoms { .. })
 }
+
+priv fn build_code(lat: Lattice, replicas: [u64], density: f64) -> str {
+    match try build(lat, replicas, density, 1.0) {
+        .Ok(_) => "",
+        .Err(e) => mat.outputs.code_name(e.code()),
+    }
+}
+
+test "a_lattice_too_large_to_count_or_to_measure_is_refused" {
+    let big = 4_611_686_018_427_387_904u64
+    // The cells overflow, then the atoms of four-atom cells.
+    assert build_code(Lattice.Sc, [big, 4u64, 1u64].to_vec(), 0.8) == "budget_exceeded"
+    assert build_code(Lattice.Sc, [big, 1u64, 4u64].to_vec(), 0.8) == "budget_exceeded"
+    assert build_code(Lattice.Fcc, [big, 1u64, 1u64].to_vec(), 0.8) == "budget_exceeded"
+    // A density so small that the edge is not a number.
+    assert build_code(Lattice.Sc, [1u64, 1u64, 1u64].to_vec(), 5.0e-324) == "invalid_cell"
+}

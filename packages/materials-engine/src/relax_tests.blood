@@ -116,3 +116,24 @@ test "a_box_without_room_for_a_skin_and_atoms_without_forces_still_step" {
     idle.step(mut moved, mut images, cube(20.0), lj, 1e-8, 1e-12)?
     assert idle.out.max_force == 0.0 && moved[0] == 1.0
 }
+
+test "atoms_that_overlap_or_an_unusable_position_stop_the_minimizer" {
+    let lj = truncated()?
+    let never = core.cancel.Poll.never()
+    let trace: Vec<f64> = []
+    for bad in [1.0f64, std.f64.NAN] {
+        let pos: Vec<f64> = [bad, 1.0, 1.0, 1.0, 1.0, 1.0].to_vec()
+        let images: Vec<i32> = Vec.filled(6, 0i32)
+        let refused = provide { std.sys.Fs.Empty } {
+            try { let _ = minimize(mut pos, mut images, cube(30.0), lj, 1e-6, 1e-9, 5, mut never, mut trace)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        }
+        let want: str = if bad == 1.0 { "overlapping_atoms" } else { "non_finite" }
+        assert refused == want
+        // A step from a good state onto the bad one.
+        let good: Vec<f64> = [1.0f64, 1.0, 1.0, 2.5, 1.0, 1.0].to_vec()
+        let s = Fire.new(good, images, cube(30.0), lj)?
+        good[0] = std.f64.NAN
+        let stepped = try { s.step(mut good, mut images, cube(30.0), lj, 1e-6, 1e-9)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        assert stepped == "non_finite"
+    }
+}

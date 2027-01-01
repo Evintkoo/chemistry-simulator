@@ -191,3 +191,30 @@ test "a_step_reports_another_sampler_a_velocity_that_is_no_number_and_a_bad_skin
     listed.neighbors = mat.config.Neighbors.Verlet { skin: -10.0 }
     assert (try step(mut moving, listed)) is .Err(.InvalidCell { .. })
 }
+
+test "a_bad_cell_or_model_or_an_unusable_position_stops_a_state" {
+    for which in 0..2u64 {
+        let (cfg, s) = start(3, mat.config.Neighbors.Verlet { skin: 0.3 }, 0.002)?
+        if which == 0 { cfg.model.sigma = -1.0 } else { cfg.structure.cell = [1.0, 1.0] }
+        let made = try { let _ = State.new(s.pos.clone(), s.images.clone(), s.vel.clone(), cfg)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        let again = try { let _ = State.restore(s.pos.clone(), s.images.clone(), s.vel.clone(), s.pos, 0, 0, cfg)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        let moved = try { step(mut s, cfg)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        let want: str = if which == 0 { "invalid_shape" } else { "invalid_cell" }
+        assert made == want && again == want && moved == want
+    }
+    for neighbors in [mat.config.Neighbors.Verlet { skin: 0.3 }, mat.config.Neighbors.Direct] {
+        let (cfg, s) = start(3, neighbors, 0.002)?
+        let bad = s.pos.clone()
+        bad[0] = std.f64.NAN
+        let made = try { let _ = State.new(bad.clone(), s.images.clone(), s.vel.clone(), cfg)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        let again = try { let _ = State.restore(s.pos.clone(), s.images.clone(), s.vel.clone(), bad, 0, 0, cfg)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        assert made == "non_finite"
+        // Restore reads the reference positions only for a neighbor list.
+        let want: str = if cfg.neighbors is .Direct { "" } else { "non_finite" }
+        assert again == want
+        let on_top = s.pos.clone()
+        for k in 0..3u64 { on_top[3 + k] = on_top[k] }
+        let stacked = try { let _ = State.restore(on_top.clone(), s.images.clone(), s.vel.clone(), on_top, 0, 0, cfg)?; "" } catch { e => mat.outputs.code_name(e.code()) }
+        assert stacked == "overlapping_atoms"
+    }
+}

@@ -56,3 +56,21 @@ test "short_digests_outcomes_and_cutoff_codes_have_their_names" {
     assert outcome_name(core.protocol.Outcome.Failed) == "failed"
     assert cutoff_code(mat.lj.Cutoff.Truncate) == 0.0 && cutoff_code(mat.lj.Cutoff.EnergyShift) == 1.0
 }
+
+priv fn code_of(made: Result<core.protocol.Artifact, core.errors.SimError>) -> str {
+    match made {
+        .Ok(_) => "",
+        .Err(e) => code_name(e.code()),
+    }
+}
+
+test "an_array_whose_shape_does_not_hold_its_data_is_not_written" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("out")?
+        defer t.close() ?? ()
+        assert code_of(try put_f64(t.path(), "a", "a", "1", [2], [1.0])) == "invalid_shape"
+        assert code_of(try put_f32(t.path(), "a", "a", "1", [2], [1.0f32])) == "invalid_shape"
+        assert code_of(try put_u32(t.path(), "a", "a", "1", [2], [1u32])) == "invalid_shape"
+        assert code_of(try put_i32(t.path(), "a", "a", "1", [2], [1i32])) == "invalid_shape"
+    }
+}

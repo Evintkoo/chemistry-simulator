@@ -237,7 +237,8 @@ priv fn analyze_command(args: [str]) -> () needs { std.sys.Fs, std.sys.Stdio, st
     for name in observables {
         let c = decode(bytes)?
         let definition: mat.config.Definition = if name == "rdf" {
-            let cell = try { c.cell()? } catch { e => fail engine_failure(e) }
+            let edges = c.structure.cell
+            let cell = mat.cell.Cell { lx: edges[0], ly: edges[1], lz: edges[2] }
             mat.config.Definition.Rdf { bins: RDF_BINS, r_max: cell.min_length() / 2.0 }
         } else {
             mat.config.Definition.Msd { max_lag_frames: frame_count(dir, found.0)? / 2 }

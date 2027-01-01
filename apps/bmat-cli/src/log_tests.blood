@@ -51,3 +51,8 @@ test "log_context_takes_version_and_wall_time" {
         assert engine_id().name == "bmat"
     }
 }
+
+test "a_clock_before_1970_gives_0" {
+    assert epoch_ms(-5) == 0
+    assert epoch_ms(2_000_000) == 2
+}

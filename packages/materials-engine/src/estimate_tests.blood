@@ -124,9 +124,9 @@ test "steps_above_u32_are_refused" {
     assert r is .Err(.BudgetExceeded { .. })
 }
 
-priv fn refusal(c: mat.config.MatConfig) -> str fails { core.errors.SimError } {
+priv fn refusal_of(c: mat.config.MatConfig, input_bytes: u64) -> str fails { core.errors.SimError } {
     try {
-        let _ = estimate(c, 0)?
+        let _ = estimate(c, input_bytes)?
         ""
     } catch {
         core.errors.SimError.InvalidShape { at } => at.clone(),
@@ -135,6 +135,8 @@ priv fn refusal(c: mat.config.MatConfig) -> str fails { core.errors.SimError } {
         _ => ?,
     }
 }
+
+priv fn refusal(c: mat.config.MatConfig) -> str fails { core.errors.SimError } { refusal_of(c, 0)? }
 
 test "an_estimate_of_what_cannot_be_run_is_refused" {
     let md: Option<mat.config.Sampler> = .Some(mat.config.Sampler.Nve { dt: 0.002, steps: 100 })
@@ -153,5 +155,38 @@ test "an_estimate_of_what_cannot_be_run_is_refused" {
         let c = config(64, md, 2048)?
         c.model.cutoff = cutoff
         assert refusal(c)? == "cutoff"
+    }
+}
+
+priv fn relaxing(max_steps: u64) -> Option<mat.config.Sampler> {
+    .Some(mat.config.Sampler.Relax { force_tol: 1e-8, energy_tol: 1e-12, max_steps })
+}
+
+// Each product or sum of the estimate that has no bound of its own, driven past u64.
+test "sizes_past_u64_are_refused" {
+    let max = std.u64.MAX
+    // Rows times 96; then memory; then pair evaluations.
+    assert refusal(config(64, relaxing(max / 2), 2048)?)? == "budget"
+    assert refusal(config(64, relaxing(max / 96), 2048)?)? == "budget"
+    assert refusal(config(108, relaxing(100_000_000_000_000_000), 2048)?)? == "budget"
+    assert refusal(config(64, nve(100), max)?)? == "budget"
+    let moves = config(64, .Some(mat.config.Sampler.McNvt { temperature: 1.2, moves: max, initial_step: 0.1, tune_moves: true }), 2048)?
+    assert refusal(moves)? == "budget"
+    let flat = config(64, nve(100), 2048)?
+    flat.structure.cell = [1.0, 1.0]
+    assert refusal(flat)? == "cell"
+
+    let analyses: [(mat.config.Definition, u64)] = [
+        (mat.config.Definition.Rdf { bins: 20, r_max: 2.0 }, max),
+        (mat.config.Definition.Rdf { bins: max, r_max: 2.0 }, 1),
+        (mat.config.Definition.Rdf { bins: 20, r_max: 2.0 }, max / 3),
+        (mat.config.Definition.Rdf { bins: max / 64, r_max: 2.0 }, max / 3),
+        (mat.config.Definition.Msd { max_lag_frames: 2 }, max),
+        (mat.config.Definition.VacancyFormation, max),
+    ]
+    for (definition, bytes) in analyses {
+        let c = config(64, .None, 2048)?
+        c.definition = .Some(definition)
+        assert refusal_of(c, bytes)? == "budget"
     }
 }

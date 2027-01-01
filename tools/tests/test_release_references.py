@@ -1,3 +1,5 @@
+import sys
+import subprocess
 """release_references.py against the real host binaries and copies of the committed fixtures."""
 import json
 import shutil
@@ -122,3 +124,36 @@ def test_materials_rows_name_their_case(tmp_path):
     fake.chmod(0o755)
     named = release_references.materials_rows(fake, tmp_path, {"v1": "c"})
     assert [r["datasetVersion"] for r in named] == ["v1/cubic", "v1/slab"]
+
+
+def test_a_reference_that_did_not_converge_stops_the_build(tree, capsys):
+    for path in (tree / "fixtures" / "reference" / "quantum" / "pyscf").glob("*.json"):
+        if not path.name.startswith("field-"):
+            edit(path, lambda d: d.update(converged=False))
+    assert run(tree)[0] == 1
+    assert "did not converge" in capsys.readouterr().err
+
+
+def engine(tmp_path, body):
+    """A stand-in binary that behaves as a broken build would: the real one cannot be made to."""
+    path = tmp_path / "bqchem"
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+    return path
+
+
+@pytest.mark.parametrize("body, word", [
+    ("exit 4\n", "exited 4"),
+    ('while [ "$1" != "--out" ]; do shift; done\necho \'{"outcome": "nonconverged"}\' > "$2/manifest.json"\n',
+     "ended nonconverged"),
+])
+def test_an_engine_that_cannot_compute_a_case_stops_the_build(tree, tmp_path, body, word):
+    citations = json.loads((tree / "release" / "citations.json").read_bytes())
+    with pytest.raises(release_references.Refused, match=word):
+        release_references.quantum_rows(engine(tmp_path, body), tree, citations)
+
+
+def test_the_script_answers_help():
+    script = ROOT / "tools" / "release_references.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "--bqchem" in done.stdout

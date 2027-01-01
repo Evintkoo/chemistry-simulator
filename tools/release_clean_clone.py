@@ -152,9 +152,13 @@ def image_sizes(options: Options) -> dict[str, str]:
 def starter_states(options: Options) -> dict[str, str]:
     """The script prints one JSON object of starter name to state on its last line."""
     done = run(inside(options, tuple(starter_argv(options))), check=False)
-    lines = done.stdout.strip().splitlines()
+    return parse_states(done.returncode, done.stdout)
+
+
+def parse_states(code: int, stdout: str) -> dict:
+    lines = stdout.strip().splitlines()
     try:
-        return json.loads(lines[-1]) if done.returncode == 0 else {"seed": f"exit {done.returncode}"}
+        return json.loads(lines[-1]) if code == 0 else {"seed": f"exit {code}"}
     except (IndexError, json.JSONDecodeError):
         return {"seed": "no report"}
 
@@ -197,7 +201,7 @@ def reproducible(first: dict[str, str], second: dict[str, str]) -> bool:
     return bool(first) and first == second
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, repo: Path = REPO, starters: bool = True) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", required=True)
     parser.add_argument("--arch", choices=("arm64", "amd64"), required=True)
@@ -206,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         options = Options(args.ref, args.arch, release_sbom.tool_image(REPO, "dind"),
-                          node=release_sbom.tool_image(REPO, "node"))
+                          repo=repo, node=release_sbom.tool_image(REPO, "node") if starters else None)
         observed = observe(options, args.twice)
     except (CloneError, release_sbom.ScanError, OSError) as error:
         print(f"release_clean_clone: {error}", file=sys.stderr)

@@ -49,3 +49,7 @@ def test_a_name_is_a_whole_title_or_an_id_in_one():
     assert all(titles.names_a_test(n, found, joined) for n in ("test_one", "T-M-S24"))
     assert not any(titles.names_a_test(n, found, joined) for n in ("runs", "test", "T-M-S2", "T-M-S25"))
     assert titles.named_in("a-b", "xa-b a-b") and not titles.named_in("a", "ab ba a_")
+
+
+def test_a_for_with_unclosed_parameters_names_nothing():
+    assert titles.script_titles('test.for([1]') == []

@@ -1,6 +1,12 @@
 """One broken copy of the documentation per rule."""
 from __future__ import annotations
 
+from pathlib import Path
+
+import sys
+
+import subprocess
+
 import shutil
 
 import pytest
@@ -63,3 +69,26 @@ def test_one_broken_copy_per_rule(tree, name, old, new, message):
 def test_a_missing_file_fails(tree):
     (tree / "LICENSE").unlink()
     assert docs.check(tree) == ["LICENSE: missing"]
+
+
+def test_the_script_answers_help():
+    script = Path(__file__).resolve().parents[1] / "release_docs.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "usage:" in done.stdout
+
+
+def test_unreadable_error_codes_are_an_error(tree):
+    (tree / "packages/blood-core/src/errors.blood").write_text("")
+    with pytest.raises(ValueError, match="error codes"):
+        docs.error_codes(tree)
+
+
+def test_flags_alone_are_a_command():
+    assert docs.command_problem(["--help"], set(SERVICES)) is None
+
+
+def test_without_compose_services_the_commands_are_not_judged(tree, capsys):
+    (tree / "compose.yaml").write_text("services: {}\n")
+    assert docs.check(tree) == ["compose.yaml: missing"]
+    assert docs.main(["--root", str(tree)]) == 1
+    assert "release_docs: compose.yaml: missing" in capsys.readouterr().err

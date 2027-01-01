@@ -1,3 +1,5 @@
+import sys
+import subprocess
 import hashlib
 import io
 import json
@@ -69,3 +71,9 @@ def test_amd64_uses_x86_64_archive():
     assert url.endswith("-linux-x86_64.tar.gz")
     assert sha256 == versions["blood"]["archives"]["linux-x86_64"]["sha256"]
     assert release_fetch_blood.archive_for(versions, "arm64")[0].endswith("-linux-arm64.tar.gz")
+
+
+def test_the_script_answers_help():
+    script = Path(__file__).resolve().parents[1] / "release_fetch_blood.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "usage:" in done.stdout

@@ -4,6 +4,8 @@ The trees are inputs to the checker, built in a temporary repository; none is ev
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import json
 import subprocess
 import sys
@@ -190,3 +192,75 @@ def test_collect_records_exit_and_tree(tree):
 
 def test_no_evidence_at_all_exits_1(tmp_path):
     assert checker.main(["check"], root=tmp_path) == 1
+
+
+def test_the_script_answers_help():
+    script = Path(__file__).resolve().parents[1] / "release_check.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "usage:" in done.stdout
+
+
+@pytest.mark.parametrize("path, content, word", [
+    (f"{checker.EVIDENCE}/recovery/report.xml", '<testsuite skipped="2"/>', "skipped test"),
+    (f"{checker.EVIDENCE}/a11y/gates.json", "[]", "a11y/gates.json: empty"),
+    (f"{checker.EVIDENCE}/a11y/gates.json", "{", "gates.json: missing or unreadable"),
+    (f"{checker.EVIDENCE}/science/amd64/cpuinfo.txt", None, "cpuinfo.txt: missing file"),
+    ("docs/user/known-issues.md", None, "known-issues.md: missing file"),
+    (f"{checker.EVIDENCE}/evidence.json", "[]", "evidence.json: no candidate"),
+    ("release/evidence/10/coverage.json", "{}", "no report names its commit"),
+    ("release/evidence/10/coverage.json", json.dumps({"commit": "e" * 40}), "release/evidence/10: git diff"),
+    ("release/signoff/evint.json", "[1]", "signoff: "),
+])
+def test_one_more_bad_file(tree, path, content, word):
+    root, _ = tree
+    if content is None:
+        (root / path).unlink()
+    else:
+        write(root, path, content)
+    if path.startswith("release/signoff"):
+        write(root, path, {"name": "Reviewer", "decision": "approve", "candidate": tree[1]})
+        word = "the same name twice"
+    assert_named(root, word, require_signoff=path.startswith("release/signoff"))
+
+
+def test_a_signature_that_is_not_an_object_counts_for_nothing(tree):
+    root, _ = tree
+    write(root, "release/signoff/evint.json", "[1]")
+    assert checker.check(root, require_signoff=True, usability=PASS) == []
+
+
+def test_reports_that_are_not_objects_have_no_skips(tree):
+    root, _ = tree
+    write(root, f"{checker.EVIDENCE}/recovery/list.json", "[1]")
+    write(root, f"{checker.EVIDENCE}/recovery/text.json", "not json")
+    assert checker.check(root, usability=PASS) == []
+
+
+def test_a_row_without_a_digest_and_a_missing_command(tree):
+    root, _ = tree
+    product_row(root, "A05", workerDigests={})
+    edit(root, f"{checker.EVIDENCE}/evidence.json",
+         lambda d: d.update(candidate="f" * 40, commands=d["commands"][1:]))
+    problems = checker.check(root, usability=PASS)
+    assert any("no worker digest" in p for p in problems)
+    assert "coverage: not_run" in problems
+
+
+def test_another_candidate_in_the_command_record(tree):
+    root, commit = tree
+    assert "evidence.json: another candidate" in checker.command_problems(root, "f" * 40)
+    write(root, f"{checker.EVIDENCE}/evidence.json", "[]")
+    assert checker.command_problems(root, commit) == []
+
+
+def test_git_failing_is_reported(tmp_path, capsys):
+    assert checker.main(["collect", "--candidate", "c"], root=tmp_path) == 1
+    assert "release_check: git rev-parse" in capsys.readouterr().err
+
+
+def test_collect_from_the_command_line(tree, capsys):
+    root, commit = tree
+    # The real gate commands do not exist in this tree, so every one fails and is named.
+    assert checker.main(["collect", "--candidate", commit], root=root) == 1
+    err = capsys.readouterr().err
+    assert all(f"release_check: {name} did not pass" in err for name, _ in checker.COMMANDS)

@@ -56,6 +56,8 @@ def commands(arch: str, clone: Path, out: Path) -> list[list[str]]:
         ["docker", "cp", f"{container}:/out/.", str(out)],
         ["docker", "build", "--platform", platform, "-f", str(clone / "images" / "engine.Dockerfile"),
          "--target", "runtime", "-t", f"bstudio-engine-gated:{arch}", str(clone)],
+        ["docker", "run", "--rm", "--platform", platform, "--entrypoint", "sha256sum",
+         f"bstudio-engine-gated:{arch}", "/opt/workers/bmat", "/opt/workers/bqchem"],
     ]
 
 
@@ -79,36 +81,35 @@ def gate_rows(out: Path) -> list[dict]:
     return rows
 
 
-def execute(arch: str, out: Path) -> dict[str, str]:
+def execute(arch: str, out: Path, steps=commands, lock=under_lock) -> dict[str, str]:
     """Runs the stage; returns the digests of the binaries in the engine image."""
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="bstudio-gates-") as folder:
-        clone, build, gates, copy, engine = commands(arch, Path(folder) / "clone", out)
-        container = gates[gates.index("--name") + 1]
+        clone, build, gates, copy, engine, checksum = steps(arch, Path(folder) / "clone", out)
+        container = f"bstudio-09ship-gates-{arch}"
         run(["docker", "rm", "-f", container])
-        for argv in (clone, under_lock(build)):
+        for argv in (clone, lock(build)):
             done = run(argv)
             if done.returncode != 0:
                 raise RuntimeError(f"{argv[-3:]} exited {done.returncode}: {done.stderr.strip()[-3000:]}")
         try:
             # A failing gate makes the container exit 1; its rows are still copied and judged.
-            ran = run(under_lock(gates))
+            ran = run(lock(gates))
             (out / "gates.log").write_text(ran.stdout + ran.stderr, encoding="utf-8")
             copied = run(copy)
             if copied.returncode != 0:
                 raise RuntimeError(f"no results to copy: {copied.stderr.strip()}")
         finally:
             run(["docker", "rm", "-f", container])
-        if run(under_lock(engine)).returncode != 0:
+        if run(lock(engine)).returncode != 0:
             raise RuntimeError("the engine image did not build")
-        digests = run(["docker", "run", "--rm", "--platform", f"linux/{arch}", "--entrypoint", "sha256sum",
-                       f"bstudio-engine-gated:{arch}", "/opt/workers/bmat", "/opt/workers/bqchem"])
+        digests = run(checksum)
         if digests.returncode != 0:
             raise RuntimeError(f"cannot read the engine binaries: {digests.stderr.strip()}")
     return parse_sha256sum(digests.stdout)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, stage=execute) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=("arm64", "amd64"), required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     candidate = args.candidate or run(["git", "-C", str(REPO), "rev-parse", "HEAD"]).stdout.strip()
     try:
-        digests = execute(args.arch, args.out.resolve())
+        digests = stage(args.arch, args.out.resolve())
         rows = gate_rows(args.out)
     except (RuntimeError, OSError, ValueError) as error:
         print(f"release_gates: {error}", file=sys.stderr)

@@ -225,3 +225,10 @@ def test_the_build_check_reads_this_machine():
     else:  # outside Linux there is nothing to read, and it must not pass
         with pytest.raises(FileNotFoundError):
             release_start.main(["--build-check"])
+
+
+def test_the_build_check_refuses_a_docker_with_little_memory(tmp_path):
+    (tmp_path / "meminfo").write_text("MemTotal:        2000000 kB\n")
+    if Path("/proc/cpuinfo").exists():
+        done = cli("--build-check", "--meminfo", tmp_path / "meminfo")
+        assert done.returncode == 1 and ("memory" in done.stderr or "disk" in done.stderr or "AVX2" in done.stderr)

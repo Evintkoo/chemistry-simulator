@@ -1,6 +1,12 @@
 """Each case changes one field of an otherwise passing set of sessions."""
 from __future__ import annotations
 
+from pathlib import Path
+
+import sys
+
+import subprocess
+
 import json
 
 import pytest
@@ -73,3 +79,15 @@ def test_command_scores_files(tmp_path):
     assert usability.main(["score", "--sessions", str(tmp_path), "--commit", "c1"]) == 0
     assert usability.main(["score", "--sessions", str(tmp_path), "--commit", "c2"]) == 1
     assert usability.main(["score", "--sessions", str(tmp_path / "none"), "--commit", "c1"]) == 1
+
+
+def test_the_script_answers_help():
+    script = Path(__file__).resolve().parents[1] / "release_usability.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "usage:" in done.stdout
+
+
+def test_a_session_that_is_not_json_is_reported(tmp_path, capsys):
+    (tmp_path / "P1.json").write_text("{")
+    assert usability.main(["score", "--sessions", str(tmp_path), "--commit", "c"]) == 1
+    assert "release_usability:" in capsys.readouterr().err

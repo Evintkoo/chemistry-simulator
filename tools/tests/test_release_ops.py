@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 
 import release_ops
 
@@ -42,3 +43,10 @@ def test_builds_runs_and_passes_the_exit_code_on(tmp_path):
 
 def test_a_failed_build_stops_before_the_run(tmp_path):
     assert release_ops.main(["--file", str(tmp_path / "missing.yaml"), "--project", "bstudio-09ship-none"]) != 0
+
+
+def test_the_script_exits_with_the_code_of_the_failed_command(tmp_path):
+    script = release_ops.REPO / "tools" / "release_ops.py"
+    done = subprocess.run([sys.executable, str(script), "--file", str(tmp_path / "missing.yaml"),
+                           "--project", "bstudio-09ship-none"], capture_output=True)
+    assert done.returncode != 0

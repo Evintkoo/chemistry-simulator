@@ -1,3 +1,5 @@
+from pathlib import Path
+import sys
 import subprocess
 
 import pytest
@@ -67,3 +69,14 @@ def test_refuses_a_destination_that_holds_files(tmp_path, worktree):
     (dest / "mine").write_text("mine")
     assert release_clone.main(["--dest", str(dest), "--worktree", str(worktree)]) == 1
     assert (dest / "mine").read_text() == "mine"
+
+
+def test_the_script_answers_help():
+    script = Path(__file__).resolve().parents[1] / "release_clone.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "usage:" in done.stdout
+
+
+def test_a_source_that_is_not_a_repository_is_reported(tmp_path, capsys):
+    assert release_clone.main(["--dest", str(tmp_path / "out"), "--worktree", str(tmp_path)]) == 1
+    assert "release_clone:" in capsys.readouterr().err

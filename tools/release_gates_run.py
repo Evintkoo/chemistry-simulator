@@ -61,12 +61,17 @@ def run_steps(found: list[Step], cwd: Path) -> list[str]:
     failed = []
     for step in found:
         print(f"gates: {step.name}", flush=True)
-        if step.stdout is None:
-            code = subprocess.run(step.argv, cwd=cwd, check=False).returncode
-        else:
-            step.stdout.parent.mkdir(parents=True, exist_ok=True)
-            with step.stdout.open("wb") as handle:
-                code = subprocess.run(step.argv, cwd=cwd, stdout=handle, check=False).returncode
+        try:
+            if step.stdout is None:
+                code = subprocess.run(step.argv, cwd=cwd, check=False).returncode
+            else:
+                step.stdout.parent.mkdir(parents=True, exist_ok=True)
+                with step.stdout.open("wb") as handle:
+                    code = subprocess.run(step.argv, cwd=cwd, stdout=handle, check=False).returncode
+        except OSError as error:
+            # A tool that is not there fails its step like any other; the rest still run.
+            print(f"gates: {step.name}: {error}", file=sys.stderr)
+            code = 127
         if code != 0:
             failed.append(step.name)
     return failed
@@ -110,7 +115,7 @@ def arch_name(machine: str) -> str:
     return "amd64" if machine in ("x86_64", "AMD64") else "arm64"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, repo: Path = REPO) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin-dir", type=Path, default=Path("/opt/workers"))
     parser.add_argument("--out", type=Path, default=Path("/out"))
@@ -127,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     (out / "cpuinfo.txt").write_text(cpuinfo, encoding="utf-8")
     digests = {name: mat_common.worker_digest(args.bin_dir / name) for name in ("bmat", "bqchem")}
     (out / "digests.json").write_text(json.dumps(digests, indent=1) + "\n", encoding="utf-8")
-    failed = run_steps(steps(REPO, args.bin_dir, out), REPO)
+    failed = run_steps(steps(repo, args.bin_dir, out), repo)
     timing, slow = time_runs(args.bin_dir, out / "timing", timed_cases())
     (out / "timing.json").write_text(json.dumps(timing, indent=1) + "\n", encoding="utf-8")
     for name in failed + slow:

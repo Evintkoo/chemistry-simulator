@@ -188,6 +188,9 @@ def final_base(dockerfile: str, target: str | None = None) -> str | None:
     """The `sha256:` digest of the image the final (or `target`) stage starts from."""
     stages: dict[str, str] = {}
     last = None
+    # The images pin their bases in `ARG NAME=image@sha256:...` lines above the first FROM.
+    defaults = dict(re.findall(r"^\s*ARG\s+(\w+)=(\S+)", dockerfile, re.MULTILINE))
+    dockerfile = re.sub(r"\$\{(\w+)\}", lambda found: defaults.get(found[1], found[0]), dockerfile)
     for line in dockerfile.splitlines():
         match = re.match(r"\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", line, re.IGNORECASE)
         if match:

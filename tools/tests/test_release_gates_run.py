@@ -1,6 +1,8 @@
 """The step list and the runner of the gates stage, and the emulation refusal."""
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 
 import pytest
@@ -52,3 +54,42 @@ def test_emulated_amd64_run_reports_nothing(tmp_path):
     out = tmp_path / "out"
     assert runner.main(["--cpuinfo", str(tmp_path / "cpuinfo"), "--out", str(out), "--machine", "x86_64"]) == 1
     assert not out.exists()
+
+
+def test_a_real_processor_runs_every_step_and_names_what_failed(tmp_path, capsys):
+    (tmp_path / "cpuinfo").write_text(REAL[0])
+    (tmp_path / "bin").mkdir()
+    for name in ("bmat", "bqchem"):
+        (tmp_path / "bin" / name).write_text("#!/bin/sh\nexit 0\n")
+        (tmp_path / "bin" / name).chmod(0o755)
+    out = tmp_path / "out"
+    # A repository without the gate tools: every step that needs one fails and is named, and the timings still run.
+    assert runner.main(["--cpuinfo", str(tmp_path / "cpuinfo"), "--out", str(out), "--machine", "x86_64",
+                        "--bin-dir", str(tmp_path / "bin")], repo=tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "release_gates_run: mat-gates failed" in err
+    assert json.loads((out / "digests.json").read_text())["bmat"].startswith("sha256:")
+    assert [r["exit"] for r in json.loads((out / "timing.json").read_text())] == [0] * 9
+
+
+def test_a_run_that_fails_is_named_and_arm_is_not_judged_for_emulation(tmp_path):
+    cases = [("h2", "bqchem", {"action": "scf"})]
+    (tmp_path / "bqchem").write_text("#!/bin/sh\nexit 3\n")
+    (tmp_path / "bqchem").chmod(0o755)
+    rows, failed = runner.time_runs(tmp_path, tmp_path / "out", cases)
+    assert (rows[0]["exit"], failed) == (3, ["timed h2"])
+    assert runner.arch_name("aarch64") == "arm64"
+
+
+def test_the_script_answers_help():
+    done = subprocess.run([sys.executable, str(runner.REPO / "tools" / "release_gates_run.py"), "--help"],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "--cpuinfo" in done.stdout
+
+
+def test_a_step_whose_tool_is_not_installed_fails_and_the_next_still_runs(tmp_path, capsys):
+    found = [runner.Step("gone", ("/nonexistent/tool",)),
+             runner.Step("next", (sys.executable, "-c", "print('x')"), tmp_path / "x.txt")]
+    assert runner.run_steps(found, tmp_path) == ["gone"]
+    assert (tmp_path / "x.txt").read_text() == "x\n"
+    assert "gates: gone:" in capsys.readouterr().err

@@ -1,7 +1,9 @@
 """The judgement of the gate rows, then the gates stage in the real image."""
 from __future__ import annotations
 
+import json
 import subprocess
+import sys
 
 import pytest
 
@@ -107,3 +109,63 @@ def test_stage_holds_every_gate_input(stage):
 def test_heavy_passes_through_in_stage(stage):
     done = in_stage(stage, "/opt/venv/bin/python", "/repo/tools/heavy.py", "--", "printenv", "BSTUDIO_HEAVY")
     assert (done.returncode, done.stdout.strip()) == (0, "1")
+
+
+def python(code: str) -> list[str]:
+    return [sys.executable, "-c", code]
+
+
+def stage_of(out_rows, gates_exit=0, fail=None, checksum="print('aa  /opt/workers/bmat\\nbb  /opt/workers/bqchem')"):
+    """The six commands of a stage as real processes; `fail` names the one that exits 1."""
+    def steps(arch, clone, out):
+        code = {"clone": "", "build": "", "gates": f"print('ran'); raise SystemExit({gates_exit})",
+                "copy": f"open({str(out / 'gates.json')!r}, 'w').write({json.dumps(out_rows)!r})",
+                "engine": "", "checksum": checksum}
+        if fail:
+            code[fail] = "raise SystemExit(1)"
+        return [python(c) for c in code.values()]
+    return steps
+
+
+def plain(argv):
+    return argv
+
+
+def test_a_stage_gives_its_rows_log_and_digests(tmp_path):
+    assert gates.execute("arm64", tmp_path, stage_of(passing(), gates_exit=1), plain) == DIGESTS
+    assert (tmp_path / "gates.log").read_text() == "ran\n"
+    assert len(gates.gate_rows(tmp_path)) == len(passing())
+
+
+@pytest.mark.parametrize("fail, word", [("clone", "exited 1"), ("build", "exited 1"), ("copy", "no results"),
+                                        ("engine", "did not build"), ("checksum", "cannot read")])
+def test_a_broken_step_stops_the_stage(tmp_path, fail, word):
+    with pytest.raises(RuntimeError, match=word):
+        gates.execute("arm64", tmp_path, stage_of(passing(), fail=fail), plain)
+
+
+def test_the_command_writes_digests_and_judges(tmp_path, capsys):
+    def stage(rows, **options):
+        return lambda arch, out: gates.execute(arch, out, stage_of(rows, **options), plain)
+
+    args = ["--arch", "arm64", "--out", str(tmp_path), "--candidate", "c1"]
+    assert gates.main(args, stage=stage(passing())) == 0
+    assert json.loads((tmp_path / "digests.json").read_text()) == DIGESTS
+    assert gates.main(args, stage=stage([])) == 1
+    assert "not_run" in capsys.readouterr().err
+    assert gates.main(args, stage=stage(passing(), fail="build")) == 1
+    assert "release_gates:" in capsys.readouterr().err
+
+
+def test_the_stage_runs_under_the_heavy_lock():
+    assert gates.under_lock(["x"])[-3:] == ["14400", "--", "x"]
+
+
+def test_the_script_answers_help():
+    done = subprocess.run([sys.executable, str(gates.REPO / "tools" / "release_gates.py"), "--help"],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "--arch" in done.stdout
+
+
+def test_a_row_of_another_architecture_is_named():
+    assert change("M-G01", arch="amd64") == ["M-G01: arch amd64 is not arm64"]

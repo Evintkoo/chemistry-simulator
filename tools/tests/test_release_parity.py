@@ -1,6 +1,10 @@
 """Parity limits and refusals on literal records, then one real record of the host build."""
 from __future__ import annotations
 
+import sys
+
+import subprocess
+
 import json
 import math
 import os
@@ -111,3 +115,40 @@ def test_record_on_the_host_build(tmp_path):
     assert len(cases["lj-nve100"]["positions"]) == 768
     assert len(cases["field-h2"]["density"]) == 64 ** 3
     assert cases["scf-he"]["e_total"][0] < cases["scf-h2"]["e_total"][0] < 0
+
+
+def test_a_case_without_a_limit_and_a_record_without_cases_are_refused(tmp_path):
+    with pytest.raises(KeyError):
+        parity.limit_for("unknown", "energy")
+    with pytest.raises(parity.Refused, match="no cases"):
+        parity.load_cases(tmp_path)
+    a, b = pair()
+    a["cases"] = {}
+    assert_refused(a, b, "no case")
+    with pytest.raises(parity.Refused, match="exited 3"):
+        parity.run_engine([sys.executable, "-c", "raise SystemExit(3)"])
+
+
+@pytest.mark.parametrize("worse, code", [(0.0, 0), (1.0, 1)])
+def test_compare_command_writes_rows_and_says_what_differs(tmp_path, capsys, worse, code):
+    a, b = pair()
+    b["cases"]["scf-h2"]["e_total"][0] += worse
+    for name, value in (("a", a), ("b", b)):
+        (tmp_path / f"{name}.json").write_text(json.dumps(value))
+    args = ["compare", str(tmp_path / "a.json"), str(tmp_path / "b.json"), "--out", str(tmp_path / "out" / "r.json")]
+    assert parity.main(args) == code
+    assert len(json.loads((tmp_path / "out" / "r.json").read_text())) == 7
+    assert ("scf-h2 e_total" in capsys.readouterr().err) == bool(code)
+
+
+@pytest.mark.heavy
+def test_record_command_on_the_host_build(tmp_path):
+    bin_dir = parity.REPO / "dist" / "bin" / build.host_target()
+    assert parity.main(["record", "--bin-dir", str(bin_dir), "--out", str(tmp_path)]) == 0
+    assert len(json.loads((tmp_path / "record.json").read_text())["cases"]) == 16
+
+
+def test_the_script_answers_help():
+    done = subprocess.run([sys.executable, str(parity.REPO / "tools" / "release_parity.py"), "--help"],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "compare" in done.stdout

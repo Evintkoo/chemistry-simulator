@@ -1,6 +1,12 @@
 """release_trace.py on a small real tree; the tree is an input, not evidence."""
 from __future__ import annotations
 
+from pathlib import Path
+
+import sys
+
+import subprocess
+
 import json
 
 import yaml
@@ -117,3 +123,23 @@ def test_a_planted_title_proves_nothing(tmp_path):
         'it.each([["a)"]])("M-G05 real table", f)\nDeno.test({ name: "M-G05 real object", fn })\n')
     assert rows(tmp_path)["P02.H1"]["tests"] == [
         "M-G05 real blood", "M-G05 real deno", "M-G05 real object", "M-G05 real table", "M-G05 tagged"]
+
+
+def test_a_named_tool_range_superseded_row_and_usage(tmp_path, capsys):
+    tree(tmp_path)
+    put(tmp_path, "tools/tests/test_thing.py", "def test_thing_works(): pass\n")
+    put(tmp_path, "docs/superpowers/plans/2026-12-30-05-x.md",
+        "- **FR-19** x\n- **FR-21** `tools/thing.py` MUST work.\n| F1 | y |\n| F2 | y |\n\n"
+        "### Task 1: t\n- [ ] `the task proves it`\n**Acceptance:** F1 to F2.\n")
+    found = rows(tmp_path)
+    assert found["P05.FR-19"]["status"] == "superseded" and found["P05.FR-19"]["section"].endswith("§4")
+    assert found["P05.FR-21"]["tests"] == ["test_thing_works"]
+    assert found["P05.F2"]["tests"] == ["the task proves it"]
+    assert release_trace.main(["extra"], root=tmp_path) == 2
+    assert "usage:" in capsys.readouterr().err
+
+
+def test_the_trace_writer_refuses_arguments():
+    script = Path(__file__).resolve().parents[1] / "release_trace.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 2 and "usage:" in done.stderr

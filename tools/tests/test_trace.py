@@ -205,3 +205,8 @@ def test_release_refuses_an_unsettled_row_and_an_unlisted_plan_row(tmp_path, cap
     assert run(tmp_path, "--release") == 1
     assert capsys.readouterr().err == ("trace: P02.H1: not settled\n"
                                        "trace: P02.F-M2: a plan row that no requirements file lists\n")
+
+
+def test_a_plan_file_without_a_number_has_no_rows(tmp_path):
+    source(tmp_path, "docs/superpowers/plans/notes.md", "| H1 | x |\n")
+    assert trace_tool.plan_rows(tmp_path) == {}

@@ -61,33 +61,33 @@ def decide(facts: dict, part: str) -> list[tuple[str, bool]]:
     return rows
 
 
-def output(argv: list[str], timeout: int = 20) -> tuple[bool, str]:
+def output(argv: list[str], timeout: int = 20, cwd: Path = ROOT) -> tuple[bool, str]:
     try:
-        done = subprocess.run(argv, cwd=ROOT, capture_output=True, encoding="utf-8",
+        done = subprocess.run(argv, cwd=cwd, capture_output=True, encoding="utf-8",
                               errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return False, ""
     return done.returncode == 0, done.stdout
 
 
-def collect(part: str) -> dict:
-    tests = ROOT / "tests" / "e2e"
+def collect(part: str, root: Path = ROOT) -> dict:
+    tests = root / "tests" / "e2e"
     editions = [e for e in EDITIONS if (tests / e / f"{e}.config.ts").is_file()
                 and (tests / e / "ci.steps.json").is_file()]
-    people_file = ROOT / "release" / "people.md"
-    evidence = ROOT / "release" / "evidence" / "10"
-    status_ok, status = output(["git", "status", "--porcelain"])
+    people_file = root / "release" / "people.md"
+    evidence = root / "release" / "evidence" / "10"
+    status_ok, status = output(["git", "status", "--porcelain"], cwd=root)
     return {
         "clean": status_ok and not status.strip(),
-        "ci_green": output([sys.executable, "tools/ci.py", "all"], timeout=7200)[0],
-        "integration": (ROOT / "tests" / "integration" / "helpers").is_dir(),
+        "ci_green": output([sys.executable, "tools/ci.py", "all"], timeout=7200, cwd=root)[0],
+        "integration": (root / "tests" / "integration" / "helpers").is_dir(),
         "docker": output(["docker", "info"])[0],
         "compose": output(["docker", "compose", "version", "--short"])[1],
-        "free_gb": shutil.disk_usage(ROOT).free / 1e9,
+        "free_gb": shutil.disk_usage(root).free / 1e9,
         "load": os.getloadavg()[0],
         "buildx": output(["docker", "buildx", "ls"])[1],
         "people": people_file.read_text(encoding="utf-8") if people_file.is_file() else "",
-        "help": {t: output([sys.executable, t, "--help"])[1] for t in ENGINE_TOOLS}
+        "help": {t: output([sys.executable, t, "--help"], cwd=root)[1] for t in ENGINE_TOOLS}
         if part == "b" else {},
         "editions": editions,
         "evidence10": evidence.is_dir() and any(evidence.iterdir()),

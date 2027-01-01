@@ -1,6 +1,10 @@
 """The image content gate: the decision table, then the real scanners on tiny images."""
 from __future__ import annotations
 
+import sys
+
+import shutil
+
 import copy
 import json
 import subprocess
@@ -89,6 +93,8 @@ def test_final_base_follows_stage_names():
     assert sbom.final_base(text, "runtime") == "sha256:2"
     assert sbom.final_base(text) == "sha256:1"
     assert sbom.final_base("FROM postgres:18\n") is None
+    assert sbom.final_base("ARG BASE=a@sha256:3\nFROM ${BASE} AS runtime\n") == "sha256:3"
+    assert sbom.final_base("FROM ${UNSET}\n") is None
 
 
 def test_every_data_directory_of_the_tree_is_listed():
@@ -184,3 +190,70 @@ def test_a_generated_key_is_found_wherever_it_is(tmp_path, place):
     reports = clean()
     reports["secrets"] = [f for hits in found.values() for f in hits]
     assert bool(sbom.judge(copy.deepcopy(reports), POLICY)) == (place is not None)
+
+
+@pytest.mark.heavy
+def test_the_command_scans_a_real_image_with_the_pinned_scanners(tmp_path, capsys):
+    """A small tree and a small image: the scanners, the export and the reports are the real ones."""
+    image = "localhost/bstudio-app:sbom-test"
+    for path, text in (("release/VERSION", "sbom-test\n"), ("images/app.Dockerfile", "FROM busybox:1.36\n"),
+                       ("release/licenses/policy.yaml", "allowed_licenses: []\n"),
+                       ("release/licenses/reference-data.yaml", "data: []\n"), ("fixtures/a/x.txt", "x\n")):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    shutil.copy(sbom.REPO / "release" / "tools.json", tmp_path / "release" / "tools.json")
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "one"]):
+        subprocess.run([*git, *args], check=True)
+    subprocess.run(["docker", "build", "-q", "-t", image, str(tmp_path / "images"), "-f",
+                    str(tmp_path / "images" / "app.Dockerfile")], check=True, capture_output=True)
+    out = tmp_path / "out"
+    try:
+        code = sbom.main(["scan", "--out", str(out), "--image", image], root=tmp_path)
+    finally:
+        subprocess.run(["docker", "image", "rm", image], check=True, capture_output=True)
+    err = capsys.readouterr().err
+    assert code == 1 and "fixtures/a" in err
+    assert json.loads((out / "sbom.json").read_text())[image]["components"]
+    assert json.loads((out / "secrets.json").read_text()) == []
+    assert image in (out / "licenses.txt").read_text()
+
+
+def test_images_bases_and_the_wrong_architecture(tmp_path):
+    assert sbom.default_images(sbom.REPO) == [f"localhost/bstudio-{n}:0.1.0" for n in ("app", "engine", "ops")]
+    bases = sbom.image_bases(sbom.REPO, [*sbom.default_images(sbom.REPO), "other:1"])
+    assert len(bases) == 3 and all(b.startswith("sha256:") for b in bases.values())
+    assert sbom.host_arch() in ("arm64", "amd64")
+    with pytest.raises(sbom.ScanError, match="exited 7"):
+        sbom.run(["sh", "-c", "exit 7"])
+    wrong = "amd64" if sbom.host_arch() == "arm64" else "arm64"
+    with pytest.raises(sbom.ScanError, match=f"not {wrong}"):
+        sbom.scan_image(sbom.REPO, "busybox:1.36", wrong, tmp_path, tmp_path)
+
+
+def test_a_missing_image_is_reported(tmp_path, capsys):
+    assert sbom.main(["scan", "--out", str(tmp_path), "--image", "localhost/no-such:0"]) == 1
+    assert "release_sbom:" in capsys.readouterr().err
+
+
+def test_the_script_answers_help():
+    done = subprocess.run([sys.executable, str(sbom.REPO / "tools" / "release_sbom.py"), "--help"],
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "scan" in done.stdout
+
+
+def test_a_scanner_that_writes_no_report_is_an_error(tmp_path):
+    # `true` instead of a scan mode: the container succeeds and writes nothing.
+    with pytest.raises(sbom.ScanError, match="no report"):
+        sbom.gitleaks_findings("busybox:1.36", "true", tmp_path, tmp_path, "x")
+
+
+def test_links_are_not_copied_and_an_unpinned_base_is_not_listed(tmp_path):
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    (tmp_path / "images").mkdir()
+    (tmp_path / "images" / "app.Dockerfile").write_text("FROM busybox:1.36\n")
+    (tmp_path / "link").symlink_to(tmp_path / "images" / "app.Dockerfile")
+    sbom.working_tree(tmp_path, tmp_path / "copy")
+    assert [p.name for p in (tmp_path / "copy").rglob("*") if p.is_file()] == ["app.Dockerfile"]
+    assert sbom.image_bases(tmp_path, ["localhost/bstudio-app:1"]) == {}
+    assert sbom.component_licenses({"licenses": [{"license": {}}, {"expression": "MIT"}]}) == ["MIT"]

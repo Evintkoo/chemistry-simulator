@@ -154,10 +154,10 @@ def preflight(data_dir: Path, backups_dir: Path, migrations: Path, meminfo: Path
     return 0
 
 
-def build_check() -> int:
+def build_check(meminfo: Path) -> int:
     cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
     message = build_problem(platform.machine(), cpuinfo, shutil.disk_usage("/").free // MIB,
-                            mem_total_mib(Path("/proc/meminfo").read_text(encoding="utf-8")))
+                            mem_total_mib(meminfo.read_text(encoding="utf-8")))
     if message:
         print(message, file=sys.stderr)
         return 1
@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         import backup
         backup.stop_on_signals()
     if args.build_check:
-        return build_check()
+        return build_check(args.meminfo)
     if args.command == "init-secret":
         init_secret(args.secrets)
         return 0

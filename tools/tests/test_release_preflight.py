@@ -1,3 +1,6 @@
+from pathlib import Path
+import sys
+import subprocess
 import pytest
 
 import release_preflight
@@ -60,3 +63,37 @@ def test_part_a_does_not_ask_for_part_b_things():
     facts = GOOD | {"editions": [], "evidence10": False, "help": {}}
     assert failed(facts, "a") == []
     assert len(release_preflight.decide(facts, "a")) == 7
+
+
+def test_the_script_answers_help():
+    script = Path(__file__).resolve().parents[1] / "release_preflight.py"
+    done = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "usage:" in done.stdout
+
+
+def test_a_command_that_cannot_run_or_takes_too_long_is_a_failure():
+    assert release_preflight.output(["/nonexistent/tool"]) == (False, "")
+    assert release_preflight.output([sys.executable, "-c", "import time; time.sleep(5)"], timeout=1) == (False, "")
+    assert release_preflight.output([sys.executable, "-c", "print(1)"]) == (True, "1\n")
+
+
+def test_the_facts_of_a_small_real_tree(tmp_path):
+    for args in (["init", "-q"], ["config", "user.email", "t@example.invalid"], ["config", "user.name", "t"]):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True)
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "ci.py").write_text("raise SystemExit(0)\n")
+    (tmp_path / "tools" / "mat_gates.py").write_text("print('--bin --out')\n")
+    empty = release_preflight.collect("a", tmp_path)
+    assert (empty["clean"], empty["ci_green"], empty["integration"]) == (False, True, False)
+    assert (empty["editions"], empty["people"], empty["evidence10"], empty["help"]) == ([], "", False, {})
+    for path in ("tests/e2e/quantum/quantum.config.ts", "tests/e2e/quantum/ci.steps.json",
+                 "tests/integration/helpers/a.ts", "release/people.md", "release/evidence/10/a.json"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(PEOPLE)
+    for args in (["add", "-A"], ["commit", "-qm", "c"]):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True)
+    full = release_preflight.collect("b", tmp_path)
+    assert (full["clean"], full["integration"], full["evidence10"]) == (True, True, True)
+    assert full["editions"] == ["quantum"] and full["people"] == PEOPLE
+    assert "--bin --out" in full["help"]["tools/mat_gates.py"] and full["help"]["tools/qc_gates.py"] == ""
+    assert full["free_gb"] > 0 and full["load"] >= 0

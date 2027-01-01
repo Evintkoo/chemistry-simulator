@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { api, settle, submit } from "../../integration/helpers/api.ts";
+import { openRun, openView } from "../../integration/helpers/page.ts";
 import { raw, scfParameters, shown, DEFAULT_RAW, example, seedMolecule, submitScf, type QcRaw } from "./support/helpers.ts";
 import { pyscfEnergies } from "./support/pyscf.ts";
 import { H2, scfRun } from "./support/runs.ts";
@@ -13,8 +14,14 @@ const SLOW = 0.6;
 const DISTANCES = [1.5, SLOW, 2.0, 0.74, 0.9];
 const SORTED = [...DISTANCES].sort((a, b) => a - b);
 
+// The form with its choice of unit is a measurement of the run. An address with `view=scan` opens the Study sheet.
+async function openScan(page: Page, attemptId: string): Promise<void> {
+  await openRun(page, "quantum", attemptId);
+  await openView(page, "Bond scan");
+}
+
 async function startScan(page: Page, attemptId: string): Promise<string> {
-  await page.goto(`/quantum/runs/${attemptId}?view=scan`);
+  await openScan(page, attemptId);
   await page.getByLabel("Distances", { exact: true }).fill(DISTANCES.join(", "));
   await page.getByRole("button", { name: "Start bond scan" }).click();
   await expect(page).toHaveURL(/\/quantum\/studies\/[0-9a-f-]{36}$/);
@@ -47,7 +54,7 @@ test("T-Q-D06 scan H2 only", async ({ page }) => {
   const heh = await scfRun({ atoms: [{ z: 2, xyz_bohr: [0, 0, 0] }, { z: 1, xyz_bohr: [0, 0, 1.46] }], charge: 1 });
   for (const attemptId of [waterRun, heh.attemptId]) {
     await settle(attemptId, 600_000);
-    await page.goto(`/quantum/runs/${attemptId}?view=scan`);
+    await openScan(page, attemptId);
     await expect(page.getByRole("button", { name: "Start bond scan" })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("Bond scan supports H2 only")).toBeVisible();
   }
@@ -138,7 +145,7 @@ test("T-Q-D06 scan cancelled point", async ({ page }) => {
   expect(queued.map((p) => p.attempt.state)).toEqual(SORTED.map(() => "queued"));
   const target = queued.find((p) => p.index === 2)!;
   await page.goto(`/quantum/runs/${target.attempt.id}`);
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.poll(async () => (await api().getAttempt(target.attempt.id) as { value: { state: string } }).value.state).toBe("cancelled");
   expect((await api().getAttempt(blocker) as { value: { state: string } }).value.state).toBe("running");
   await api().cancelAttempt(blocker);

@@ -32,12 +32,12 @@ it("measures 90 degrees between orthogonal unit vectors", () => {
 });
 
 it("says when an atom is too far from the origin, however the coordinate was typed", () => {
-  const FAR = "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr.";
-  for (const [raw, unit] of [["1000001", "bohr"], ["529178", "angstrom"]] as const) {
+  const FAR = "An atom is too far from the origin: coordinates may be at most 1,000 bohr.";
+  for (const [raw, unit] of [["1000.5", "bohr"], ["529.178", "angstrom"]] as const) {
     const moved = editAtom(h2, 1, "x", raw, unit);
     expect(moved.ok && formIssues(moved.value).map((i) => i.message)).toEqual([FAR]);
   }
-  const near = editAtom(h2, 1, "x", "529177", "angstrom");
+  const near = editAtom(h2, 1, "x", "529.177", "angstrom");
   expect(near.ok && formIssues(near.value)).toEqual([]);
 });
 

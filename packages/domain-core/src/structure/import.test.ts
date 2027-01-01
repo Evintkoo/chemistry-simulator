@@ -152,11 +152,11 @@ it("warns that plain XYZ ignores a Lattice", () => {
 });
 
 it("applies the coordinate limit to angstrom input after the conversion to bohr", () => {
-  // 1,000,000 bohr is 529177.2109... angstrom.
-  expect(parseStructure(file(["He 529177 0 0"]), MOL).ok).toBe(true);
-  const got = parseStructure(file(["He 529178 0 0"]), MOL);
+  // 1,000 bohr is 529.177210903 angstrom.
+  expect(parseStructure(file(["He 529.177 0 0"]), MOL).ok).toBe(true);
+  const got = parseStructure(file(["He 529.178 0 0"]), MOL);
   expect(got).toMatchObject({ ok: false, error: {
     code: "scientific_validation",
-    message: "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr.",
+    message: "An atom is too far from the origin: coordinates may be at most 1,000 bohr.",
   } });
 });

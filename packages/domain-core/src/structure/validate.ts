@@ -9,8 +9,8 @@ const MAX_WRAP = 1e6;
 export const MIN_MATERIALS_DISTANCE = 1e-8; // sigma
 export const MIN_NUCLEAR_DISTANCE = 0.1; // bohr
 /** Per coordinate. Farther out, the quantum engine loses the accuracy of the energy; it refuses the same. */
-export const MAX_COORDINATE = 1e6; // bohr
-export const FAR_ATOM_MESSAGE = "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr.";
+export const MAX_COORDINATE = 1000; // bohr
+export const FAR_ATOM_MESSAGE = "An atom is too far from the origin: coordinates may be at most 1,000 bohr.";
 
 /** The index of the first atom with a coordinate beyond the limit, or -1. */
 export const farAtom = (positions: readonly (readonly number[])[]): number =>

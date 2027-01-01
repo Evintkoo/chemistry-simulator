@@ -468,3 +468,65 @@ test "atoms_once_answered_with_nonsense_are_refused" {
         }
     }
 }
+
+priv fn line(z1: u64, z2: u64, d: f64) -> Vec<qc.domain.Atom> { [atom(1, z1, 0.0, 0.0, 0.0), atom(2, z2, d, 0.0, 0.0)] }
+
+/// `atoms` moved so that, on each axis `toward` names with 1 or -1, the farthest of them that way is
+/// `gap` inside the coordinate limit.
+priv fn near_limit(atoms: [qc.domain.Atom], toward: core.vec3.Vec3, gap: f64) -> Vec<qc.domain.Atom> {
+    let reach = qc.domain.MAX_COORDINATE - gap
+    let far = core.vec3.Vec3 { x: -1.0e9, y: -1.0e9, z: -1.0e9 }
+    for a in atoms {
+        far.x = std.num.max(far.x, toward.x * a.pos.x)
+        far.y = std.num.max(far.y, toward.y * a.pos.y)
+        far.z = std.num.max(far.z, toward.z * a.pos.z)
+    }
+    let shift = core.vec3.Vec3 { x: toward.x * (reach - far.x), y: toward.y * (reach - far.y), z: toward.z * (reach - far.z) }
+    let out: Vec<qc.domain.Atom> = []
+    for a in atoms { out.push(qc.domain.Atom { id: a.id, z: a.z, pos: a.pos.add(shift) }) }
+    out
+}
+
+priv fn settled(move atoms: Vec<qc.domain.Atom>, basis: str) -> f64
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { core.errors.SimError, qc.job.Cancelled }
+{
+    let ctx = context()
+    let r = qc.scf.run(qc.domain.Molecule { atoms, charge: 0, multiplicity: 1 }, qc.basis.pinned(basis)?, options(), 2048, mut ctx)?
+    assert r.converged
+    r.e_total
+}
+
+/// Two neon atoms near x = 999, decimals that round badly: the shapes that broke a limit of 1e6 bohr.
+test "a_short_bond_of_heavy_atoms_keeps_its_energy_at_the_limit" {
+    provide { std.sys.Host } {
+        for (left, right) in [(999.0f64, 999.125f64), (998.7, 999.2), (998.7, 998.8000001), (-999.9, -999.8)] {
+            let at_origin = settled(line(10, 10, right - left), "sto-3g")?
+            let far = settled([atom(1, 10, left, 0.0, 0.0), atom(2, 10, right, 0.0, 0.0)], "sto-3g")?
+            assert (far - at_origin).abs() <= 1.0e-8
+        }
+    }
+}
+
+@tag("slow")
+@timeout(ms: 600000)
+test "heavy_atoms_in_631g_keep_their_energy_anywhere_inside_the_limit" {
+    provide { std.sys.Host } {
+        let ammonia: Vec<qc.domain.Atom> = [atom(1, 7, 0.0, 0.0, 0.2), atom(2, 1, 0.0, 1.77, -0.52), atom(3, 1, 1.53, -0.89, -0.52), atom(4, 1, -1.53, -0.89, -0.52)]
+        for atoms in [line(10, 10, 0.1), line(10, 10, 0.5), line(10, 10, 1.0), line(9, 1, 1.73), line(3, 1, 3.015), ammonia.clone()] {
+            let want = settled(atoms.clone(), "6-31g")?
+            for (x, y, z, gap) in [(1.0f64, 0.0f64, 0.0f64, 0.0f64), (-1.0, 0.0, 0.0, 0.3), (0.0, 1.0, 0.0, 0.875), (0.0, 0.0, -1.0, 1.3), (1.0, 1.0, 1.0, 0.3), (-1.0, 1.0, -1.0, 0.1234567)] {
+                let far = near_limit(atoms, core.vec3.Vec3 { x, y, z }, gap)
+                assert (settled(move far, "6-31g")? - want).abs() <= 1.0e-8
+            }
+        }
+        // One molecule near -1000 and another like it near +1000: neutral, so they do not feel each other.
+        for atoms in [line(10, 10, 1.0), line(9, 1, 1.73), line(3, 1, 3.015), ammonia.clone()] {
+            let want = settled(atoms.clone(), "6-31g")?
+            let both = near_limit(atoms, core.vec3.Vec3 { x: -1.0, y: 0.0, z: 0.0 }, 0.3)
+            for a in near_limit(atoms, core.vec3.Vec3 { x: 1.0, y: 0.0, z: 0.0 }, 0.21) {
+                both.push(qc.domain.Atom { id: a.id + 100, z: a.z, pos: a.pos })
+            }
+            assert (settled(move both, "6-31g")? - 2.0 * want).abs() <= 1.0e-8
+        }
+    }
+}

@@ -78,14 +78,14 @@ it("takes 1 to 64 nuclei with positive atomic numbers at finite places", () => {
   expect(of(far)).toEqual([["/atoms", "non_finite"]]);
 });
 
-const FAR = "An atom is too far from the origin: coordinates may be at most 1,000,000 bohr.";
+const FAR = "An atom is too far from the origin: coordinates may be at most 1,000 bohr.";
 
-it("refuses a coordinate beyond 1,000,000 bohr on either side and on any axis", () => {
+it("refuses a coordinate beyond 1,000 bohr on either side and on any axis", () => {
   const at = (xyz: [number, number, number]): QuantumStructure => ({
     schema: "structure.quantum/1", charge: 0, multiplicity: 1, atoms: [{ id: 1, z: 2, xyz_bohr: xyz }],
   } as QuantumStructure);
-  for (const xyz of [[1e6, 0, 0], [0, -1e6, 0], [0, 0, 1e6]] as const) expect(validateStructure(at([...xyz]))).toEqual([]);
-  for (const xyz of [[1000000.5, 0, 0], [0, -1000000.5, 0], [0, 0, 1e60]] as const) {
+  for (const xyz of [[1000, 0, 0], [0, -1000, 0], [0, 0, 1000]] as const) expect(validateStructure(at([...xyz]))).toEqual([]);
+  for (const xyz of [[1000.5, 0, 0], [0, -1000.5, 0], [0, 0, 1e60]] as const) {
     expect(validateStructure(at([...xyz]))).toEqual([{ path: "/atoms/0", code: "coordinate_range", message: FAR }]);
   }
 });

@@ -38,7 +38,7 @@ exclusions:
     reason: >
       The diagonalizations and the finiteness gate of a run: no admitted input makes a value that is
       not finite. qc.domain.validate admits Z <= 10, nuclei at least 0.1 bohr apart and coordinates
-      of at most 1e6 bohr; qc.basis.verify only the pinned exponents (at most 1e4); the preflight at
+      of at most 1000 bohr; qc.basis.verify only the pinned exponents (at most 1e4); the preflight at
       most 64 functions; qc.orth.canonical keeps no overlap eigenvalue below 1e-30, so no entry of X
       passes 1e15. Hence, with wide margins: |H| <= 1e5, |(ij|kl)| <= 1e3, |C| <= 64 x 1e15,
       |P| <= 1e36, |J|, |K|, |F| <= 1e43 (a DIIS trial, with coefficients held to 1e4 by the

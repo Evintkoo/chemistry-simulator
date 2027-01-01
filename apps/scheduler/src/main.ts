@@ -22,8 +22,7 @@ const LIVE_CLEAN_MS = 10_000;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 async function logFailure(log: Log, e: unknown, attemptId?: string): Promise<void> {
-  const message = e instanceof Error ? e.message : String(e);
-  log({ event: "internal_error", fingerprint: await fingerprint(message), attempt_id: attemptId });
+  log({ event: "internal_error", fingerprint: await fingerprint(String(e)), attempt_id: attemptId });
 }
 
 /** Supervises and commits one attempt. False when its slot must not be used again. */
@@ -68,7 +67,7 @@ export async function main(env: Record<string, string>, checkpoint: Checkpoint):
   const lock = await acquireLock(sql);
   if (lock === null) Deno.exit(3);
   const lost = async (e: unknown): Promise<never> => {
-    log({ event: "scheduler_lock_lost", code: String((e as { code?: string }).code ?? "unknown") });
+    log({ event: "scheduler_lock_lost", code: Object.assign({ code: "unknown" }, e).code });
     await sleep(0);
     Deno.exit(1);
   };

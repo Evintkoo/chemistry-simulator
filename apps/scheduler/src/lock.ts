@@ -21,7 +21,7 @@ export function watchLock(lock: LockConn, log: Log, onLost: () => void, everyMs 
       await lock`select 1`;
     } catch (e) {
       if (stopped) return;
-      log({ event: "scheduler_lock_lost", code: String((e as { code?: string }).code ?? "unknown") });
+      log({ event: "scheduler_lock_lost", code: Object.assign({ code: "unknown" }, e).code });
       onLost();
       return;
     }

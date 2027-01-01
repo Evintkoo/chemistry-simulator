@@ -151,7 +151,11 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT) -> int:
         return subprocess.run([sys.executable, str(root / "tools" / "build.py"),
                                "--target", linux_target(platform.machine()), "blood-probe"],
                               cwd=root).returncode
-    return run_tests(root, project, stack, args.coverage, args.files)
+    try:
+        return run_tests(root, project, stack, args.coverage, args.files)
+    finally:
+        # The build cache stays, so the next run rebuilds in seconds. Refused while another run uses it: fine.
+        subprocess.run(["docker", "image", "rm", image_name(project)], capture_output=True)
 
 
 if __name__ == "__main__":

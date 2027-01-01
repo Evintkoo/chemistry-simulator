@@ -102,6 +102,9 @@ Deno.test("runs a child", async () => {
         put(tmp_path, "apps/api/src/planted_test.ts",
             'Deno.test("planted", () => { throw new Error("planted"); });\n')
         assert subprocess.run(runner).returncode != 0
+        # A run leaves no image behind: every stack of another name would add one to the disk.
+        image = subprocess.run(["docker", "image", "inspect", f"{name}-backend-test"], capture_output=True)
+        assert image.returncode != 0
     finally:
         subprocess.run([sys.executable, str(tmp_path / "tools/devstack.py"), "--plan", "04", *stack,
                         "reset"])

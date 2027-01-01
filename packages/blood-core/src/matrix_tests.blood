@@ -114,3 +114,10 @@ test "a_size_beyond_u64_is_over_budget" {
     }
     assert filled == "\"budget_exceeded\""
 }
+
+test "zeros_has_the_shape_and_only_zeros" {
+    let m = Matrix.zeros(2, 3)
+    assert m.rows() == 2 && m.cols() == 3
+    assert m.data.len() == 6
+    for v in m.data { assert v == 0.0 }
+}

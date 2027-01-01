@@ -57,21 +57,31 @@ def binary_path(target: str, name: str) -> str:
     return f"dist/bin/{target}/{name}"
 
 
+def image_command(target: str) -> list[str]:
+    """Builds the image that compiles and runs the Blood binaries of a Linux `target`."""
+    return ["docker", "build", "--platform", target.replace("-", "/"),
+            "-t", f"bstudio-blood-{target}", "-f", DOCKERFILE, "infrastructure"]
+
+
 def plan_build(host: str, target: str, git: str, names: Sequence[str] = tuple(APPS),
-               *, root: Path = ROOT, blood: str = "blood") -> list[list[str]]:
-    """The commands that build `names` for `target` on `host`, to be run in `root`."""
-    if target == host and target in TARGETS:
+               *, root: Path = ROOT, blood: str = "blood", container: bool = False,
+               user: str | None = None) -> list[list[str]]:
+    """The commands that build `names` for `target` on `host`, to be run in `root`.
+
+    `container` builds in the image even for the host's own target. `user` ("uid:gid") is whom a
+    Linux host's container writes as, so that it leaves no root-owned files in the tree.
+    """
+    if target == host and target in TARGETS and not container:
         return [[blood, "build", APPS[n][1], "-o", binary_path(target, n), "--release"]
                 for n in names]
     if target not in ("linux-arm64", "linux-amd64"):
         print(f"build: cannot build {target} on {host}", file=sys.stderr)
         raise SystemExit(EXIT_USAGE)
-    docker_platform = target.replace("-", "/")
     image = f"bstudio-blood-{target}"
+    owner = ["--user", user, "-e", "HOME=/tmp"] if user else []
     return [
-        ["docker", "build", "--platform", docker_platform, "-t", image,
-         "-f", DOCKERFILE, "infrastructure"],
-        ["docker", "run", "--rm", "--platform", docker_platform,
+        image_command(target),
+        ["docker", "run", "--rm", "--platform", target.replace("-", "/"), *owner,
          "-v", f"{root}:/repo", "-w", "/repo", image,
          "python3", "tools/build.py", *names, "--target", target, "--git", git],
     ]
@@ -107,6 +117,8 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, machine: str | Non
     parser.add_argument("--target", choices=TARGETS)
     parser.add_argument("--info-only", action="store_true",
                         help="write the build_info.blood files and stop")
+    parser.add_argument("--container", action="store_true",
+                        help="build a Linux target in its image even on a host of that target")
     parser.add_argument("--git", help="use this value instead of asking git")
     args = parser.parse_args(argv)
     unknown = [n for n in args.names if n not in APPS]
@@ -122,8 +134,10 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, machine: str | Non
     git = args.git if args.git is not None else git_value(root)
 
     if not args.info_only:
-        commands = plan_build(host, target, git, names, root=root, blood=find_blood())
-        native = target == host
+        native = target == host and not args.container
+        user = f"{os.getuid()}:{os.getgid()}" if host.startswith("linux") else None
+        commands = plan_build(host, target, git, names, root=root, blood=find_blood(),
+                              container=args.container, user=user)
         # An arm64 build is the only one that does not run an x86-64 compiler on this processor.
         if target != "linux-arm64" and machine in ("x86_64", "AMD64") and cpuinfo.is_file():
             missing = missing_cpu_flags(cpuinfo.read_text(encoding="utf-8", errors="replace"))

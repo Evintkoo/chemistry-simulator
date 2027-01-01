@@ -126,6 +126,15 @@ def test_plan_build():
                    "blood-probe", "--target", "linux-amd64", "--git", "abc-dirty"]
 
 
+def test_plan_build_in_a_container_on_the_host_of_the_target():
+    _, run = build.plan_build("linux-amd64", "linux-amd64", "abc", ["bmat"], root=Path("/src"),
+                              container=True, user="1001:118")
+    assert run == ["docker", "run", "--rm", "--platform", "linux/amd64", "--user", "1001:118",
+                   "-e", "HOME=/tmp", "-v", "/src:/repo", "-w", "/repo",
+                   "bstudio-blood-linux-amd64", "python3", "tools/build.py", "bmat",
+                   "--target", "linux-amd64", "--git", "abc"]
+
+
 def test_plan_build_refuses_foreign_macos(capsys):
     with pytest.raises(SystemExit) as stop:
         build.plan_build("linux-arm64", "macos-arm64", "abc")
@@ -168,26 +177,27 @@ def run_build(root: Path, *args: str) -> subprocess.CompletedProcess:
                           capture_output=True, encoding="utf-8", timeout=1200)
 
 
-def foreign_linux_target() -> str:
-    """A Linux target that is never the host here, so the container path is taken."""
-    arch = "arm64" if platform.machine() in ("arm64", "aarch64") else "amd64"
-    if platform.system() == "Linux":
-        return "linux-amd64" if arch == "arm64" else "linux-arm64"
-    return f"linux-{arch}"
+def linux_target() -> str:
+    """The Linux target of this processor, built in its image: no host needs an emulator."""
+    return "linux-" + build.host_target().split("-")[1]
+
+
+def build_in_image(root: Path) -> subprocess.CompletedProcess:
+    return run_build(root, "blood-probe", "--target", linux_target(), "--container")
 
 
 @pytest.mark.heavy
 def test_linux_target_builds_elf():
-    target = foreign_linux_target()
-    run_build(REPO, "blood-probe", "--target", target)
-    assert (REPO / "dist/bin" / target / "blood-probe").read_bytes()[:4] == b"\x7fELF"
+    build_in_image(REPO)
+    binary = REPO / "dist/bin" / linux_target() / "blood-probe"
+    assert binary.read_bytes()[:4] == b"\x7fELF"
 
 
 @pytest.mark.heavy
 def test_printed_sha_equals_hashlib():
-    target = foreign_linux_target()
-    done = run_build(REPO, "blood-probe", "--target", target)
-    digest = hashlib.sha256((REPO / "dist/bin" / target / "blood-probe").read_bytes()).hexdigest()
+    done = build_in_image(REPO)
+    binary = REPO / "dist/bin" / linux_target() / "blood-probe"
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
     assert f"blood-probe sha256:{digest}" in done.stdout.splitlines()
 
 
@@ -196,11 +206,10 @@ def test_worktree_linux_build_gets_host_git(tmp_path):
     tree = tmp_path / "tree"
     git(REPO, "worktree", "add", "--detach", str(tree), "HEAD")
     try:
-        target = foreign_linux_target()
-        run_build(tree, "blood-probe", "--target", target)
+        build_in_image(tree)
         assert git_line(tree) == git(tree, "rev-parse", "HEAD")
         assert git(tree, "rev-parse", "HEAD").encode() in (
-            tree / "dist/bin" / target / "blood-probe").read_bytes()
+            tree / "dist/bin" / linux_target() / "blood-probe").read_bytes()
     finally:
         shutil.rmtree(tree, ignore_errors=True)
         git(REPO, "worktree", "prune")

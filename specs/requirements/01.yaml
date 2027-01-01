@@ -1,7 +1,7 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P01.FR-1.1
-  status: proven
+  status: has_test
   tests:
   - test_line_format
   - test_docker_timeout_is_fail
@@ -15,8 +15,22 @@ requirements:
   - test_read_swap_text
   - test_unreadable_swap_is_fail
   - test_blood_version_or_digest_mismatch_fails
+  - test_blood_line_reads_the_installed_toolchain
+  - test_blood_absent_or_pins_absent_is_fail
+  - test_tools_versions_must_match
+  - test_tools_absent_is_fail
+  - test_commit_needs_a_main_branch
+  - test_need_filters_lines
+  - test_unknown_need_is_refused
+  - test_output_has_one_line_per_check
+  - test_any_fail_exits_1
+  - test_all_pass_exits_0
+  - test_versions_complete_and_pinned
+  - test_python_pins_match_pyproject
+  - test_codata_listing_matches_its_pin
+  - test_swap_that_cannot_be_read_is_an_error
 - id: P01.FR-1.2
-  status: proven
+  status: has_test
   tests:
   - test_docker_timeout_is_fail
   - test_disk_boundary
@@ -30,7 +44,7 @@ requirements:
   - test_all_pass_exits_0
   - test_versions_complete_and_pinned
 - id: P01.FR-1.3
-  status: proven
+  status: has_test
   tests:
   - test_ulp_distance
   - test_math_within_ulp
@@ -39,11 +53,11 @@ requirements:
   - test_args_round_trip
   - test_judge_rejects
 - id: P01.FR-1.4
-  status: proven
+  status: has_test
   tests:
   - values
 - id: P01.FR-1.5
-  status: proven
+  status: has_test
   tests:
   - canonicalize sorts keys
   - rejects NaN and Infinity
@@ -57,17 +71,20 @@ requirements:
   - fingerprint("abc") == "ba7816bf8f01"
   - rejects_non_json_values
   - decodes_each_dtype
+  - decodes_from_unaligned_subarray
+  - shape_payload_mismatch_is_integrity
+  - logLine_keeps_base_level_event_and_allowed_fields
 - id: P01.FR-1.6
-  status: proven
+  status: has_test
   tests:
   - config_digest_mismatch
   - digest_mismatch_fails
 - id: P01.FR-1.7
-  status: proven
+  status: has_test
   tests:
   - flipped_store_byte
 - id: P01.FR-1.8
-  status: proven
+  status: has_test
   tests:
   - off_axis_pair
   - writes_artifacts_and_terminal
@@ -81,12 +98,24 @@ requirements:
   - unknown_key_refused
   - hold_ms_600001_refused
   - valid_input_accepted
+  - tampered_input_is_input_integrity
+  - previous_without_checkpoint_refused
+  - extra_artifact_has_requested_bytes
+  - extra_over_budget_refused
+  - capabilities_reply
+  - test_summary_energy_matches_formula
+  - test_trap_exits_101
+  - test_exit_without_terminal
+  - test_oversized_line_length
+  - test_hang_ignores_cancel
+  - test_cancel_stops_within_5s
+  - test_closed_stdout_is_not_success
 - id: P01.FR-1.9
-  status: proven
+  status: has_test
   tests:
   - hang_is_interrupted
 - id: P01.FR-1.10
-  status: proven
+  status: has_test
   tests:
   - no command exits 2
   - each word of the command line is checked and --live is accepted
@@ -100,8 +129,31 @@ requirements:
   - analyze_rejects_other_config
   - version_prints_three_fields
   - benchmark_prints_one_line_per_mode
+  - worker_command_answers_capabilities
+  - verify_json_lines
+  - verify_rows_unique
+  - verify_fails
+  - arguments_that_are_not_options_are_usage_errors
+  - build_writes_every_lattice_and_refuses_what_it_cannot_build
+  - resume_and_inspect_refuse_what_is_not_there
+  - analyze_refuses_an_unknown_observable_and_a_run_without_frames
+  - verify_refuses_a_worker_digest_that_is_not_one
+  - verify_judges_damaged_references_as_failed_or_not_run
+  - resume_takes_a_bare_checkpoint_name
+  - bad_args_exit_2
+  - validate_accepts
+  - estimate_h2_values
+  - energy_exit_codes
+  - basis_rejects_unknown
+  - unwritable_out_is_io_error
+  - debug_log_has_phase
+  - log_events_redacted
+  - benchmark_prints_repeats
+  - too_many_electrons_refused
+  - failed_run_logs_run_end
+  - estimate_says_when_the_budget_is_too_small
 - id: P01.FR-1.11
-  status: proven
+  status: has_test
   tests:
   - test_two_processes_never_overlap
   - test_nested_call_does_not_deadlock
@@ -115,12 +167,19 @@ requirements:
   - test_timeout_message_names_the_reason
   - test_default_wait_timeout_is_14400
   - test_child_env_has_marker
+  - test_may_start_table
+  - test_dirty_tree_marked
+  - test_git_argument_used_verbatim
+  - test_plan_build
+  - test_cpu_supported_table
+  - test_linux_target_builds_elf
+  - test_worktree_linux_build_gets_host_git
 - id: P01.NFR-1.1
-  status: proven
+  status: has_test
   tests:
   - cancel_during_hold
 - id: P01.NFR-1.2
-  status: proven
+  status: has_test
   tests:
   - test_ulp_distance
   - test_math_within_ulp
@@ -129,7 +188,7 @@ requirements:
   - test_args_round_trip
   - test_judge_rejects
 - id: P01.H1
-  status: proven
+  status: has_test
   tests:
   - test_ulp_distance
   - test_math_within_ulp
@@ -143,8 +202,42 @@ requirements:
   - close_rejects_nan
   - close_scaled_length
   - close_table
+  - bad_magic_is_invalid_shape
+  - io_maps_to_io_error
+  - message_is_at_field
+  - checked_mul_rejects_overflow
+  - add_overflow
+  - new_over_max_len_is_budget
+  - new_at_max_len_ok
+  - shape_mismatch_rejected
+  - row_major_layout
+  - set_then_get
+  - transpose_2x3_values
+  - is_finite_table
+  - neumaier_recovers_lost_term
+  - tenths
+  - stream_seed_formula
+  - state_round_trip
+  - open_unit_bounds
+  - splitmix_known_answer
+  - open_1_2_state_equals_stream_seed_1_2
+  - open_unit_mean_near_half
+  - below_7_covers_0_to_6_only
+  - normal_moments
+  - iid_tau_half
+  - ar1_tau
+  - short_series_has_no_error
+  - iid_stderr
+  - bootstrap_reproducible
+  - bootstrap_refuses_five
+  - t_interval_five_blocks
+  - empty_series
+  - bootstrap_width
+  - none_at_29_some_at_30
+  - test_output_has_one_line_per_check
+  - test_linux_target_builds_elf
 - id: P01.H2
-  status: proven
+  status: has_test
   tests:
   - values
   - valid fixtures pass
@@ -158,8 +251,13 @@ requirements:
   - every request schema rejects an extra property
   - valid and invalid request fixtures
   - every api fixture matches its openapi component
+  - a fixture with one extra key is rejected
+  - drift is detected
+  - test_output_has_one_line_per_check
+  - test_args_round_trip
+  - test_linux_target_builds_elf
 - id: P01.H3
-  status: proven
+  status: has_test
   tests:
   - BadMagic
   - BadReserved
@@ -173,8 +271,40 @@ requirements:
   - write_atomic_into_a_file_fails
   - line_exactly_262144_accepted
   - stdin_1048576_read
+  - stdin_1048577_refused
+  - terminal_without_digest_has_null_ref
+  - terminal_with_digest_names_manifest
+  - warning_shape
+  - capabilities_reply_exact
+  - cancel_requested_table
+  - canonicalize sorts keys
+  - rejects NaN and Infinity
+  - rejects lone surrogate
+  - matches RFC 8785 test vectors
+  - T-M-S24 T-Q-S24 canonicalize does not mutate its input
+  - canonical matches python rfc8785
+  - sha256Hex equals node:crypto
+  - decodeBsar rejects bad magic, version, truncated and unaligned payload
+  - httpStatus in program C5 order
+  - fingerprint("abc") == "ba7816bf8f01"
+  - rejects_non_json_values
+  - decodes_each_dtype
+  - decodes_from_unaligned_subarray
+  - shape_payload_mismatch_is_integrity
+  - logLine_keeps_base_level_event_and_allowed_fields
+  - stored_forces_decode_to_analytic_values
+  - stored_names_are_exact
+  - event_lines_and_manifest_are_schema_valid
+  - capabilities_reply_is_valid
+  - hang_is_interrupted
+  - tampered_output_is_integrity_and_nothing_stored
+  - flipped_store_byte
+  - blood_digest_of_canonical_config_matches
+  - test_output_has_one_line_per_check
+  - test_args_round_trip
+  - test_linux_target_builds_elf
 - id: P01.H4
-  status: proven
+  status: has_test
   tests:
   - test_analytic_by_hand
   - test_judge_rejects_a_flipped_sign
@@ -188,8 +318,14 @@ requirements:
   - test_cancel_stops_within_5s
   - test_closed_stdout_is_not_success
   - test_flipped_force_sign_fails
+  - test_a_hanging_worker_says_no_more_until_it_is_killed
+  - test_every_line_the_worker_cannot_print_fails_it
+  - test_artifacts_that_do_not_fit_on_the_disk_fail_the_attempt
+  - test_every_line_a_probe_cannot_print_fails_it
+  - test_a_probe_that_cannot_read_stdin_fails
+  - test_every_line_of_every_ending_that_cannot_be_printed_fails_the_worker
 - id: P01.H5
-  status: proven
+  status: has_test
   tests:
   - BadMagic
   - BadReserved
@@ -203,8 +339,38 @@ requirements:
   - write_atomic_into_a_file_fails
   - line_exactly_262144_accepted
   - stdin_1048576_read
+  - stdin_1048577_refused
+  - terminal_without_digest_has_null_ref
+  - terminal_with_digest_names_manifest
+  - warning_shape
+  - capabilities_reply_exact
+  - cancel_requested_table
+  - put_array_records_header
+  - rejects_traversal
+  - summary_shape
+  - validity_rule
+  - manifest_round_trip
+  - tampered_artifact_rejected
+  - tampered_manifest_rejected
+  - non_finite_summary_refused
+  - empty_column_lists_omit_keys
+  - put_file_has_empty_dtype_shape_units
+  - dot_names_rejected
+  - short_artifact_is_input_integrity
+  - missing_artifact_is_io
+  - stored_forces_decode_to_analytic_values
+  - stored_names_are_exact
+  - event_lines_and_manifest_are_schema_valid
+  - capabilities_reply_is_valid
+  - hang_is_interrupted
+  - tampered_output_is_integrity_and_nothing_stored
+  - flipped_store_byte
+  - blood_digest_of_canonical_config_matches
+  - test_output_has_one_line_per_check
+  - test_args_round_trip
+  - test_linux_target_builds_elf
 - id: P01.H6
-  status: proven
+  status: has_test
   tests:
   - si_round_trip
   - lj_formulas_all_quantities
@@ -218,8 +384,9 @@ requirements:
   - test_each_rule_fires
   - test_output_has_one_line_per_check
   - test_args_round_trip
+  - test_linux_target_builds_elf
 - id: P01.H7
-  status: proven
+  status: has_test
   tests:
   - test_two_processes_never_overlap
   - test_nested_call_does_not_deadlock
@@ -233,8 +400,17 @@ requirements:
   - test_timeout_message_names_the_reason
   - test_default_wait_timeout_is_14400
   - test_child_env_has_marker
+  - test_may_start_table
+  - test_dirty_tree_marked
+  - test_git_argument_used_verbatim
+  - test_plan_build
+  - test_cpu_supported_table
+  - test_linux_target_builds_elf
+  - test_worktree_linux_build_gets_host_git
+  - test_output_has_one_line_per_check
+  - test_args_round_trip
 - id: P01.H8
-  status: proven
+  status: has_test
   tests:
   - test_regeneration_is_identical
   - test_entry_sha_matches_source_file
@@ -249,7 +425,7 @@ requirements:
   - test_args_round_trip
   - test_linux_target_builds_elf
 - id: P01.F2
-  status: proven
+  status: has_test
   tests:
   - test_analytic_by_hand
   - test_judge_rejects_a_flipped_sign
@@ -263,8 +439,14 @@ requirements:
   - test_cancel_stops_within_5s
   - test_closed_stdout_is_not_success
   - test_flipped_force_sign_fails
+  - test_a_hanging_worker_says_no_more_until_it_is_killed
+  - test_every_line_the_worker_cannot_print_fails_it
+  - test_artifacts_that_do_not_fit_on_the_disk_fail_the_attempt
+  - test_every_line_a_probe_cannot_print_fails_it
+  - test_a_probe_that_cannot_read_stdin_fails
+  - test_every_line_of_every_ending_that_cannot_be_printed_fails_the_worker
 - id: P01.F3
-  status: proven
+  status: has_test
   tests:
   - stored_forces_decode_to_analytic_values
   - stored_names_are_exact
@@ -275,7 +457,7 @@ requirements:
   - flipped_store_byte
   - blood_digest_of_canonical_config_matches
 - id: P01.F4
-  status: proven
+  status: has_test
   tests:
   - off_axis_pair
   - writes_artifacts_and_terminal
@@ -289,8 +471,28 @@ requirements:
   - unknown_key_refused
   - hold_ms_600001_refused
   - valid_input_accepted
+  - tampered_input_is_input_integrity
+  - previous_without_checkpoint_refused
+  - extra_artifact_has_requested_bytes
+  - extra_over_budget_refused
+  - capabilities_reply
+  - test_summary_energy_matches_formula
+  - test_trap_exits_101
+  - test_exit_without_terminal
+  - test_oversized_line_length
+  - test_hang_ignores_cancel
+  - test_cancel_stops_within_5s
+  - test_closed_stdout_is_not_success
+  - stored_forces_decode_to_analytic_values
+  - stored_names_are_exact
+  - event_lines_and_manifest_are_schema_valid
+  - capabilities_reply_is_valid
+  - hang_is_interrupted
+  - tampered_output_is_integrity_and_nothing_stored
+  - flipped_store_byte
+  - blood_digest_of_canonical_config_matches
 - id: P01.F5
-  status: proven
+  status: has_test
   tests:
   - off_axis_pair
   - writes_artifacts_and_terminal
@@ -304,8 +506,20 @@ requirements:
   - unknown_key_refused
   - hold_ms_600001_refused
   - valid_input_accepted
+  - tampered_input_is_input_integrity
+  - previous_without_checkpoint_refused
+  - extra_artifact_has_requested_bytes
+  - extra_over_budget_refused
+  - capabilities_reply
+  - test_summary_energy_matches_formula
+  - test_trap_exits_101
+  - test_exit_without_terminal
+  - test_oversized_line_length
+  - test_hang_ignores_cancel
+  - test_cancel_stops_within_5s
+  - test_closed_stdout_is_not_success
 - id: P01.F7
-  status: proven
+  status: has_test
   tests:
   - test_missing_test_name_fails
   - test_every_kind_of_test_source_counts
@@ -319,18 +533,24 @@ requirements:
   - test_duplicate_id_fails
   - test_both_statuses_fail_release
   - test_prefix_name_is_not_found
+  - test_name_in_non_test_file_fails
+  - test_documents_and_entries_without_their_form_are_reported
+  - test_the_script_passes_on_an_empty_tree
+  - test_waived_superseded_and_missing_need_their_reason
+  - test_proven_by_evidence_needs_the_file
+  - test_release_refuses_an_unproven_row_and_an_unlisted_plan_row
 - id: P01.F8
-  status: proven
+  status: has_test
   tests:
   - test_missing_test_reported
   - test_test_without_source_allowed
   - test_each_rule_fires
 - id: P01.F9
-  status: proven
+  status: has_test
   tests:
   - test_old_cpu_stops_build_with_message
 - id: P01.F10
-  status: proven
+  status: has_test
   tests:
   - test_ulp_distance
   - test_math_within_ulp
@@ -339,7 +559,7 @@ requirements:
   - test_args_round_trip
   - test_judge_rejects
 - id: P01.F11
-  status: proven
+  status: has_test
   tests:
   - test_ulp_distance
   - test_math_within_ulp

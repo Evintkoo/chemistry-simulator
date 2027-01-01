@@ -1,7 +1,7 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P04.FR-401
-  status: proven
+  status: has_test
   tests:
   - only the local host names with the configured port pass
   - a mutation needs the same origin
@@ -15,7 +15,7 @@ requirements:
   - two attempts give two entries with exactly the listed fields
   - an id that is no id names nothing, and a run that never started has empty engine fields
 - id: P04.FR-402
-  status: proven
+  status: has_test
   tests:
   - every constraint and trigger refuses its violation
   - migrations apply once, refuse changes and run safely together
@@ -29,20 +29,33 @@ requirements:
   - log writes the event's fields only and drops debug at info
   - without a writer a line goes to the console with a trace id of its own
   - test_no_files_selects_every_backend_test
+  - test_database_url_points_at_the_stack
+  - test_lcov_paths_are_repository_relative
+  - test_container_is_read_only_on_the_stack_network
+  - test_the_seed_of_a_crash_run_reaches_the_container
+  - test_target_follows_the_machine
+  - test_name_needs_a_port
+  - test_a_failure_exits_non_zero_and_coverage_sees_spawned_processes
+  - cursor keeps microseconds and refuses garbage
+  - create, rename, page, filter, duplicate, delete and restore
+  - filters, refusals and studies of a project
+  - drafts use a row version and have a size limit
+  - import, store, inline and read back structures
+  - an import needs both parts, ids that are ids and a readable store
 - id: P04.FR-403
-  status: proven
+  status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.FR-404
-  status: proven
+  status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.FR-405
-  status: proven
+  status: has_test
   tests:
   - only one holder of the scheduler lock
   - killing the lock backend is reported as scheduler_lock_lost within 3 s
@@ -56,13 +69,13 @@ requirements:
   - 'linux: engines.json has every field of each worker'
   - 'linux: a missing, hanging or garbage worker stops start-up'
 - id: P04.FR-406
-  status: proven
+  status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.FR-407
-  status: proven
+  status: has_test
   tests:
   - untouched output verifies
   - each single edit is refused
@@ -76,24 +89,32 @@ requirements:
   - an accepted cancel wins however the worker ends
   - 200 cancels raced against commits never follow an accepted cancel with succeeded
   - every pair of states outside the commit table is refused
+  - 'sql_matches_reducer: cancel, restart and every commit end where reduceAttempt says'
+  - only a due project is purged, with every child, and others keep theirs
+  - two due projects need two calls and a live attempt blocks
+  - the purge setting does not outlive its transaction
+  - a restore not yet committed makes the purge skip; a purge under way makes restore wait and miss
+  - exactly the unreferenced objects, temporary files and old imports go
+  - a writer holding the store makes the round skip
+  - sweeping through 200 commits loses no referenced file
 - id: P04.FR-408
-  status: proven
+  status: has_test
   tests:
   - verified range reads
   - a plain file is read in bytes, a manifest is decoded, an unknown attempt is not found
 - id: P04.FR-409
-  status: proven
+  status: has_test
   tests:
   - a study creates all of its jobs or none, and comparisons are checked
 - id: P04.FR-410
-  status: proven
+  status: has_test
   tests:
   - only a due project is purged, with every child, and others keep theirs
   - two due projects need two calls and a live attempt blocks
   - the purge setting does not outlive its transaction
   - a restore not yet committed makes the purge skip; a purge under way makes restore wait and miss
 - id: P04.FR-411
-  status: proven
+  status: has_test
   tests:
   - cursor keeps microseconds and refuses garbage
   - create, rename, page, filter, duplicate, delete and restore
@@ -102,13 +123,13 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P04.FR-413
-  status: proven
+  status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
   - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
 - id: P04.NFR-401
-  status: proven
+  status: has_test
   tests:
   - limitArgv is exactly the prlimit call
   - runsAs sees the real, effective, saved and filesystem uid
@@ -122,11 +143,36 @@ requirements:
   - 'linux: reapSlot ends a chain that forks and exits without pause'
   - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
   - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
+  - checkLine accepts each value at its limit and refuses one past it
+  - checkLine refuses wrong ids, gaps, lines after terminal and anything that is not an event
+  - throttle emits at most one per window and keeps the latest
+  - the event cap is 5 per second of wall limit plus 200
+  - events arrive in order and the terminal line is returned
+  - a line that is not protocol is a violation
+  - phases are stored up to the event cap and one more is a violation
+  - metrics paced for 2 s are stored 9 to 11 times, the last one included, and every warning
+  - the wall limit does not count while a run is held
+  - a live run ends at its absolute limit however long it is held
+  - 'what the database refuses is a violation: a NUL in a string, a body over 8192 bytes'
+  - outcomeOf takes the first rule that matches
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
 - id: P04.NFR-402
   status: missing
   reason: no passing evidence row for A25
 - id: P04.NFR-403
-  status: proven
+  status: has_test
   tests:
   - limitArgv is exactly the prlimit call
   - runsAs sees the real, effective, saved and filesystem uid
@@ -140,8 +186,33 @@ requirements:
   - 'linux: reapSlot ends a chain that forks and exits without pause'
   - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
   - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
+  - checkLine accepts each value at its limit and refuses one past it
+  - checkLine refuses wrong ids, gaps, lines after terminal and anything that is not an event
+  - throttle emits at most one per window and keeps the latest
+  - the event cap is 5 per second of wall limit plus 200
+  - events arrive in order and the terminal line is returned
+  - a line that is not protocol is a violation
+  - phases are stored up to the event cap and one more is a violation
+  - metrics paced for 2 s are stored 9 to 11 times, the last one included, and every warning
+  - the wall limit does not count while a run is held
+  - a live run ends at its absolute limit however long it is held
+  - 'what the database refuses is a violation: a NUL in a string, a body over 8192 bytes'
+  - outcomeOf takes the first rule that matches
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
 - id: P04.H1
-  status: proven
+  status: has_test
   tests:
   - limitArgv is exactly the prlimit call
   - runsAs sees the real, effective, saved and filesystem uid
@@ -155,8 +226,76 @@ requirements:
   - 'linux: reapSlot ends a chain that forks and exits without pause'
   - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
   - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
+  - checkLine accepts each value at its limit and refuses one past it
+  - checkLine refuses wrong ids, gaps, lines after terminal and anything that is not an event
+  - throttle emits at most one per window and keeps the latest
+  - the event cap is 5 per second of wall limit plus 200
+  - events arrive in order and the terminal line is returned
+  - a line that is not protocol is a violation
+  - phases are stored up to the event cap and one more is a violation
+  - metrics paced for 2 s are stored 9 to 11 times, the last one included, and every warning
+  - the wall limit does not count while a run is held
+  - a live run ends at its absolute limit however long it is held
+  - 'what the database refuses is a violation: a NUL in a string, a body over 8192 bytes'
+  - outcomeOf takes the first rule that matches
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
+  - one run purges every due project, expires exports and then sweeps their files
+  - 'every route: foreign origin changes nothing, a deleted project is gone'
+  - an analyze recipe needs an accepted run
+  - import, submit, events, data, export and resume through both processes
+  - 'H1: 20 held runs cancel within the limits'
+  - the most live attempts equals the slots
+  - 100 purge-against-restore-and-retry races leave a whole project or none
+  - both processes exit non-zero on bad configuration
+  - the crash points are C01 to C07 in order
+  - no crash gives a false success
+  - a second scheduler exits 3 and changes nothing
+  - 50 queued attempts run once each in 2 slots
+  - 'F6: a scheduler killed mid-run is followed by interrupted scheduler_restart'
+  - losing the database mid-run exits 1; the restart never reports a success
+  - an attempt that cannot even be abandoned stops the scheduler with 1
+  - p95 of every metadata route is at most 300 ms
+  - cursor keeps microseconds and refuses garbage
+  - create, rename, page, filter, duplicate, delete and restore
+  - filters, refusals and studies of a project
+  - import, store, inline and read back structures
+  - an import needs both parts, ids that are ids and a readable store
+  - submit, retry, resume and cancel
+  - progress, lists with filters and pages, and what is not there
+  - a job that is not there has no latest attempt, and a live folder that cannot be written leaves an ordinary run
+  - a succeeded run stores every file under its digest, once
+  - what is kept depends on the state
+  - a manifest that says partial is stored as partial everywhere
+  - a file edited at C04 is artifact_mismatch and nothing is stored
+  - a bad digest with a cancel pending is cancelled, partial
+  - an attempt that already ended is stale and stays as it is
+  - 'a store that cannot be written ends only that attempt: commit_failed, or cancelled'
+  - an accepted cancel wins however the worker ends
+  - 200 cancels raced against commits never follow an accepted cancel with succeeded
+  - every pair of states outside the commit table is refused
+  - 'sql_matches_reducer: cancel, restart and every commit end where reduceAttempt says'
+  - drafts use a row version and have a size limit
+  - only the local host names with the configured port pass
+  - a mutation needs the same origin
+  - port 80 also passes without a port; reads need no origin
+  - planReplay
+  - events replay without loss, resync and close
+  - cursors, unknown attempts, a lost table, a client that leaves and a shutdown
+  - the live mark of the queued event is not part of the stream
 - id: P04.H2
-  status: proven
+  status: has_test
   tests:
   - limitArgv is exactly the prlimit call
   - runsAs sees the real, effective, saved and filesystem uid
@@ -170,8 +309,33 @@ requirements:
   - 'linux: reapSlot ends a chain that forks and exits without pause'
   - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
   - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
+  - checkLine accepts each value at its limit and refuses one past it
+  - checkLine refuses wrong ids, gaps, lines after terminal and anything that is not an event
+  - throttle emits at most one per window and keeps the latest
+  - the event cap is 5 per second of wall limit plus 200
+  - events arrive in order and the terminal line is returned
+  - a line that is not protocol is a violation
+  - phases are stored up to the event cap and one more is a violation
+  - metrics paced for 2 s are stored 9 to 11 times, the last one included, and every warning
+  - the wall limit does not count while a run is held
+  - a live run ends at its absolute limit however long it is held
+  - 'what the database refuses is a violation: a NUL in a string, a body over 8192 bytes'
+  - outcomeOf takes the first rule that matches
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
 - id: P04.H3
-  status: proven
+  status: has_test
   tests:
   - untouched output verifies
   - each single edit is refused
@@ -185,8 +349,16 @@ requirements:
   - an accepted cancel wins however the worker ends
   - 200 cancels raced against commits never follow an accepted cancel with succeeded
   - every pair of states outside the commit table is refused
+  - 'sql_matches_reducer: cancel, restart and every commit end where reduceAttempt says'
+  - only a due project is purged, with every child, and others keep theirs
+  - two due projects need two calls and a live attempt blocks
+  - the purge setting does not outlive its transaction
+  - a restore not yet committed makes the purge skip; a purge under way makes restore wait and miss
+  - exactly the unreferenced objects, temporary files and old imports go
+  - a writer holding the store makes the round skip
+  - sweeping through 200 commits loses no referenced file
 - id: P04.H4
-  status: proven
+  status: has_test
   tests:
   - only the local host names with the configured port pass
   - a mutation needs the same origin
@@ -200,7 +372,7 @@ requirements:
   - two attempts give two entries with exactly the listed fields
   - an id that is no id names nothing, and a run that never started has empty engine fields
 - id: P04.H5
-  status: proven
+  status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
@@ -211,7 +383,7 @@ requirements:
   - the live mark of the queued event is not part of the stream
   - seq has no gap under concurrency and nothing is written after a state change
 - id: P04.H6
-  status: proven
+  status: has_test
   tests:
   - untouched output verifies
   - each single edit is refused
@@ -225,8 +397,16 @@ requirements:
   - an accepted cancel wins however the worker ends
   - 200 cancels raced against commits never follow an accepted cancel with succeeded
   - every pair of states outside the commit table is refused
+  - 'sql_matches_reducer: cancel, restart and every commit end where reduceAttempt says'
+  - only a due project is purged, with every child, and others keep theirs
+  - two due projects need two calls and a live attempt blocks
+  - the purge setting does not outlive its transaction
+  - a restore not yet committed makes the purge skip; a purge under way makes restore wait and miss
+  - exactly the unreferenced objects, temporary files and old imports go
+  - a writer holding the store makes the round skip
+  - sweeping through 200 commits loses no referenced file
 - id: P04.H7
-  status: proven
+  status: has_test
   tests:
   - submit, retry, resume and cancel
   - progress, lists with filters and pages, and what is not there
@@ -240,15 +420,72 @@ requirements:
   - 'every route: foreign origin changes nothing, a deleted project is gone'
   - an analyze recipe needs an accepted run
   - import, submit, events, data, export and resume through both processes
+  - 'H1: 20 held runs cancel within the limits'
+  - the most live attempts equals the slots
+  - 100 purge-against-restore-and-retry races leave a whole project or none
+  - both processes exit non-zero on bad configuration
+  - the crash points are C01 to C07 in order
+  - no crash gives a false success
+  - a second scheduler exits 3 and changes nothing
+  - 50 queued attempts run once each in 2 slots
+  - 'F6: a scheduler killed mid-run is followed by interrupted scheduler_restart'
+  - losing the database mid-run exits 1; the restart never reports a success
+  - an attempt that cannot even be abandoned stops the scheduler with 1
+  - p95 of every metadata route is at most 300 ms
+  - cursor keeps microseconds and refuses garbage
+  - create, rename, page, filter, duplicate, delete and restore
+  - filters, refusals and studies of a project
+  - import, store, inline and read back structures
+  - an import needs both parts, ids that are ids and a readable store
+  - a succeeded run stores every file under its digest, once
+  - what is kept depends on the state
+  - a manifest that says partial is stored as partial everywhere
+  - a file edited at C04 is artifact_mismatch and nothing is stored
+  - a bad digest with a cancel pending is cancelled, partial
+  - an attempt that already ended is stale and stays as it is
+  - 'a store that cannot be written ends only that attempt: commit_failed, or cancelled'
+  - an accepted cancel wins however the worker ends
+  - 200 cancels raced against commits never follow an accepted cancel with succeeded
+  - every pair of states outside the commit table is refused
+  - 'sql_matches_reducer: cancel, restart and every commit end where reduceAttempt says'
+  - drafts use a row version and have a size limit
+  - only the local host names with the configured port pass
+  - a mutation needs the same origin
+  - port 80 also passes without a port; reads need no origin
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
+  - limitArgv is exactly the prlimit call
+  - runsAs sees the real, effective, saved and filesystem uid
+  - runsAs counts a zombie only while it has other threads
+  - isGone knows a vanished process and no other error
+  - pidsRunningAs reads every numbered process and nothing else
+  - only three scans in a row that found and lost nothing make a slot empty
+  - 'linux: a worker has an empty environment and only its slot''s ids'
+  - 'linux: only out/ is writable and the other slot''s files are closed'
+  - 'linux: reapSlot leaves no process of the slot, also one that fights back'
+  - 'linux: reapSlot ends a chain that forks and exits without pause'
+  - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
+  - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
 - id: P04.F1
-  status: proven
+  status: has_test
   tests:
   - F1 a flipped byte of positions.bsar is refused and logged
 - id: P04.F2
   status: missing
   reason: no existing test is named for this row
 - id: P04.F3
-  status: proven
+  status: has_test
   tests:
   - limitArgv is exactly the prlimit call
   - runsAs sees the real, effective, saved and filesystem uid
@@ -262,8 +499,33 @@ requirements:
   - 'linux: reapSlot ends a chain that forks and exits without pause'
   - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
   - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
+  - checkLine accepts each value at its limit and refuses one past it
+  - checkLine refuses wrong ids, gaps, lines after terminal and anything that is not an event
+  - throttle emits at most one per window and keeps the latest
+  - the event cap is 5 per second of wall limit plus 200
+  - events arrive in order and the terminal line is returned
+  - a line that is not protocol is a violation
+  - phases are stored up to the event cap and one more is a violation
+  - metrics paced for 2 s are stored 9 to 11 times, the last one included, and every warning
+  - the wall limit does not count while a run is held
+  - a live run ends at its absolute limit however long it is held
+  - 'what the database refuses is a violation: a NUL in a string, a body over 8192 bytes'
+  - outcomeOf takes the first rule that matches
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
 - id: P04.F4
-  status: proven
+  status: has_test
   tests:
   - only one holder of the scheduler lock
   - killing the lock backend is reported as scheduler_lock_lost within 3 s
@@ -277,7 +539,7 @@ requirements:
   - 'linux: engines.json has every field of each worker'
   - 'linux: a missing, hanging or garbage worker stops start-up'
 - id: P04.F5
-  status: proven
+  status: has_test
   tests:
   - only the local host names with the configured port pass
   - a mutation needs the same origin
@@ -291,11 +553,11 @@ requirements:
   - two attempts give two entries with exactly the listed fields
   - an id that is no id names nothing, and a run that never started has empty engine fields
 - id: P04.F6
-  status: proven
+  status: has_test
   tests:
   - 'F6: a scheduler killed mid-run is followed by interrupted scheduler_restart'
 - id: P04.F7
-  status: proven
+  status: has_test
   tests:
   - untouched output verifies
   - each single edit is refused
@@ -309,8 +571,16 @@ requirements:
   - an accepted cancel wins however the worker ends
   - 200 cancels raced against commits never follow an accepted cancel with succeeded
   - every pair of states outside the commit table is refused
+  - 'sql_matches_reducer: cancel, restart and every commit end where reduceAttempt says'
+  - only a due project is purged, with every child, and others keep theirs
+  - two due projects need two calls and a live attempt blocks
+  - the purge setting does not outlive its transaction
+  - a restore not yet committed makes the purge skip; a purge under way makes restore wait and miss
+  - exactly the unreferenced objects, temporary files and old imports go
+  - a writer holding the store makes the round skip
+  - sweeping through 200 commits loses no referenced file
 - id: P04.F8
-  status: proven
+  status: has_test
   tests:
   - limitArgv is exactly the prlimit call
   - runsAs sees the real, effective, saved and filesystem uid
@@ -324,6 +594,31 @@ requirements:
   - 'linux: reapSlot ends a chain that forks and exits without pause'
   - 'linux: reapSlot ends a process that ignores SIGTERM and keeps stopping the others'
   - 'linux: reapSlot of an empty slot, which follows every attempt, is quick'
+  - 'linux: the CPU, memory and file size limits kill'
+  - checkLine accepts each value at its limit and refuses one past it
+  - checkLine refuses wrong ids, gaps, lines after terminal and anything that is not an event
+  - throttle emits at most one per window and keeps the latest
+  - the event cap is 5 per second of wall limit plus 200
+  - events arrive in order and the terminal line is returned
+  - a line that is not protocol is a violation
+  - phases are stored up to the event cap and one more is a violation
+  - metrics paced for 2 s are stored 9 to 11 times, the last one included, and every warning
+  - the wall limit does not count while a run is held
+  - a live run ends at its absolute limit however long it is held
+  - 'what the database refuses is a violation: a NUL in a string, a body over 8192 bytes'
+  - outcomeOf takes the first rule that matches
+  - parseOomKills reads the oom_kill counter
+  - 'linux: a status file whose process is reaped before the read counts as gone'
+  - parseVmHwm gives whole MiB, rounded up
+  - directoryBytes goes on past files that vanish during the walk
+  - directoryBytes does not follow links and counts a missing directory as empty
+  - 'linux: each probe ending has its state and code'
+  - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
+  - 'linux: F8 a run past its wall limit is interrupted'
+  - 'linux: a paused live run is still ended by the absolute limit of a live run'
+  - 'linux: cancel stops a polite worker within 5 s and a hanging one after 3 s'
+  - 'linux: two files that together pass the output limit are disk_exceeded'
+  - 'linux: staged inputs equal their sources and a damaged one is input_integrity'
 - id: P04.F9
   status: missing
   reason: no existing test is named for this row

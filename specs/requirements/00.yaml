@@ -1,11 +1,11 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P00.FR-1
-  status: proven
+  status: has_test
   tests:
   - test_release_rejects_uncovered
 - id: P00.FR-2
-  status: proven
+  status: has_test
   tests:
   - T-FR-2 only accepted values look accepted
 - id: P00.FR-3
@@ -20,10 +20,10 @@ requirements:
     u do it on the worktree, do it in main"), so this cannot be produced honestly any more'
 - id: P00.FR-6
   status: missing
-  reason: release/evidence/10/coverage.json has not been written
+  reason: no report of the release candidate at release/evidence/10/coverage.json
 - id: P00.FR-7
   status: missing
-  reason: release/reviews/summary.json has not been written
+  reason: no report of the release candidate at release/reviews/summary.json
 - id: P00.NFR-1
   status: missing
   reason: no passing evidence row for A01, A15, A25
@@ -32,9 +32,9 @@ requirements:
   reason: no passing evidence row for A11
 - id: P00.H1
   status: missing
-  reason: release/evidence/01/probes/summary.json has not been written
+  reason: no report of the release candidate at release/evidence/01/probes/summary.json
 - id: P00.H2
-  status: proven
+  status: has_test
   tests:
   - test_stage_order_and_first_failure_stops
   - test_ci_steps_json_discovered
@@ -48,6 +48,23 @@ requirements:
   - test_only_web_playwright_config_is_globbed
   - test_heavy_marked_pytest_runs_under_lock
   - test_no_heavy_tests_is_pass
+  - test_timing_and_science_tests_run_in_unit
+  - test_absent_step_listed_not_run
+  - test_coverage_step_appears_with_tool
+  - test_check_tests_runs_when_present
+  - test_globbed_tests_skip_ci_steps_directories
+  - test_unknown_stage_fails
+  - test_coverage_stage_steps_are_left_to_the_tool
+  - test_cleanup_runs_after_failure
+  - test_integration_builds_the_workers_for_the_host_before_the_tests
+  - test_web_steps_appear_when_files_exist
+  - test_nested_under_heavy_does_not_deadlock
+  - test_every_stage_in_workflow
+  - test_actions_pinned_by_sha
+  - test_workflow_only_calls_ci
+  - test_a_command_that_cannot_start_fails_with_127
+  - test_unit_and_coverage_have_the_engines_built_before_vitest
+  - test_deno_projects_are_checked_by_deno_and_the_others_by_tsc
 - id: P00.H3
   status: missing
   reason: no passing evidence row for A06
@@ -66,9 +83,9 @@ requirements:
     u do it on the worktree, do it in main"), so this cannot be produced honestly any more'
 - id: P00.H8
   status: missing
-  reason: release/evidence/10/coverage.json has not been written
+  reason: no report of the release candidate at release/evidence/10/coverage.json
 - id: P00.F1
-  status: proven
+  status: has_test
   tests:
   - test_stage_order_and_first_failure_stops
   - test_ci_steps_json_discovered
@@ -82,8 +99,25 @@ requirements:
   - test_only_web_playwright_config_is_globbed
   - test_heavy_marked_pytest_runs_under_lock
   - test_no_heavy_tests_is_pass
+  - test_timing_and_science_tests_run_in_unit
+  - test_absent_step_listed_not_run
+  - test_coverage_step_appears_with_tool
+  - test_check_tests_runs_when_present
+  - test_globbed_tests_skip_ci_steps_directories
+  - test_unknown_stage_fails
+  - test_coverage_stage_steps_are_left_to_the_tool
+  - test_cleanup_runs_after_failure
+  - test_integration_builds_the_workers_for_the_host_before_the_tests
+  - test_web_steps_appear_when_files_exist
+  - test_nested_under_heavy_does_not_deadlock
+  - test_every_stage_in_workflow
+  - test_actions_pinned_by_sha
+  - test_workflow_only_calls_ci
+  - test_a_command_that_cannot_start_fails_with_127
+  - test_unit_and_coverage_have_the_engines_built_before_vitest
+  - test_deno_projects_are_checked_by_deno_and_the_others_by_tsc
 - id: P00.F2
-  status: proven
+  status: has_test
   tests:
   - test_stage_order_and_first_failure_stops
   - test_ci_steps_json_discovered
@@ -97,36 +131,53 @@ requirements:
   - test_only_web_playwright_config_is_globbed
   - test_heavy_marked_pytest_runs_under_lock
   - test_no_heavy_tests_is_pass
+  - test_timing_and_science_tests_run_in_unit
+  - test_absent_step_listed_not_run
+  - test_coverage_step_appears_with_tool
+  - test_check_tests_runs_when_present
+  - test_globbed_tests_skip_ci_steps_directories
+  - test_unknown_stage_fails
+  - test_coverage_stage_steps_are_left_to_the_tool
+  - test_cleanup_runs_after_failure
+  - test_integration_builds_the_workers_for_the_host_before_the_tests
+  - test_web_steps_appear_when_files_exist
+  - test_nested_under_heavy_does_not_deadlock
+  - test_every_stage_in_workflow
+  - test_actions_pinned_by_sha
+  - test_workflow_only_calls_ci
+  - test_a_command_that_cannot_start_fails_with_127
+  - test_unit_and_coverage_have_the_engines_built_before_vitest
+  - test_deno_projects_are_checked_by_deno_and_the_others_by_tsc
 - id: P00.F3
-  status: proven
+  status: has_test
   tests:
   - fock_exchange_half
 - id: P00.F4
-  status: proven
+  status: has_test
   tests:
   - 'linux: a killed worker is interrupted, or oom_killed when the counter rose'
 - id: P00.F5
-  status: proven
+  status: has_test
   tests:
   - a second scheduler exits 3 and changes nothing
 - id: P00.F6
-  status: proven
+  status: has_test
   tests:
   - max_iterations_one_is_nonconverged
 - id: P00.F7
-  status: proven
+  status: has_test
   tests:
   - T-S12 foreign origin changes nothing
 - id: P00.F8
-  status: proven
+  status: has_test
   tests:
   - config_digest_mismatch
 - id: P00.F10
-  status: proven
+  status: has_test
   tests:
   - test_untested_file_is_zero_percent
 - id: P00.F11
-  status: proven
+  status: has_test
   tests:
   - test_always_passing_tests_exit_1
 - id: P00.F9
@@ -137,57 +188,57 @@ requirements:
   reason: 'the red then green log of each task was not recorded: the owner ordered all work directly on main ("why
     u do it on the worktree, do it in main"), so this cannot be produced honestly any more'
 - id: M-S01
-  status: proven
+  status: has_test
   tests:
   - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
 - id: M-S02
-  status: proven
+  status: has_test
   tests:
   - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
   - 'T-M-D01 T-M-S02 structure lab: lattices, vacancy, import and draft'
 - id: M-S03
-  status: proven
+  status: has_test
   tests:
   - T-M-D02 T-M-S03 the NVE and MC templates submit the stated configs
   - T-M-S03 the tutorial creates the 256-atom project and opens the designer
 - id: M-S04
-  status: proven
+  status: has_test
   tests:
   - E05 T-M-S04 a cancelled md run resumes to the bytes of an uninterrupted one
 - id: M-S05
-  status: proven
+  status: has_test
   tests:
   - T-M-D03 T-M-S05 the NVE results are the stored ones
 - id: M-S06
-  status: proven
+  status: has_test
   tests:
   - T-M-D04 T-M-S06 T-M-A17 the viewer shows the stored frames
 - id: M-S07
-  status: proven
+  status: has_test
   tests:
   - T-M-S07 compare shows stored values and refuses what differs in the model
   - T-M-S07 the two RDF analyses survive a reload
 - id: M-S08
-  status: proven
+  status: has_test
   tests:
   - T-M-S08 the export replays to the same bytes and the recipe repeats
 - id: M-S09
-  status: proven
+  status: has_test
   tests:
   - E02 T-M-S01 T-M-S02 T-M-S09 FR-3 md
 - id: M-S10
-  status: proven
+  status: has_test
   tests:
   - W06-13 T-M-S10 T-Q-S10
   - W06-13 T-M-S10 T-Q-S10 keyboard only
   - W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled
 - id: M-S11
-  status: proven
+  status: has_test
   tests:
   - T-S11 worker cannot reach app
   - T-S11 no outbound packet
 - id: M-S12
-  status: proven
+  status: has_test
   tests:
   - T-S12 foreign origin changes nothing
   - T-S12 hostile upload stores nothing
@@ -205,17 +256,17 @@ requirements:
   status: not_applicable
   reason: LOCAL
 - id: M-S16
-  status: proven
+  status: has_test
   tests:
   - T-S16 upgrade then undo
   - test_round_trip_equal
 - id: M-S17
-  status: proven
+  status: has_test
   tests:
   - T-M-D08 T-M-S17 loaded rows are shown, and a failed one blocks submitting @dev-stack
   - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
 - id: M-S18
-  status: proven
+  status: has_test
   tests:
   - test_marker_never_in_logs
 - id: M-S19
@@ -225,20 +276,20 @@ requirements:
   status: not_applicable
   reason: LOCAL
 - id: M-S21
-  status: proven
+  status: has_test
   tests:
   - W06-03 T-M-S21
 - id: M-S22
-  status: proven
+  status: has_test
   tests:
   - E06 T-M-S22 estimates cover real use
 - id: M-S23
-  status: proven
+  status: has_test
   tests:
   - T-S16 upgrade then undo
   - test_round_trip_equal
 - id: M-S24
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 canonicalize does not mutate its input
   - T-M-S24 T-Q-S24 pure reconcile
@@ -246,12 +297,12 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: Q-S02
-  status: proven
+  status: has_test
   tests:
   - T-Q-D01 T-Q-S02 molecule import, distance and original file
   - T-Q-D01 T-Q-S02 molecule without WebGL and without a mouse
 - id: Q-S03
-  status: proven
+  status: has_test
   tests:
   - T-Q-D02 T-Q-S03 designer refuses more than 64 basis functions
   - T-Q-D02 T-Q-S03 designer shows catalog data and submits the basis by name
@@ -259,38 +310,38 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: Q-S05
-  status: proven
+  status: has_test
   tests:
   - T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cancelled
   - T-Q-D03 T-Q-S05 scf trace equals the stored trace
 - id: Q-S06
-  status: proven
+  status: has_test
   tests:
   - T-Q-D04 T-Q-S06 T-Q-A17 field grid
 - id: Q-S07
-  status: proven
+  status: has_test
   tests:
   - T-Q-S07 T-Q-S08 replay
 - id: Q-S08
-  status: proven
+  status: has_test
   tests:
   - T-Q-S07 T-Q-S08 replay
 - id: Q-S09
   status: missing
   reason: no existing test is named for this row
 - id: Q-S10
-  status: proven
+  status: has_test
   tests:
   - W06-13 T-M-S10 T-Q-S10
   - W06-13 T-M-S10 T-Q-S10 keyboard only
   - W06-13 T-M-S10 T-Q-S10 keyboard only with WebGL disabled
 - id: Q-S11
-  status: proven
+  status: has_test
   tests:
   - T-S11 worker cannot reach app
   - T-S11 no outbound packet
 - id: Q-S12
-  status: proven
+  status: has_test
   tests:
   - T-S12 foreign origin changes nothing
   - T-S12 hostile upload stores nothing
@@ -307,16 +358,16 @@ requirements:
   status: not_applicable
   reason: LOCAL
 - id: Q-S16
-  status: proven
+  status: has_test
   tests:
   - T-S16 upgrade then undo
   - test_round_trip_equal
 - id: Q-S17
-  status: proven
+  status: has_test
   tests:
   - T-Q-D05 T-Q-S17 T-Q-A19 energy values are the stored ones
 - id: Q-S18
-  status: proven
+  status: has_test
   tests:
   - test_marker_never_in_logs
 - id: Q-S19
@@ -332,64 +383,64 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: Q-S23
-  status: proven
+  status: has_test
   tests:
   - T-S16 upgrade then undo
   - test_round_trip_equal
 - id: Q-S24
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 canonicalize does not mutate its input
   - T-M-S24 T-Q-S24 pure reconcile
 - id: M-D01
-  status: proven
+  status: has_test
   tests:
   - 'T-M-D01 T-M-S02 structure lab: lattices, vacancy, import and draft'
   - T-M-D01 structure lab with WebGL disabled
 - id: M-D02
-  status: proven
+  status: has_test
   tests:
   - T-M-D02 T-M-S03 the NVE and MC templates submit the stated configs
   - T-M-D02 a double click submits one job
   - T-M-D02 the form and the API refuse the same cutoff and potential
 - id: M-D03
-  status: proven
+  status: has_test
   tests:
   - T-M-D03 T-M-S05 the NVE results are the stored ones
   - T-M-D03 a drifting run warns and is Partial
   - T-M-D03 direct pairs and the Verlet list give the same total energy
   - T-M-D03 the MC results have no time and no momentum
 - id: M-D04
-  status: proven
+  status: has_test
   tests:
   - T-M-D04 T-M-S06 T-M-A17 the viewer shows the stored frames
   - T-M-D04 the frames of a cancelled run are marked Partial
 - id: M-D05
-  status: proven
+  status: has_test
   tests:
   - T-M-D05 80 frames are too few for a diffusion value
   - T-M-D05 T-M-A18 RDF and MSD equal the stored rows and the Python oracle
   - T-M-D05 a corrupted thermo file shows the integrity error and no chart
 - id: M-D06
-  status: proven
+  status: has_test
   tests:
   - T-M-D06 T-M-A19 the formation energy is the engine's and matches the formula
   - T-M-D06 a nonconverged pair gives no number
 - id: M-D07
-  status: proven
+  status: has_test
   tests:
   - T-M-D07 T-M-A20 an interrupted point is a counted gap and retry adds one attempt
   - T-M-D07 a 65-point grid is refused by the form and by the API
   - T-M-D07 a Monte Carlo sweep sets the sampler temperature
 - id: M-D08
-  status: proven
+  status: has_test
   tests:
   - T-M-D08 T-M-S17 loaded rows are shown, and a failed one blocks submitting @dev-stack
   - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
   - T-M-D08 the downloaded two-particle example gives the analytic pair
   - T-M-D08 the verification can fail @dev-stack
 - id: Q-D01
-  status: proven
+  status: has_test
   tests:
   - T-Q-D01
   - T-Q-D01 T-Q-S02 molecule import, distance and original file
@@ -398,50 +449,50 @@ requirements:
   - T-Q-D01 molecule edit, undo, redo, autosave and conflict
   - T-Q-D01 molecule water angle
 - id: Q-D02
-  status: proven
+  status: has_test
   tests:
   - T-Q-D02 T-Q-S03 designer refuses more than 64 basis functions
   - T-Q-D02 T-Q-S03 designer shows catalog data and submits the basis by name
   - T-Q-D02 designer double click makes one job
   - T-Q-D02 designer inputs the API refuses add no recipe
 - id: Q-D03
-  status: proven
+  status: has_test
   tests:
   - T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cancelled
   - T-Q-D03 T-Q-S05 scf trace equals the stored trace
 - id: Q-D04
-  status: proven
+  status: has_test
   tests:
   - T-Q-D04 T-Q-S06 T-Q-A17 field grid
 - id: Q-D05
-  status: proven
+  status: has_test
   tests:
   - T-Q-D05 T-Q-S17 T-Q-A19 energy values are the stored ones
   - 'T-Q-D05 cross: a run that did not converge offers no field'
   - T-Q-D05 energy of a nonconverged run is never shown or used
   - T-Q-D05 energy run again repeats the stored recipe
 - id: Q-D06
-  status: proven
+  status: has_test
   tests:
   - T-Q-D06 T-Q-A20 scan converged
   - T-Q-D06 scan H2 only
   - T-Q-D06 scan cancelled point
 - id: Q-D07
-  status: proven
+  status: has_test
   tests:
   - 'T-Q-D07 cross: a failed reference disables Submit @dev-stack'
   - T-Q-D07 reference @dev-stack
   - T-Q-D07 reference rows built into the image @shipped
 - id: Q-D08
-  status: proven
+  status: has_test
   tests:
   - T-Q-D08 interpretation
 - id: FR-1
-  status: proven
+  status: has_test
   tests:
   - test_release_rejects_uncovered
 - id: FR-2
-  status: proven
+  status: has_test
   tests:
   - T-FR-2 only accepted values look accepted
 - id: FR-3
@@ -457,6 +508,6 @@ requirements:
   status: missing
   reason: no passing evidence row for A01, A02, A03, A04, A15, A25
 - id: NFR-2
-  status: proven
+  status: has_test
   tests:
   - test_same_arch_refused

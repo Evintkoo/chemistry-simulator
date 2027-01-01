@@ -2,12 +2,12 @@
 
 A row's tests are those the plan itself names for it: in the row, in the tasks whose Acceptance line
 cites it, or in test files those lines name; else tests titled with the row's gate ID (M-G05). A row
-that needs a measurement or a person (NEEDS) is proven only by passing evidence rows. Nothing is
-proven by default: a row without a real test is written as `missing`.
+that needs a measurement or a person (NEEDS) is `proven` only by passing evidence rows of the release
+candidate; a row with a test and no recorded result is `has_test`. Nothing is
+assumed: a row without a real test is written as `missing`.
 """
 from __future__ import annotations
 
-import ast
 import json
 import re
 import sys
@@ -16,10 +16,9 @@ from pathlib import Path
 import yaml
 
 import trace as trace_tool
+from release_titles import TEST_SOURCE, named_in, titles_by_file
 
 ROOT = Path(__file__).resolve().parents[1]
-LIMIT = 12
-DATA_DIRS = {"fixtures", "testdata"}
 GATES = [f"A{n:02d}" for n in (*range(1, 17), 21, 22, 23, 24, 25, 26)]
 EDITION_GATES = [f"{e}-A{n}" for e in "MQ" for n in range(17, 21)]
 UX = "docs/specs/2026-12-31-ux-redesign.md"
@@ -107,141 +106,6 @@ QUOTED = re.compile(r"`([^`\n]+)`")
 TAG = re.compile(r"\b(?:T-)?[MQ]-[A-HSD]\d{2}\b|\bE-[MQ]\d{2}\b")
 
 
-# One token of TypeScript or Blood: a comment, a string, a name or any other character. A quote that does
-# not close on its line (an apostrophe in JSX text) is an ordinary character.
-TOKEN = re.compile(r"""(?P<skip>//[^\n]*|/\*.*?\*/|\s+)|(?P<string>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
-                   r"""|(?P<name>[A-Za-z_$][\w$]*)|(?P<other>.)""", re.S)
-REGEX = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/")
-# After one of these a `/` starts a regular expression, not a division.
-BEFORE_REGEX = {"", "(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", ">", "return"}
-# `test.skip`, `it.todo` and `test.describe` name nothing that runs.
-MODIFIERS = {"only", "each", "for", "concurrent", "sequential", "serial", "fails", "runIf", "skipIf"}
-
-
-def template(text: str, at: int) -> int:
-    """The end of the template string that starts at `at`, with the templates inside its `${...}`."""
-    at += 1
-    depth = 0
-    while at < len(text):
-        if text[at] == "\\":
-            at += 1
-        elif depth == 0 and text[at] == "`":
-            return at + 1
-        elif text.startswith("${", at):
-            depth += 1
-            at += 1
-        elif depth and text[at] == "`":
-            at = template(text, at) - 1
-        elif depth and text[at] == "{":
-            depth += 1
-        elif depth and text[at] == "}":
-            depth -= 1
-        at += 1
-    return at
-
-
-def tokens(text: str) -> list[tuple[str, str]]:
-    """(kind, text) of the code; what is inside a string or a comment is never looked at again."""
-    found: list[tuple[str, str]] = []
-    at = 0
-    while at < len(text):
-        previous = found[-1][1] if found else ""
-        if text[at] == "`":
-            end = template(text, at)
-            found.append(("string", text[at:end]))
-            at = end
-        elif (text[at] == "/" and text[at + 1:at + 2] not in ("/", "*") and previous in BEFORE_REGEX
-              and (match := REGEX.match(text, at))):
-            found.append(("string", "/"))
-            at = match.end()
-        else:
-            match = TOKEN.match(text, at)
-            if match.lastgroup != "skip":
-                found.append((match.lastgroup, match[0]))
-            at = match.end()
-    return found
-
-
-def closing(found: list[tuple[str, str]], at: int) -> int:
-    """The token after the bracket that opens at `at` closes."""
-    depth = 0
-    while at < len(found):
-        depth += {"(": 1, ")": -1}.get(found[at][1], 0)
-        at += 1
-        if depth == 0:
-            break
-    return at
-
-
-def script_titles(text: str) -> list[str]:
-    """The titles of `test(...)`, `it(...)` and `Deno.test(...)` calls."""
-    found = tokens(text)
-    word = [t for _, t in found] + [""] * 5
-    titles = []
-    for at, (kind, name) in enumerate(found):
-        # `x.test(...)` is a method of x, mostly a regular expression's; only Deno's declares a test.
-        if kind != "name" or name not in ("test", "it") or (at and word[at - 1] == "." and word[at - 2] != "Deno"):
-            continue
-        at += 1
-        while word[at] == "." and word[at + 1] in MODIFIERS:
-            parameters = word[at + 1] in ("each", "for", "runIf", "skipIf")
-            at += 2
-            if parameters and word[at] == "(":
-                at = closing(found, at)
-            elif parameters and at < len(found) and word[at].startswith("`"):
-                at += 1
-        if word[at] != "(":
-            continue
-        at += 1
-        if word[at:at + 3] == ["{", "name", ":"]:
-            at += 3
-        if at < len(found) and found[at][0] == "string" and len(word[at]) > 2:
-            titles.append(word[at][1:-1])
-    return titles
-
-
-def blood_titles(text: str) -> list[str]:
-    found = tokens(text)
-    return [found[at + 1][1][1:-1] for at, (kind, name) in enumerate(found[:-1])
-            if kind == "name" and name == "test" and found[at + 1][1].startswith('"')]
-
-
-def python_titles(text: str) -> list[str]:
-    """The test functions and methods that pytest collects."""
-    return [node.name for node in ast.walk(ast.parse(text))
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")]
-
-
-PLACEHOLDER = re.compile(r"\$\{|\$[A-Za-z]|%[sdio#j]")
-TEST_ID = re.compile(r"(?:(?:[A-Z]\d{2}-\d{2}|T-[A-Z]+-[A-Z]?\d+|[EFK]\d{2}(?:-[EFK]\d{2})?)\s+)+")
-
-
-def stable(title: str) -> str | None:
-    """The part of a title that a row can name. A template title changes whenever its parameters do:
-    its test IDs stay, else the words before the first parameter; with neither it is no name at all."""
-    found = PLACEHOLDER.search(title)
-    if not found:
-        return title
-    if ids := TEST_ID.match(title):
-        return ids[0].strip()
-    words = title[:found.start()].rsplit(" ", 1)[0].strip()
-    return words if " " in words else None
-
-
-def titles_by_file(root: Path) -> dict[str, list[str]]:
-    """The titles of the tests that the suites run, by file; data for tests is not a test."""
-    found = {}
-    for path in sorted(root.rglob("*")):
-        relative = path.relative_to(root)
-        if (not trace_tool.TEST_SOURCE.search(path.name) or not path.is_file()
-                or any(p in trace_tool.SKIP_DIRS or p in DATA_DIRS or p.startswith(".") for p in relative.parts)):
-            continue
-        read = python_titles if path.suffix == ".py" else blood_titles if path.suffix == ".blood" else script_titles
-        text = path.read_text(encoding="utf-8", errors="replace")
-        found[relative.as_posix()] = list(dict.fromkeys(name for title in read(text) if (name := stable(title))))
-    return found
-
-
 def named(text: str, files: dict[str, list[str]], titles: set[str]) -> tuple[list[str], list[str]]:
     """The test titles `text` quotes, and the titles of the test files it names."""
     direct, by_file = [], []
@@ -252,7 +116,7 @@ def named(text: str, files: dict[str, list[str]], titles: set[str]) -> tuple[lis
             direct.append(token)
         elif tool := re.fullmatch(r"tools/(?:[\w/]*/)?(\w+)\.py", token.split(" ")[0]):
             by_file += files.get(f"tools/tests/test_{tool[1]}.py", [])
-        elif trace_tool.TEST_SOURCE.search(token):
+        elif TEST_SOURCE.search(token):
             for path, found in files.items():
                 if path == token or path.endswith("/" + token):
                     by_file += found
@@ -292,22 +156,31 @@ def plan_tests(plan: str, row: str, files: dict[str, list[str]], titles: set[str
     for texts in (own + traced, tasks):
         found = [named(text, files, titles) for text in texts]
         if direct := [t for d, _ in found for t in d]:
-            return list(dict.fromkeys(direct))[:LIMIT]
+            return list(dict.fromkeys(direct))
         if by_file := [t for _, f in found for t in f]:
-            return list(dict.fromkeys(by_file))[:LIMIT]
+            return list(dict.fromkeys(by_file))
     tags = {t for line in own for t in TAG.findall(line)}
     return tagged(tags, titles)
 
 
 def tagged(tags: set[str], titles: set[str]) -> list[str]:
-    return sorted(t for t in titles if any(trace_tool.named_in(tag, t) for tag in tags))[:LIMIT]
+    return sorted(t for t in titles if any(named_in(tag, t) for tag in tags))
+
+
+def candidate_of(root: Path) -> str | None:
+    """The commit that `release_check.py collect` recorded: the final version whose results count."""
+    path = root / "release" / "evidence" / "09" / "evidence.json"
+    return json.loads(path.read_text(encoding="utf-8")).get("candidate") if trace_tool.filled(root, str(path)) else None
 
 
 def gate_evidence(root: Path) -> dict[str, tuple[str, list[str]]]:
     """gate -> (pass or fail, the row files): a gate passes when it has rows and none of them fails."""
     found: dict[str, tuple[set[str], list[str]]] = {}
+    candidate = candidate_of(root)
     for path in sorted((root / "release" / "evidence" / "09").rglob("*gates.json")):
         for row in json.loads(path.read_text(encoding="utf-8")):
+            if candidate is None or row.get("commit") != candidate:
+                continue
             statuses, files = found.setdefault(row.get("gate"), (set(), []))
             statuses.add(row.get("status"))
             files.append(path.relative_to(root).as_posix())
@@ -324,6 +197,14 @@ def by_gates(ident: str, gates: list[str], evidence: dict, tests: list[str]) -> 
     return {"id": ident, "status": "proven", **({"tests": tests} if tests else {}), "evidence": files}
 
 
+def reports_on(path: Path, candidate: str | None) -> bool:
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+    return candidate is not None and isinstance(report, dict) and report.get("commit") == candidate
+
+
 def entry(root: Path, ident: str, tests: list[str], evidence: dict) -> dict:
     if ident in NOT_APPLICABLE:
         return {"id": ident, "status": "not_applicable", "reason": "LOCAL"}
@@ -336,11 +217,11 @@ def entry(root: Path, ident: str, tests: list[str], evidence: dict) -> dict:
         return by_gates(ident, NEEDS[ident], evidence, tests)
     if ident in REPORTS:
         path = REPORTS[ident]
-        if trace_tool.filled(root, path):
+        if trace_tool.filled(root, path) and reports_on(root / path, candidate_of(root)):
             return {"id": ident, "status": "proven", "evidence": [path]}
-        return {"id": ident, "status": "missing", "reason": f"{path} has not been written"}
+        return {"id": ident, "status": "missing", "reason": f"no report of the release candidate at {path}"}
     if tests:
-        return {"id": ident, "status": "proven", "tests": tests}
+        return {"id": ident, "status": "has_test", "tests": tests}
     return {"id": ident, "status": "missing", "reason": "no existing test is named for this row"}
 
 

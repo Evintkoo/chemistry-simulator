@@ -1,7 +1,7 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P10.FR-1001
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_complete_data_passes
@@ -15,25 +15,41 @@ requirements:
   - test_generated_file_must_match_its_generator
   - test_an_isolated_exclusion_needs_a_check_that_passes
   - test_an_unreachable_exclusion_carries_its_proof_as_the_reason
+  - test_container_and_host_paths_join
+  - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_bcov_branches_at_one_position_stay_apart
+  - test_plan_step_is_run_and_merged
+  - test_plan_step_without_report_is_error
+  - test_plan_filter_uses_ownership
+  - test_source_files
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
+  - test_bad_arguments_exit_2
+  - test_the_engines_are_built_before_any_test_runs
+  - test_binary_tests_of_the_command_lines_go_to_bcov
+  - test_two_test_files_of_one_name_are_both_run
+  - test_the_blood_measurement_is_given_time_for_each_package
 - id: P10.FR-1002
-  status: proven
+  status: has_test
   tests:
   - test_container_and_host_paths_join
   - test_same_line_hit_in_one_of_two_reports_is_hit
 - id: P10.FR-1003
-  status: proven
+  status: has_test
   tests:
   - test_plan_filter_uses_ownership
 - id: P10.FR-1004
   status: missing
   reason: no existing test is named for this row
 - id: P10.FR-1005
-  status: proven
+  status: has_test
   tests:
   - test_marker_fails
   - test_python_marker_fails
 - id: P10.FR-1006
-  status: proven
+  status: has_test
   tests:
   - test_rule_table
   - test_assertion_in_helper_counts
@@ -47,11 +63,11 @@ requirements:
   - test_no_tests_found_is_error
   - test_bad_arguments_exit_2
 - id: P10.FR-1007
-  status: proven
+  status: has_test
   tests:
   - test_constraint_inventory_gap_fails
 - id: P10.FR-1008
-  status: proven
+  status: has_test
   tests:
   - test_candidates_per_operator
   - test_string_and_comment_untouched
@@ -67,12 +83,12 @@ requirements:
   - test_bad_arguments_exit_2
 - id: P10.FR-1009
   status: missing
-  reason: release/evidence/10/coverage.json has not been written
+  reason: no report of the release candidate at release/evidence/10/coverage.json
 - id: P10.NFR-1001
   status: missing
   reason: no existing test is named for this row
 - id: P10.H1
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -86,8 +102,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.H2
-  status: proven
+  status: has_test
   tests:
   - test_forms_match_expected
   - test_missing_zero_case_is_reported
@@ -101,8 +122,14 @@ requirements:
   - test_failing_converted_test_stops
   - test_two_runs_give_equal_results
   - test_db_path_is_bound_to_output
+  - test_block_without_file_exits_1
+  - test_trapped_and_killed_process_keeps_hits
+  - test_program_started_by_python_is_measured
+  - test_normal_binary_untouched
+  - test_cov_build_same_manifest
+  - test_overhead_below_limit
 - id: P10.H3
-  status: proven
+  status: has_test
   tests:
   - test_forms_match_expected
   - test_missing_zero_case_is_reported
@@ -116,8 +143,14 @@ requirements:
   - test_failing_converted_test_stops
   - test_two_runs_give_equal_results
   - test_db_path_is_bound_to_output
+  - test_block_without_file_exits_1
+  - test_trapped_and_killed_process_keeps_hits
+  - test_program_started_by_python_is_measured
+  - test_normal_binary_untouched
+  - test_cov_build_same_manifest
+  - test_overhead_below_limit
 - id: P10.H4
-  status: proven
+  status: has_test
   tests:
   - test_forms_match_expected
   - test_missing_zero_case_is_reported
@@ -131,8 +164,14 @@ requirements:
   - test_failing_converted_test_stops
   - test_two_runs_give_equal_results
   - test_db_path_is_bound_to_output
+  - test_block_without_file_exits_1
+  - test_trapped_and_killed_process_keeps_hits
+  - test_program_started_by_python_is_measured
+  - test_normal_binary_untouched
+  - test_cov_build_same_manifest
+  - test_overhead_below_limit
 - id: P10.H5
-  status: proven
+  status: has_test
   tests:
   - test_two_processes_never_overlap
   - test_nested_call_does_not_deadlock
@@ -146,14 +185,48 @@ requirements:
   - test_wait_timeout_exits_75_and_does_not_run
   - test_timeout_message_names_the_reason
   - test_command_timeout_exits_124
+  - test_exit_code_passes_through
+  - test_signalled_child_exit_137
+  - test_missing_command_exits_127
+  - test_sigterm_forwarded
+  - test_ignoring_child_is_killed
+  - test_default_wait_timeout_is_14400
+  - test_child_env_has_marker
+  - test_blood_jobs_set_and_preserved
+  - test_child_is_niced
+  - test_holder_is_written_into_the_lock_file
+  - test_may_start_table
+  - test_foreign_path_fails
+  - test_own_paths_pass
+  - test_untracked_foreign_file_fails
+  - test_uncommitted_edit_of_a_foreign_file_fails
+  - test_tool_test_follows_tool
+  - test_migrations_0101_is_04
+  - test_plan06_may_edit_apps_api_src
+  - test_star_does_not_cross_slash
+  - test_except_clauses
+  - test_shared_fixture_glob
+  - test_scaffold_files
+  - test_adr_by_plan
+  - test_attempt_file_owned
+  - test_quality_tools_are_10s
+  - test_coverage_yaml_by_plan
+  - test_own_plan_file
+  - test_unowned_path_fails
+  - test_owner_option_prints_the_table_plan
+  - test_every_table_row_parsed
+  - test_plan10_foreign_path_needs_wave3
+  - test_not_a_plan_branch_exits_0
+  - test_a_program_table_with_missing_plans_is_an_error
+  - test_the_script_without_arguments_is_a_usage_error
 - id: P10.H6
   status: missing
-  reason: release/evidence/10/coverage.json has not been written
+  reason: no report of the release candidate at release/evidence/10/coverage.json
 - id: P10.H7
   status: missing
-  reason: release/evidence/10/mutate.json has not been written
+  reason: no report of the release candidate at release/evidence/10/mutate.json
 - id: P10.F1
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -167,8 +240,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.F2
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -182,8 +260,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.F3
-  status: proven
+  status: has_test
   tests:
   - test_forms_match_expected
   - test_missing_zero_case_is_reported
@@ -197,8 +280,14 @@ requirements:
   - test_failing_converted_test_stops
   - test_two_runs_give_equal_results
   - test_db_path_is_bound_to_output
+  - test_block_without_file_exits_1
+  - test_trapped_and_killed_process_keeps_hits
+  - test_program_started_by_python_is_measured
+  - test_normal_binary_untouched
+  - test_cov_build_same_manifest
+  - test_overhead_below_limit
 - id: P10.F4
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -212,8 +301,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.F5
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -227,8 +321,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.F6
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -242,8 +341,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.F7
-  status: proven
+  status: has_test
   tests:
   - test_each_language_gap_is_reported
   - test_untested_file_is_zero_percent
@@ -257,8 +361,13 @@ requirements:
   - test_plan_step_is_run_and_merged
   - test_plan_step_without_report_is_error
   - test_same_line_hit_in_one_of_two_reports_is_hit
+  - test_plan_filter_uses_ownership
+  - test_spawned_deno_process_is_measured
+  - test_constraint_inventory_gap_fails
+  - test_no_source_files_is_error
+  - test_timing_and_science_tests_do_not_count
 - id: P10.F8
-  status: proven
+  status: has_test
   tests:
   - test_missing_review_fails
   - test_review_with_two_mutants_fails
@@ -267,7 +376,7 @@ requirements:
   - test_assertion_in_helper_counts
   - test_no_tests_found_is_error
 - id: P10.F9
-  status: proven
+  status: has_test
   tests:
   - test_missing_review_fails
   - test_review_with_two_mutants_fails
@@ -276,7 +385,7 @@ requirements:
   - test_assertion_in_helper_counts
   - test_no_tests_found_is_error
 - id: P10.F10
-  status: proven
+  status: has_test
   tests:
   - test_candidates_per_operator
   - test_string_and_comment_untouched

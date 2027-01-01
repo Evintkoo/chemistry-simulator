@@ -58,16 +58,21 @@ def test_the_written_files_pass_trace_and_fail_a_release(tmp_path, capsys):
     tree(tmp_path)
     rows(tmp_path)
     assert trace_tool.check(tmp_path, release=False) == []
-    assert "P02.FR-8: not proven" in trace_tool.check(tmp_path, release=True)
+    assert "P02.FR-8: not settled" in trace_tool.check(tmp_path, release=True)
 
 
 def test_a_gate_is_proven_only_by_passing_rows(tmp_path):
     tree(tmp_path)
     assert rows(tmp_path)["A06"]["status"] == "missing"
     path = "release/evidence/09/recovery/product-gates.json"
-    put(tmp_path, path, json.dumps([{"gate": "A06", "status": "pass"}]))
+    put(tmp_path, path, json.dumps([{"gate": "A06", "status": "pass", "commit": "c1"}]))
+    # Without a recorded candidate, and then for another commit, the row proves nothing.
+    assert rows(tmp_path)["A06"]["status"] == "missing"
+    put(tmp_path, "release/evidence/09/evidence.json", json.dumps({"candidate": "c2"}))
+    assert rows(tmp_path)["A06"]["status"] == "missing"
+    put(tmp_path, "release/evidence/09/evidence.json", json.dumps({"candidate": "c1"}))
     assert rows(tmp_path)["A06"] == {"id": "A06", "status": "proven", "evidence": [path]}
-    put(tmp_path, path, json.dumps([{"gate": "A06", "status": "fail"}]))
+    put(tmp_path, path, json.dumps([{"gate": "A06", "status": "fail", "commit": "c1"}]))
     assert rows(tmp_path)["A06"]["status"] == "missing"
 
 
@@ -78,13 +83,22 @@ def test_waived_and_superseded_rows_say_why(tmp_path):
     assert "directly on main" in found["P00.TASK-LOGS"]["reason"]
 
 
-def test_a_template_title_is_named_by_its_ids_or_its_words():
-    assert release_trace.stable("W06-13 T-M-S10 ${theme} at ${width}") == "W06-13 T-M-S10"
-    assert release_trace.stable("stale after the server is ${done}") == "stale after the server is"
-    assert release_trace.stable("parity: ${c.name}") is None
-    assert release_trace.stable("${m.text()} ${url}") is None
-    assert release_trace.stable("adds %i to a list") is None
-    assert release_trace.stable("a plain title") == "a plain title"
+def test_a_report_proves_its_row_only_for_the_candidate(tmp_path):
+    tree(tmp_path)
+    put(tmp_path, "docs/superpowers/plans/2026-12-30-10-x.md", "| H6 | at 100% |\n")
+    report = "release/evidence/10/coverage.json"
+    put(tmp_path, "release/evidence/09/evidence.json", json.dumps({"candidate": "c1"}))
+    for text in ("not json", json.dumps({"commit": "c0"}), json.dumps(["c1"])):
+        put(tmp_path, report, text)
+        assert rows(tmp_path)["P10.H6"]["status"] == "missing"
+    put(tmp_path, report, json.dumps({"commit": "c1"}))
+    assert rows(tmp_path)["P10.H6"] == {"id": "P10.H6", "status": "proven", "evidence": [report]}
+
+
+def test_a_row_keeps_every_test_its_plan_names(tmp_path):
+    tree(tmp_path)
+    put(tmp_path, "src/many.test.ts", "".join(f'test("M-G05 number {n:02d}", f)\n' for n in range(30)))
+    assert len(rows(tmp_path)["P02.H1"]["tests"]) == 31
 
 
 def test_a_planted_title_proves_nothing(tmp_path):

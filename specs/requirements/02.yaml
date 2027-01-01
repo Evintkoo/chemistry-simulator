@@ -1,26 +1,26 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P02.FR-M01
-  status: proven
+  status: has_test
   tests:
   - config_digest_mismatch
   - all_malformed_rejected
 - id: P02.FR-M02
-  status: proven
+  status: has_test
   tests:
   - beyond_cutoff_zero
   - finite_difference_all_modes
 - id: P02.FR-M03
-  status: proven
+  status: has_test
   tests:
   - verlet equals direct over 1000 cases
 - id: P02.FR-M04
-  status: proven
+  status: has_test
   tests:
   - mc_has_no_time
   - has no time, momentum or kinetic energy for Monte Carlo
 - id: P02.FR-M05
-  status: proven
+  status: has_test
   tests:
   - md_run_writes_artifacts
   - mc_has_no_time
@@ -34,8 +34,13 @@ requirements:
   - truncate_states_pressure_limitation
   - run_summary_has_cell_and_dt
   - thermo_and_frames_match_state
+  - mc_thermo_matches_state
+  - midrun_nonfinite
+  - out_dir_is_a_file
+  - commit_write_failure
+  - resume_rejects_relax_run
 - id: P02.FR-M06
-  status: proven
+  status: has_test
   tests:
   - ideal_gas_is_one
   - two_atom_bin
@@ -48,7 +53,7 @@ requirements:
   - diffusion_stderr_value
   - diffusion_unavailable_reasons
 - id: P02.FR-M07
-  status: proven
+  status: has_test
   tests:
   - relax_writes_ids
   - relax_nonconverged
@@ -59,7 +64,7 @@ requirements:
   - per_atom_energy
   - fire_caps_displacement
 - id: P02.FR-M08
-  status: proven
+  status: has_test
   tests:
   - usage_errors
   - unreadable_config
@@ -73,8 +78,18 @@ requirements:
   - test_log_events
   - test_memory_cap
   - test_readonly_out_dir
+  - test_version
+  - test_capabilities_then_run
+  - test_digest_mismatch
+  - config_digest_mismatch
+  - test_worker_cancels
+  - test_metrics_rate
+  - test_same_artifacts_as_cli
+  - test_refusals
+  - test_analyze_and_resume
+  - test_nonconverged_relax
 - id: P02.NFR-M01
-  status: proven
+  status: has_test
   tests:
   - test_capabilities_then_run
   - test_digest_mismatch
@@ -86,14 +101,14 @@ requirements:
   - test_analyze_and_resume
   - test_nonconverged_relax
 - id: P02.NFR-M02
-  status: proven
+  status: has_test
   tests:
   - benchmark_outputs_agree
   - test_slope_verdict
   - test_rss_bytes
   - test_lammps_timing
 - id: P02.NFR-M03
-  status: proven
+  status: has_test
   tests:
   - decodes_program_example
   - unknown_key_rejected
@@ -108,7 +123,7 @@ requirements:
   - budget_boundary
   - too_many_atoms_estimate
 - id: P02.H1
-  status: proven
+  status: has_test
   tests:
   - tie_rule
   - antisymmetric
@@ -122,8 +137,24 @@ requirements:
   - si_round_trip
   - unknown_unit_rejected
   - fcc_256
+  - vacancy_keeps_ids
+  - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H2
-  status: proven
+  status: has_test
   tests:
   - zero_at_sigma
   - minimum
@@ -137,8 +168,29 @@ requirements:
   - equal_and_opposite
   - translation_invariant
   - permutation_invariant
+  - coincident_atoms
+  - si_round_trip
+  - unknown_unit_rejected
+  - fcc_256
+  - vacancy_keeps_ids
+  - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H3
-  status: proven
+  status: has_test
   tests:
   - verlet_matches_direct_small_box
   - rebuild_threshold
@@ -152,8 +204,19 @@ requirements:
   - all_malformed_rejected
   - lammps_matches_all_modes
   - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H4
-  status: proven
+  status: has_test
   tests:
   - lammps_matches_all_modes
   - nist_table
@@ -167,8 +230,23 @@ requirements:
   - si_round_trip
   - unknown_unit_rejected
   - fcc_256
+  - vacancy_keeps_ids
+  - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
 - id: P02.H5
-  status: proven
+  status: has_test
   tests:
   - lammps_short_nve
   - half_kick_uses_mass
@@ -182,8 +260,23 @@ requirements:
   - fcc_256
   - vacancy_keeps_ids
   - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H6
-  status: proven
+  status: has_test
   tests:
   - exact_initial_temperature
   - two_particle_kinetic
@@ -197,8 +290,28 @@ requirements:
   - free_particle
   - harmonic_order
   - time_reversal
+  - nve_fixture_stable
+  - si_round_trip
+  - unknown_unit_rejected
+  - fcc_256
+  - vacancy_keeps_ids
+  - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H7
-  status: proven
+  status: has_test
   tests:
   - accept_ratio
   - three_state_boltzmann
@@ -212,8 +325,26 @@ requirements:
   - accepted_move_updates_state
   - rejected_move_keeps_state
   - si_round_trip
+  - unknown_unit_rejected
+  - fcc_256
+  - vacancy_keeps_ids
+  - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H8
-  status: proven
+  status: has_test
   tests:
   - round_trip_bits
   - flipped_byte
@@ -227,8 +358,35 @@ requirements:
   - cancel_writes_partial
   - refuses_existing_out
   - drift_is_not_accepted
+  - cancel_before_first_sample
+  - truncate_states_pressure_limitation
+  - run_summary_has_cell_and_dt
+  - thermo_and_frames_match_state
+  - mc_thermo_matches_state
+  - midrun_nonfinite
+  - out_dir_is_a_file
+  - commit_write_failure
+  - resume_rejects_relax_run
+  - si_round_trip
+  - unknown_unit_rejected
+  - fcc_256
+  - vacancy_keeps_ids
+  - decodes_program_example
+  - unknown_key_rejected
+  - all_malformed_rejected
+  - lammps_matches_all_modes
+  - three_state_boltzmann
+  - wrap_invariance
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H9
-  status: proven
+  status: has_test
   tests:
   - fcc_256
   - counts
@@ -242,8 +400,33 @@ requirements:
   - decodes_program_example
   - unknown_key_rejected
   - analyze_with_sampler_rejected
+  - md_with_definition_rejected
+  - md_with_inputs_rejected
+  - rejections
+  - estimate_formula
+  - estimate_matches_shared_fixture
+  - estimate_rejects_huge
+  - estimate_analyze
+  - budget_boundary
+  - too_many_atoms_estimate
+  - config_digest_mismatch
+  - all_malformed_rejected
+  - si_round_trip
+  - unknown_unit_rejected
+  - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - nist_table
 - id: P02.H10
-  status: proven
+  status: has_test
   tests:
   - si_round_trip
   - unknown_unit_rejected
@@ -257,8 +440,16 @@ requirements:
   - three_state_boltzmann
   - wrap_invariance
   - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.H11
-  status: proven
+  status: has_test
   tests:
   - benchmark_outputs_agree
   - test_slope_verdict
@@ -272,8 +463,20 @@ requirements:
   - unknown_key_rejected
   - all_malformed_rejected
   - lammps_matches_all_modes
+  - resume_is_bitwise_identical
+  - three_state_boltzmann
+  - wrap_invariance
+  - md_run_writes_artifacts
+  - rdf_from_run_dir
+  - msd_from_mc_rejected
+  - diffusion_unavailable_reasons
+  - formation_formula
+  - rejects_partial_input
+  - same_seed_same_velocities
+  - estimate_matches_shared_fixture
+  - nist_table
 - id: P02.F-M1
-  status: proven
+  status: has_test
   tests:
   - zero_at_sigma
   - minimum
@@ -285,12 +488,12 @@ requirements:
   - sigma_epsilon_scaling
   - stream_seed_formula
 - id: P02.F-M2
-  status: proven
+  status: has_test
   tests:
   - lammps_matches_all_modes
   - nist_table
 - id: P02.F-M3
-  status: proven
+  status: has_test
   tests:
   - zero_at_sigma
   - minimum
@@ -302,7 +505,7 @@ requirements:
   - sigma_epsilon_scaling
   - stream_seed_formula
 - id: P02.F-M4
-  status: proven
+  status: has_test
   tests:
   - two_atoms_analytic
   - equal_and_opposite
@@ -311,7 +514,7 @@ requirements:
   - coincident_atoms
   - stream_seed_formula
 - id: P02.F-M5
-  status: proven
+  status: has_test
   tests:
   - two_atoms_analytic
   - equal_and_opposite
@@ -320,18 +523,18 @@ requirements:
   - coincident_atoms
   - stream_seed_formula
 - id: P02.F-M6
-  status: proven
+  status: has_test
   tests:
   - round_trip_bits
   - flipped_byte
   - truncated
   - bad_fields
 - id: P02.F-M7
-  status: proven
+  status: has_test
   tests:
   - stream_seed_formula
 - id: P02.F-M8
-  status: proven
+  status: has_test
   tests:
   - md_run_writes_artifacts
   - mc_has_no_time
@@ -345,3 +548,8 @@ requirements:
   - truncate_states_pressure_limitation
   - run_summary_has_cell_and_dt
   - thermo_and_frames_match_state
+  - mc_thermo_matches_state
+  - midrun_nonfinite
+  - out_dir_is_a_file
+  - commit_write_failure
+  - resume_rejects_relax_run

@@ -26,23 +26,28 @@ def run(root: Path, *extra: str) -> int:
     return trace_tool.main(["--root", str(root), *extra])
 
 
-def proven(ident: str, test: str) -> str:
-    return f"id: {ident}, status: proven, tests: [{test}]"
+def covered(ident: str, test: str) -> str:
+    return f"id: {ident}, status: has_test, tests: [{test}]"
 
 
 def test_missing_test_name_fails(tmp_path, capsys):
-    requirements(tmp_path, "01.yaml", proven("FR-1.1", "test_nowhere"))
+    requirements(tmp_path, "01.yaml", covered("FR-1.1", "test_nowhere"))
     assert run(tmp_path) == 1
     assert "test_nowhere" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("path", [
-    "packages/a/src/x_tests.blood", "packages/a/src/x.test.ts", "packages/a/src/x.test.tsx",
-    "apps/api/src/x_test.ts", "tests/e2e/x.spec.ts", "tools/tests/test_x.py",
+SCRIPT = 'test("T-M-S24 does it", f)\n'
+
+
+@pytest.mark.parametrize("path,text,title", [
+    ("packages/a/src/x_tests.blood", 'test "T-M-S24 does it" {\n}\n', "T-M-S24 does it"),
+    ("packages/a/src/x.test.ts", SCRIPT, "T-M-S24 does it"), ("packages/a/src/x.test.tsx", SCRIPT, "T-M-S24 does it"),
+    ("apps/api/src/x_test.ts", 'Deno.test("T-M-S24 does it", f)\n', "T-M-S24 does it"),
+    ("tests/e2e/x.spec.ts", SCRIPT, "T-M-S24 does it"), ("tools/tests/test_x.py", "def test_it(): pass\n", "test_it"),
 ])
-def test_every_kind_of_test_source_counts(tmp_path, path):
-    requirements(tmp_path, "01.yaml", proven("FR-1.1", "T-M-S24"))
-    source(tmp_path, path, 'test("T-M-S24 does it", f)\n')
+def test_every_kind_of_test_source_counts(tmp_path, path, text, title):
+    source(tmp_path, path, text)
+    requirements(tmp_path, "01.yaml", covered("FR-1.1", title), f"id: FR-1.2, status: has_test, tests: ['{title}']")
     assert run(tmp_path) == 0
 
 
@@ -59,15 +64,15 @@ def test_program_and_local_ids_pass(tmp_path):
     assert run(tmp_path) == 0
 
 
-@pytest.mark.parametrize("status", ["planned", "proven"])
+@pytest.mark.parametrize("status", ["planned", "has_test", "proven"])
 def test_empty_tests_fails(tmp_path, status):
     requirements(tmp_path, "01.yaml", f"id: FR-1.1, status: {status}, tests: []")
     assert run(tmp_path) == 1
 
 
 def test_merge_two_files(tmp_path, capsys):
-    requirements(tmp_path, "01.yaml", proven("FR-1", "test_one"))
-    requirements(tmp_path, "02.yaml", proven("FR-2", "test_two"))
+    requirements(tmp_path, "01.yaml", covered("FR-1", "test_one"))
+    requirements(tmp_path, "02.yaml", covered("FR-2", "test_two"))
     source(tmp_path, "tools/tests/test_x.py", "def test_one(): pass\n")
     assert run(tmp_path) == 1
     err = capsys.readouterr().err
@@ -91,12 +96,12 @@ def program_ids() -> list:
 def test_release_rejects_uncovered(tmp_path, capsys):
     ids = program_ids()
     source(tmp_path, "tools/tests/test_x.py", "def test_one(): pass\n")
-    requirements(tmp_path, "01.yaml", *[proven(i, "test_one") for i in ids])
+    requirements(tmp_path, "01.yaml", *[covered(i, "test_one") for i in ids])
     assert run(tmp_path, "--release") == 0
-    requirements(tmp_path, "01.yaml", *[proven(i, "test_one") for i in ids if i != "Q-D08"],
+    requirements(tmp_path, "01.yaml", *[covered(i, "test_one") for i in ids if i != "Q-D08"],
                  "id: Q-D08, status: planned, tests: [test_one]")
     assert run(tmp_path, "--release") == 1
-    assert capsys.readouterr().err == "trace: Q-D08: neither proven nor not_applicable\n"
+    assert capsys.readouterr().err == "trace: Q-D08: no real test and no reason\n"
 
 
 def test_default_mode_allows_uncovered(tmp_path):
@@ -112,24 +117,41 @@ def test_duplicate_id_fails(tmp_path):
 
 def test_both_statuses_fail_release(tmp_path, capsys):
     source(tmp_path, "tools/tests/test_x.py", "def test_one(): pass\n")
-    requirements(tmp_path, "01.yaml", *[proven(i, "test_one") for i in program_ids()])
+    requirements(tmp_path, "01.yaml", *[covered(i, "test_one") for i in program_ids()])
     requirements(tmp_path, "02.yaml", "id: FR-1, status: not_applicable, reason: LOCAL")
     assert run(tmp_path) == 0
     assert run(tmp_path, "--release") == 1
-    assert capsys.readouterr().err == "trace: FR-1: both proven and not_applicable\n"
+    assert capsys.readouterr().err == "trace: FR-1: both covered and not_applicable\n"
 
 
-def test_prefix_name_is_not_found(tmp_path):
-    requirements(tmp_path, "01.yaml", proven("FR-1", "foo"))
-    source(tmp_path, "tools/tests/test_x.py", "def foo_bar(): pass\n")
+def test_a_part_of_a_title_is_not_a_test(tmp_path):
+    requirements(tmp_path, "01.yaml", covered("FR-1", "foo"))
+    source(tmp_path, "tools/tests/test_x.py", "def test_foo_bar(): pass\n")
     assert run(tmp_path) == 1
-    source(tmp_path, "tools/tests/test_x.py", "def foo(): pass\n")
+    requirements(tmp_path, "01.yaml", covered("FR-1", "test_foo_bar"))
     assert run(tmp_path) == 0
 
 
+@pytest.mark.parametrize("name", ["a", "runs", "M-S2"])
+def test_a_word_of_a_title_is_not_a_test_id(tmp_path, name):
+    requirements(tmp_path, "01.yaml", covered("FR-1", name))
+    source(tmp_path, "src/x.test.ts", 'test("runs a T-M-S24 child", f)\n')
+    assert run(tmp_path) == 1
+
+
+def test_a_fixture_string_proves_nothing_in_a_hand_edited_row(tmp_path, capsys):
+    source(tmp_path, "src/x_test.ts", 'Deno.test("real", f)\nconst made = \'Deno.test("runs a child", f)\';\n')
+    source(tmp_path, "tools/tests/test_x.py", "def test_real():\n    write('test(\"T-M-S24 planted\", f)')\n")
+    source(tmp_path, "src/fixtures/y.test.ts", 'test("runs a child", f)\n')
+    for name in ("runs a child", "T-M-S24"):
+        requirements(tmp_path, "04.yaml", covered("FR-1", f"'{name}'"))
+        assert run(tmp_path) == 1
+        assert f"no test is titled {name!r}" in capsys.readouterr().err
+
+
 def test_name_in_non_test_file_fails(tmp_path):
-    requirements(tmp_path, "01.yaml", proven("FR-1", "foo"))
-    source(tmp_path, "tools/x.py", "def foo(): pass\n")
+    requirements(tmp_path, "01.yaml", covered("FR-1", "test_foo"))
+    source(tmp_path, "tools/x.py", "def test_foo(): pass\n")
     assert run(tmp_path) == 1
 
 
@@ -169,14 +191,17 @@ def test_proven_by_evidence_needs_the_file(tmp_path):
     assert run(tmp_path) == 1
     source(tmp_path, "release/evidence/09/x.json", "[]\n")
     assert run(tmp_path) == 0
+    source(tmp_path, "tools/tests/test_x.py", "def test_one(): pass\n")
+    requirements(tmp_path, "09.yaml", "id: A06, status: proven, tests: [test_one]")
+    assert run(tmp_path) == 1
 
 
-def test_release_refuses_an_unproven_row_and_an_unlisted_plan_row(tmp_path, capsys):
+def test_release_refuses_an_unsettled_row_and_an_unlisted_plan_row(tmp_path, capsys):
     source(tmp_path, "tools/tests/test_x.py", "def test_one(): pass\n")
     source(tmp_path, "docs/superpowers/plans/2026-12-30-02-x.md",
            "- **FR-M01** x\n| H1 | x |\n| F-M2 | x |\n")
-    requirements(tmp_path, "00.yaml", *[proven(i, "test_one") for i in program_ids()])
-    requirements(tmp_path, "02.yaml", proven("P02.FR-M01", "test_one"), "id: P02.H1, status: missing, reason: r")
+    requirements(tmp_path, "00.yaml", *[covered(i, "test_one") for i in program_ids()])
+    requirements(tmp_path, "02.yaml", covered("P02.FR-M01", "test_one"), "id: P02.H1, status: missing, reason: r")
     assert run(tmp_path, "--release") == 1
-    assert capsys.readouterr().err == ("trace: P02.H1: not proven\n"
+    assert capsys.readouterr().err == ("trace: P02.H1: not settled\n"
                                        "trace: P02.F-M2: a plan row that no requirements file lists\n")

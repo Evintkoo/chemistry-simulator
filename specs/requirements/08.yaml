@@ -13,19 +13,19 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P08.QFR-805
-  status: proven
+  status: has_test
   tests:
   - T-Q-D06 scan H2 only
   - T-Q-D06 T-Q-A20 scan converged
   - T-Q-A20 scan failed point
   - T-Q-D06 scan cancelled point
 - id: P08.QFR-806
-  status: proven
+  status: has_test
   tests:
   - T-Q-D03 T-Q-S05 scf trace equals the stored trace
   - T-Q-D03 T-Q-S05 scf monitor reports iterations of a run that is then cancelled
 - id: P08.QFR-807
-  status: proven
+  status: has_test
   tests:
   - T-Q-D04 T-Q-S06 T-Q-A17 field grid
   - T-Q-A18 field surfaces
@@ -36,7 +36,7 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P08.QFR-810
-  status: proven
+  status: has_test
   tests:
   - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
   - T-M-D08 the verification can fail @dev-stack
@@ -45,7 +45,7 @@ requirements:
   - T-Q-D07 reference @dev-stack
   - T-Q-D07 reference rows built into the image @shipped
 - id: P08.QFR-811
-  status: proven
+  status: has_test
   tests:
   - T-M-D02 T-M-S03 the NVE and MC templates submit the stated configs
   - T-M-D02 the form and the API refuse the same cutoff and potential
@@ -56,34 +56,34 @@ requirements:
   - T-Q-D02 T-Q-S03 designer refuses more than 64 basis functions
   - T-Q-D02 designer double click makes one job
 - id: P08.QFR-812
-  status: proven
+  status: has_test
   tests:
   - T-Q-D08 interpretation
   - T-Q-S07 T-Q-S08 replay
   - T-Q-S14 journey
 - id: P08.QNFR-801
-  status: proven
+  status: has_test
   tests:
   - T-Q-D01
 - id: P08.QNFR-802
   status: missing
   reason: no existing test is named for this row
 - id: P08.QNFR-803
-  status: proven
+  status: has_test
   tests:
   - T-Q-D08 interpretation
   - T-Q-S07 T-Q-S08 replay
   - T-Q-S14 journey
 - id: P08.H1
-  status: proven
+  status: has_test
   tests:
   - T-Q-D01
 - id: P08.H2
-  status: proven
+  status: has_test
   tests:
   - T-Q-D01
 - id: P08.H3
-  status: proven
+  status: has_test
   tests:
   - T-Q-D04 T-Q-S06 T-Q-A17 field grid
   - T-Q-A18 field surfaces
@@ -91,20 +91,20 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P08.H5
-  status: proven
+  status: has_test
   tests:
   - T-Q-D06 scan H2 only
   - T-Q-D06 T-Q-A20 scan converged
   - T-Q-A20 scan failed point
   - T-Q-D06 scan cancelled point
 - id: P08.H6
-  status: proven
+  status: has_test
   tests:
   - T-Q-D08 interpretation
   - T-Q-S07 T-Q-S08 replay
   - T-Q-S14 journey
 - id: P08.H7
-  status: proven
+  status: has_test
   tests:
   - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
   - T-M-D08 the verification can fail @dev-stack
@@ -113,13 +113,13 @@ requirements:
   - T-Q-D07 reference @dev-stack
   - T-Q-D07 reference rows built into the image @shipped
 - id: P08.H8
-  status: proven
+  status: has_test
   tests:
   - T-Q-D08 interpretation
   - T-Q-S07 T-Q-S08 replay
   - T-Q-S14 journey
 - id: P08.F1
-  status: proven
+  status: has_test
   tests:
   - T-Q-D04 T-Q-S06 T-Q-A17 field grid
   - T-Q-A18 field surfaces
@@ -127,12 +127,12 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P08.F3
-  status: proven
+  status: has_test
   tests:
   - T-Q-D04 T-Q-S06 T-Q-A17 field grid
   - T-Q-A18 field surfaces
 - id: P08.F4
-  status: proven
+  status: has_test
   tests:
   - converts angstrom to bohr and keeps bohr
   - takes 64 values and not 65
@@ -146,8 +146,9 @@ requirements:
   - T-Q-D06 scan H2 only
   - T-Q-D06 T-Q-A20 scan converged
   - T-Q-A20 scan failed point
+  - T-Q-D06 scan cancelled point
 - id: P08.F5
-  status: proven
+  status: has_test
   tests:
   - has no energy change at iteration 1 from either source
   - maps names, not positions, and keeps a gap
@@ -157,7 +158,7 @@ requirements:
   - shows no energy without a total energy
   - reads no rows from a trace without columns, and skips checks a run did not write
 - id: P08.F6
-  status: proven
+  status: has_test
   tests:
   - T-M-D08 T-M-S17 the shipped references are shown and pass @shipped
   - T-M-D08 the verification can fail @dev-stack
@@ -166,7 +167,7 @@ requirements:
   - T-Q-D07 reference @dev-stack
   - T-Q-D07 reference rows built into the image @shipped
 - id: P08.F7
-  status: proven
+  status: has_test
   tests:
   - counts basis functions
   - sizes the integrals per provider
@@ -177,7 +178,7 @@ requirements:
   - estimates memory for each provider
   - names a basis it does not have and one that lacks an element, and passes on an error without a list
 - id: P08.F8
-  status: proven
+  status: has_test
   tests:
   - T-Q-D01
 - id: Q-A17

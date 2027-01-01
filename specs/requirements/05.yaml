@@ -1,35 +1,35 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P05.FR-1
-  status: proven
+  status: has_test
   tests:
   - tokens hold the spec sizes and accents
   - theme.css is the rendered tokens
 - id: P05.FR-2
-  status: proven
+  status: has_test
   tests:
   - text reaches 4.5:1 and controls reach 3:1
 - id: P05.FR-3
-  status: proven
+  status: has_test
   tests:
   - a value that overflows is kept and reported
   - arrow keys add the step
   - arrow keys do nothing while the number is incomplete, which shows after blur
   - the field shows exactly the raw value
 - id: P05.FR-4
-  status: proven
+  status: has_test
   tests:
   - argument order is the route order
 - id: P05.FR-5
-  status: proven
+  status: has_test
   tests:
   - argument order is the route order
 - id: P05.FR-6
-  status: proven
+  status: has_test
   tests:
   - argument order is the route order
 - id: P05.FR-7
-  status: proven
+  status: has_test
   tests:
   - applies each event type
   - drops duplicates and asks for a resync otherwise
@@ -37,7 +37,7 @@ requirements:
   - T-M-S24 T-Q-S24 pure reconcile
   - reaches the in-order snapshot whatever the delivery order
 - id: P05.FR-8
-  status: proven
+  status: has_test
   tests:
   - opens from 0 and rearms on each event
   - goes stale when silence is followed by a failed snapshot
@@ -51,13 +51,19 @@ requirements:
   - polls without EventSource
   - closes while offline and reopens online
   - 'stops for good:'
+  - ends when the snapshot adopted after a resync, or a polled one, is terminal
+  - reads the events it missed when the run ended while it only polled
+  - keeps polling when the stream fails while it polls, or a resync was pending
+  - only rearms on an event it has seen
+  - ignores online while it is not offline, and polls again without EventSource
+  - keeps the codes of the warnings
 - id: P05.FR-9
-  status: proven
+  status: has_test
   tests:
   - is deterministic and keeps the selection
   - keeps everything within the budget
 - id: P05.FR-10
-  status: proven
+  status: has_test
   tests:
   - decodes a PNG data URL and refuses anything else
   - carries the
@@ -68,12 +74,12 @@ requirements:
   - shows a long title whole on a narrow page and reads out the intervals
   - shows a changed table at once, without animating from the old numbers
 - id: P05.FR-11
-  status: proven
+  status: has_test
   tests:
   - binds the sync to the component and closes it on unmount
   - has nothing to wait for once it is gone
 - id: P05.FR-12
-  status: proven
+  status: has_test
   tests:
   - finds a probe edition and ignores a directory without index.ts
   - docs and about render, survive reload and go back
@@ -82,12 +88,12 @@ requirements:
   - 'applies the edition from the path and renders into #root'
   - lists both modules under the entry chunk
 - id: P05.FR-13
-  status: proven
+  status: has_test
   tests:
   - parses without changing the input
   - the default is auto and a provider replaces it
 - id: P05.FR-14
-  status: proven
+  status: has_test
   tests:
   - offers to continue what runs, else what finished within a day with a verdict
   - shows the two kinds of examples and the questions, and nothing to go back to on the first visit
@@ -102,7 +108,7 @@ requirements:
   section: docs/specs/2026-12-31-ux-redesign.md §2
   reason: 'the queue page is gone: /jobs redirects to My simulations, where Continue is'
 - id: P05.FR-16
-  status: proven
+  status: has_test
   tests:
   - schedules 2000 ms after an edit
   - keeps one put in flight and sends nothing in conflict
@@ -116,12 +122,16 @@ requirements:
   - fails visibly against a dead server and warns on leaving
   - saves when the autosave delay passes, and resolves once nothing is on its way
   - reads the server draft after a refusal, takes either side, and logs the change
+  - fails when the draft that refused it cannot be read, and loads it again when back online
+  - sends the last edit when it is closed, and one made in flight after that
+  - ignores replies that arrive when nothing is being saved, and keeps its own edit over a loaded one
+  - lets the page close once everything is saved, and does not load again while it has the server's draft
 - id: P05.FR-17
   status: superseded
   section: docs/specs/2026-12-31-ux-redesign.md §5
   reason: deleted simulations are restored on My simulations, not on the start page
 - id: P05.FR-18
-  status: proven
+  status: has_test
   tests:
   - is outdated only when the server names another version
 - id: P05.FR-19
@@ -129,19 +139,19 @@ requirements:
   section: docs/specs/2026-12-31-ux-redesign.md §4
   reason: Home shows examples and the last three runs, not recent projects
 - id: P05.FR-20
-  status: proven
+  status: has_test
   tests:
   - shows the retention days and changes the theme with If-Match
   - states the retention days
 - id: P05.NFR-1
-  status: proven
+  status: has_test
   tests:
   - W06-11 policy and headers from the real server
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
   - an inline style planted in the harness is caught
 - id: P05.NFR-2
-  status: proven
+  status: has_test
   tests:
   - W06-11 policy and headers from the real server
   - the app sends the policy and breaks none of it
@@ -151,15 +161,15 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P05.NFR-4
-  status: proven
+  status: has_test
   tests:
   - glides between states and draws only on demand
   - 'T-S13 finished app within budgets: orbit and idle'
 - id: P05.NFR-5
   status: missing
-  reason: release/evidence/10/coverage.json has not been written
+  reason: no report of the release candidate at release/evidence/10/coverage.json
 - id: P05.H1
-  status: proven
+  status: has_test
   tests:
   - tokens hold the spec sizes and accents
   - theme.css is the rendered tokens
@@ -173,21 +183,24 @@ requirements:
   - density color per theme
   - an index that is no number takes the first color
   - scripted replies come in order and the last one repeats; requests are recorded
+  - openStreams drops to 0 when the client closes
+  - a fixture checked through an external schema file is served
+  - a success body that breaks the contract is refused and fails close
 - id: P05.H2
-  status: proven
+  status: has_test
   tests:
   - parses without changing the input
   - the default is auto and a provider replaces it
 - id: P05.H3
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile
 - id: P05.H4
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile
 - id: P05.H5
-  status: proven
+  status: has_test
   tests:
   - is accurate and closed
   - stays outward on left-handed axes
@@ -201,8 +214,9 @@ requirements:
   - reports a NaN field
   - rejects only the aborted request
   - rejects what is pending on dispose
+  - meshes a request it is sent and posts the surface back
 - id: P05.H6
-  status: proven
+  status: has_test
   tests:
   - reads one frame with one row request
   - uses the API's chunk limit
@@ -216,28 +230,35 @@ requirements:
   - checks the headers and tells integrity from other failures
   - posts the frames with their buffer transferred
   - posts an integrity failure
+  - posts nothing after an abort
+  - reads exact values, two artifacts at once
+  - reports an integrity failure once
+  - rejects an aborted call without reporting it
+  - gives http on a dead port
+  - rejects what is pending on dispose
+  - reads the rows it is asked for and posts them back
 - id: P05.H7
-  status: proven
+  status: has_test
   tests:
   - falls back to the flat view when the context is lost
   - logs one entry for a lost context
 - id: P05.H8
-  status: proven
+  status: has_test
   tests:
   - W06-11 policy and headers from the real server
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
   - an inline style planted in the harness is caught
 - id: P05.H9
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile
 - id: P05.H10
-  status: proven
+  status: has_test
   tests:
   - finds a probe edition and ignores a directory without index.ts
 - id: P05.H11
-  status: proven
+  status: has_test
   tests:
   - decodes a PNG data URL and refuses anything else
   - carries the
@@ -248,27 +269,27 @@ requirements:
   - shows a long title whole on a narrow page and reads out the intervals
   - shows a changed table at once, without animating from the old numbers
 - id: P05.H12
-  status: proven
+  status: has_test
   tests:
   - binds the sync to the component and closes it on unmount
   - has nothing to wait for once it is gone
 - id: P05.H13
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile
 - id: P05.F1
-  status: proven
+  status: has_test
   tests:
   - contrast ratio of black on white
   - every pair is listed
   - text reaches 4.5:1 and controls reach 3:1
   - the dark stage is as legible as the page
 - id: P05.F2
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile
 - id: P05.F3
-  status: proven
+  status: has_test
   tests:
   - reads one frame with one row request
   - uses the API's chunk limit
@@ -282,8 +303,15 @@ requirements:
   - checks the headers and tells integrity from other failures
   - posts the frames with their buffer transferred
   - posts an integrity failure
+  - posts nothing after an abort
+  - reads exact values, two artifacts at once
+  - reports an integrity failure once
+  - rejects an aborted call without reporting it
+  - gives http on a dead port
+  - rejects what is pending on dispose
+  - reads the rows it is asked for and posts them back
 - id: P05.F4
-  status: proven
+  status: has_test
   tests:
   - reads one frame with one row request
   - uses the API's chunk limit
@@ -297,24 +325,31 @@ requirements:
   - checks the headers and tells integrity from other failures
   - posts the frames with their buffer transferred
   - posts an integrity failure
+  - posts nothing after an abort
+  - reads exact values, two artifacts at once
+  - reports an integrity failure once
+  - rejects an aborted call without reporting it
+  - gives http on a dead port
+  - rejects what is pending on dispose
+  - reads the rows it is asked for and posts them back
 - id: P05.F5
-  status: proven
+  status: has_test
   tests:
   - falls back to the flat view when the context is lost
   - logs one entry for a lost context
 - id: P05.F6
-  status: proven
+  status: has_test
   tests:
   - finds a probe edition and ignores a directory without index.ts
 - id: P05.F7
-  status: proven
+  status: has_test
   tests:
   - W06-11 policy and headers from the real server
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
   - an inline style planted in the harness is caught
 - id: P05.F8
-  status: proven
+  status: has_test
   tests:
   - reports a component without a story and accepts a titled one
   - rejects a title without its ID, and a required ID without a story
@@ -323,18 +358,18 @@ requirements:
   - has a story for every component and every design-system ID
   - runs every story with the accessibility check as an error
 - id: P05.F9
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile
 - id: P05.F10
-  status: proven
+  status: has_test
   tests:
   - W06-11 policy and headers from the real server
   - the app sends the policy and breaks none of it
   - every harness view runs under the policy
   - an inline style planted in the harness is caught
 - id: P05.F11
-  status: proven
+  status: has_test
   tests:
   - schedules 2000 ms after an edit
   - keeps one put in flight and sends nothing in conflict
@@ -348,12 +383,16 @@ requirements:
   - fails visibly against a dead server and warns on leaving
   - saves when the autosave delay passes, and resolves once nothing is on its way
   - reads the server draft after a refusal, takes either side, and logs the change
+  - fails when the draft that refused it cannot be read, and loads it again when back online
+  - sends the last edit when it is closed, and one made in flight after that
+  - ignores replies that arrive when nothing is being saved, and keeps its own edit over a loaded one
+  - lets the page close once everything is saved, and does not load again while it has the server's draft
 - id: P05.F12
-  status: proven
+  status: has_test
   tests:
   - parses without changing the input
   - the default is auto and a provider replaces it
 - id: P05.F13
-  status: proven
+  status: has_test
   tests:
   - T-M-S24 T-Q-S24 pure reconcile

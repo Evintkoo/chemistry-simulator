@@ -1,19 +1,19 @@
 # Written by tools/release_trace.py from the plans and the evidence; do not edit.
 requirements:
 - id: P03.QFR-01
-  status: proven
+  status: has_test
   tests:
   - odd_electron_rejected
 - id: P03.QFR-02
-  status: proven
+  status: has_test
   tests:
   - poisoned_basis_rejected
 - id: P03.QFR-03
-  status: proven
+  status: has_test
   tests:
   - p_order_xyz
 - id: P03.QFR-04
-  status: proven
+  status: has_test
   tests:
   - s_overlap_analytic
   - s_kinetic_analytic
@@ -21,29 +21,29 @@ requirements:
   - ssss_analytic
   - self_overlap_is_one
 - id: P03.QFR-05
-  status: proven
+  status: has_test
   tests:
   - jk_identical_across_providers
 - id: P03.QFR-06
-  status: proven
+  status: has_test
   tests:
   - manifest_energy_adds_up
 - id: P03.QFR-07
-  status: proven
+  status: has_test
   tests:
   - max_iterations_one_is_nonconverged
   - nonconverged_summary_has_no_energy
 - id: P03.QFR-08
-  status: proven
+  status: has_test
   tests:
   - preflight_rejects_dense_64
 - id: P03.QFR-09
-  status: proven
+  status: has_test
   tests:
   - field_matches_pyscf
   - field_rejects_foreign_scf
 - id: P03.QFR-10
-  status: proven
+  status: has_test
   tests:
   - config_digest_mismatch
   - field_cancel
@@ -55,7 +55,7 @@ requirements:
   status: missing
   reason: no existing test is named for this row
 - id: P03.H1
-  status: proven
+  status: has_test
   tests:
   - e00_is_gaussian_prefactor
   - e_product_identity
@@ -69,7 +69,7 @@ requirements:
   - attraction_is_symmetric_negative_diagonal
   - one_electron_matches_pyscf
 - id: P03.H2
-  status: proven
+  status: has_test
   tests:
   - test_digests_match_catalog
   - test_basis_has_z_1_to_10
@@ -81,7 +81,7 @@ requirements:
   - boys_derivative
   - boys_switch_continuous
 - id: P03.H3
-  status: proven
+  status: has_test
   tests:
   - test_all_cases_converged
   - test_ao_map_is_permutation
@@ -95,8 +95,22 @@ requirements:
   - p_overlap_kinetic_match_s_derivatives
   - r_first_derivatives
   - s_attraction_analytic
+  - p_attraction_matches_s_derivatives
+  - attraction_is_symmetric_negative_diagonal
+  - one_electron_matches_pyscf
+  - ssss_analytic
+  - eightfold_symmetry
+  - schwarz_bound
+  - pair_index_enumerates_without_gaps
+  - p_eri_matches_s_derivatives
+  - jk_identical_across_providers
+  - jk_symmetric
+  - threshold_zero_skips_nothing
+  - screened_dimer_skips
+  - check_counts
+  - eri_matches_pyscf
 - id: P03.H4
-  status: proven
+  status: has_test
   tests:
   - eig_2x2
   - eig_tridiagonal
@@ -111,7 +125,7 @@ requirements:
   - orth_too_few_fails
   - orth_negative_fails
 - id: P03.H5
-  status: proven
+  status: has_test
   tests:
   - scf_reports_drops
   - he_energy_closed_form
@@ -125,8 +139,44 @@ requirements:
   - converged_each_criterion
   - final_gates_each
   - finite_check_rejects
+  - report_drops_warns
+  - limit_three
+  - check_counts_scf
+  - cancel_returns_cancelled
+  - iteration_records_match_trace
+  - two_runs_bitwise_equal
+  - first_delta_e_is_nan_only
+  - test_analytic_geometries_match_pyscf_cases
+  - decode_h2_fixture
+  - decode_rejects
+  - decode_rejects_sha_mismatch
+  - manifest_energy_adds_up
+  - nonconverged_summary_has_no_energy
+  - summary_has_trace_columns
+  - scf_artifacts_match_pyscf
+  - field_rejects_foreign_scf
+  - field_rejects_flipped_byte
+  - field_rejects_partial_scf
+  - field_rejects_overlap_mismatch
+  - field_rejects_other_basis
+  - field_read_error_is_io
+  - field_orbital_cli
+  - units_table
+  - field_budget
+  - field_cancel
+  - energy_exit_codes
+  - validate_accepts
+  - estimate_h2_values
+  - inspect_rejects_tampered
+  - basis_rejects_unknown
+  - bad_args_exit_2
+  - unwritable_out_is_io_error
+  - debug_log_has_phase
+  - log_events_redacted
+  - test_basis_output_equals_catalog
+  - test_changed_exponent_differs
 - id: P03.H6
-  status: proven
+  status: has_test
   tests:
   - test_all_cases_converged
   - test_ao_map_is_permutation
@@ -138,7 +188,7 @@ requirements:
   - rotation_invariant
   - permutation_invariant
 - id: P03.H7
-  status: proven
+  status: has_test
   tests:
   - energies_match_pyscf
   - providers_agree
@@ -146,7 +196,7 @@ requirements:
   - rotation_invariant
   - permutation_invariant
 - id: P03.H8
-  status: proven
+  status: has_test
   tests:
   - ssss_analytic
   - eightfold_symmetry
@@ -160,8 +210,32 @@ requirements:
   - check_counts
   - eri_matches_pyscf
   - energies_match_pyscf
+  - providers_agree
+  - translation_invariant
+  - rotation_invariant
+  - permutation_invariant
+  - test_angstrom_conversion
+  - test_e_q02_has_all_points
+  - test_e_q02_changed_input_hash_fails
+  - test_e_q02_missing_curve_fails
+  - test_e_q04_is_full_factorial
+  - test_rss_units
+  - test_e_q01_verdict
+  - test_e_q04_verdict
+  - test_pilots_on_small_cases
+  - benchmark_prints_repeats
+  - ctx_cancel_sends_cancelling_once
+  - ctx_metrics_rate_limited
+  - estimate_h2_values
+  - test_basis_output_equals_catalog
+  - test_changed_exponent_differs
+  - test_analytic_geometries_match_pyscf_cases
+  - constants_hash_to_digests
+  - ao_counts
+  - shells_sorted_by_l
+  - contraction_renormalized
 - id: P03.H9
-  status: proven
+  status: has_test
   tests:
   - max_len_holds_64_ao
   - providers_are_distinct
@@ -175,8 +249,94 @@ requirements:
   - diis_caps_history
   - extrapolate_pairs_f_with_c
   - large_coefficient_drops
+  - error_vector_value
+  - estimate_dense_64
+  - preflight_rejects_dense_64
+  - preflight_accepts_packed_64
+  - fits_boundary
+  - field_estimate
+  - preflight_rejects_65
+  - estimate_overflow_fails
+  - scf_reports_drops
+  - he_energy_closed_form
+  - h2_energy_closed_form
+  - converged_gates_hold
+  - max_iterations_one_is_nonconverged
+  - diis_and_plain_agree
+  - damping_reaches_same_energy
+  - mix_weights
+  - damping_out_of_range
+  - converged_each_criterion
+  - final_gates_each
+  - finite_check_rejects
+  - report_drops_warns
+  - limit_three
+  - check_counts_scf
+  - cancel_returns_cancelled
+  - iteration_records_match_trace
+  - two_runs_bitwise_equal
+  - first_delta_e_is_nan_only
+  - test_analytic_geometries_match_pyscf_cases
+  - decode_h2_fixture
+  - decode_rejects
+  - decode_rejects_sha_mismatch
+  - manifest_energy_adds_up
+  - nonconverged_summary_has_no_energy
+  - summary_has_trace_columns
+  - scf_artifacts_match_pyscf
+  - field_rejects_foreign_scf
+  - field_rejects_flipped_byte
+  - field_rejects_partial_scf
+  - field_rejects_overlap_mismatch
+  - field_rejects_other_basis
+  - field_read_error_is_io
+  - field_orbital_cli
+  - units_table
+  - field_budget
+  - field_cancel
+  - energy_exit_codes
+  - validate_accepts
+  - estimate_h2_values
+  - inspect_rejects_tampered
+  - basis_rejects_unknown
+  - bad_args_exit_2
+  - unwritable_out_is_io_error
+  - debug_log_has_phase
+  - log_events_redacted
+  - test_basis_output_equals_catalog
+  - test_changed_exponent_differs
+  - values
+  - capabilities_features
+  - config_ref_outside_in_refused
+  - second_run_refused
+  - request_budget_caps_config
+  - capabilities_then_run
+  - nonconverged_is_partial
+  - config_digest_mismatch
+  - field_job
+  - field_tampered_input_integrity
+  - no_coordinates_in_output
+  - same_artifacts_as_cli
+  - energies_match_pyscf
+  - jk_identical_across_providers
+  - one_electron_matches_pyscf
+  - contraction_renormalized
+  - test_angstrom_conversion
+  - p_eri_matches_s_derivatives
+  - test_replacement_matching_nothing_is_error
+  - test_replacement_matching_twice_is_error
+  - test_passing_test_is_not_caught
+  - test_missing_test_is_fail
+  - test_skipped_test_is_fail
+  - test_row_has_every_key
+  - test_worker_digest_is_binary_sha256
+  - test_missing_bin_is_error
+  - test_deferred_gates_are_not_applicable
+  - test_changed_reference_is_fail_not_not_run
+  - test_dirty_tree_refused
+  - test_report_missing_named_test_is_fail
 - id: P03.H10
-  status: proven
+  status: has_test
   tests:
   - test_all_cases_converged
   - test_ao_map_is_permutation
@@ -190,8 +350,41 @@ requirements:
   - check_counts_grid
   - grid_row_major_order
   - shape_129_rejected
+  - zero_determinant_rejected
+  - negative_density_rejected
+  - field_matches_pyscf
+  - density_integral_refines
+  - test_analytic_geometries_match_pyscf_cases
+  - decode_h2_fixture
+  - decode_rejects
+  - decode_rejects_sha_mismatch
+  - manifest_energy_adds_up
+  - nonconverged_summary_has_no_energy
+  - summary_has_trace_columns
+  - scf_artifacts_match_pyscf
+  - field_rejects_foreign_scf
+  - field_rejects_flipped_byte
+  - field_rejects_partial_scf
+  - field_rejects_overlap_mismatch
+  - field_rejects_other_basis
+  - field_read_error_is_io
+  - field_orbital_cli
+  - units_table
+  - field_budget
+  - field_cancel
+  - energy_exit_codes
+  - validate_accepts
+  - estimate_h2_values
+  - inspect_rejects_tampered
+  - basis_rejects_unknown
+  - bad_args_exit_2
+  - unwritable_out_is_io_error
+  - debug_log_has_phase
+  - log_events_redacted
+  - test_basis_output_equals_catalog
+  - test_changed_exponent_differs
 - id: P03.H11
-  status: proven
+  status: has_test
   tests:
   - values
   - capabilities_features
@@ -205,8 +398,49 @@ requirements:
   - field_tampered_input_integrity
   - bad_args_exit_2
   - no_coordinates_in_output
+  - same_artifacts_as_cli
+  - test_angstrom_conversion
+  - test_e_q02_has_all_points
+  - test_e_q02_changed_input_hash_fails
+  - test_e_q02_missing_curve_fails
+  - test_e_q04_is_full_factorial
+  - test_rss_units
+  - test_e_q01_verdict
+  - test_e_q04_verdict
+  - test_pilots_on_small_cases
+  - benchmark_prints_repeats
+  - h2_energy_closed_form
+  - energies_match_pyscf
+  - converged_gates_hold
+  - jk_identical_across_providers
+  - one_electron_matches_pyscf
+  - contraction_renormalized
+  - max_iterations_one_is_nonconverged
+  - p_eri_matches_s_derivatives
+  - test_replacement_matching_nothing_is_error
+  - test_replacement_matching_twice_is_error
+  - test_passing_test_is_not_caught
+  - test_missing_test_is_fail
+  - test_skipped_test_is_fail
+  - test_row_has_every_key
+  - test_worker_digest_is_binary_sha256
+  - test_missing_bin_is_error
+  - test_deferred_gates_are_not_applicable
+  - test_changed_reference_is_fail_not_not_run
+  - test_dirty_tree_refused
+  - test_report_missing_named_test_is_fail
+  - ctx_cancel_sends_cancelling_once
+  - ctx_metrics_rate_limited
+  - estimate_h2_values
+  - test_basis_output_equals_catalog
+  - test_changed_exponent_differs
+  - test_analytic_geometries_match_pyscf_cases
+  - constants_hash_to_digests
+  - providers_agree
+  - ao_counts
+  - shells_sorted_by_l
 - id: P03.F1
-  status: proven
+  status: has_test
   tests:
   - scf_reports_drops
   - he_energy_closed_form
@@ -220,8 +454,15 @@ requirements:
   - converged_each_criterion
   - final_gates_each
   - finite_check_rejects
+  - report_drops_warns
+  - limit_three
+  - check_counts_scf
+  - cancel_returns_cancelled
+  - iteration_records_match_trace
+  - two_runs_bitwise_equal
+  - first_delta_e_is_nan_only
 - id: P03.F2
-  status: proven
+  status: has_test
   tests:
   - nuclear_repulsion_h2
   - electron_count
@@ -235,8 +476,15 @@ requirements:
   - empty_atoms_rejected
   - whole_catalog_entry_accepted
   - ctx_cancel_sends_cancelling_once
+  - ao_counts
+  - p_order_xyz
+  - shells_sorted_by_l
+  - pinned_digest_matches
+  - poisoned_basis_rejected
+  - contraction_renormalized
+  - test_source_digest_mismatch_fails
 - id: P03.F3
-  status: proven
+  status: has_test
   tests:
   - nuclear_repulsion_h2
   - electron_count
@@ -250,8 +498,15 @@ requirements:
   - empty_atoms_rejected
   - whole_catalog_entry_accepted
   - ctx_cancel_sends_cancelling_once
+  - ao_counts
+  - p_order_xyz
+  - shells_sorted_by_l
+  - pinned_digest_matches
+  - poisoned_basis_rejected
+  - contraction_renormalized
+  - test_source_digest_mismatch_fails
 - id: P03.F4
-  status: proven
+  status: has_test
   tests:
   - nuclear_repulsion_h2
   - electron_count
@@ -265,8 +520,15 @@ requirements:
   - empty_atoms_rejected
   - whole_catalog_entry_accepted
   - ctx_cancel_sends_cancelling_once
+  - ao_counts
+  - p_order_xyz
+  - shells_sorted_by_l
+  - pinned_digest_matches
+  - poisoned_basis_rejected
+  - contraction_renormalized
+  - test_source_digest_mismatch_fails
 - id: P03.F5
-  status: proven
+  status: has_test
   tests:
   - density_trace_counts_electrons
   - fock_exchange_half
@@ -280,8 +542,14 @@ requirements:
   - large_coefficient_drops
   - error_vector_value
   - estimate_dense_64
+  - preflight_rejects_dense_64
+  - preflight_accepts_packed_64
+  - fits_boundary
+  - field_estimate
+  - preflight_rejects_65
+  - estimate_overflow_fails
 - id: P03.F6
-  status: proven
+  status: has_test
   tests:
   - eig_2x2
   - eig_tridiagonal
@@ -296,11 +564,11 @@ requirements:
   - orth_too_few_fails
   - orth_negative_fails
 - id: P03.F7
-  status: proven
+  status: has_test
   tests:
   - config_digest_mismatch
 - id: P03.F8
-  status: proven
+  status: has_test
   tests:
   - values
   - capabilities_features
@@ -314,8 +582,9 @@ requirements:
   - field_tampered_input_integrity
   - bad_args_exit_2
   - no_coordinates_in_output
+  - same_artifacts_as_cli
 - id: P03.F9
-  status: proven
+  status: has_test
   tests:
   - values
   - capabilities_features
@@ -329,8 +598,9 @@ requirements:
   - field_tampered_input_integrity
   - bad_args_exit_2
   - no_coordinates_in_output
+  - same_artifacts_as_cli
 - id: P03.F10
-  status: proven
+  status: has_test
   tests:
   - nuclear_repulsion_h2
   - electron_count
@@ -344,3 +614,10 @@ requirements:
   - empty_atoms_rejected
   - whole_catalog_entry_accepted
   - ctx_cancel_sends_cancelling_once
+  - ao_counts
+  - p_order_xyz
+  - shells_sorted_by_l
+  - pinned_digest_matches
+  - poisoned_basis_rejected
+  - contraction_renormalized
+  - test_source_digest_mismatch_fails

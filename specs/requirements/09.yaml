@@ -6,31 +6,31 @@ requirements:
   tests:
   - port taken
 - id: P09.FR-902
-  status: proven
+  status: has_test
   tests:
   - T-S11 no outbound packet
   - the capture sees a packet that is sent out (F3)
 - id: P09.FR-903
-  status: proven
+  status: has_test
   tests:
   - test_missing_db_env_is_rebuilt_from_password
 - id: P09.FR-904
-  status: proven
+  status: has_test
   tests:
   - T-S11 no outbound packet
   - the capture sees a packet that is sent out (F3)
 - id: P09.FR-905
-  status: proven
+  status: has_test
   tests:
   - low memory
 - id: P09.FR-906
-  status: proven
+  status: has_test
   tests:
   - a full backup volume migrates nothing (F6)
   - T-S16 upgrade then undo
   - a run that is live during an upgrade ends interrupted and can be retried
 - id: P09.FR-907
-  status: proven
+  status: has_test
   tests:
   - test_round_trip_equal
   - test_backup_during_commits
@@ -43,34 +43,34 @@ requirements:
   - test_partial_directory_never_listed
   - test_restore_2gib_under_t_restore
 - id: P09.FR-908
-  status: proven
+  status: has_test
   tests:
   - test_judge_table
 - id: P09.FR-909
-  status: proven
+  status: has_test
   tests:
   - T-FR-909 every shipped reference row passed on the running binaries
 - id: P09.FR-912
-  status: proven
+  status: has_test
   tests:
   - test_missing_db_env_is_rebuilt_from_password
 - id: P09.FR-910
-  status: proven
+  status: has_test
   tests:
   - the crawl reports exactly the dead controls of the fixture
   - no control of the app is dead
 - id: P09.FR-911
-  status: proven
+  status: has_test
   tests:
   - test_marker_never_in_logs
 - id: P09.NFR-901
-  status: proven
+  status: has_test
   tests:
   - test_fails_over_threshold
   - test_too_few_samples_is_fail
   - test_min_laptop_doubles_wall_limits_only
 - id: P09.NFR-902
-  status: proven
+  status: has_test
   tests:
   - test_extra_step_is_not_possible
   - test_different_digests_are_recorded_not_failed
@@ -93,7 +93,7 @@ requirements:
   - T-S11 no outbound packet
   - the capture sees a packet that is sent out (F3)
 - id: P09.H3
-  status: proven
+  status: has_test
   tests:
   - T-S12 foreign origin changes nothing
   - T-S12 foreign origin changes nothing from a real page
@@ -124,7 +124,7 @@ requirements:
   - test_stage_holds_every_gate_input
   - test_heavy_passes_through_in_stage
 - id: P09.H6
-  status: proven
+  status: has_test
   tests:
   - test_missing_db_env_is_rebuilt_from_password
 - id: P09.H7
@@ -144,26 +144,26 @@ requirements:
   status: missing
   reason: no passing evidence row for A06
 - id: P09.H10
-  status: proven
+  status: has_test
   tests:
   - test_marker_never_in_logs
 - id: P09.F1
-  status: proven
+  status: has_test
   tests:
   - T-S11 no outbound packet
   - the capture sees a packet that is sent out (F3)
 - id: P09.F2
-  status: proven
+  status: has_test
   tests:
   - T-S11 no outbound packet
   - the capture sees a packet that is sent out (F3)
 - id: P09.F3
-  status: proven
+  status: has_test
   tests:
   - T-S11 no outbound packet
   - the capture sees a packet that is sent out (F3)
 - id: P09.F4
-  status: proven
+  status: has_test
   tests:
   - test_low_memory
   - test_schema_newer_names_restore
@@ -171,7 +171,7 @@ requirements:
   - test_postgres_not_ready_is_database_reason
   - test_failed_pre_upgrade_backup_migrates_nothing
 - id: P09.F5
-  status: proven
+  status: has_test
   tests:
   - test_round_trip_equal
   - test_backup_during_commits
@@ -186,23 +186,23 @@ requirements:
   - test_restore_2gib_under_t_restore
   - test_compare_refuses
 - id: P09.F6
-  status: proven
+  status: has_test
   tests:
   - a full backup volume migrates nothing (F6)
   - T-S16 upgrade then undo
   - a run that is live during an upgrade ends interrupted and can be retried
 - id: P09.F7
-  status: proven
+  status: has_test
   tests:
   - test_bad_checksum_unpacks_nothing
   - test_amd64_uses_x86_64_archive
   - test_preflight_decisions
 - id: P09.F8
-  status: proven
+  status: has_test
   tests:
   - test_judge_table
 - id: P09.F9
-  status: proven
+  status: has_test
   tests:
   - test_limit_table
   - test_value_past_limit_fails
@@ -212,16 +212,16 @@ requirements:
   - test_same_digest_refused
   - test_git_differs_refused
 - id: P09.F10
-  status: proven
+  status: has_test
   tests:
   - test_marker_never_in_logs
 - id: P09.F11
-  status: proven
+  status: has_test
   tests:
   - the crawl reports exactly the dead controls of the fixture
   - no control of the app is dead
 - id: P09.F12
-  status: proven
+  status: has_test
   tests:
   - test_round_trip_equal
   - test_backup_during_commits
@@ -236,7 +236,7 @@ requirements:
   - test_restore_2gib_under_t_restore
   - test_compare_refuses
 - id: P09.F13
-  status: proven
+  status: has_test
   tests:
   - T-S11 worker cannot reach app
 - id: A01

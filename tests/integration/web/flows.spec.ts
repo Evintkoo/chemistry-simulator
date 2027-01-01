@@ -12,7 +12,7 @@ const runId = (page: Page): string => new URL(page.url()).pathname.split("/").at
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 
 /** Picks an entry of an open menu, whichever way the menu names its entries. */
-const entry = (page: Page, name: string) =>
+const entry = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true }).or(page.getByRole("menuitem", { name, exact: true }))
     .or(page.getByRole("link", { name, exact: true })).first();
 
@@ -51,8 +51,12 @@ test("a changed value runs again, and the result is compared with the one before
   await page.getByRole("button", { name: "Run with changes" }).click();
   await expect.poll(() => runId(page)).not.toBe(first);
   await waitForState(page, "succeeded", RUN_MS);
-  await expect(page.getByRole("button", { name: "Run 2 of 2" })).toBeVisible();
   const second = runId(page);
+  // Both runs are in the menu, and the one on screen says so.
+  await page.getByRole("button", { name: /^Actions for / }).click();
+  await expect(entry(page, /^Run 2 · .*\(shown\)$/)).toBeVisible();
+  await expect(entry(page, /^Run 1 · /)).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.waitForURL(/\/materials\/compare/);
@@ -116,5 +120,31 @@ test("the run page's menu and the list of simulations reach every action and res
   await expect(row).toBeVisible();
   await page.goto(`${baseUrl}/simulations?only=problems&q=${encodeURIComponent(unique)}`);
   await expect(page.getByText(`Nothing matches “${unique}”.`)).toBeVisible();
+  watch.assertClean();
+});
+
+test("the pictures of a field run lead to the run it came from", async ({ page }) => {
+  test.setTimeout(900_000);
+  const watch = watchPage(page);
+  // A simulation of its own, so that the field's source is the only run it could come from.
+  const source = await runExample(page, "quantum", "The hydrogen molecule");
+  const picture = (name: string) => page.getByRole("radio", { name, exact: true });
+  // A watched run ends on its last live density, already chosen: leaving it asks for the computed one.
+  await picture("Molecule").click();
+  await picture("Electron density").click();
+  await expect(page).toHaveURL(new RegExp(`/quantum/runs/${source}\\?.*field=`), { timeout: RUN_MS });
+  await expect(picture("Electron density")).toBeChecked({ timeout: RUN_MS });
+  const field = new URL(page.url()).searchParams.get("field")!;
+
+  await page.goto(`${baseUrl}/quantum/runs/${field}`);
+  await expect(picture("Electron density")).toBeChecked({ timeout: RUN_MS });
+  await picture("Highest filled orbital").click();
+  await expect(page).toHaveURL(new RegExp(`/quantum/runs/${source}\\?.*field=`), { timeout: RUN_MS });
+  await expect(picture("Highest filled orbital")).toBeChecked({ timeout: RUN_MS });
+
+  await page.goto(`${baseUrl}/quantum/runs/${field}`);
+  await picture("Molecule").click();
+  await expect(page).toHaveURL(new RegExp(`/quantum/runs/${source}(\\?(?!.*field=).*)?$`));
+  await expect(picture("Molecule")).toBeChecked();
   watch.assertClean();
 });
